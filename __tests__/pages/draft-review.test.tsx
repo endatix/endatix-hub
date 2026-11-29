@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
+import { render } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import DraftReviewPage from "@/app/(draft-review)/forms/[formId]/draft-reviews/[reviewId]/page";
 
@@ -103,6 +104,39 @@ it("does not fetch operations when the Hub permission guard refuses the session"
     "redirect to unauthorized",
   );
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  [null], [1], [{}], [{ op: "append", path: "/title" }],
+  [{ op: "remove" }], [{ op: "remove", path: 0 }],
+  [{ op: "replace", path: "/title" }], [{ op: "add", path: "/title" }],
+  [{ op: "test", path: "/a~2", value: false }], [{ op: "test", path: "" }],
+  [{ op: "move", path: "/a" }], [{ op: "copy", path: "/a", from: null }],
+  [{ op: "copy", path: "/a", from: "relative" }],
+])("refuses an incompatible operation without writing (%j)", async operation => {
+  const fetch = vi.fn().mockResolvedValue(Response.json({
+    ...pending, operationsJson: JSON.stringify([operation]),
+  }));
+  vi.stubGlobal("fetch", fetch);
+  const html = renderToStaticMarkup(await DraftReviewPage({ params }));
+  expect(html).toContain("Review unavailable");
+  expect(html).not.toContain("Proposed operations");
+  expect(fetch.mock.calls.map(([, init]) => init.method)).toEqual(["GET"]);
+});
+
+it("preserves all six operations verbatim, including root pointers, escapes and falsy values", async () => {
+  const operationsJson = `[
+    {"op":"add","path":"/a~1b","value":null},
+    {"op":"replace","path":"/a~0b","value":false},
+    {"op":"test","path":"","value":9007199254740993},
+    {"op":"move","path":"/new","from":"/old"},
+    {"op":"copy","path":"/x","from":""},
+    {"op":"remove","path":"/x","extension":"ignored"}
+  ]`;
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ...pending, operationsJson })));
+  const { container } = render(await DraftReviewPage({ params }));
+  expect(container.querySelector("pre")?.textContent).toBe(operationsJson);
+  expect(container.querySelector("form, button")).toBeNull();
 });
 
 it("suppresses expired operation text even if an older response still says pending", async () => {

@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import { authRegistry } from "./features/auth/infrastructure/auth-provider-registry";
 import { createAuthConfig } from "./features/auth/infrastructure/config-factory";
 import { AuthPresentation } from "./features/auth/infrastructure";
+import type { NativeLogin } from "./features/auth/infrastructure/jwt.types";
 
 // Example auth provider registration (uncomment to use)
 // import {
@@ -52,6 +53,7 @@ declare module "next-auth" {
 
 declare module "next-auth/jwt" {
   interface JWT {
+    nativeLogin?: NativeLogin;
     access_token?: string;
     refresh_token?: string;
     id_token?: string;

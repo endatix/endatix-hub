@@ -18,10 +18,20 @@ const finding = z.object({
   pointer: z.string(),
 });
 
+// RFC 6901: the root is "", otherwise slash-delimited tokens escape ~ and /.
+const pointer = z.string().refine((path) =>
+  path === "" || (path.startsWith("/") && !/~(?![01])/.test(path)),
+);
+const operations = z.array(z.discriminatedUnion("op", [
+  z.object({ op: z.enum(["add", "replace", "test"]), path: pointer, value: z.unknown().nonoptional() }),
+  z.object({ op: z.enum(["copy", "move"]), path: pointer, from: pointer }),
+  z.object({ op: z.literal("remove"), path: pointer }),
+])).nonempty();
+
 function isOperationList(text: string) {
   try {
-    const parsed: unknown = JSON.parse(text);
-    return Array.isArray(parsed) && parsed.length > 0;
+    // Validate shape only. Never reserialize the values for display or infer a candidate.
+    return operations.safeParse(JSON.parse(text)).success;
   } catch {
     return false;
   }

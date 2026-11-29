@@ -31,6 +31,7 @@ describe("redactLinkTokens", () => {
     ],
     ["token=eyJ.x.y", ""],
     ["lang=en&token=eyJ.x.y&page=2", "lang=en&page=2"],
+    ["returnUrl=%252Fforms%252F42%252Fdr%2561ft%252Dreviews%252Fhandle&other=%", "[redacted]"],
   ])("redacts %s", (value, expected) => {
     expect(redactLinkTokens(value)).toBe(expected);
   });
@@ -99,6 +100,8 @@ describe("redactStoredLinkTokens", () => {
       get_property: (key: string) => stored[key],
       register: (props: Record<string, unknown>) =>
         Object.assign(stored, props),
+      getSessionProperty: () => undefined,
+      register_for_session: vi.fn(),
     };
 
     redactStoredLinkTokens(posthog);
@@ -115,6 +118,8 @@ describe("redactStoredLinkTokens", () => {
     redactStoredLinkTokens({
       get_property: () => ({ u: "https://hub.example.com/forms/42" }),
       register,
+      getSessionProperty: () => undefined,
+      register_for_session: register,
     });
 
     expect(register).not.toHaveBeenCalled();

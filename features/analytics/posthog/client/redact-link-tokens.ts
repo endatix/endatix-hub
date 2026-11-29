@@ -6,6 +6,17 @@ const LINK_TOKEN = /(\/share\/[^/?#\s"']+\/a\/)[^/?#\s"'&]+/g;
 const TOKEN_PARAM = /(^|[?&])token=[^&#\s"']*/g;
 const HAS_TOKEN_PARAM = /(^|[?&])token=/;
 
+// Sign-in carries a percent-encoded return path; referrers may encode that URL again.
+const REVIEW_PATH = /\/draft-reviews\//i;
+export function containsDraftReviewPath(value?: string): boolean {
+  if (!value || !value.includes("%")) return REVIEW_PATH.test(value ?? "");
+  // Decode only for detection. A malformed escape elsewhere must not defeat redaction.
+  const decoded = value.replace(/%(?:25)*([\da-f]{2})/gi, (_, hex: string) =>
+    String.fromCharCode(Number.parseInt(hex, 16)),
+  );
+  return REVIEW_PATH.test(decoded);
+}
+
 function dropTokenParam(value: string): string {
   if (!HAS_TOKEN_PARAM.test(value)) return value;
   return value
@@ -21,6 +32,7 @@ function dropTokenParam(value: string): string {
  * `[redacted]` and a `token` query parameter is dropped. Other text is left as it is.
  */
 export function redactLinkTokens(value: string): string {
+  if (containsDraftReviewPath(value)) return "[redacted]";
   return dropTokenParam(value.replace(LINK_TOKEN, "$1[redacted]"));
 }
 
@@ -51,12 +63,18 @@ const STORED_URL_PROPERTIES = [
   "$initial_person_info",
   "$client_session_props",
   "$initial_referrer_info",
+  "$initial_campaign_params",
+  "$initial_current_url",
+  "$initial_pathname",
+  "$initial_referrer",
   "$referrer",
 ];
 
 type StoredProperties = {
   get_property: (key: string) => unknown;
   register: (properties: Record<string, unknown>) => void;
+  getSessionProperty: (key: string) => unknown;
+  register_for_session: (properties: Record<string, unknown>) => void;
 };
 
 /**
@@ -64,13 +82,18 @@ type StoredProperties = {
  * request, which sends them as person properties, so they are cleaned where they are kept.
  */
 export function redactStoredLinkTokens(posthog: StoredProperties): void {
+  cleanProperties(key => posthog.get_property(key), props => posthog.register(props));
+  cleanProperties(key => posthog.getSessionProperty(key), props => posthog.register_for_session(props));
+}
+
+function cleanProperties(get: StoredProperties["get_property"], register: StoredProperties["register"]) {
   const changed: Record<string, unknown> = {};
   for (const key of STORED_URL_PROPERTIES) {
-    const value = posthog.get_property(key);
+    const value = get(key);
     if (value === undefined) continue;
     const redacted = redactDeep(value);
     if (JSON.stringify(redacted) !== JSON.stringify(value))
       changed[key] = redacted;
   }
-  if (Object.keys(changed).length > 0) posthog.register(changed);
+  if (Object.keys(changed).length > 0) register(changed);
 }

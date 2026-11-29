@@ -30,6 +30,12 @@ const draftReviewHeaders = {
   ],
 };
 
+const signInReturnHeaders = {
+  source: "/signin",
+  has: [{ type: "query" as const, key: "returnUrl" }],
+  headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+};
+
 const nextConfig: NextConfig = {
   env: {
     HUB_VERSION: hubBuild.version ?? "",
@@ -116,6 +122,7 @@ const nextConfig: NextConfig = {
   ],
   headers: async () => [
     draftReviewHeaders,
+    signInReturnHeaders,
     {
       // Security headers for embeddable form pages
       source: "/embed/:path*",

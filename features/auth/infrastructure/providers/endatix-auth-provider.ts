@@ -17,9 +17,9 @@ import {
   SignInRequestSchema,
 } from "@/lib/endatix-api/types";
 import { EndatixApi } from "@/lib/endatix-api";
-import { ZodError } from "zod";
+import { z, ZodError } from "zod";
 import { decodeJwt } from "jose";
-import { EndatixJwtPayload } from "../jwt.types";
+import type { EndatixJwtPayload } from "../jwt.types";
 import { JWTInvalid } from "jose/errors";
 
 export class InvalidCredentialsError extends CredentialsSignin {
@@ -67,6 +67,24 @@ export class UnknownError extends AuthError {
   };
 }
 
+const loginClaims = z.object({
+  iss: z.string().min(1),
+  sub: z.string().min(1),
+  sid: z.uuid(),
+});
+
+function loginUser(data: { email: string; accessToken: string; refreshToken: string }) {
+  // This token came directly from /auth/login, not from a client session update.
+  const payload = decodeJwt<EndatixJwtPayload>(data.accessToken);
+  const origin = loginClaims.safeParse(payload);
+  return {
+    id: payload.sub, email: data.email, name: data.email,
+    accessToken: data.accessToken, refreshToken: data.refreshToken,
+    expiresAt: payload.exp || Date.now() / 1000,
+    nativeLogin: origin.data,
+  };
+}
+
 export class EndatixAuthProvider implements IAuthProvider {
   readonly id = ENDATIX_AUTH_PROVIDER_ID;
   readonly name = "Endatix";
@@ -100,18 +118,7 @@ export class EndatixAuthProvider implements IAuthProvider {
 
         if (ApiResult.isSuccess(signInResult)) {
           try {
-            const jwtPayload = decodeJwt<EndatixJwtPayload>(
-              signInResult.data.accessToken,
-            );
-
-            return {
-              id: jwtPayload.sub,
-              email: signInResult.data.email,
-              name: signInResult.data.email,
-              accessToken: signInResult.data.accessToken,
-              refreshToken: signInResult.data.refreshToken,
-              expiresAt: jwtPayload.exp || Date.now() / 1000,
-            };
+            return loginUser(signInResult.data);
           } catch (error: unknown) {
             if (error instanceof JWTInvalid) {
               throw new ServerError("Invalid access token");
@@ -145,24 +152,6 @@ export class EndatixAuthProvider implements IAuthProvider {
   async handleJWT(params: JWTParams): Promise<JWT> {
     const { token, user, account, session, trigger } = params;
 
-    const userData = user as User & {
-      accessToken: string;
-      refreshToken: string;
-      expiresAt: number;
-    };
-
-    if (user && account?.provider === this.id) {
-      token.id = user.id;
-      token.email = user.email;
-      token.name = user.name || user.email;
-      token.provider = this.id;
-      token.access_token = userData.accessToken;
-      token.refresh_token = userData.refreshToken;
-      token.expires_at = userData.expiresAt;
-
-      return token;
-    }
-
     if (trigger === "update") {
       return {
         ...token,
@@ -172,7 +161,13 @@ export class EndatixAuthProvider implements IAuthProvider {
       };
     }
 
-    return token;
+    if (!user || account?.provider !== this.id) return token;
+    const login = user as User & ReturnType<typeof loginUser>;
+    return {
+      ...token, id: user.id, email: user.email, name: user.name || user.email,
+      provider: this.id, access_token: login.accessToken, refresh_token: login.refreshToken,
+      expires_at: login.expiresAt, nativeLogin: login.nativeLogin,
+    };
   }
 
   async handleSession(params: SessionParams): Promise<Session> {

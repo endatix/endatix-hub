@@ -1,9 +1,10 @@
 /**
  * Client-side PostHog initialization
  */
-import posthog from "posthog-js";
+import posthog, { type CaptureResult } from "posthog-js";
 import { PostHogClientOptions, PostHogConfig } from "../shared/types";
 import {
+  containsDraftReviewPath,
   redactLinkTokensInEvent,
   redactStoredLinkTokens,
 } from "./redact-link-tokens";
@@ -17,6 +18,12 @@ const defaultOptions: PostHogClientOptions = {
     flushInterval: 10000,
   },
 };
+
+function sanitizeCapture(event: CaptureResult | null) {
+  // First-touch URLs also travel on flag requests, outside before_send.
+  redactStoredLinkTokens(posthog);
+  return redactLinkTokensInEvent(event);
+}
 
 /**
  * Check if PostHog is initialized
@@ -45,7 +52,7 @@ const shouldInitialize = (config?: PostHogConfig): boolean => {
     return false;
   }
 
-  return true;
+  return !containsDraftReviewPath(window.location?.href) && !containsDraftReviewPath(globalThis.document?.referrer);
 };
 
 /**
@@ -79,12 +86,8 @@ export const initPostHog = (
       bootstrap: {
         distinctID: mergedOptions.distinctId || undefined,
       },
-      // Personalized links and access-token URLs carry credentials (endatix-hub#1211). The first
-      // capture stores the first page's URL, which `/flags` sends later, so it is cleaned here too.
-      before_send: (event) => {
-        redactStoredLinkTokens(posthog);
-        return redactLinkTokensInEvent(event);
-      },
+      loaded: redactStoredLinkTokens,
+      before_send: sanitizeCapture,
     });
 
     if (config.debug) {

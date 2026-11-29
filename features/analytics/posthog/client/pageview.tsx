@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTrackEvent } from "@/features/analytics/posthog";
+import { containsDraftReviewPath } from "./redact-link-tokens";
 
 const POSTHOG_PAGEVIEW = "$pageview";
 
@@ -14,6 +15,13 @@ interface PostHogPageViewProps {
     pathname: string,
     searchParams: URLSearchParams,
   ) => Record<string, string | number | boolean | null>;
+}
+
+function pageProperties(path: string, search: string) {
+  const url = window.location.origin + path + (search ? `?${search}` : "");
+  const referrer = document.referrer;
+  if (containsDraftReviewPath(url) || containsDraftReviewPath(referrer)) return null;
+  return { url, path, referrer, title: document.title, search: search || null };
 }
 
 /**
@@ -34,20 +42,8 @@ export function PostHogPageView({
       return;
     }
 
-    // Track the page view
-    const url =
-      window.location.origin +
-      pathname +
-      (searchParams?.toString() ? `?${searchParams.toString()}` : "");
-
-    // Base properties for the page view event
-    const baseProperties = {
-      url,
-      path: pathname,
-      referrer: document.referrer,
-      title: document.title,
-      search: searchParams?.toString() || null,
-    };
+    const baseProperties = pageProperties(pathname, searchParams?.toString() ?? "");
+    if (!baseProperties) return;
 
     // Add custom properties if provided
     const customProperties = getPageProperties
