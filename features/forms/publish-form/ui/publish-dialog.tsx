@@ -8,6 +8,7 @@ import { usePublication, type PublicationSession } from "../use-publication";
 import { CheckFindings } from "./check-findings";
 import { PublicationReview } from "./publication-review";
 import { refreshAfterPublication } from "../publication-run";
+import { committedVersionLabel } from "../publication-receipt";
 import { exportCheckStatus } from "../publication-rows";
 import { ReviewDisclosureProvider } from "./review-disclosure";
 
@@ -51,20 +52,20 @@ function publicationChecking(run:Run) {
 }
 function progressState(run:Run) {
   const early = publicationChecking(run);
-  const committed = run.publication?.committedAt || refreshAfterPublication(run.publication);
-  const number = committed ? run.publication?.definitionNumber : undefined;
+  const committed = run.publication?.outcome;
+  const label = committed && run.publication ? committedVersionLabel(run.publication) : "Next version live";
   const publishing = early ? "waiting" : committed ? "done" : "current";
-  return {early,committed,number,publishing} as const;
+  return {early,committed,label,publishing} as const;
 }
 function Progress({run}: {run:Run}) {
-  const {early,committed,number,publishing} = progressState(run);
+  const {early,committed,label,publishing} = progressState(run);
   if (run.publication?.status==="failed" && !committed)
     return <p role="status" aria-label="Publication progress" className="mr-auto text-sm text-destructive">Publication stopped before commit.</p>;
   const checking = run.check.status === "checking" ? "Export names · Checking…" : "Checking…";
   return <p role="status" aria-label="Publication progress" className="mr-auto flex min-h-9 flex-wrap items-center gap-2 text-[13px]">
     <ProgressStage state={early?"current":"done"} label={early?checking:"Checking"}/><span aria-hidden>→</span>
     <ProgressStage state={publishing} label={publishing==="current"?"Publishing…":"Publishing"}/><span aria-hidden>→</span>
-    <ProgressStage state={committed?"done":"waiting"} label={number==null?"Next version live":`v${number} live`}/></p>;
+    <ProgressStage state={committed?"done":"waiting"} label={label}/></p>;
 }
 
 const operationStatus = {
@@ -107,9 +108,8 @@ function Failure({run}:{run:Run}) {
   const view = run.publication;
   if (view?.status !== "failed") return null;
   const committed = refreshAfterPublication(view);
-  const live = view.definitionNumber == null ? "The version is live." : `v${view.definitionNumber} is live.`;
   return <div role="alert" className="space-y-1 rounded-lg border border-destructive/35 bg-destructive/10 px-3.5 py-3"><strong>{committed ? "Processing failed after publication" : "Publishing failed"}</strong>
-    <p>{committed ? live : "Nothing changed for respondents. Your draft is saved."}</p>
+    <p>{committed ? committedVersionLabel(view) : "Nothing changed for respondents. Your draft is saved."}</p>
     <p>{view.failureReason} Reference: {view.id}</p></div>;
 }
 function refusalReason(run: Run) {

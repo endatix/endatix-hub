@@ -41,14 +41,17 @@ export function retainsCommitReceipt(previous: string | null, next: FormPublicat
   return previous===null || previous===commitIdentity(next);
 }
 
+export function committedVersionLabel(view: FormPublication) {
+  return view.outcome==="unchanged" ? `No new version · draft matched v${view.definitionNumber}` : `Published v${view.definitionNumber}`;
+}
+
 export async function publicationAnnouncement(view:FormPublication, scope:string, activeNumber?:number|null) {
-  if (view.outcome==="unchanged") return `No new version · draft matched v${view.definitionNumber}`;
-  if (view.definitionNumber===activeNumber) {
+  if (view.outcome==="published" && view.definitionNumber===activeNumber) {
     const live = await readLiveDefinition(view.formId,scope).catch(()=>undefined);
     if (live && Result.isSuccess(live) && live.value.id===view.definitionId && live.value.number===view.definitionNumber)
       return `v${view.definitionNumber} is live`;
   }
-  return `Published v${view.definitionNumber}`;
+  return committedVersionLabel(view);
 }
 
 export async function uncertainPublicationMessage(formId: string, scope: string) {
