@@ -3,6 +3,8 @@ import { sameObservation, type DraftObservation } from "@/lib/endatix-api/forms/
 import { Result, type ResultType, type Error as ResultError } from "@/lib/result";
 import { latestCheck, readCheck, startCheck } from "./publication.action";
 import {pollInterruption} from "./publication-interruption";
+import { FindingObservations, type RecordReport } from "./finding-observations";
+import { reviewStorageKey } from "./publication-run";
 
 export interface CheckState {
   status: "pending" | "checking" | "checked" | "failed";
@@ -26,7 +28,12 @@ export class CheckRun {
   private generation = 0;
   private starting = false;
   attempt?: string;
-  constructor(private source:Source, private events:Events) {}
+  readonly observations:FindingObservations;
+  private startedReport:RecordReport;
+  constructor(private source:Source, private events:Events) {
+    this.observations=new FindingObservations(reviewStorageKey(source.observed.scope,source.observed));
+    this.startedReport=this.observations.begin();
+  }
 
   private update(state:Partial<CheckState>) {
     this.state = {...this.state,...state};
@@ -53,6 +60,7 @@ export class CheckRun {
   observe = async (read = latestCheck) => {
     if (this.starting) return false;
     const generation = ++this.generation;
+    const record=this.observations.begin();
     try {
       const result = await read(this.source.formId, this.source.observed);
       if (generation !== this.generation) return false;
@@ -60,6 +68,7 @@ export class CheckRun {
         this.update({...pendingCheck, error:undefined});
         return false;
       }
+      this.startedReport=record;
       return this.acceptLatest(result);
     } catch {
       if (generation === this.generation) this.failed("Could not reach the server.");
@@ -85,6 +94,7 @@ export class CheckRun {
     await this.start(refresh);
   }
   private async start(refresh:boolean) {
+    this.startedReport=this.observations.begin();
     const generation = ++this.generation;
     this.starting = true;
     this.update({status:"checking",id:null,error:undefined});
@@ -109,6 +119,7 @@ export class CheckRun {
       return false;
     }
     if (!this.matches(result.value)) return false;
+    this.startedReport(result.value.findings?.findings ?? [],result.value.id);
     this.update({findings:result.value.findings?.findings ?? []});
     return true;
   }
@@ -144,6 +155,7 @@ export class CheckRun {
       return this.failed(check.failureReason ?? "Could not complete check.");
     if (check.status === "refused" && !check.findings.findings.some(f => f.blocking))
       return this.failed("The server refused the check without a blocking finding.");
+    this.startedReport(check.findings.findings,check.id);
     this.useReport(check.findings.findings);
   }
   private matches(check:FormPublicationCheck) {

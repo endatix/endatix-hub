@@ -19,14 +19,15 @@ export function needsReview(findings:FormCheckFinding[], receipt:readonly string
 }
 
 export function reviewStorageKey(scope:string, head:DraftObservation) {
-  return `publication-checks:v4:${JSON.stringify([scope,head.version,head.baselineToken ?? null])}:`;
+  return `publication-checks:v5:${JSON.stringify([scope,head.version,head.baselineToken ?? null])}:`;
 }
 
 export function rememberedKeys(key: string): string[] | null {
   try {
-    return persistentReviews(Object.keys(localStorage)
+    const keys=Object.keys(localStorage)
       .filter(entry => entry.startsWith(key))
-      .map(entry => entry.slice(key.length)));
+      .map(entry => JSON.parse(entry.slice(key.length))[0]).filter(id=>typeof id==="string");
+    return persistentReviews([...new Set<string>(keys)]);
   } catch {
     return null;
   }
@@ -50,33 +51,9 @@ export function findingIdentity(finding: FormCheckFinding) {
   return contentId(canonicalSurvey(JSON.stringify({...member, group:group && [group.key,group.title]})),contentId.URL);
 }
 
-export function recordReview(key:string, findings:readonly FormCheckFinding[], checked:boolean) {
-  try {
-    findings.filter(f=>!f.key.startsWith("export/check-incomplete:")).forEach(finding=>{
-      const entry=key+finding.key;
-      if (checked) localStorage.setItem(entry,findingIdentity(finding));
-      else localStorage.removeItem(entry);
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function confirmedReviews(key:string, reviewed:readonly string[], findings:readonly FormCheckFinding[]) {
-  const current = new Map(findings.map(f=>[f.key,f]));
-  try {
-    return reviewed.filter(id=>{
-      const stored = localStorage.getItem(key+id);
-      const finding = current.get(id);
-      return stored !== null && (!finding || stored===findingIdentity(finding));
-    });
-  } catch { return []; }
-}
-
 export function clearReviews(key:string) {
   try {
-    for (const id of rememberedKeys(key) ?? []) localStorage.removeItem(key+id);
+    for (const entry of Object.keys(localStorage).filter(entry=>entry.startsWith(key))) localStorage.removeItem(entry);
   } catch { /* A returned review also starts with empty in-memory consent. */ }
 }
 

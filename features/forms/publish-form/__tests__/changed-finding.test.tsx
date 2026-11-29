@@ -1,0 +1,79 @@
+import {beforeEach,expect,it,vi} from "vitest";
+import {waitFor} from "@testing-library/react";
+import {Result} from "@/lib/result";
+import type {FormCheckFinding,FormPublicationCheck} from "@/lib/endatix-api/forms/types";
+import {PublicationFlow} from "../publication-flow";
+import {groupFindings} from "../finding-groups";
+import * as api from "../publication.action";
+import {head,queued,session} from "./publication-fixture";
+
+vi.mock("../publication.action",()=>({readChecks:vi.fn(),readComparison:vi.fn(),startPublication:vi.fn(),
+  latestCheck:vi.fn(),startCheck:vi.fn(),readHead:vi.fn()}));
+const old:FormCheckFinding={key:"export/key",code:"export/name-collision",origin:"server",severity:"warning",
+  blocking:false,requiresAck:true,message:"Original explanation",path:{}};
+const changed={...old,message:"Changed explanation"};
+function report(id:string,finding:FormCheckFinding):FormPublicationCheck {
+  return {...queued,id,mode:"check",status:"checked",findings:{draftVersion:head.version,contentHash:head.contentHash,outcome:"warn",findings:[finding]}};
+}
+beforeEach(()=>{
+  localStorage.clear();
+  vi.mocked(api.latestCheck).mockResolvedValue(Result.success(report("18",old)));
+  vi.mocked(api.startCheck).mockResolvedValue(Result.success(report("18",old)));
+  vi.mocked(api.readChecks).mockResolvedValue(Result.success({draftVersion:head.version,contentHash:head.contentHash,outcome:"pass",findings:[]}));
+  vi.mocked(api.readComparison).mockResolvedValue(Result.success({publishedNumber:1,changes:[],eTag:'"7"'}));
+  vi.mocked(api.startPublication).mockResolvedValue({stale:undefined,result:Result.success(queued)});
+});
+async function tab(){
+  const flow=new PublicationFlow(session()),stop=flow.open();
+  await waitFor(()=>expect(flow.snapshot()).toMatchObject({busy:false,findings:[old]}));
+  return {flow,stop};
+}
+it("does not send an obsolete warning key after another tab receives a changed report",async()=>{
+  // Arrange
+  const a=await tab();
+  a.flow.actions.acknowledge(groupFindings([old])[0],true);
+  const b=await tab();
+  try {
+    expect(b.flow.snapshot().remembered).toContain(old.key);
+    // Act: hold the final comparison while the other tab receives the newer report.
+    const comparison=Promise.withResolvers<Awaited<ReturnType<typeof api.readComparison>>>();
+    vi.mocked(api.readComparison).mockReturnValueOnce(comparison.promise);
+    const submitting=b.flow.actions.publish();
+    await a.flow.checks.observe(async()=>Result.success(report("19",changed)));
+    expect(a.flow.snapshot().remembered).not.toContain(old.key);
+    expect(b.flow.snapshot().remembered).toContain(old.key); // no storage event delivered
+    comparison.resolve(Result.success({publishedNumber:1,changes:[],eTag:'"7"'}));
+    await submitting;
+    // Assert
+    expect(vi.mocked(api.startPublication).mock.calls.flatMap(([, , request])=>request.acknowledgedFindings)).not.toContain(old.key);
+    expect(api.startPublication).not.toHaveBeenCalled();
+  } finally {a.stop();b.stop();}
+});
+
+it("keeps a delayed old report and its checkbox from writing over the new review",async()=>{
+  // Arrange
+  const a=await tab(), b=await tab();
+  const acknowledge=(flow:PublicationFlow,finding:FormCheckFinding,value:boolean)=>
+    flow.actions.acknowledge(groupFindings([finding])[0],value);
+  try {
+    acknowledge(b.flow,old,true);
+    const delayed=Promise.withResolvers<Awaited<ReturnType<typeof api.latestCheck>>>();
+    const reading=b.flow.checks.observe(()=>delayed.promise);
+    // Act: change, approve, revoke, then deliver an older read and interact in that tab.
+    await a.flow.checks.observe(async()=>Result.success(report("20",changed)));
+    acknowledge(a.flow,changed,true);
+    acknowledge(a.flow,changed,false);
+    delayed.resolve(Result.success(report("19",old)));
+    await reading;
+    acknowledge(b.flow,old,true);
+    // Assert: old content cannot be sent; an explicit new review can.
+    expect(b.flow.snapshot().remembered).not.toContain(old.key);
+    await b.flow.actions.publish();
+    expect(api.startPublication).not.toHaveBeenCalled();
+    acknowledge(a.flow,changed,true);
+    acknowledge(b.flow,old,false);
+    await a.flow.actions.publish();
+    expect(api.startPublication).toHaveBeenCalledExactlyOnceWith("16",expect.anything(),
+      expect.objectContaining({acknowledgedFindings:[changed.key]}));
+  } finally {a.stop();b.stop();}
+});

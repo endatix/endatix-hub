@@ -7,7 +7,7 @@ import * as actions from "../publication.action";
 import { usePublication } from "../use-publication";
 import { groupFindings } from "../finding-groups";
 import { localFindings } from "../local-findings";
-import {recordReview,reviewStorageKey} from "../publication-run";
+import {reviewStorageKey} from "../publication-run";
 
 vi.mock("../publication.action", () => ({
   latestCheck:vi.fn(), startCheck:vi.fn(), readCheck:vi.fn(),
@@ -110,8 +110,10 @@ it("revokes in-memory consent on a storage change without granting unseen keys",
   const group=groupFindings(hook.result.current.findings)[0];
   act(()=>hook.result.current.acknowledge(group,true));
   // Act: another tab replaces its record for the same editor and reviewed draft.
-  recordReview(key,group.members,false);
-  recordReview(key,[{...group.members[0],key:"another-finding"}],true);
+  const other={...group.members[0],key:"another-finding"};
+  const peer=await openRun({...editor,local:[...editor.local,other]});
+  act(()=>peer.result.current.acknowledge(group,false));
+  act(()=>peer.result.current.acknowledge(groupFindings([other])[0],true));
   act(()=>window.dispatchEvent(new StorageEvent("storage",{key:key+group.keys[0],newValue:null})));
   // Assert
   expect(hook.result.current.remembered).toEqual([]);

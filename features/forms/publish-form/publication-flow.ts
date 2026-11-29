@@ -1,7 +1,7 @@
 import type { VersionedDraftComparison, FormCheckFinding, FormDraft, FormPublication, StartPublicationRequest } from "@/lib/endatix-api/forms/types";
 import { Result, toActionFailure, type ResultType } from "@/lib/result";
 import type { DraftAutosave } from "@/lib/survey-features/draft-autosave/controller";
-import { needsReview, acknowledgedFindings, confirmedReviews, findingIdentity, persistentReviews, isPublicationTerminal, mergeFindings, refreshAfterPublication, recordReview, rememberedKeys, reviewStorageKey } from "./publication-run";
+import { needsReview, acknowledgedFindings, findingIdentity, persistentReviews, isPublicationTerminal, mergeFindings, refreshAfterPublication, rememberedKeys, reviewStorageKey } from "./publication-run";
 import { readChecks, readComparison, readHead, readPublication, startPublication } from "./publication.action";
 import { accessInterruption, lostAdmissionResponse, pollInterruption, type PublicationInterruption } from "./publication-interruption";
 import { sameObservation, type DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
@@ -9,6 +9,7 @@ import { startFirstPublication, type FirstPublication } from "./first-publicatio
 import { commitIdentity, isFormPublication, matchesAdmission, matchesReviewedDraft, publicationAnnouncement, retainsCommitReceipt, uncertainPublicationMessage } from "./publication-receipt";
 
 import { CheckRun, pendingCheck, type CheckState } from "./check-run";
+import type {RecordReport} from "./finding-observations";
 import { groupFindings, reviewedGroup, type FindingGroup } from "./finding-groups";
 
 export interface PublicationSession {
@@ -43,6 +44,7 @@ export class PublicationFlow {
   readonly reviewKey:string;
   private sync:FormCheckFinding[] = [];
   private competingDraft?:DraftObservation;
+  private admittedReport?:RecordReport;
   private readonly skipped = new Map<string,string>();
   private refusal?: {attempt?: string; findings: FormCheckFinding[]};
   constructor(private readonly session: PublicationSession) {
@@ -73,7 +75,7 @@ export class PublicationFlow {
   }
   private confirmed(keys=this.state.remembered ?? []) {
     const currentSkips = this.state.findings.filter(f=>this.skipped.has(f.key) && this.skipped.get(f.key)===findingIdentity(f));
-    const regular = confirmedReviews(this.reviewKey,persistentReviews(keys),this.state.findings);
+    const regular = this.checks.observations.confirmed(keys,this.state.findings);
     return [...regular,...currentSkips.map(f=>f.key).filter(key=>keys.includes(key))];
   }
   open() {
@@ -96,7 +98,7 @@ export class PublicationFlow {
     return () => { lifetime.abort(); this.checks.stop(); };
   }
   private readonly reviewStorageChanged = (event:StorageEvent) => {
-    if (event.key!==null && !event.key.startsWith(this.reviewKey)) return;
+    if (event.key!==null && !event.key.startsWith(this.reviewKey) && !this.checks.observations.owns(event.key)) return;
     this.update({remembered:event.key===null ? [] : this.confirmed()});
   };
   private async observeAttempt() {
@@ -153,6 +155,8 @@ export class PublicationFlow {
   }
   private async prepare(signal: AbortSignal) {
     const {formId, head, local} = this.session;
+    const record=this.checks.observations.begin();
+    record(local,"local");
     this.update({step:"sheet", busy:true, error:"", publication:undefined, refused:false, conflict:undefined, diff:undefined, findings:[]});
     try {
       const [report, diff] = await Promise.all([readChecks(formId,this.session.scope), readComparison(formId,this.session.scope).catch(toActionFailure<VersionedDraftComparison>(unavailable))]);
@@ -160,6 +164,7 @@ export class PublicationFlow {
       if (Result.isError(report)) return this.fail(report);
       if (!sameObservation(head,{version:report.value.draftVersion, baselineToken:report.value.baselineToken})) return await this.checkHead(signal);
       this.sync = mergeFindings(report.value.findings, this.session.firstReview?.findings ?? []);
+      record(this.sync);
       const findings = mergeFindings(local, this.sync,this.state.check.findings);
       this.update({findings});
       if (Result.isError(diff)) return this.fail(diff);
@@ -175,7 +180,7 @@ export class PublicationFlow {
     const displayed = new Set(group.members.map(f=>findingIdentity(f)));
     const members = current.members.filter(f=>current.keys.includes(f.key) && displayed.has(findingIdentity(f)));
     const seen = {...current,keys:members.map(f=>f.key)};
-    const persisted = recordReview(this.reviewKey, members, checked);
+    const persisted = this.checks.observations.recordReview(members,checked);
     for (const member of members.filter(f=>f.key.startsWith("export/check-incomplete:"))) {
       if (checked) this.skipped.set(member.key,findingIdentity(member));
       else this.skipped.delete(member.key);
@@ -228,13 +233,17 @@ export class PublicationFlow {
   }
   private async submitReview(request: StartPublicationRequest, signal: AbortSignal) {
     const {formId, head, scope, firstReview} = this.session;
+    const record=this.checks.observations.begin();
     if (firstReview) {
       const outcome = await startFirstPublication({id:formId, observation:{scope, version:firstReview.version}}, request);
       if (!signal.aborted) { this.close(); firstReview.settled(outcome); }
       return;
     }
     const response = await startPublication(formId, {version:head.version,baselineToken:head.baselineToken,scope}, request).catch(() => undefined);
-    if (!signal.aborted) await this.acceptStart(response, signal);
+    if (!signal.aborted) {
+      this.admittedReport=record;
+      await this.acceptStart(response, signal);
+    }
   }
   private readyToStart() {
     return this.state.step === "sheet" && !this.state.busy && this.canSubmit();
@@ -290,6 +299,7 @@ export class PublicationFlow {
   private refused(view: FormPublication) {
     if (this.state.step !== "publish") return;
     const report = view.findings?.findings ?? [];
+    if (sameObservation(this.session.head,{version:view.draftVersion,baselineToken:view.baselineToken})) this.admittedReport?.(report,view.id);
     this.refusal = {attempt:this.checks.attempt, findings:report};
     const check = this.checks.useReport(report);
     this.update({step:"sheet", refused:true, check, newKeys:[], remembered:persistentReviews(this.state.remembered ?? []),findings:mergeFindings(this.session.local,this.sync,report),
