@@ -1,10 +1,20 @@
 import "server-only";
 import { getEdatixApiUrl } from "@/lib/endatix-api/endatix-api";
-import { reviewForRoute, type ReviewRoute } from "./review";
+import { reviewForRoute, reviewRouteSchema, type ReviewRoute } from "./review";
+
+export function reviewApiUrl(route: ReviewRoute) {
+  const { formId, reviewId } = reviewRouteSchema.parse(route);
+  const base = new URL(getEdatixApiUrl());
+  if (base.protocol !== "https:" || base.username || base.password || base.search || base.hash) {
+    throw new Error("A trusted HTTPS review API is required.");
+  }
+  base.pathname = `${base.pathname.replace(/\/$/, "")}/forms/${formId}/draft/reviews/${reviewId}`;
+  return base.href;
+}
 
 export async function readDraftReview(route: ReviewRoute, accessToken: string) {
   try {
-    const url = `${getEdatixApiUrl()}/forms/${route.formId}/draft/reviews/${route.reviewId}`;
+    const url = reviewApiUrl(route);
     const response = await fetch(url, {
       method: "GET",
       headers: {

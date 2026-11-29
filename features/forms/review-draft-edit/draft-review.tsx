@@ -3,7 +3,7 @@ import type { Review } from "./review";
 
 type Pending = Extract<Review, { status: "pending" }>;
 
-export function DraftReview({ review }: Readonly<{ review: Review | null }>) {
+export function DraftReview({ review, children }: Readonly<React.PropsWithChildren<{ review: Review | null }>>) {
   if (!review) {
     return (
       <ErrorPage
@@ -12,7 +12,7 @@ export function DraftReview({ review }: Readonly<{ review: Review | null }>) {
       />
     );
   }
-  if (review.status === "pending") return <PendingReview review={review} />;
+  if (review.status === "pending") return <PendingReview review={review}>{children}</PendingReview>;
   const message = "version" in review
     ? `Form ${review.formId}: ${review.status} at Version ${review.version}.`
     : "Request a new review against the current draft.";
@@ -24,7 +24,7 @@ export function DraftReview({ review }: Readonly<{ review: Review | null }>) {
   );
 }
 
-function PendingReview({ review }: Readonly<{ review: Pending }>) {
+function PendingReview({ review, children }: Readonly<React.PropsWithChildren<{ review: Pending }>>) {
   return (
     <>
       <ReviewHeading review={review} />
@@ -35,7 +35,7 @@ function PendingReview({ review }: Readonly<{ review: Pending }>) {
         </pre>
       </section>
       <section><h2>Findings</h2><Findings findings={review.findings} /></section>
-      <p>This view is read-only. Opening it does not save a draft edit.</p>
+      {children ?? <p>This view is read-only. Opening it does not save a draft edit.</p>}
     </>
   );
 }
