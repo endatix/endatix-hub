@@ -37,7 +37,7 @@ function help(run:Run) {
   if (run.findings.some(f=>f.blocking)) return "Fix the blocking problem to publish.";
   if (run.check.status === "pending") return "Publishing waits until you are back online.";
   if (run.check.status === "failed") return "Run the check again before publishing.";
-  if (run.findings.some(missingReviewToken))
+  if (run.findings.some(f=>missingReviewToken(f)))
     return "Choose Review again to get a current warning before acknowledging it.";
   if (run.findings.some(f=>f.code === "export/check-incomplete" && f.requiresAck && !run.remembered?.includes(f.key))) return "Run the check again, or confirm you want to publish without it.";
   if (run.findings.some(f=>f.requiresAck && !run.remembered?.includes(f.key))) return "Confirm you reviewed the warning.";

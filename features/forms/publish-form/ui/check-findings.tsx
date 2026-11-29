@@ -68,7 +68,7 @@ export function FindingCard({group, props, isNew}: {group:FindingGroup; props:Pi
 }
 
 function Consent({group,props,skip}: {group:FindingGroup; props:Props; skip?:boolean}) {
-  const tokenMissing=group.members.some(missingReviewToken);
+  const tokenMissing=group.members.some(f=>missingReviewToken(f));
   return <label className="mt-2 flex items-start gap-2 text-[13px]"><Checkbox disabled={props.busy || tokenMissing || (!!skip && props.checking)}
     checked={group.keys.every(key=>props.reviewed.includes(key))} onCheckedChange={v=>props.acknowledge(group,v===true)}/>
     {skip ? "Publish without the export-name check" : "I reviewed this warning and want to publish anyway"}</label>;

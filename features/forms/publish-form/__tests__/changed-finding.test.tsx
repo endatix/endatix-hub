@@ -28,6 +28,53 @@ async function tab(){
   await waitFor(()=>expect(flow.snapshot()).toMatchObject({busy:false,findings:[old]}));
   return {flow,stop};
 }
+it.each(["failed","refused"] as const)("stops an early click when a mandatory check becomes %s during comparison",async status=>{
+  // Arrange
+  const checking={...report("18",old),status:"checking" as const,findings:undefined};
+  vi.mocked(api.latestCheck).mockResolvedValue(Result.success(checking));
+  vi.mocked(api.startCheck).mockResolvedValue(Result.success(checking));
+  const flow=new PublicationFlow(session()),stop=flow.open();
+  await waitFor(()=>expect(flow.snapshot()).toMatchObject({busy:false,check:{id:"18"}}));
+  const comparison=Promise.withResolvers<Awaited<ReturnType<typeof api.readComparison>>>();
+  vi.mocked(api.readComparison).mockReturnValueOnce(comparison.promise);
+  // Act
+  const sending=flow.actions.publish();
+  flow.checks.receive(Result.success({...report("18",{...old,blocking:true,requiresAck:false}),status}));
+  comparison.resolve(Result.success({publishedNumber:1,changes:[],eTag:'"7"'}));
+  await sending;
+  // Assert
+  expect(api.startPublication).not.toHaveBeenCalled();
+  stop();
+});
+it("cannot overwrite another tab's newer pair with a first click on stale content",async()=>{
+  // Arrange
+  const a=await tab(),b=await tab();
+  await a.flow.checks.observe(async()=>Result.success(report("19",changed)));
+  a.flow.actions.acknowledge(groupFindings([changed])[0],true);
+  // Act & Assert
+  b.flow.actions.acknowledge(groupFindings([old])[0],true);
+  await b.flow.actions.publish();
+  expect(api.startPublication).not.toHaveBeenCalled();
+  await a.flow.actions.publish();
+  expect(api.startPublication).toHaveBeenCalledExactlyOnceWith("16",expect.anything(),
+    expect.objectContaining({acknowledgedFindingProofs:[{key:changed.key,reviewToken:changed.reviewToken}]}));
+  a.stop();b.stop();
+});
+
+it("revokes restored consent when the first report after reload already differs",async()=>{
+  // Arrange
+  const peer=await tab();peer.flow.actions.acknowledge(groupFindings([old])[0],true);
+  vi.mocked(api.latestCheck).mockResolvedValue(Result.success(report("19",changed)));
+  vi.mocked(api.startCheck).mockResolvedValue(Result.success(report("19",changed)));
+  const reloaded=new PublicationFlow(session()),stop=reloaded.open();
+  // Act
+  await waitFor(()=>expect(reloaded.snapshot().findings).toEqual([changed]));
+  await peer.flow.actions.publish();
+  // Assert
+  expect(api.startPublication).not.toHaveBeenCalled();
+  expect(reloaded.snapshot().remembered).not.toContain(old.key);
+  stop();peer.stop();
+});
 it("does not send an obsolete warning key after another tab receives a changed report",async()=>{
   // Arrange
   const a=await tab();

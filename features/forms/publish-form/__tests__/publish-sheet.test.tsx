@@ -76,8 +76,8 @@ it("keeps an older competing operation separate from the review that was not sub
 it("keeps only equivalent member approvals after a refusal and sends the new pairs only after a tick",async()=>{
   // Arrange
   const [one,two]=warnings.map(f=>({...f,group:null}));
-  const altered={...two,reviewToken:"next/changed+member",message:"Changed format"};
-  const extra={...one,key:"extra-format",reviewToken:"next:new-member",message:"New format"};
+  const altered={...two,reviewToken:"e".repeat(64),message:"Changed format"};
+  const extra={...one,key:"extra-format",reviewToken:"d".repeat(64),message:"New format"};
   const op={...waiting,id:"23",mode:"publish" as const,status:"queued" as const};
   vi.mocked(actions.startCheck).mockResolvedValue(Result.success({...waiting,status:"checked",findings:{...report,findings:[one,two]}}));
   vi.mocked(actions.startPublication).mockResolvedValue({result:Result.success(op),stale:undefined});
@@ -175,12 +175,18 @@ it("reviews the refused creation receipt and retries its exact version with the 
   });
 });
 
-it("requires a current token and a fresh tick when reviewing a tokenless server response",async()=>{
+it.each(["check-only","synchronous"])("requires a current token and a fresh tick after a tokenless %s report",async source=>{
   // Arrange
   const previous={...warnings[0],reviewToken:undefined};
   const check={...waiting,status:"checked" as const,findings:{...report,findings:[previous]}};
-  vi.mocked(actions.startCheck).mockResolvedValueOnce(Result.success(check)).mockResolvedValueOnce(
-    Result.success({...check,findings:{...report,findings:[warnings[0]]}}));
+  if(source==="check-only"){
+    vi.mocked(actions.startCheck).mockResolvedValueOnce(Result.success(check)).mockResolvedValueOnce(
+      Result.success({...check,findings:{...report,findings:[warnings[0]]}}));
+  }else{
+    vi.mocked(actions.startCheck).mockResolvedValue(Result.success({...check,findings:report}));
+    vi.mocked(actions.readChecks).mockResolvedValueOnce(Result.success(check.findings))
+      .mockResolvedValueOnce(Result.success({...report,findings:[warnings[0]]}));
+  }
   sheet();
   // Act
   await screen.findByText(/Choose Review again to get a current warning/);

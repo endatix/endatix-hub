@@ -8,7 +8,7 @@ export function missingReviewToken(finding:FormCheckFinding) {
 export function consentValue(finding:FormCheckFinding) {
   if (finding.blocking || !finding.requiresAck) return null;
   if (finding.origin==="hub") return `local:${findingIdentity(finding)}`;
-  return finding.reviewToken ? `server:${finding.reviewToken}` : null;
+  return missingReviewToken(finding) ? null : `server:${finding.reviewToken}`;
 }
 
 // Pin the actual selection, not just its key. Storage events and later reads
@@ -30,7 +30,7 @@ export class FindingConsent {
   observe(findings:readonly FormCheckFinding[]) {
     for (const finding of findings) {
       const key=finding.key, value=consentValue(finding);
-      const previous=this.displayed.get(key);
+      const previous=this.displayed.get(key) ?? this.selected.get(key);
       if (previous && previous!==value) this.revoke(key,previous);
       if (value!==this.selected.get(key)) this.selected.delete(key);
       this.displayed.set(key,value);
@@ -59,6 +59,7 @@ export class FindingConsent {
       return;
     }
     const stored=localStorage.getItem(entry);
+    if (stored!==null && stored!==value) return;
     if (stored!==value && this.selected.has(key) && this.selected.get(key)!==stored) return;
     localStorage.setItem(entry,value);
     this.selected.set(key,value);

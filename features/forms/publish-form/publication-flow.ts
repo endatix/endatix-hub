@@ -9,7 +9,7 @@ import { rememberFirstAdmission, type FirstPublication } from "./first-publicati
 import { commitIdentity, isFormPublication, matchesAdmission, matchesReviewedDraft, publicationAnnouncement, retainsCommitReceipt, uncertainPublicationMessage } from "./publication-receipt";
 
 import { CheckRun, pendingCheck, type CheckState } from "./check-run";
-import { FindingConsent, consentValue } from "./finding-consent";
+import { FindingConsent, consentValue, missingReviewToken } from "./finding-consent";
 import { groupFindings, reviewedGroup, type FindingGroup } from "./finding-groups";
 
 export interface PublicationSession {
@@ -210,6 +210,9 @@ export class PublicationFlow {
     if (signal.aborted) return false;
     if (Result.isError(diff)) { this.fail(diff); return false; }
     if (!this.matchesDiff(diff.value)) { await this.checkHead(signal); return false; }
+    return true;
+  }
+  private stillSaved() {
     const {controller,head} = this.session;
     if (!controller.isSaved || !sameObservation(controller.savedHead,head)) {
       this.fail({message:"The draft changed. Close the sheet and review the saved draft."});
@@ -240,7 +243,10 @@ export class PublicationFlow {
     if (!await this.verifyReview(signal)) return false;
     if (skip && (!await this.observeAttempt() || !this.state.remembered?.includes(skip))) return false;
     if (!early && !this.canSubmit()) return false;
-    return !signal.aborted;
+    return !signal.aborted && this.stillSaved() && this.checkAllowsAdmission();
+  }
+  private checkAllowsAdmission() {
+    return ["checking","checked"].includes(this.state.check.status) && !this.state.findings.some(f=>f.blocking);
   }
   private async submitReview(request: StartPublicationRequest, signal: AbortSignal) {
     const {formId, head, scope} = this.session;
@@ -260,8 +266,7 @@ export class PublicationFlow {
     if (!matchesAdmission(result.value, this.session.formId, this.session.head)) return this.uncertainStart(signal);
     const first=this.session.firstReview;
     if (first) {
-      const created={id:this.session.formId,observation:{scope:this.session.scope,version:first.version}};
-      if (!rememberFirstAdmission(created,result.value)) return this.uncertainStart(signal);
+      if (!this.rememberFirstReceipt(result.value)) return this.uncertainStart(signal);
       first.settled({kind:"watch",operationId:result.value.id});
     }
     this.checks.stop();
@@ -296,8 +301,12 @@ export class PublicationFlow {
   private isWatchedPublication(view:FormPublication) {
     if (!isFormPublication(view, this.session.formId) || view.id !== this.state.watch) return false;
     if (!retainsCommitReceipt(commitIdentity(this.state.publication),view)) return false;
-    if (this.state.step !== "competing") return matchesReviewedDraft(view,this.session.head);
+    if (this.state.step !== "competing") return matchesReviewedDraft(view,this.session.head) && this.rememberFirstReceipt(view);
     return this.matchesCompetingDraft(view);
+  }
+  private rememberFirstReceipt(view:FormPublication) {
+    const first=this.session.firstReview;
+    return !first || rememberFirstAdmission({id:this.session.formId,observation:{scope:this.session.scope,version:first.version}},view);
   }
   private matchesCompetingDraft(view:FormPublication) {
     if (this.competingDraft && this.competingDraft.version !== view.draftVersion) return false;
@@ -367,6 +376,7 @@ export class PublicationFlow {
     reviewAgain:() => {
       if (!navigator.onLine || this.state.busy || this.state.watch || this.state.check.status === "checking") return;
       this.refreshCheck();
+      if (this.sync.some(f=>missingReviewToken(f))) void this.prepare(this.lifetime.signal);
     },
     setNote:(note: string) => this.update({note}),
   };
