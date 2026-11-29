@@ -130,3 +130,19 @@ it("keeps the mounted watch pinned even when tab storage is cleared",async()=>{
   expect(await readFirstPublication(created,operation.id,pin)).toMatchObject({kind:"uncertain"});
   expect(startPublication).not.toHaveBeenCalled();
 });
+
+it("remembers admission before the first contradictory poll, even if storage is cleared before retry",async()=>{
+  const admitted={...operation,status:"published" as const,outcome:"published" as const,definitionNumber:2,definitionId:"42"};
+  const different={...admitted,status:"completed" as const,definitionId:"43"};
+  vi.mocked(startPublication).mockResolvedValueOnce({stale:undefined,result:Result.success(admitted)});
+  vi.mocked(readPublication).mockResolvedValueOnce(Result.success(different)).mockResolvedValueOnce(Result.success(different))
+    .mockResolvedValueOnce(Result.success({...admitted,status:"completed"}));
+  vi.mocked(readHead).mockResolvedValue(Result.error("Cannot confirm"));
+  const pin={current:null};
+  expect(await startFirstPublication(created)).toMatchObject({kind:"watch"});
+  expect(await readFirstPublication(created,operation.id,pin)).toMatchObject({kind:"uncertain"});
+  sessionStorage.clear();
+  expect(await readFirstPublication(created,operation.id,pin)).toMatchObject({kind:"uncertain"});
+  expect(await readFirstPublication(created,operation.id,pin)).toMatchObject({kind:"live",message:"v2 was published."});
+  expect(startPublication).toHaveBeenCalledOnce();
+});

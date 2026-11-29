@@ -20,12 +20,22 @@ async function reconcile(created: CreatedDraft): Promise<FirstPublication> {
 
 export type FirstCommitPin = { current:string|null };
 
+function receiptKey(created:CreatedDraft,operationId:string) {
+  return JSON.stringify(["first-publication",created.observation.scope,created.id,created.observation.version,operationId]);
+}
+
+function seedMountedPin(created:CreatedDraft,operationId:string,pin?:FirstCommitPin) {
+  if (pin && pin.current===null) {
+    try {pin.current=sessionStorage.getItem(receiptKey(created,operationId));}
+    catch {return false;}
+  }
+  return true;
+}
+
 function consistentReceipt(created:CreatedDraft, view:FormPublication, pin?:FirstCommitPin) {
-  if (!matchesAdmission(view, created.id, created.observation)) return false;
-  if (!retainsCommitReceipt(pin?.current ?? null, view)) return false;
-  const key = JSON.stringify(["first-publication",created.observation.scope,created.id,created.observation.version,view.id]);
+  if (!matchesAdmission(view,created.id,created.observation) || !retainsCommitReceipt(pin?.current ?? null,view)) return false;
+  const key = receiptKey(created,view.id);
   try {
-    // The designer can mount after admission, and the user can revisit the operation.
     const prior = sessionStorage.getItem(key);
     if (!retainsCommitReceipt(prior,view)) return false;
     const identity = commitIdentity(view);
@@ -70,6 +80,7 @@ function refusal(view: FormPublication): FirstPublication {
 }
 
 export async function readFirstPublication(created: CreatedDraft, operationId: string,pin?:FirstCommitPin): Promise<FirstPublication> {
+  if (!seedMountedPin(created,operationId,pin)) return reconcile(created);
   const result = await readPublication(created.id, operationId, created.observation.scope).catch(() => undefined);
   if (!result || Result.isError(result)) return reconcile(created);
   const view = result.value;
