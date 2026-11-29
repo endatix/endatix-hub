@@ -21,11 +21,15 @@ export class FindingConsent {
     try {
       for (const entry of Object.keys(localStorage).filter(key=>key.startsWith(prefix))) {
         const value=localStorage.getItem(entry);
-        this.selected.set(entry.slice(prefix.length),value ?? "");
+        this.restoreEntry(entry.slice(prefix.length),value);
       }
     } catch {this.selected.clear();}
   }
   keys() {return [...this.selected.keys()];}
+  private restoreEntry(key:string,value:string|null) {
+    if (value?.startsWith("withdrawn:")) this.displayed.set(key,value.slice("withdrawn:".length));
+    else if (value) this.selected.set(key,value);
+  }
 
   observe(findings:readonly FormCheckFinding[]) {
     for (const finding of findings) {
@@ -39,7 +43,8 @@ export class FindingConsent {
   private revoke(key:string,previous:string) {
     if (this.selected.get(key)===previous) this.selected.delete(key);
     try {
-      if (localStorage.getItem(this.prefix+key)===previous) localStorage.removeItem(this.prefix+key);
+      const stored=localStorage.getItem(this.prefix+key);
+      if (stored===previous || stored===`withdrawn:${previous}`) localStorage.removeItem(this.prefix+key);
     } catch { /* Only the API can reject an obsolete pair held by another tab. */ }
   }
 
@@ -49,17 +54,22 @@ export class FindingConsent {
       return true;
     } catch {return false;}
   }
+  private withdraw(entry:string,value:string) {
+    if (localStorage.getItem(entry)!==value) return;
+    try {localStorage.setItem(entry,`withdrawn:${value}`);}
+    catch {localStorage.removeItem(entry);}
+  }
   private select(finding:FormCheckFinding,checked:boolean) {
     const value=consentValue(finding);
     if (!value) return;
     const key=finding.key, entry=this.prefix+key;
     if (!checked) {
       this.selected.delete(key);
-      if (localStorage.getItem(entry)===value) localStorage.removeItem(entry);
+      this.withdraw(entry,value);
       return;
     }
     const stored=localStorage.getItem(entry);
-    if (stored!==null && stored!==value) return;
+    if (stored!==null && stored!==value && stored!==`withdrawn:${value}`) return;
     if (stored!==value && this.selected.has(key) && this.selected.get(key)!==stored) return;
     localStorage.setItem(entry,value);
     this.selected.set(key,value);

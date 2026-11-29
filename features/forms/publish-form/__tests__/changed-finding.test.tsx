@@ -46,18 +46,55 @@ it.each(["failed","refused"] as const)("stops an early click when a mandatory ch
   expect(api.startPublication).not.toHaveBeenCalled();
   stop();
 });
-it("cannot overwrite another tab's newer pair with a first click on stale content",async()=>{
+it.each([false,true])("cannot overwrite another tab's newer pair with a first stale click (withdrawn: %s)",async withdrawn=>{
   // Arrange
   const a=await tab(),b=await tab();
   await a.flow.checks.observe(async()=>Result.success(report("19",changed)));
   a.flow.actions.acknowledge(groupFindings([changed])[0],true);
+  if (withdrawn) a.flow.actions.acknowledge(groupFindings([changed])[0],false);
   // Act & Assert
   b.flow.actions.acknowledge(groupFindings([old])[0],true);
   await b.flow.actions.publish();
   expect(api.startPublication).not.toHaveBeenCalled();
+  if (withdrawn) a.flow.actions.acknowledge(groupFindings([changed])[0],true);
   await a.flow.actions.publish();
   expect(api.startPublication).toHaveBeenCalledExactlyOnceWith("16",expect.anything(),
     expect.objectContaining({acknowledgedFindingProofs:[{key:changed.key,reviewToken:changed.reviewToken}]}));
+  a.stop();b.stop();
+});
+
+it("keeps a same-attempt mandatory blocker visible alongside refusal warnings",async()=>{
+  // Arrange
+  const {flow,stop}=await tab();
+  flow.actions.acknowledge(groupFindings([old])[0],true);
+  await flow.actions.publish();
+  flow.receive(Result.success({...queued,status:"refused",findings:report("42",changed).findings}));
+  flow.actions.acknowledge(groupFindings([changed])[0],true);
+  // Act
+  const blocker={...old,key:"mandatory",blocking:true,requiresAck:false};
+  await flow.checks.observe(async()=>Result.success({...report("18",blocker),status:"refused"}));
+  await flow.actions.publish();
+  // Assert
+  expect(flow.snapshot().findings).toContainEqual(blocker);
+  expect(api.startPublication).toHaveBeenCalledOnce();
+  stop();
+});
+
+it("does not replace a withdrawn newer token with a stale first selection",async()=>{
+  // Arrange
+  const a=await tab(),b=await tab();
+  await a.flow.checks.observe(async()=>Result.success(report("19",changed)));
+  const newer=groupFindings([changed])[0];
+  a.flow.actions.acknowledge(newer,true);
+  a.flow.actions.acknowledge(newer,false);
+  // Act
+  b.flow.actions.acknowledge(groupFindings([old])[0],true);
+  await b.flow.actions.publish();
+  // Assert: withdrawal is not consent, but the reviewed current token can be selected again.
+  expect(api.startPublication).not.toHaveBeenCalled();
+  a.flow.actions.acknowledge(newer,true);
+  await a.flow.actions.publish();
+  expect(api.startPublication).toHaveBeenCalledOnce();
   a.stop();b.stop();
 });
 

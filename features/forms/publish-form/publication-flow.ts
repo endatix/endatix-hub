@@ -115,7 +115,7 @@ export class PublicationFlow {
   private checkChanged(check:CheckState) {
     if (this.lifetime.signal.aborted || this.state.step !== "sheet") return;
     if (this.refusal && this.refusal.attempt === this.checks.attempt && check.status === "checked")
-      check = {...check, findings:this.refusal.findings};
+      check = {...check, findings:mergeFindings(check.findings,this.refusal.findings)};
     const findings = this.reviewFindings(check);
     const added = check.status === "checked" ? check.findings.filter(f=>!this.state.findings.some(previous=>previous.key===f.key) && !this.state.remembered?.includes(f.key)) : [];
     this.update({check,findings,newKeys:[...new Set([...this.state.newKeys,...added.map(f=>f.key)])]});
@@ -243,12 +243,13 @@ export class PublicationFlow {
     if (!await this.verifyReview(signal)) return false;
     if (skip && (!await this.observeAttempt() || !this.state.remembered?.includes(skip))) return false;
     if (!early && !this.canSubmit()) return false;
-    return !signal.aborted && this.stillSaved() && this.checkAllowsAdmission();
+    return !signal.aborted;
   }
   private checkAllowsAdmission() {
     return ["checking","checked"].includes(this.state.check.status) && !this.state.findings.some(f=>f.blocking);
   }
   private async submitReview(request: StartPublicationRequest, signal: AbortSignal) {
+    if (signal.aborted || !this.stillSaved() || !this.checkAllowsAdmission()) return;
     const {formId, head, scope} = this.session;
     const response = await startPublication(formId, {version:head.version,baselineToken:head.baselineToken,scope}, request).catch(() => undefined);
     if (!signal.aborted) {
