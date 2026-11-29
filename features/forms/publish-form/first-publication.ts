@@ -46,6 +46,10 @@ function consistentReceipt(created:CreatedDraft, view:FormPublication, pin?:Firs
   } catch { return false; }
 }
 
+export function rememberFirstAdmission(created:CreatedDraft,view:FormPublication) {
+  return consistentReceipt(created,view);
+}
+
 function startFailure(error: ActionError): FirstPublication | undefined {
   if (error.statusCode === 409 && error.existingId) return { kind: "watch", operationId: error.existingId };
   if (error.statusCode === 412) return { kind: "retained", message: "The draft changed. Its newer edits were not submitted." };

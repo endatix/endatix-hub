@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { FormCheckFinding } from "@/lib/endatix-api/forms/types";
-import { acknowledgedFindings, needsReview, isPublicationTerminal, mergeFindings } from "../publication-run";
+import { needsReview, isPublicationTerminal, mergeFindings } from "../publication-run";
 import { localFindings } from "../local-findings";
 
 const warning: FormCheckFinding = {
@@ -108,7 +108,7 @@ it("retains independent lint and uses the server's severity for a matching group
   const server = {...local, origin:"server" as const, severity:"warning" as const, requiresAck:true};
   const merged = mergeFindings([server],findings);
   expect(merged).toEqual([server,independent]);
-  expect(acknowledgedFindings(["seen:reference/unknown:role","reference/unknown:roles",independent.key],merged)).toEqual([independent.key]);
+  expect(needsReview(merged,["seen:reference/unknown:role","reference/unknown:roles",independent.key])).toBe(true);
   const blocker = {...server, severity:"error" as const,blocking:true,requiresAck:false};
   expect(needsReview(mergeFindings(findings,[blocker]),[server.key,independent.key])).toBe(true);
 });
@@ -126,8 +126,7 @@ it.each([false, true])("preserves unmatched binding lint separately from the sam
   expect(findings.every(f => f.requiresAck === declared && f.severity === (declared ? "warning" : "info"))).toBe(true);
   expect(findings.at(-1)?.data).toEqual({root:"missingflag",count:2});
   expect(needsReview(findings, ["reference/unknown:missingflag","reference/unknown:role-unwrapped"])).toBe(declared);
-  expect(acknowledgedFindings(findings.map(f => f.key),findings)).toEqual(declared
-    ? ["reference/unknown:missingflag","reference/unknown:role-unwrapped"] : []);
+  expect(needsReview(findings,findings.map(f=>f.key))).toBe(false);
 });
 
 it("keeps polling after published and stops at the server's final disposition", () => {

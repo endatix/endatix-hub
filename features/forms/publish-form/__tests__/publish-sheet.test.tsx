@@ -14,7 +14,8 @@ vi.mock("../publication.action", () => ({
 const head = {version:"7",jsonData:"{}",contentHash:"abc",activeNumber:2,recordsSinceSnapshot:0,hasUnpublishedChanges:true};
 const waiting:FormPublicationCheck = {id:"11",mode:"check",draftVersion:"7",formId:"12",status:"checking",requestedAt:"2026-11-28"};
 const report = {draftVersion:"7",contentHash:"abc",outcome:"warn" as const,findings:[]};
-const warnings = exportNameFindings as FormCheckFinding[];
+const warnings = (exportNameFindings as FormCheckFinding[]).map((f,i)=>({...f,reviewToken:`v3:opaque/${i}+!`}));
+const proofs = warnings.map(({key,reviewToken})=>({key,reviewToken}));
 function sheet(firstReview?: Parameters<typeof PublishDialog>[0]["firstReview"],parkedNote?:string) {
   const controller = new DraftAutosave(DraftAutosave.empty(head),{sessionId:"a",persist:vi.fn(),send:vi.fn(),change:vi.fn(),load:vi.fn(),online:()=>true});
   const reveal = vi.fn();
@@ -70,6 +71,32 @@ it("keeps an older competing operation separate from the review that was not sub
   fireEvent.click(button("Return to my review"));
   expect(run.props.resumeReview).toHaveBeenCalledWith("Only for draft 7");
   expect(actions.startPublication).toHaveBeenCalledOnce();
+});
+
+it("keeps only equivalent member approvals after a refusal and sends the new pairs only after a tick",async()=>{
+  // Arrange
+  const [one,two]=warnings.map(f=>({...f,group:null}));
+  const altered={...two,reviewToken:"next/changed+member",message:"Changed format"};
+  const extra={...one,key:"extra-format",reviewToken:"next:new-member",message:"New format"};
+  const op={...waiting,id:"23",mode:"publish" as const,status:"queued" as const};
+  vi.mocked(actions.startCheck).mockResolvedValue(Result.success({...waiting,status:"checked",findings:{...report,findings:[one,two]}}));
+  vi.mocked(actions.startPublication).mockResolvedValue({result:Result.success(op),stale:undefined});
+  sheet(undefined,"Keep note");
+  for(const checkbox of await screen.findAllByRole("checkbox")) fireEvent.click(checkbox);
+  fireEvent.click(button("Publish"));await screen.findByRole("status",{name:"Publication progress"});
+  // Act
+  vi.mocked(actions.readPublication).mockResolvedValue(Result.success({...op,status:"refused",findings:{...report,findings:[one,altered,extra]}}));
+  tick();await screen.findByText("Nothing was published yet");
+  // Assert
+  const boxes=screen.getAllByRole("checkbox");
+  expect(boxes.map(box=>box.getAttribute("aria-checked"))).toEqual(["true","false","false"]);
+  fireEvent.click(boxes[1]);fireEvent.click(boxes[2]);
+  expect(actions.startPublication).toHaveBeenCalledOnce();
+  fireEvent.click(button("Publish anyway"));
+  await waitFor(()=>expect(actions.startPublication).toHaveBeenLastCalledWith("12",expect.objectContaining({version:"7"}),{
+    note:"Keep note",partials:{policy:"keep_all"},acknowledgedFindings:[],
+    acknowledgedFindingProofs:[one,altered,extra].map(({key,reviewToken})=>({key,reviewToken})),
+  }));
 });
 
 it("stops the unanswered check indicator when the admitted publication starts committing", async () => {
@@ -132,9 +159,10 @@ it("waits for a matching admission before showing publication progress", async (
 it("reviews the refused creation receipt and retries its exact version with the individual keys", async () => {
   // Arrange
   const settled = vi.fn();
+  vi.mocked(actions.startCheck).mockResolvedValue(Result.success({...waiting,status:"checked",findings:{...report,findings:warnings}}));
   vi.mocked(actions.startPublication).mockResolvedValue({stale:undefined,result:Result.success({...waiting,mode:"publish",status:"queued",id:"22"})});
   // Act
-  sheet({version:"7",findings:warnings,settled});
+  sheet({version:"7",operationId:"21",findings:warnings,settled});
   const group = await screen.findByRole("checkbox");
   expect(button("Publish").disabled).toBe(true);
   expect(actions.startPublication).not.toHaveBeenCalled();
@@ -143,8 +171,50 @@ it("reviews the refused creation receipt and retries its exact version with the 
   // Assert
   await waitFor(() => expect(settled).toHaveBeenCalledWith({kind:"watch",operationId:"22"}));
   expect(actions.startPublication).toHaveBeenCalledExactlyOnceWith("12",{version:"7",scope:"author"},{
-    acknowledgedFindings:warnings.map(f=>f.key),partials:{policy:"keep_all"},note:undefined,
+    acknowledgedFindings:[],acknowledgedFindingProofs:proofs,partials:{policy:"keep_all"},note:undefined,
   });
+});
+
+it("requires a current token and a fresh tick when reviewing a tokenless server response",async()=>{
+  // Arrange
+  const previous={...warnings[0],reviewToken:undefined};
+  const check={...waiting,status:"checked" as const,findings:{...report,findings:[previous]}};
+  vi.mocked(actions.startCheck).mockResolvedValueOnce(Result.success(check)).mockResolvedValueOnce(
+    Result.success({...check,findings:{...report,findings:[warnings[0]]}}));
+  sheet();
+  // Act
+  await screen.findByText(/Choose Review again to get a current warning/);
+  expect(screen.getByRole("checkbox").hasAttribute("disabled")).toBe(true);
+  fireEvent.click(button("Review again"));
+  await waitFor(()=>expect(screen.getByRole("checkbox").hasAttribute("disabled")).toBe(false));
+  // Assert
+  expect(button("Publish").disabled).toBe(true);
+  fireEvent.click(screen.getByRole("checkbox"));
+  expect(button("Publish").disabled).toBe(false);
+  expect(actions.startPublication).not.toHaveBeenCalled();
+});
+
+it.each(["ordinary","creation"])("keeps a %s refusal in the open review with the note and requires another click",async path=>{
+  // Arrange
+  const first=path==="creation" ? {version:"7",operationId:"21",findings:warnings,settled:vi.fn()} : undefined;
+  const checked={...waiting,status:"checked" as const,findings:{...report,findings:warnings}};
+  const operation={...waiting,mode:"publish" as const,status:"queued" as const,id:"22"};
+  vi.mocked(actions.startCheck).mockResolvedValue(Result.success(checked));
+  vi.mocked(actions.startPublication).mockResolvedValueOnce({stale:undefined,result:Result.success(operation)});
+  const {props}=sheet(first,"Keep the changelog note");
+  fireEvent.click(await screen.findByRole("checkbox"));
+  // Act
+  fireEvent.click(button("Publish"));
+  await waitFor(()=>expect(actions.startPublication).toHaveBeenCalledOnce());
+  const revised=warnings.map(f=>({...f,message:f.message+" Affected format changed.",reviewToken:"f".repeat(64)}));
+  vi.mocked(actions.readPublication).mockResolvedValue(Result.success({...operation,status:"refused",findings:{...report,findings:revised}}));
+  await act(async()=>{tick();});
+  // Assert
+  await screen.findByText("Nothing was published yet");
+  expect(props.close).not.toHaveBeenCalled();
+  expect(screen.getByRole<HTMLTextAreaElement>("textbox",{name:"Note (optional)"}).value).toBe("Keep the changelog note");
+  expect(button("Publish anyway").disabled).toBe(true);
+  expect(actions.startPublication).toHaveBeenCalledOnce();
 });
 
 it.each([true,false])("requires explicit skip consent only for a warning-class incomplete check (blocking: %s)", async blocking => {
@@ -269,7 +339,7 @@ it("shows late group members in place, preserves the note while parked and sends
   vi.mocked(actions.startPublication).mockResolvedValue({stale:undefined,result:Result.success({...waiting,mode:"publish",id:"22",status:"queued"})});
   fireEvent.click(button("Publish"));
   await waitFor(() => expect(actions.startPublication).toHaveBeenCalledWith("12",expect.objectContaining({version:"7",scope:"author"}),{
-    partials:{policy:"keep_all"},acknowledgedFindings:warnings.map(f=>f.key),note:"Ready",
+    partials:{policy:"keep_all"},acknowledgedFindings:[],acknowledgedFindingProofs:proofs,note:"Ready",
   }));
 });
 

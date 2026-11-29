@@ -44,6 +44,7 @@ export interface DraftAcknowledgement {
 }
 
 export interface FormCheckFinding {
+  reviewToken?: string;
   group?: { key: string; title: string; affects: string[] } | null;
   key: string;
   code: string;
@@ -66,9 +67,12 @@ export interface FormCheckReport {
   findings: FormCheckFinding[];
 }
 
+export interface FindingProof { key:string; reviewToken:string }
+
 export interface StartPublicationRequest {
   partials: { policy: "keep_all" };
-  acknowledgedFindings: readonly string[];
+  acknowledgedFindings: readonly [];
+  acknowledgedFindingProofs?: readonly FindingProof[];
   note?: string;
 }
 

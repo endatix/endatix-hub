@@ -234,7 +234,7 @@ it.each([{prior:[]}, {prior:["lint:reference/unknown:role"]}, {prior:["reference
 
   expect(first.result.current.step).toBe("sheet");
   await act(() => first.result.current.publish());
-  expect(actions.startPublication).toHaveBeenCalledWith("16",expect.objectContaining({version:"7",scope:"editor-scope"}),expect.objectContaining({acknowledgedFindings:["reference/unknown:role"]}));
+  expect(actions.startPublication).toHaveBeenCalledWith("16",expect.objectContaining({version:"7",scope:"editor-scope"}),expect.objectContaining({acknowledgedFindings:[],acknowledgedFindingProofs:[]}));
   expect(actions.startPublication).toHaveBeenCalledOnce();
   first.unmount();
   const reopened = await openRun(editor);
@@ -245,7 +245,7 @@ it("does not pre-ack a newly required server root; merges the refused finding be
   const editor = referenceDraft(false);
   localStorage.setItem("publication-checks:16", JSON.stringify(["seen:lint:reference/unknown:role","reference/unknown:other"]));
   const {result} = await openRun(editor);
-  const server: FormCheckFinding = {...editor.local[0], origin:"server", severity:"warning",requiresAck:true,message:"Server requires review"};
+  const server: FormCheckFinding = {...editor.local[0], origin:"server", severity:"warning",requiresAck:true,message:"Server requires review",reviewToken:"d".repeat(64)};
   vi.mocked(actions.startPublication).mockResolvedValue({result:Result.success(queued),stale:undefined});
   vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success({...queued, status:"refused",
     findings:{contentHash:head.contentHash,draftVersion:head.version,outcome:"warn",findings:[server]}}));
@@ -259,7 +259,7 @@ it("does not pre-ack a newly required server root; merges the refused finding be
   expect(result.current.step).toBe("sheet");
   act(() => result.current.acknowledge(groupFindings(result.current.findings)[0],true));
   await act(() => result.current.publish());
-  expect(actions.startPublication).toHaveBeenLastCalledWith("16",expect.objectContaining({version:"7",scope:"editor-scope"}),expect.objectContaining({acknowledgedFindings:["reference/unknown:role"]}));
+  expect(actions.startPublication).toHaveBeenLastCalledWith("16",expect.objectContaining({version:"7",scope:"editor-scope"}),expect.objectContaining({acknowledgedFindings:[],acknowledgedFindingProofs:[{key:server.key,reviewToken:server.reviewToken}]}));
 });
 
 it.each(['"7"', '"8"'])("discards the cancelled publish comparison %s even after reopening", async eTag => {

@@ -31,7 +31,8 @@ export class FormPublications {
     const request = versionedFormRequest(formId, version);
     if (!request.success) return request;
     const { path, options } = request.data;
-    return this.api.post(`${path}/publications`, body, options);
+    const {partials,note,acknowledgedFindingProofs}=body;
+    return this.api.post(`${path}/publications`, {partials,acknowledgedFindings:[],acknowledgedFindingProofs,note}, options);
   }
 
   async get(

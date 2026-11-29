@@ -19,30 +19,11 @@ export function needsReview(findings:FormCheckFinding[], receipt:readonly string
 }
 
 export function reviewStorageKey(scope:string, head:DraftObservation) {
-  return `publication-checks:v5:${JSON.stringify([scope,head.version,head.baselineToken ?? null])}:`;
-}
-
-export function rememberedKeys(key: string): string[] | null {
-  try {
-    const keys=Object.keys(localStorage)
-      .filter(entry => entry.startsWith(key))
-      .map(entry => JSON.parse(entry.slice(key.length))[0]).filter(id=>typeof id==="string");
-    return persistentReviews([...new Set<string>(keys)]);
-  } catch {
-    return null;
-  }
+  return `publication-checks:v6:${JSON.stringify([scope,head.version,head.baselineToken ?? null])}:`;
 }
 
 export function persistentReviews(keys:readonly string[]) {
   return keys.filter(key => !key.startsWith("export/check-incomplete:"));
-}
-
-export function acknowledgedFindings(remembered: string[], findings: FormCheckFinding[]) {
-  const required = new Set(findings.filter(f => f.requiresAck && !f.blocking).map(f => f.key));
-  return remembered.filter(key => {
-    if (key.startsWith("seen:") || key.startsWith("lint:reference/unknown:")) return false;
-    return required.has(key);
-  });
 }
 
 export function findingIdentity(finding: FormCheckFinding) {

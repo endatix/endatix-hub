@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CircleCheck, LocateFixed } from "lucide-react";
 import type { QuestionLink } from "../finding-question";
+import { missingReviewToken } from "../finding-consent";
 import { useReviewDisclosure } from "./review-disclosure";
 import { authoredFindingLocation, findingDetail, groupFindings, possibleExportFormats, reviewHeading, type FindingGroup } from "../finding-groups";
 
@@ -67,7 +68,8 @@ export function FindingCard({group, props, isNew}: {group:FindingGroup; props:Pi
 }
 
 function Consent({group,props,skip}: {group:FindingGroup; props:Props; skip?:boolean}) {
-  return <label className="mt-2 flex items-start gap-2 text-[13px]"><Checkbox disabled={props.busy || (!!skip && props.checking)}
+  const tokenMissing=group.members.some(missingReviewToken);
+  return <label className="mt-2 flex items-start gap-2 text-[13px]"><Checkbox disabled={props.busy || tokenMissing || (!!skip && props.checking)}
     checked={group.keys.every(key=>props.reviewed.includes(key))} onCheckedChange={v=>props.acknowledge(group,v===true)}/>
     {skip ? "Publish without the export-name check" : "I reviewed this warning and want to publish anyway"}</label>;
 }

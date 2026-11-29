@@ -43,7 +43,8 @@ const queued = {
 };
 const publish = {
   partials: { policy: "keep_all" },
-  acknowledgedFindings: ["name:page"],
+  acknowledgedFindings: [],
+  acknowledgedFindingProofs: [{key:"name:page",reviewToken:"v3/Case:δ+=!"}],
   note: "Approved",
 } as const;
 

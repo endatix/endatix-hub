@@ -4,11 +4,11 @@ import { Button } from "@/components/ui/button";
 import { usePollWhileVisible } from "@/lib/hooks/use-poll-while-visible";
 import { isFormVersion } from "@/lib/utils/type-validators";
 import { readFirstPublication, type CreatedDraft, type FirstPublication } from "../first-publication";
-import type { FormCheckFinding } from "@/lib/endatix-api/forms/types";
+import type { PublicationSession } from "../publication-flow";
 import { toast } from "@/components/ui/toast";
 import { Sheet, SheetContent, SheetTitle, SheetHeader, SheetDescription } from "@/components/ui/sheet";
 
-export interface FirstReview { version: string; findings: FormCheckFinding[]; settled(result: FirstPublication): void }
+export type FirstReview = NonNullable<PublicationSession["firstReview"]>;
 
 export function useFirstPublicationReceipt() {
   const params = useSearchParams();
@@ -35,7 +35,7 @@ interface Props {
   refresh(): Promise<void>;
 }
 
-function useFirstPublicationStatus({created, operationId, refresh}: Props) {
+function useFirstPublicationStatus({created, operationId, refresh, open}: Props) {
   const [status, setStatus] = useState<FirstPublication>(operationId ? { kind: "watch", operationId } :
     {kind:"review", message:"Review the findings before publishing.", findings:[]});
   const pin = useRef<string | null>(null);
@@ -45,7 +45,7 @@ function useFirstPublicationStatus({created, operationId, refresh}: Props) {
     setStatus(next);
     if (next.kind === "live") void refresh().catch(() => {});
   };
-  usePollWhileVisible(watching ? operationId : null, read, receive);
+  usePollWhileVisible(watching && open ? operationId : null, read, receive);
   return { status, retry: () => operationId && setStatus({kind:"watch",operationId}) };
 }
 
@@ -72,7 +72,7 @@ export function FirstPublicationNotice(props: Props) {
     {status.kind === "watch" ? "Checking first publication…" : status.message}
     {status.kind === "uncertain" && <Button onClick={retry}>Check progress</Button>}
     {status.kind === "review" && (version === savedVersion
-      ? <Button disabled={disabled} onClick={() => void review({ version, findings: status.findings, settled })}>Review warnings</Button>
+      ? <Button disabled={disabled} onClick={() => void review({ version, operationId:props.operationId, findings: status.findings, settled })}>Review warnings</Button>
       : "The draft changed. These warnings cannot publish the newer edits.")}
     <Button variant="ghost" onClick={dismissReceipt}>Dismiss</Button>
   </span></SheetContent></Sheet></>;

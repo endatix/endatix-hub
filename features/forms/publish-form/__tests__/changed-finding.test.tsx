@@ -10,8 +10,8 @@ import {head,queued,session} from "./publication-fixture";
 vi.mock("../publication.action",()=>({readChecks:vi.fn(),readComparison:vi.fn(),startPublication:vi.fn(),
   latestCheck:vi.fn(),startCheck:vi.fn(),readHead:vi.fn()}));
 const old:FormCheckFinding={key:"export/key",code:"export/name-collision",origin:"server",severity:"warning",
-  blocking:false,requiresAck:true,message:"Original explanation",path:{}};
-const changed={...old,message:"Changed explanation"};
+  blocking:false,requiresAck:true,message:"Original explanation",reviewToken:"a".repeat(64),path:{}};
+const changed={...old,message:"Changed explanation",reviewToken:"b".repeat(64)};
 function report(id:string,finding:FormCheckFinding):FormPublicationCheck {
   return {...queued,id,mode:"check",status:"checked",findings:{draftVersion:head.version,contentHash:head.contentHash,outcome:"warn",findings:[finding]}};
 }
@@ -74,6 +74,42 @@ it("keeps a delayed old report and its checkbox from writing over the new review
     acknowledge(b.flow,old,false);
     await a.flow.actions.publish();
     expect(api.startPublication).toHaveBeenCalledExactlyOnceWith("16",expect.anything(),
-      expect.objectContaining({acknowledgedFindings:[changed.key]}));
+      expect.objectContaining({acknowledgedFindings:[],acknowledgedFindingProofs:[{key:changed.key,reviewToken:changed.reviewToken}]}));
   } finally {a.stop();b.stop();}
+});
+
+it("rechecks the same report ID without granting the replacement token to a prior selection",async()=>{
+  // Arrange
+  const {flow,stop}=await tab();
+  const approve=(f:FormCheckFinding)=>flow.actions.acknowledge(groupFindings([f])[0],true);
+  approve(old);
+  // Act: another first read completes out of order, then a fresh read returns the same ID.
+  const delayed=Promise.withResolvers<Awaited<ReturnType<typeof api.latestCheck>>>();
+  const earlier=flow.checks.observe(()=>delayed.promise);
+  await flow.checks.observe(async()=>Result.success(report("18",changed)));
+  delayed.resolve(Result.success(report("17",old)));await earlier;
+  await flow.checks.observe(async()=>Result.success(report("18",changed)));
+  // Assert
+  approve(old);await flow.actions.publish();
+  expect(api.startPublication).not.toHaveBeenCalled();
+  approve(changed);await flow.actions.publish();
+  expect(api.startPublication).toHaveBeenCalledExactlyOnceWith("16",expect.anything(),
+    expect.objectContaining({acknowledgedFindings:[],acknowledgedFindingProofs:[{key:changed.key,reviewToken:changed.reviewToken}]}));
+  stop();
+});
+
+it.each([false,true])("never acquires a replacement proof through a failed storage write (reload: %s)",async reload=>{
+  // Arrange
+  const a=await tab();a.flow.actions.acknowledge(groupFindings([old])[0],true);
+  const b=await tab();
+  vi.spyOn(Storage.prototype,"setItem").mockImplementation(()=>{throw new DOMException("Full","QuotaExceededError");});
+  // Act
+  await a.flow.checks.observe(async()=>Result.success(report("19",changed)));
+  a.flow.actions.acknowledge(groupFindings([changed])[0],true);
+  await a.flow.actions.publish();
+  const candidate=reload?await tab():b;
+  await candidate.flow.actions.publish();
+  // Assert
+  expect(api.startPublication).not.toHaveBeenCalled();
+  candidate.stop();a.stop();b.stop();
 });
