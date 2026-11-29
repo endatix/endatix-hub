@@ -109,7 +109,8 @@ it.each([["published", 10], ["unchanged", 3]] as const)(
     expect(screen.queryByText(/v\d+ live/i)).toBeNull();
     vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success({...queued, status:"completed", outcome, definitionNumber,definitionId:"123"}));
     tick();
-    await waitFor(() => expect(props.published).toHaveBeenCalledWith(expect.objectContaining({definitionNumber})));
+    await waitFor(() => expect(props.published).toHaveBeenCalledWith(
+      outcome==="unchanged" ? `No new version · draft matched v${definitionNumber}` : `Published v${definitionNumber}`));
   },
 );
 

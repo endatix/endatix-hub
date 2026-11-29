@@ -1,12 +1,12 @@
 import type { VersionedDraftComparison, FormCheckFinding, FormDraft, FormPublication, StartPublicationRequest } from "@/lib/endatix-api/forms/types";
 import { Result, toActionFailure, type ResultType } from "@/lib/result";
 import type { DraftAutosave } from "@/lib/survey-features/draft-autosave/controller";
-import { needsReview, acknowledgedFindings, persistentReviews, isPublicationTerminal, mergeFindings, refreshAfterPublication, rememberKeys, rememberedKeys, reviewStorageKey } from "./publication-run";
+import { needsReview, acknowledgedFindings, confirmedReviews, findingIdentity, persistentReviews, isPublicationTerminal, mergeFindings, refreshAfterPublication, recordReview, rememberedKeys, reviewStorageKey } from "./publication-run";
 import { readChecks, readComparison, readHead, readPublication, startPublication } from "./publication.action";
 import { accessInterruption, lostAdmissionResponse, pollInterruption, type PublicationInterruption } from "./publication-interruption";
 import { sameObservation, type DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import { startFirstPublication, type FirstPublication } from "./first-publication";
-import { isFormPublication, matchesAdmission, matchesReviewedDraft, retainsCommitReceipt, uncertainPublicationMessage } from "./publication-receipt";
+import { commitIdentity, isFormPublication, matchesAdmission, matchesReviewedDraft, publicationAnnouncement, retainsCommitReceipt, uncertainPublicationMessage } from "./publication-receipt";
 
 import { CheckRun, pendingCheck, type CheckState } from "./check-run";
 import { groupFindings, reviewedGroup, type FindingGroup } from "./finding-groups";
@@ -20,7 +20,7 @@ export interface PublicationSession {
   head: FormDraft;
   local: FormCheckFinding[];
   close(): void;
-  published(view:FormPublication):void;
+  published(label:string):void;
   interrupt(reason: PublicationInterruption): void;
 }
 
@@ -43,6 +43,7 @@ export class PublicationFlow {
   readonly reviewKey:string;
   private sync:FormCheckFinding[] = [];
   private competingDraft?:DraftObservation;
+  private readonly skipped = new Map<string,string>();
   private refusal?: {attempt?: string; findings: FormCheckFinding[]};
   constructor(private readonly session: PublicationSession) {
     const {formId,head,scope} = session;
@@ -67,7 +68,13 @@ export class PublicationFlow {
   };
   private update(fields: Partial<FlowState>) {
     this.state = { ...this.state, ...fields };
+    if (fields.findings) this.state.remembered = this.confirmed();
     this.listeners.forEach(listener => listener());
+  }
+  private confirmed(keys=this.state.remembered ?? []) {
+    const currentSkips = this.state.findings.filter(f=>this.skipped.has(f.key) && this.skipped.get(f.key)===findingIdentity(f));
+    const regular = confirmedReviews(this.reviewKey,persistentReviews(keys),this.state.findings);
+    return [...regular,...currentSkips.map(f=>f.key).filter(key=>keys.includes(key))];
   }
   open() {
     const lifetime = new AbortController();
@@ -89,11 +96,8 @@ export class PublicationFlow {
     return () => { lifetime.abort(); this.checks.stop(); };
   }
   private readonly reviewStorageChanged = (event:StorageEvent) => {
-    if (event.key!==this.reviewKey && event.key!==null) return;
-    const stored = new Set(rememberedKeys(this.reviewKey));
-    const retained = this.state.remembered?.filter(key=>stored.has(key) ||
-      (event.newValue!==null && key.startsWith("export/check-incomplete:")));
-    this.update({remembered:retained ?? []});
+    if (event.key!==null && !event.key.startsWith(this.reviewKey)) return;
+    this.update({remembered:event.key===null ? [] : this.confirmed()});
   };
   private async observeAttempt() {
     const prior = this.checks.attempt;
@@ -168,10 +172,17 @@ export class PublicationFlow {
     if (this.lifetime.signal.aborted || this.state.step!=="sheet") return;
     const current = groupFindings(this.state.findings).find(f=>f.id===group.id);
     if (!current || current.blocking) return;
-    const seen = {...current,keys:current.keys.filter(key=>group.keys.includes(key))};
-    const keys = reviewedGroup(this.state.remembered ?? [],seen,checked);
-    rememberKeys(this.reviewKey, keys);
+    const displayed = new Set(group.members.map(f=>findingIdentity(f)));
+    const members = current.members.filter(f=>current.keys.includes(f.key) && displayed.has(findingIdentity(f)));
+    const seen = {...current,keys:members.map(f=>f.key)};
+    const persisted = recordReview(this.reviewKey, members, checked);
+    for (const member of members.filter(f=>f.key.startsWith("export/check-incomplete:"))) {
+      if (checked) this.skipped.set(member.key,findingIdentity(member));
+      else this.skipped.delete(member.key);
+    }
+    const keys = this.confirmed(reviewedGroup(this.state.remembered ?? [],seen,checked));
     this.update({remembered:keys, newKeys:this.state.newKeys.filter(key=>!keys.includes(key))});
+    if (!persisted) this.fail({message:"Could not save your review on this device. Check browser storage and review again."});
   }
   private canSubmit() {
     const {check,findings,remembered,diff,error,conflict} = this.state;
@@ -193,10 +204,14 @@ export class PublicationFlow {
   private async start() {
     const {signal} = this.lifetime;
     if (signal.aborted || !this.readyToStart()) return;
+    const reviewedFindings = this.state.findings;
     this.update({busy:true,error:""});
     try {
       if (!await this.verifyConsent(signal)) return;
-      const acknowledged = acknowledgedFindings(this.state.remembered ?? [], this.state.findings);
+      const confirmed = this.confirmed();
+      this.update({remembered:confirmed});
+      if (needsReview(reviewedFindings,confirmed)) return;
+      const acknowledged = acknowledgedFindings(confirmed, this.state.findings);
       this.update({starting:true});
       const request = { partials:{policy:"keep_all" as const}, note:this.state.note.trim() || undefined, acknowledgedFindings:acknowledged };
       await this.submitReview(request,signal);
@@ -261,7 +276,7 @@ export class PublicationFlow {
   };
   private isWatchedPublication(view:FormPublication) {
     if (!isFormPublication(view, this.session.formId) || view.id !== this.state.watch) return false;
-    if (!retainsCommitReceipt(this.state.publication,view)) return false;
+    if (!retainsCommitReceipt(commitIdentity(this.state.publication),view)) return false;
     if (this.state.step !== "competing") return matchesReviewedDraft(view,this.session.head);
     return this.matchesCompetingDraft(view);
   }
@@ -294,12 +309,16 @@ export class PublicationFlow {
       await this.session.controller.refreshPublishedHead(head.value);
       if (signal.aborted) return;
       this.update({observedVersion:head.value.version});
-      if (this.state.step === "publish" && this.state.publication?.status === "completed") {
-        this.session.published(this.state.publication);
-        this.close();
-      }
+      if (this.state.step === "publish" && this.state.publication?.status === "completed")
+        await this.announce(this.state.publication, head.value, signal);
     } catch { if (!signal.aborted) this.update({error:"Could not refresh the designer’s draft."}); }
     finally { if (!signal.aborted) this.update({busy:false}); }
+  }
+  private async announce(view:FormPublication,head:FormDraft,signal:AbortSignal) {
+    const label=await publicationAnnouncement(view,this.session.scope,head.activeNumber);
+    if (signal.aborted) return;
+    this.session.published(label);
+    this.close();
   }
   private refreshError(signal:AbortSignal,error:{message:string;errorCode?:string;statusCode?:number}) {
     if (!signal.aborted) this.fail(error);

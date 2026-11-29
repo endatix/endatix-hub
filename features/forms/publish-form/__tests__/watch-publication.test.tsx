@@ -1,13 +1,13 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { Result } from "@/lib/result";
-import { DraftAutosave } from "@/lib/survey-features/draft-autosave/controller";
-import type { FormCheckFinding, FormDraft, FormPublication } from "@/lib/endatix-api/forms/types";
+import type { FormCheckFinding, FormPublication } from "@/lib/endatix-api/forms/types";
+import {head,queued,completed,session} from "./publication-fixture";
 import * as actions from "../publication.action";
 import { usePublication } from "../use-publication";
 import { groupFindings } from "../finding-groups";
 import { localFindings } from "../local-findings";
-import {reviewStorageKey} from "../publication-run";
+import {recordReview,reviewStorageKey} from "../publication-run";
 
 vi.mock("../publication.action", () => ({
   latestCheck:vi.fn(), startCheck:vi.fn(), readCheck:vi.fn(),
@@ -17,48 +17,6 @@ vi.mock("../publication.action", () => ({
   startPublication: vi.fn(),
   readHead: vi.fn(),
 }));
-
-const head: FormDraft = {
-  version: "7",
-  contentHash: "draft-hash",
-  jsonData: "{}",
-  activeNumber: 1,
-  recordsSinceSnapshot: 0,
-  hasUnpublishedChanges: true,
-};
-const queued: FormPublication = {
-  id: "42",
-  formId: "16",
-  draftVersion: "7",
-  status: "queued",
-  requestedAt: "2026-10-01T00:00:00Z",
-};
-const completed: FormPublication = {
-  ...queued,status:"completed",
-  definitionNumber: 2,
-  definitionId:"123",
-  outcome:"published",
-};
-
-function session(local:FormCheckFinding[] = [], savedHead = head) {
-  const controller = new DraftAutosave(DraftAutosave.empty(savedHead), {
-    persist: vi.fn(),
-    send: vi.fn(),
-    change: vi.fn(),
-    load: vi.fn(),
-    online: () => true,
-    sessionId: "session",
-  });
-  return {
-    controller,
-    scope:"editor-scope",
-    head: savedHead,
-    formId: "16",
-    local,
-    published:vi.fn(),close: vi.fn(),
-    interrupt: vi.fn(),
-  };
-}
 
 beforeEach(() => {
   localStorage.clear();
@@ -152,8 +110,9 @@ it("revokes in-memory consent on a storage change without granting unseen keys",
   const group=groupFindings(hook.result.current.findings)[0];
   act(()=>hook.result.current.acknowledge(group,true));
   // Act: another tab replaces its record for the same editor and reviewed draft.
-  localStorage.setItem(key,JSON.stringify(["another-finding"]));
-  act(()=>window.dispatchEvent(new StorageEvent("storage",{key,newValue:localStorage.getItem(key)})));
+  recordReview(key,group.members,false);
+  recordReview(key,[{...group.members[0],key:"another-finding"}],true);
+  act(()=>window.dispatchEvent(new StorageEvent("storage",{key:key+group.keys[0],newValue:null})));
   // Assert
   expect(hook.result.current.remembered).toEqual([]);
   await act(()=>hook.result.current.publish());
@@ -171,6 +130,48 @@ it("pins the explicitly watched competing draft after its first valid read",asyn
   await act(()=>hook.result.current.retry());
   expect(editor.interrupt).toHaveBeenCalledWith(expect.objectContaining({reason:"unavailable",publicationId:"42"}));
   expect(editor.published).not.toHaveBeenCalled();expect(actions.startPublication).toHaveBeenCalledOnce();
+});
+
+it("does not regrant a revoked finding when another tab checks a different finding",async()=>{
+  const x=referenceDraft(true).local[0],y={...x,key:"another-warning"};
+  const editor=session([x,y]);
+  localStorage.setItem(`publication-checks:v3:${JSON.stringify([editor.scope,head.version,null])}`,JSON.stringify([x.key,y.key]));
+  const a=await openRun(editor);
+  const [gx,gy]=groupFindings(editor.local);
+  expect(a.result.current.remembered).not.toContain(y.key);
+  act(()=>a.result.current.acknowledge(gx,true));
+  const b=await openRun(editor);
+  expect(b.result.current.remembered).toContain(x.key);
+  act(()=>a.result.current.acknowledge(gx,false));
+  act(()=>b.result.current.acknowledge(gy,true)); // No storage event delivered to B.
+  expect(b.result.current.remembered).toEqual([y.key]);
+  expect((await openRun(editor)).result.current.remembered).toEqual([y.key]);
+  await act(()=>b.result.current.publish());
+  expect(actions.startPublication).not.toHaveBeenCalled();
+});
+
+it("rechecks each durable finding after asynchronous comparison and before sending",async()=>{
+  const editor=referenceDraft(true),a=await openRun(editor),group=groupFindings(editor.local)[0];
+  act(()=>a.result.current.acknowledge(group,true));
+  const b=await openRun(editor);
+  const compare=Promise.withResolvers<Awaited<ReturnType<typeof actions.readComparison>>>();
+  vi.mocked(actions.readComparison).mockReturnValueOnce(compare.promise);
+  let pending!:Promise<void>;
+  act(()=>{pending=b.result.current.publish();});
+  act(()=>a.result.current.acknowledge(group,false));
+  await act(async()=>{compare.resolve(Result.success({publishedNumber:1,changes:[],eTag:'"7"'}));await pending;});
+  expect(b.result.current.remembered).not.toContain(group.keys[0]);
+  expect(actions.startPublication).not.toHaveBeenCalled();
+});
+
+it("requires fresh review when a finding changes under the same key",async()=>{
+  const editor=referenceDraft(true),first=await openRun(editor),group=groupFindings(editor.local)[0];
+  act(()=>first.result.current.acknowledge(group,true));first.unmount();
+  const changed=session([{...editor.local[0],message:"A different reference needs review."}]);
+  const second=await openRun(changed);
+  expect(second.result.current.remembered).not.toContain(group.keys[0]);
+  await act(()=>second.result.current.publish());
+  expect(actions.startPublication).not.toHaveBeenCalled();
 });
 
 it.each([

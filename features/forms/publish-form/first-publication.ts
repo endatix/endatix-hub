@@ -1,7 +1,7 @@
 import { Result, type Error as ActionError } from "@/lib/result";
 import type { FormCheckFinding, FormPublication, StartPublicationRequest } from "@/lib/endatix-api/forms/types";
 import { readPublication, startPublication } from "./publication.action";
-import { isFormPublication, matchesAdmission, uncertainPublicationMessage } from "./publication-receipt";
+import { commitIdentity, matchesAdmission, retainsCommitReceipt, uncertainPublicationMessage } from "./publication-receipt";
 
 export interface CreatedDraft {
   id: string;
@@ -16,6 +16,24 @@ export type FirstPublication =
 
 async function reconcile(created: CreatedDraft): Promise<FirstPublication> {
   return { kind: "uncertain", message: await uncertainPublicationMessage(created.id, created.observation.scope) };
+}
+
+export type FirstCommitPin = { current:string|null };
+
+function consistentReceipt(created:CreatedDraft, view:FormPublication, pin?:FirstCommitPin) {
+  if (!matchesAdmission(view, created.id, created.observation)) return false;
+  if (!retainsCommitReceipt(pin?.current ?? null, view)) return false;
+  const key = JSON.stringify(["first-publication",created.observation.scope,created.id,created.observation.version,view.id]);
+  try {
+    // The designer can mount after admission, and the user can revisit the operation.
+    const prior = sessionStorage.getItem(key);
+    if (!retainsCommitReceipt(prior,view)) return false;
+    const identity = commitIdentity(view);
+    if (identity === null) return true;
+    if (pin) pin.current=identity;
+    if (prior === null) sessionStorage.setItem(key,identity);
+    return true;
+  } catch { return false; }
 }
 
 function startFailure(error: ActionError): FirstPublication | undefined {
@@ -34,7 +52,7 @@ export async function startFirstPublication(created: CreatedDraft, request: Star
     const { result, stale } = await startPublication(created.id, created.observation, request);
     if (stale) return { kind: "retained", message: "The draft changed. Its newer edits were not submitted." };
     if (Result.isError(result)) return startFailure(result) ?? reconcile(created);
-    if (matchesAdmission(result.value, created.id, created.observation))
+    if (consistentReceipt(created,result.value))
       return { kind: "watch", operationId: result.value.id };
   } catch {
     // A lost admission response can follow a successful commit. Only read from here.
@@ -51,11 +69,11 @@ function refusal(view: FormPublication): FirstPublication {
   return { kind: "retained", message: view.failureReason ?? "Publication was refused. Your draft was kept." };
 }
 
-export async function readFirstPublication(created: CreatedDraft, operationId: string): Promise<FirstPublication> {
+export async function readFirstPublication(created: CreatedDraft, operationId: string,pin?:FirstCommitPin): Promise<FirstPublication> {
   const result = await readPublication(created.id, operationId, created.observation.scope).catch(() => undefined);
   if (!result || Result.isError(result)) return reconcile(created);
   const view = result.value;
-  if (!isFormPublication(view, created.id) || view.draftVersion !== created.observation.version || view.id !== operationId)
+  if (view?.id !== operationId || !consistentReceipt(created,view,pin))
     return reconcile(created);
   if (view.status === "refused") return refusal(view);
   if (view.status === "failed" || view.status === "completed") return finished(view);

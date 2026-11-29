@@ -14,13 +14,12 @@ import { useEditorChecks } from "../editor-checks";
 import { useQuestionLink, type QuestionLink } from "../finding-question";
 import { checkedDraft } from "../checked-draft";
 import { useReviewReturn } from "../use-review-return";
-import { reviewStorageKey, rememberKeys } from "../publication-run";
+import { reviewStorageKey, clearReviews } from "../publication-run";
 import type { PublicationInterruption } from "../publication-interruption";
 import { DraftAccessAction } from "../../edit-draft/draft-status";
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/ui/toast";
-import type { FormPublication } from "@/lib/endatix-api/forms/types";
 import { formRoutes } from "@/lib/routes/form-routes";
 import { FirstPublicationNotice, dismissReceipt, useFirstPublicationReceipt, type FirstReview } from "./first-publication-notice";
 import { readHead } from "../publication.action";
@@ -78,7 +77,7 @@ function usePublishControl(draft: Draft, presets: Props["presets"], dirty:boolea
     try {
       const next = await read(firstReview,note);
       if (typeof next==="string") return next;
-      if (note !== undefined) rememberKeys(reviewStorageKey(draft.scope,next.head), []);
+      if (note !== undefined) clearReviews(reviewStorageKey(draft.scope,next.head));
       setSnapshot(previous=>({...next,generation:(previous?.generation ?? 0)+1}));
     } catch { return "Could not check the draft. Try again."; }
     finally { setBusy(false); }
@@ -158,15 +157,14 @@ function FirstOrNormalTrigger({formId,draft,control,trigger}: {
     if (Result.isSuccess(head) && (head.value.activeNumber !== saved.activeNumber || head.value.version !== saved.version))
       await draft.controller.refreshPublishedHead(head.value);
   }
-  return <FirstPublicationNotice open={!control.snapshot} key={receipt.operationId} created={{id:formId,observation:{version:receipt.version,scope:draft.scope}}}
+  return <FirstPublicationNotice open={!control.snapshot} key={JSON.stringify([draft.scope,receipt.version,receipt.operationId])} created={{id:formId,observation:{version:receipt.version,scope:draft.scope}}}
     operationId={receipt.operationId} savedVersion={draft.view.head.version} review={control.open}
     disabled={control.busy || !!trigger.reason} refresh={refresh}/>;
 }
 
 function usePublishedNotice(formId: string) {
   const router = useRouter();
-  return (view: FormPublication) => {
-    const label = view.outcome==="unchanged" ? `No new version · draft matched v${view.definitionNumber}` : `v${view.definitionNumber} is live`;
+  return (label:string) => {
     toast.success({title:<span role="status">{label}</span>,action:{label:"View",onClick:()=>router.push(formRoutes.overview(formId))}});
   };
 }

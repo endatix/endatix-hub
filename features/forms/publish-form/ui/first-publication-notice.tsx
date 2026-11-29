@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { usePollWhileVisible } from "@/lib/hooks/use-poll-while-visible";
@@ -38,7 +38,8 @@ interface Props {
 function useFirstPublicationStatus({created, operationId, refresh}: Props) {
   const [status, setStatus] = useState<FirstPublication>(operationId ? { kind: "watch", operationId } :
     {kind:"review", message:"Review the findings before publishing.", findings:[]});
-  const read = () => operationId ? readFirstPublication(created, operationId) : Promise.resolve(status);
+  const pin = useRef<string | null>(null);
+  const read = () => operationId ? readFirstPublication(created, operationId, pin) : Promise.resolve(status);
   const watching = status.kind === "watch";
   const receive = (next: FirstPublication) => {
     setStatus(next);

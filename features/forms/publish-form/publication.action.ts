@@ -63,6 +63,12 @@ export async function readHead(formId: string,scope:string) {
   );
 }
 
+export async function readLiveDefinition(formId:string, scope:string) {
+  return toResult(await reviewedRequest(formId,scope,forms=>forms.get(formId)), {
+    ...errors, mapData:form=>({id:form.activeDefinitionId,number:form.activeNumber}),
+  });
+}
+
 export async function startPublication(
   formId: string,
   reviewed: DraftObservation & {scope:string},

@@ -2,7 +2,7 @@ import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation
 import { publicationStatuses, type FormPublication } from "@/lib/endatix-api/forms/types";
 import { Result } from "@/lib/result";
 import { isFormVersion, validateEndatixId } from "@/lib/utils/type-validators";
-import { readHead } from "./publication.action";
+import { readHead, readLiveDefinition } from "./publication.action";
 
 function hasCommitReceipt(view: FormPublication) {
   return (view.outcome === "published" || view.outcome === "unchanged") &&
@@ -31,10 +31,24 @@ export function matchesAdmission(view: FormPublication, formId: string, reviewed
   return isFormPublication(view, formId) && matchesReviewedDraft(view, reviewed);
 }
 
-export function retainsCommitReceipt(previous: FormPublication | undefined, next: FormPublication) {
-  if (!previous?.outcome) return true;
-  return next.outcome === previous.outcome && next.definitionId === previous.definitionId &&
-    next.definitionNumber === previous.definitionNumber;
+type CommitIdentity = Pick<FormPublication,"definitionId"|"definitionNumber"|"outcome">;
+
+export function commitIdentity(view?:CommitIdentity) {
+  return view?.outcome ? JSON.stringify([view.definitionId,view.definitionNumber,view.outcome]) : null;
+}
+
+export function retainsCommitReceipt(previous: string | null, next: FormPublication) {
+  return previous===null || previous===commitIdentity(next);
+}
+
+export async function publicationAnnouncement(view:FormPublication, scope:string, activeNumber?:number|null) {
+  if (view.outcome==="unchanged") return `No new version · draft matched v${view.definitionNumber}`;
+  if (view.definitionNumber===activeNumber) {
+    const live = await readLiveDefinition(view.formId,scope).catch(()=>undefined);
+    if (live && Result.isSuccess(live) && live.value.id===view.definitionId && live.value.number===view.definitionNumber)
+      return `v${view.definitionNumber} is live`;
+  }
+  return `Published v${view.definitionNumber}`;
 }
 
 export async function uncertainPublicationMessage(formId: string, scope: string) {

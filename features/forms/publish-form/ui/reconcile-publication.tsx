@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Result } from "@/lib/result";
 import type { DraftAutosave } from "@/lib/survey-features/draft-autosave/controller";
 import { readHead } from "../publication.action";
-import { rememberKeys, reviewStorageKey } from "../publication-run";
+import { clearReviews, reviewStorageKey } from "../publication-run";
 
 type RecoveryDraft = {formId:string;scope:string;controller:Pick<DraftAutosave,"refreshPublishedHead">};
 
@@ -11,7 +11,7 @@ async function reconcileHead(draft:RecoveryDraft) {
   const head = await readHead(draft.formId,draft.scope);
   if (Result.isError(head)) return head;
   await draft.controller.refreshPublishedHead(head.value);
-  rememberKeys(reviewStorageKey(draft.scope,head.value),[]);
+  clearReviews(reviewStorageKey(draft.scope,head.value));
   const live = head.value.activeNumber;
   return Result.success(live == null ? "There is no live version yet." : `Current live version: v${live}.`);
 }
