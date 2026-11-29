@@ -35,8 +35,6 @@ async function acknowledgement(response: Response, target: ConfirmTarget) {
   const ack = reviewForRoute(await response.json(), target);
   if (!ack || !("version" in ack) || ack.baseVersion !== target.baseVersion) return refused(503);
   if (response.headers.get("etag") !== `"${ack.version}"`) return refused(503);
-  const validVersion = ack.status === "saved" ? BigInt(ack.version) > BigInt(ack.baseVersion) : ack.version === ack.baseVersion;
-  if (!validVersion) return refused(503);
   return Result.success(`Draft ${ack.status} at Version ${ack.version}.`);
 }
 

@@ -148,11 +148,11 @@ it("suppresses expired operation text even if an older response still says pendi
   expect(html).not.toMatch(/Workshop|Proposed operations/);
 });
 
-it.each(["saved", "unchanged"])("displays only the acknowledged Version for %s", async status => {
+it.each([["saved", "6"], ["unchanged", "5"]])("displays only the acknowledged Version for %s", async (status, version) => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
-    status, formId, reviewId, baseVersion: "5", version: "6", contentHash: "f".repeat(64),
+    status, formId, reviewId, baseVersion: "5", version, contentHash: "f".repeat(64),
   })));
   const html = renderToStaticMarkup(await DraftReviewPage({ params }));
-  expect(html).toContain(`${status} at Version 6`);
+  expect(html).toContain(`${status} at Version ${version}`);
   expect(html).not.toMatch(/Proposed operations|<button/);
 });

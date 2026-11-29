@@ -9,7 +9,7 @@ export const reviewRouteSchema = z.object({
   reviewId: z.uuid().refine((id) => id === id.toLowerCase()),
 });
 
-const version = z.string().refine(isFormVersion);
+const version = z.string().regex(/^(0|[1-9]\d*)$/).refine(isFormVersion);
 const common = reviewRouteSchema.extend({ baseVersion: version });
 const finding = z.object({
   ruleId: z.string(),
@@ -62,6 +62,8 @@ export function reviewForRoute(value: unknown, route: ReviewRoute): Review | nul
   if (!review.success) return null;
   const data = review.data;
   if (data.formId !== route.formId || data.reviewId !== route.reviewId) return null;
+  if (data.status === "saved" && BigInt(data.version) <= BigInt(data.baseVersion)) return null;
+  if (data.status === "unchanged" && data.version !== data.baseVersion) return null;
   if (data.status === "pending" && Date.parse(data.expiresAt) <= Date.now()) {
     return { ...route, baseVersion: data.baseVersion, status: "expired" };
   }
