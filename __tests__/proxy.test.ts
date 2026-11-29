@@ -62,6 +62,25 @@ describe("proxy", () => {
   });
 
   describe("hub paths without session", () => {
+    it("sends a draft review link to Hub sign-in even when the request carries a bearer", async () => {
+      // Arrange
+      const { auth } = await import("@/auth");
+      vi.mocked(auth).mockResolvedValue(null as unknown as NextProxy);
+      const path = "/forms/42/draft-reviews/3aa8db09-8e1c-45d9-9b99-bc0938adc3cc";
+      const request = new NextRequest(`${BASE_URL}${path}`, {
+        headers: { authorization: "Bearer synthetic-tool-token" },
+      });
+
+      // Act
+      const response = await (await getProxy())(request);
+
+      // Assert
+      const location = new URL(response.headers.get("location")!);
+      expect(response.status).toBe(307);
+      expect(location.pathname).toBe(SIGNIN_PATH);
+      expect(location.searchParams.get(RETURN_URL_PARAM)).toBe(path);
+    });
+
     it("should redirect to signin when accessing /forms without session", async () => {
       const { auth } = await import("@/auth");
       vi.mocked(auth).mockResolvedValue(null as unknown as NextProxy);

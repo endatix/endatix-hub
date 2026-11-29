@@ -19,6 +19,17 @@ import { OTEL_SERVER_EXTERNAL_PACKAGES } from "./features/telemetry/infrastructu
 // the release check greps .next/static.
 const hubBuild = resolveHubBuild();
 
+const noSniff = { key: "X-Content-Type-Options", value: "nosniff" };
+const draftReviewHeaders = {
+  source: "/forms/:formId/draft-reviews/:reviewId",
+  headers: [
+    { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+    { key: "Referrer-Policy", value: "no-referrer" },
+    { key: "Cache-Control", value: "private, no-store" },
+    noSniff,
+  ],
+};
+
 const nextConfig: NextConfig = {
   env: {
     HUB_VERSION: hubBuild.version ?? "",
@@ -104,6 +115,7 @@ const nextConfig: NextConfig = {
     },
   ],
   headers: async () => [
+    draftReviewHeaders,
     {
       // Security headers for embeddable form pages
       source: "/embed/:path*",
@@ -118,11 +130,7 @@ const nextConfig: NextConfig = {
           key: "Referrer-Policy",
           value: "strict-origin-when-cross-origin",
         },
-        {
-          // Prevents MIME-type sniffing attacks
-          key: "X-Content-Type-Options",
-          value: "nosniff",
-        },
+        noSniff,
       ],
     },
     {
@@ -145,11 +153,7 @@ const nextConfig: NextConfig = {
           key: "Cache-Control",
           value: "public, max-age=3600, must-revalidate",
         },
-        {
-          // Prevent MIME-type sniffing
-          key: "X-Content-Type-Options",
-          value: "nosniff",
-        },
+        noSniff,
         {
           key: "Content-Type",
           value: "application/javascript; charset=utf-8",
