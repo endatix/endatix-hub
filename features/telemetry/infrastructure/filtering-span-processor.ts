@@ -6,6 +6,7 @@ import type {
   SpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
 import { redactSensitiveText } from "./redact-sensitive-attributes";
+import { redactReviewPaths } from "./redact-review-paths";
 import {
   isNextWrapperSpan,
   isNoisyRequestSpan,
@@ -144,37 +145,30 @@ function markUnsampled(span: ReadableSpan): void {
   }
 }
 
+function redactAttributes(attributes: Record<string, AttributeValue | undefined> = {}, secretKeys: readonly string[] = []) {
+  for (const [key, value] of Object.entries(attributes)) {
+    const sanitize = secretKeys.includes(key) ? redactSpanText : redactReviewPaths;
+    if (typeof value === "string") attributes[key] = sanitize(value);
+    else if (Array.isArray(value) && value.every(item => typeof item === "string")) {
+      attributes[key] = (value as string[]).map(item => sanitize(item));
+    }
+  }
+}
+
+function redactSpanText(text: string) {
+  return redactSensitiveText(redactReviewPaths(text));
+}
+
 function redactSecrets(span: ReadableSpan): void {
-  // Ended spans reject setAttribute(); the SDK's attribute bag is still a plain
-  // object, and exporters read it after this processor runs.
-  const attributes = span.attributes as Record<
-    string,
-    AttributeValue | undefined
-  >;
-  for (const key of URL_ATTRIBUTE_KEYS) {
-    const value = attributes[key];
-    if (typeof value === "string") {
-      attributes[key] = redactSensitiveText(value);
-    }
-  }
-
-  // Exception events recorded by instrumentations quote the failing URL.
+  // Run on ended SDK data, before both batch exporters. Never rewrite the request.
+  redactAttributes(span.attributes, URL_ATTRIBUTE_KEYS);
   for (const event of span.events ?? []) {
-    const eventAttributes = event.attributes as
-      | Record<string, AttributeValue | undefined>
-      | undefined;
-    if (!eventAttributes) {
-      continue;
-    }
-    for (const key of EXCEPTION_TEXT_KEYS) {
-      const value = eventAttributes[key];
-      if (typeof value === "string") {
-        eventAttributes[key] = redactSensitiveText(value);
-      }
-    }
+    event.name = redactReviewPaths(event.name);
+    redactAttributes(event.attributes, EXCEPTION_TEXT_KEYS);
   }
-
-  const redactedName = redactSensitiveText(span.name);
+  for (const link of span.links ?? []) redactAttributes(link.attributes);
+  if (span.status?.message) span.status.message = redactSpanText(span.status.message);
+  const redactedName = redactSpanText(span.name);
   if (redactedName !== span.name) {
     try {
       (span as { name: string }).name = redactedName;
