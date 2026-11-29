@@ -107,7 +107,7 @@ it.each([["published", 10], ["unchanged", 3]] as const)(
     await screen.findByText(/next version live/i);
     // Assert
     expect(screen.queryByText(/v\d+ live/i)).toBeNull();
-    vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success({...queued, status:"completed", outcome, definitionNumber}));
+    vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success({...queued, status:"completed", outcome, definitionNumber,definitionId:"123"}));
     tick();
     await waitFor(() => expect(props.published).toHaveBeenCalledWith(expect.objectContaining({definitionNumber})));
   },
@@ -303,7 +303,7 @@ it("accepts a click during checking and returns a publish refusal to the same sh
   fireEvent.click(screen.getByRole("checkbox"));
   fireEvent.click(button("Publish anyway"));
   await waitFor(() => expect(actions.startPublication).toHaveBeenCalledTimes(2));
-  vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success({...accepted,status:"completed",outcome:"published",definitionNumber:3}));
+  vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success({...accepted,status:"completed",outcome:"published",definitionNumber:3,definitionId:"123"}));
   tick();
   await waitFor(() => expect(props.published).toHaveBeenCalledOnce());
   expect(props.close).toHaveBeenCalledOnce();

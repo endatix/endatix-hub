@@ -1,15 +1,15 @@
 import type { VersionedDraftComparison, FormCheckFinding, FormDraft, FormPublication, StartPublicationRequest } from "@/lib/endatix-api/forms/types";
 import { Result, toActionFailure, type ResultType } from "@/lib/result";
 import type { DraftAutosave } from "@/lib/survey-features/draft-autosave/controller";
-import { needsReview, acknowledgedFindings, persistentReviews, isPublicationTerminal, mergeFindings, refreshAfterPublication, rememberKeys, rememberedKeys } from "./publication-run";
+import { needsReview, acknowledgedFindings, persistentReviews, isPublicationTerminal, mergeFindings, refreshAfterPublication, rememberKeys, rememberedKeys, reviewStorageKey } from "./publication-run";
 import { readChecks, readComparison, readHead, readPublication, startPublication } from "./publication.action";
 import { accessInterruption, lostAdmissionResponse, pollInterruption, type PublicationInterruption } from "./publication-interruption";
-import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
+import { sameObservation, type DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import { startFirstPublication, type FirstPublication } from "./first-publication";
-import { isFormPublication, matchesAdmission, uncertainPublicationMessage } from "./publication-receipt";
+import { isFormPublication, matchesAdmission, matchesReviewedDraft, retainsCommitReceipt, uncertainPublicationMessage } from "./publication-receipt";
 
 import { CheckRun, pendingCheck, type CheckState } from "./check-run";
-import { reviewedGroup, type FindingGroup } from "./finding-groups";
+import { groupFindings, reviewedGroup, type FindingGroup } from "./finding-groups";
 
 export interface PublicationSession {
   parkedNote?: string;
@@ -40,16 +40,19 @@ export class PublicationFlow {
   private readonly listeners = new Set<() => void>();
   private lifetime = new AbortController();
   readonly checks: CheckRun;
+  readonly reviewKey:string;
   private sync:FormCheckFinding[] = [];
+  private competingDraft?:DraftObservation;
   private refusal?: {attempt?: string; findings: FormCheckFinding[]};
   constructor(private readonly session: PublicationSession) {
     const {formId,head,scope} = session;
+    this.reviewKey = reviewStorageKey(scope,head);
     const observed = {version:head.version,baselineToken:head.baselineToken,scope};
     this.checks = new CheckRun({formId,observed},{change:check => this.checkChanged(check),
       stale:()=>void this.checkHead(this.lifetime.signal), denied:error=>this.checkDenied(error)});
     this.state = {
       step:"sheet", busy:true, starting:false, error:"", check:pendingCheck,
-      remembered:session.firstReview || session.parkedNote !== undefined ? [] : rememberedKeys(session.formId), findings:[], newKeys:[], note:session.parkedNote ?? "", refused:false, watch:null,
+      remembered:session.firstReview || session.parkedNote !== undefined ? [] : rememberedKeys(this.reviewKey), findings:[], newKeys:[], note:session.parkedNote ?? "", refused:false, watch:null,
     };
   }
   snapshot = () => this.state;
@@ -77,6 +80,7 @@ export class PublicationFlow {
     const offline = () => this.checks.offline();
     window.addEventListener("online",online,{signal:lifetime.signal});
     window.addEventListener("offline",offline,{signal:lifetime.signal});
+    window.addEventListener("storage",this.reviewStorageChanged,{signal:lifetime.signal});
     const observe = () => { if (this.state.step === "sheet" && navigator.onLine) void this.observeAttempt(); };
     this.checks.onAnotherStart(observe, lifetime.signal);
     window.addEventListener("focus", observe, {signal:lifetime.signal});
@@ -84,6 +88,13 @@ export class PublicationFlow {
     if (navigator.onLine) online(); else offline();
     return () => { lifetime.abort(); this.checks.stop(); };
   }
+  private readonly reviewStorageChanged = (event:StorageEvent) => {
+    if (event.key!==this.reviewKey && event.key!==null) return;
+    const stored = new Set(rememberedKeys(this.reviewKey));
+    const retained = this.state.remembered?.filter(key=>stored.has(key) ||
+      (event.newValue!==null && key.startsWith("export/check-incomplete:")));
+    this.update({remembered:retained ?? []});
+  };
   private async observeAttempt() {
     const prior = this.checks.attempt;
     const checked = await this.checks.observe();
@@ -154,8 +165,12 @@ export class PublicationFlow {
     finally { if (!signal.aborted) this.update({busy:false}); }
   }
   private acknowledge(group:FindingGroup, checked:boolean) {
-    const keys = reviewedGroup(this.state.remembered ?? [],group,checked);
-    rememberKeys(this.session.formId, keys,checked ? [] : group.keys);
+    if (this.lifetime.signal.aborted || this.state.step!=="sheet") return;
+    const current = groupFindings(this.state.findings).find(f=>f.id===group.id);
+    if (!current || current.blocking) return;
+    const seen = {...current,keys:current.keys.filter(key=>group.keys.includes(key))};
+    const keys = reviewedGroup(this.state.remembered ?? [],seen,checked);
+    rememberKeys(this.reviewKey, keys);
     this.update({remembered:keys, newKeys:this.state.newKeys.filter(key=>!keys.includes(key))});
   }
   private canSubmit() {
@@ -245,7 +260,17 @@ export class PublicationFlow {
     if (refreshAfterPublication(view)) void this.refreshHead();
   };
   private isWatchedPublication(view:FormPublication) {
-    return isFormPublication(view, this.session.formId) && view.id === this.state.watch;
+    if (!isFormPublication(view, this.session.formId) || view.id !== this.state.watch) return false;
+    if (!retainsCommitReceipt(this.state.publication,view)) return false;
+    if (this.state.step !== "competing") return matchesReviewedDraft(view,this.session.head);
+    return this.matchesCompetingDraft(view);
+  }
+  private matchesCompetingDraft(view:FormPublication) {
+    if (this.competingDraft && this.competingDraft.version !== view.draftVersion) return false;
+    const token = this.competingDraft?.baselineToken;
+    if (view.draftVersion==="0" && token && view.baselineToken && token!==view.baselineToken) return false;
+    this.competingDraft = {version:view.draftVersion,baselineToken:token ?? view.baselineToken};
+    return true;
   }
   private refused(view: FormPublication) {
     if (this.state.step !== "publish") return;

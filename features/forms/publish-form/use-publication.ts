@@ -1,11 +1,12 @@
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { usePollWhileVisible } from "@/lib/hooks/use-poll-while-visible";
 import { PublicationFlow, type PublicationSession } from "./publication-flow";
-import { refreshAfterPublication } from "./publication-run";
+import { refreshAfterPublication, reviewStorageKey } from "./publication-run";
 export type { PublicationSession } from "./publication-flow";
 
 export function usePublication(session: PublicationSession) {
-  const [flow] = useState(() => new PublicationFlow(session));
+  const [flow,setFlow] = useState(() => new PublicationFlow(session));
+  if (flow.reviewKey !== reviewStorageKey(session.scope,session.head)) setFlow(new PublicationFlow(session));
   const state = useSyncExternalStore(flow.subscribe, flow.snapshot, flow.snapshot);
   useLayoutEffect(() => flow.open(), [flow]);
   const pollAgain = usePollWhileVisible(state.watch, flow.read, flow.receive);

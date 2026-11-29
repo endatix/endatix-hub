@@ -64,6 +64,9 @@ function ResolutionActions({controller, conflict, action}: {
   controller: DraftAutosave; conflict: boolean; action: ReturnType<typeof useResolution>;
 }) {
   const download = () => downloadText(controller.rawText ?? controller.localDocument, "local-form-draft.json", "application/json");
+  if (conflict && !controller.hasLocalWork) return <DialogFooter>
+    <Button disabled={action.busy} onClick={()=>void action.choose(false)}>Load latest draft</Button>
+  </DialogFooter>;
   return <DialogFooter className="flex-wrap">
     <Button variant="outline" onClick={download}>Download local copy</Button>
     <Button disabled={action.busy} variant="outline" onClick={() => void action.choose(false)}>
@@ -78,6 +81,10 @@ function ResolutionActions({controller, conflict, action}: {
 function ResolutionDetails({view, controller}: Props) {
   const conflict = view.status === "conflict";
   const saver = view.head.lastModifiedBy?.userId;
+  if (conflict && !controller.hasLocalWork) return <>
+    <DialogTitle>This form changed elsewhere</DialogTitle>
+    <DialogDescription>There are no edits on this device to restore. Load the latest saved draft to continue.</DialogDescription>
+  </>;
   return <>
     <DialogTitle>{conflict ? "This form changed elsewhere" : "Unsaved changes found on this device"}</DialogTitle>
     <DialogDescription>{view.message ?? (conflict

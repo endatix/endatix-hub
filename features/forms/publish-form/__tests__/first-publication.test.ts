@@ -67,3 +67,25 @@ it.each([{ mode: "check", status: "checked" }, { draftVersion: "2" }, { formId: 
     expect(startPublication).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  {status:"refused",findings:{draftVersion:observation.version,findings:[{blocking:true,message:"Duplicate column"}]}},
+  {status:"refused",failureReason:"Blocked"},
+  {status:"failed",failureReason:"Commit failed"},
+])("retains a definitively unsuccessful first operation (%j)",async change=>{
+  vi.mocked(readPublication).mockResolvedValueOnce(Result.success({...operation,...change} as FormPublication));
+  expect(await readFirstPublication(created,operation.id)).toMatchObject({kind:"retained"});
+  expect(startPublication).not.toHaveBeenCalled();
+});
+
+it.each(["completed","failed"] as const)("recognizes an unchanged commit without announcing a new version (%s)",async status=>{
+  vi.mocked(readPublication).mockResolvedValueOnce(Result.success({...operation,status,outcome:"unchanged",definitionNumber:3,definitionId:"42"}));
+  expect(await readFirstPublication(created,operation.id)).toMatchObject({kind:"live",message:expect.stringContaining("No new version was created")});
+});
+
+it.each([{outcome:null},{definitionId:null},{definitionNumber:0}])("reconciles an incomplete first receipt %j instead of announcing it",async invalid=>{
+  vi.mocked(readPublication).mockResolvedValueOnce(Result.success({...operation,status:"completed",outcome:"published",definitionId:"42",definitionNumber:2,...invalid}));
+  vi.mocked(readHead).mockResolvedValueOnce(Result.error("Cannot confirm"));
+  expect(await readFirstPublication(created,operation.id)).toMatchObject({kind:"uncertain"});
+  expect(startPublication).not.toHaveBeenCalled();
+});

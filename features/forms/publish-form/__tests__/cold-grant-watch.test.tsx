@@ -38,11 +38,12 @@ function apiResponse(request: string, grantStatus: number) {
 async function startWatch() {
   const requests: string[] = [];
   let grantStatus = 200;
+  const grants:number[]=[];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const request = `${init.method} ${new URL(url).pathname}`;
     const operation = request === start && JSON.parse(String(init.body)).mode === "check" ? "check" : request;
     requests.push(operation);
-    return apiResponse(operation, grantStatus);
+    return apiResponse(operation, operation===me ? grants.shift() ?? grantStatus : grantStatus);
   });
   const controller = new DraftAutosave(DraftAutosave.empty(head), {
     sessionId: "tab", persist: vi.fn(), send: vi.fn(), change: vi.fn(), load: vi.fn(), online: () => true,
@@ -52,7 +53,7 @@ async function startWatch() {
   await waitFor(() => expect(result.current.busy).toBe(false));
   await act(() => result.current.publish());
   expect(result.current.watch).toBe("42");
-  return { result, requests, interrupt: session.interrupt, setGrantStatus: (status: number) => { grantStatus = status; } };
+  return { result, requests, grants, interrupt: session.interrupt, setGrantStatus: (status: number) => { grantStatus = status; } };
 }
 
 beforeEach(() => {
@@ -91,4 +92,17 @@ it("keeps the active publication ID and retries its GET when a cold /auth/me rea
   // With the cache disabled, recovery checks both the grant and the editor identity.
   expect(watch.requests.slice(afterStart)).toEqual([me, me, me, progress]);
   expect(watch.requests.filter(request => request === start)).toHaveLength(1);
+});
+
+it("retries the admitted operation when identity temporarily fails after a successful grant",async()=>{
+  const watch=await startWatch();
+  const since=watch.requests.length;
+  watch.grants.push(200,503);
+  await act(()=>watch.result.current.retry());
+  expect(watch.result.current).toMatchObject({watch:"42",error:"Grant lookup failed."});
+  expect(watch.interrupt).not.toHaveBeenCalled();
+  await act(()=>watch.result.current.retry());
+  expect(watch.requests.slice(since)).toEqual([me,me,me,me,progress]);
+  expect(watch.result.current.publication?.status).toBe("checking");
+  expect(watch.requests.filter(r=>r===start)).toHaveLength(1);
 });

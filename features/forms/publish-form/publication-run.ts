@@ -2,6 +2,7 @@ import type {
   FormCheckFinding,
   FormPublication,
 } from "@/lib/endatix-api/forms/types";
+import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 
 export function isPublicationTerminal(status: FormPublication["status"]) {
   return ["completed", "refused", "failed"].includes(status);
@@ -15,24 +16,17 @@ export function needsReview(findings:FormCheckFinding[], receipt:readonly string
   return findings.some(f => f.blocking || (f.requiresAck && !receipt.includes(f.key)));
 }
 
-const storageKey = (formId: string) => `publication-checks:v2:${formId}`;
+export function reviewStorageKey(scope:string, head:DraftObservation) {
+  return `publication-checks:v3:${JSON.stringify([scope,head.version,head.baselineToken ?? null])}`;
+}
 
-function readReviews(key: string): string[] | null {
+export function rememberedKeys(key: string): string[] | null {
   try {
     const keys: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
-    return Array.isArray(keys) && keys.every(value => typeof value === "string") ? keys : null;
+    return Array.isArray(keys) && keys.every(value => typeof value === "string") ? persistentReviews(keys) : null;
   } catch {
     return null;
   }
-}
-
-export function rememberedKeys(formId: string): string[] | null {
-  const current = readReviews(storageKey(formId));
-  const legacy = readReviews(`publication-checks:${formId}`);
-  if (!current && !legacy) return null;
-  // Older open tabs can append ambiguous keys even to a marked legacy array.
-  const unrelated = legacy?.filter(key => key !== "format:literal-reference-roots:1" && !/^(seen:)?(lint:)?reference\/unknown:/.test(key));
-  return persistentReviews([...new Set([...(current ?? []), ...(unrelated ?? [])])]);
 }
 
 export function persistentReviews(keys:readonly string[]) {
@@ -47,12 +41,9 @@ export function acknowledgedFindings(remembered: string[], findings: FormCheckFi
   });
 }
 
-export function rememberKeys(formId: string, keys: string[], revoked:readonly string[] = []) {
+export function rememberKeys(key: string, keys: string[]) {
   try {
-    const legacyKey = `publication-checks:${formId}`;
-    const legacy = readReviews(legacyKey);
-    if (legacy && revoked.length) localStorage.setItem(legacyKey,JSON.stringify(legacy.filter(key=>!revoked.includes(key))));
-    localStorage.setItem(storageKey(formId), JSON.stringify(persistentReviews(keys)));
+    localStorage.setItem(key, JSON.stringify(persistentReviews(keys)));
   } catch {
     // Storage may be disabled; the current review still applies to this request.
   }

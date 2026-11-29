@@ -112,7 +112,7 @@ export class DraftAutosave {
   get isSaved() {
     return this.status === "saved" && !this.hasLocalWork;
   }
-  private get hasLocalWork() { return this.queue.edits.length > 0 || this.queue.rawText !== undefined; }
+  get hasLocalWork() { return this.queue.edits.length > 0 || this.queue.rawText !== undefined; }
   get rawText() { return this.queue.rawText; }
   get editingPaused() { return this.closed || !!this.remote; }
   get editSignal() { return this.editLifetime.signal; }

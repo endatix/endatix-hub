@@ -2,22 +2,44 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
 import { AuthorizationResult, AuthorizationErrorType } from "@/features/auth/authorization";
 import { Result } from "@/lib/result";
-import { readEditorCheck, readPublication, startCheck, startPublication } from "../publication.action";
+import { readEditorCheck, readEditorStatus, readPublication, startCheck, startPublication } from "../publication.action";
 import { pollInterruption } from "../publication-interruption";
 
-const {auth, grant, flag} = vi.hoisted(() => ({auth:vi.fn(), grant:vi.fn(), flag:vi.fn()}));
+const {auth, grant, flag,actor} = vi.hoisted(() => ({auth:vi.fn(), grant:vi.fn(), flag:vi.fn(),actor:vi.fn()}));
 vi.mock("@/auth", () => ({auth}));
 vi.mock("next/cache", () => ({revalidatePath: vi.fn()}));
 vi.mock("@/lib/feature-flags/form-publish.server", () => ({formPublishFlag:flag}));
 vi.mock("@/features/auth/authorization", async original => ({
   ...await original<typeof import("@/features/auth/authorization")>(),
-  authorization: async () => ({checkAllPermissions:grant,getAuthorizationData:async () => AuthorizationResult.success({tenantId:"3",userId:"new"})}),
+  authorization: async () => ({checkAllPermissions:grant,getAuthorizationData:actor}),
 }));
 
 beforeEach(() => {
+  vi.stubEnv("ENDATIX_BASE_URL","https://api.example.test");
+  vi.stubEnv("ENDATIX_API_PREFIX","/api");
   auth.mockResolvedValue({accessToken:"synthetic"});
   grant.mockResolvedValue(AuthorizationResult.success());
   flag.mockResolvedValue(true);
+  actor.mockResolvedValue(AuthorizationResult.success({tenantId:"3",userId:"new"}));
+});
+
+it.each([[AuthorizationResult.error(),503],[AuthorizationResult.unauthenticated(),401],[AuthorizationResult.forbidden(),403]] as const)(
+  "keeps the second identity lookup's failure classification (%j → %s)", async (failure,status)=>{
+    actor.mockResolvedValueOnce(failure);
+    const send=vi.fn();vi.stubGlobal("fetch",send);
+    expect(await readPublication("16","42",'["3","new","16"]')).toMatchObject({statusCode:status});
+    expect(send).not.toHaveBeenCalled();
+  });
+
+it("reads the fresh draft when another editor makes the first unpublished edit without changing the live number",async()=>{
+  vi.stubEnv("ENDATIX_BASE_URL","https://api.example.test");
+  const head={version:"8",activeNumber:2,hasUnpublishedChanges:true,contentHash:"updated",jsonData:"{}"};
+  const send=vi.fn().mockResolvedValueOnce(Response.json({id:"16",activeNumber:2,hasUnpublishedChanges:true}))
+    .mockResolvedValueOnce(Response.json(head,{headers:{ETag:'"8"'}}));
+  vi.stubGlobal("fetch",send);
+  const status=await readEditorStatus("16",{scope:'["3","new","16"]',version:"7",activeNumber:2,hasUnpublishedChanges:false});
+  expect(status).toMatchObject({value:{activeNumber:2,fresh:head}});
+  expect(send.mock.calls.map(([url])=>new URL(url).pathname)).toEqual(["/api/forms/16","/api/forms/16/draft"]);
 });
 
 it("refreshes visited summaries on admission even if the publisher leaves before the first poll", async () => {

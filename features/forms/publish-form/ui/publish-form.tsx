@@ -14,7 +14,7 @@ import { useEditorChecks } from "../editor-checks";
 import { useQuestionLink, type QuestionLink } from "../finding-question";
 import { checkedDraft } from "../checked-draft";
 import { useReviewReturn } from "../use-review-return";
-import { rememberedKeys, rememberKeys } from "../publication-run";
+import { reviewStorageKey, rememberKeys } from "../publication-run";
 import type { PublicationInterruption } from "../publication-interruption";
 import { DraftAccessAction } from "../../edit-draft/draft-status";
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
@@ -30,6 +30,7 @@ import { PublicationMenu } from "./publication-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { ReconcilePublication } from "./reconcile-publication";
 
 interface Props {
   formId: string;
@@ -77,7 +78,7 @@ function usePublishControl(draft: Draft, presets: Props["presets"], dirty:boolea
     try {
       const next = await read(firstReview,note);
       if (typeof next==="string") return next;
-      if (note !== undefined) rememberKeys(draft.formId, [], rememberedKeys(draft.formId) ?? []);
+      if (note !== undefined) rememberKeys(reviewStorageKey(draft.scope,next.head), []);
       setSnapshot(previous=>({...next,generation:(previous?.generation ?? 0)+1}));
     } catch { return "Could not check the draft. Try again."; }
     finally { setBusy(false); }
@@ -89,7 +90,7 @@ function usePublishControl(draft: Draft, presets: Props["presets"], dirty:boolea
   return {snapshot, setSnapshot, busy, open, prepare};
 }
 
-function AccessNotice({interruption, draft}:{interruption:PublicationInterruption; draft:Draft}) {
+function AccessNotice({interruption, draft, done}:{interruption:PublicationInterruption; draft:Draft; done():void}) {
   const [open, setOpen] = useState(true);
   const {publicationId, reason, message} = interruption;
   return <><Button variant="outline" onClick={() => setOpen(true)}>Publication interrupted</Button>
@@ -98,7 +99,7 @@ function AccessNotice({interruption, draft}:{interruption:PublicationInterruptio
     <span role="status" className="flex items-center gap-2 text-sm">
     {publicationId && `Stopped watching publication ${publicationId}. `}{message}
     {(reason === "auth" || reason === "modeChanged") && <DraftAccessAction controller={draft.controller} reason={reason}/>}
-  </span></SheetContent></Sheet></>;
+  </span>{reason==="unavailable" && <ReconcilePublication draft={draft} done={done}/>}</SheetContent></Sheet></>;
 }
 
 function useParkedQuestion(draft:Draft, snapshot?: Snapshot) {
@@ -165,7 +166,7 @@ function FirstOrNormalTrigger({formId,draft,control,trigger}: {
 function usePublishedNotice(formId: string) {
   const router = useRouter();
   return (view: FormPublication) => {
-    const label = view.definitionNumber == null ? "Published" : `v${view.definitionNumber} is live`;
+    const label = view.outcome==="unchanged" ? `No new version · draft matched v${view.definitionNumber}` : `v${view.definitionNumber} is live`;
     toast.success({title:<span role="status">{label}</span>,action:{label:"View",onClick:()=>router.push(formRoutes.overview(formId))}});
   };
 }
@@ -183,18 +184,18 @@ function useAccessInterruption() {
     interrupt(reason);
     if (reason.reason === "forbidden") router.refresh();
   }
-  return {interruption, interrupted};
+  return {interruption, interrupted,clear:()=>interrupt(undefined)};
 }
 
 function PublishControl({draft,...props}: Props & {draft:Draft}) {
-  const {interruption, interrupted} = useAccessInterruption();
+  const {interruption, interrupted,clear} = useAccessInterruption();
   const published = usePublishedNotice(props.formId);
   const designer = useSurveyDesigner();
   const reason = props.pendingTheme ? "Save the theme before publishing." : disabledReason(draft,designer);
   const control = usePublishControl(draft, props.presets, !!props.pendingTheme || designer.hasUnsavedChanges || designer.hasJsonErrors);
   const navigation = useParkedSheet(draft,control,reason);
   const {parked,close,back,jumpTo,finishJump,resumeReview} = navigation;
-  if (interruption) return <><AccessNotice interruption={interruption} draft={draft}/>
+  if (interruption) return <><AccessNotice interruption={interruption} draft={draft} done={()=>{close();clear();}}/>
     {interruption.reason === "forbidden" && <PublicationMenu draft={draft} reason="" pendingTheme={props.pendingTheme}/>}</>;
   return <>
     {parked && <Button variant="outline" size="sm" className="h-8 rounded-full border-info-border bg-info-background px-3 text-[13px] dark:bg-info-background" onClick={back}><ArrowLeft aria-hidden className="size-3.5"/>Back to publish</Button>}

@@ -2,7 +2,7 @@
 
 import { auth } from "@/auth";
 import { editorScope } from "../edit-draft/editor-scope";
-import { authorization, Permissions, isPermissionDenied, isAuthenticationRequired, isInvalidTokenError } from "@/features/auth/authorization";
+import { authorization, Permissions, isPermissionDenied, isAuthenticationRequired, isInvalidTokenError, type AuthorizationError } from "@/features/auth/authorization";
 import { EndatixApi } from "@/lib/endatix-api";
 import type { StartPublicationRequest } from "@/lib/endatix-api/forms/types";
 import { ApiResult } from "@/lib/endatix-api/shared/api-result";
@@ -20,6 +20,12 @@ const errors = {
 const grants = [Permissions.Access.Hub, Permissions.Forms.Edit, Permissions.Forms.Publish];
 const signInRequired = () => ApiResult.authError<never>("Sign in to the account that opened this draft.", undefined, {statusCode:401});
 
+function accessFailure(failure:AuthorizationError,message:string) {
+  if (isAuthenticationRequired(failure) || isInvalidTokenError(failure)) return signInRequired();
+  if (isPermissionDenied(failure)) return ApiResult.forbiddenError<never>(message,undefined,{statusCode:403});
+  return ApiResult.serverError<never>(failure.error.message,{statusCode:503});
+}
+
 async function publicationRequest<T>(
   run: (forms: EndatixApi["forms"], access:Awaited<ReturnType<typeof authorization>>) => Promise<ApiResult<T>>,
   required: string[] = grants,
@@ -28,10 +34,7 @@ async function publicationRequest<T>(
   if (!session?.accessToken || session.error) return signInRequired();
   const access = await authorization(session);
   const grant = await access.checkAllPermissions(required);
-  if (isAuthenticationRequired(grant) || isInvalidTokenError(grant)) return signInRequired();
-  if (isPermissionDenied(grant)) return ApiResult.forbiddenError<T>(
-    required === grants ? "You cannot publish this form." : "You cannot read the draft details.", undefined, {statusCode:403});
-  if (!grant.success) return ApiResult.serverError<T>(grant.error.message, {statusCode:503});
+  if (!grant.success) return accessFailure(grant,required === grants ? "You cannot publish this form." : "You cannot read the draft details.");
   if (!(await formPublishFlag()))
     return ApiResult.validationError<T>(
       "The editor mode changed. Reopen the designer.", "editor_mode_changed",
@@ -77,7 +80,8 @@ export async function startPublication(
 function scopedRequest<T>(formId:string, scope:string, run:(forms:EndatixApi["forms"])=>Promise<ApiResult<T>>) {
   return async (forms:EndatixApi["forms"],access:Awaited<ReturnType<typeof authorization>>) => {
     const actor = await access.getAuthorizationData();
-    if (!actor.success || editorScope(actor.data, formId) !== scope)
+    if (!actor.success) return accessFailure(actor,"You cannot access this draft.");
+    if (editorScope(actor.data, formId) !== scope)
       return signInRequired();
     return run(forms);
   };
@@ -91,8 +95,9 @@ const editorReads = [Permissions.Access.Hub, Permissions.Forms.Edit, Permissions
 
 type StatusObservation = DraftObservation & {scope: string; activeNumber?: number | null; hasUnpublishedChanges: boolean};
 
-function changedLive(current: number | null | undefined, observed: StatusObservation) {
-  return current !== undefined && current !== (observed.activeNumber ?? null);
+function statusChanged(current:{activeNumber?:number|null;hasUnpublishedChanges?:boolean|null}, observed:StatusObservation) {
+  if (typeof current.hasUnpublishedChanges==="boolean" && current.hasUnpublishedChanges!==observed.hasUnpublishedChanges) return true;
+  return current.activeNumber !== undefined && current.activeNumber !== (observed.activeNumber ?? null);
 }
 
 function readSavedDiff(forms: EndatixApi["forms"], formId: string, observed: StatusObservation) {
@@ -108,14 +113,14 @@ async function editorStatus(forms: EndatixApi["forms"], formId: string, observed
   ]);
   if (!form.success) return form;
   const live = form.data;
-  const moved = changedLive(live.activeNumber, observed);
+  const moved = statusChanged(live,observed);
   const fresh = moved ? await forms.drafts.get(formId) : undefined;
   if (fresh && !fresh.success) return fresh;
   const diff = comparison?.success && matchesComparison(observed, comparison.data) ? comparison.data : undefined;
   return ApiResult.success({
     activeNumber: live.activeNumber, publishedAt: live.publishedAt, publishedBy: live.publishedBy,
     diff: moved ? undefined : diff, fresh: fresh?.data,
-    check: observedExportStatus(check, observed, formId),
+    check: moved ? "Pending" : observedExportStatus(check, observed, formId),
   });
 }
 

@@ -7,6 +7,7 @@ import * as actions from "../publication.action";
 import { usePublication } from "../use-publication";
 import { groupFindings } from "../finding-groups";
 import { localFindings } from "../local-findings";
+import {reviewStorageKey} from "../publication-run";
 
 vi.mock("../publication.action", () => ({
   latestCheck:vi.fn(), startCheck:vi.fn(), readCheck:vi.fn(),
@@ -25,13 +26,18 @@ const head: FormDraft = {
   recordsSinceSnapshot: 0,
   hasUnpublishedChanges: true,
 };
-const completed: FormPublication = {
+const queued: FormPublication = {
   id: "42",
   formId: "16",
   draftVersion: "7",
-  status: "completed",
-  definitionNumber: 2,
+  status: "queued",
   requestedAt: "2026-10-01T00:00:00Z",
+};
+const completed: FormPublication = {
+  ...queued,status:"completed",
+  definitionNumber: 2,
+  definitionId:"123",
+  outcome:"published",
 };
 
 function session(local:FormCheckFinding[] = [], savedHead = head) {
@@ -107,7 +113,7 @@ it("retains matched blocking findings on a comparison failure without permitting
 it("finishes editor head reconciliation when Done precedes the head read", async () => {
   const editor = session(), read = Promise.withResolvers<Awaited<ReturnType<typeof actions.readHead>>>();
   vi.mocked(actions.readHead).mockReturnValueOnce(read.promise);
-  vi.mocked(actions.startPublication).mockResolvedValueOnce({result:Result.success({...completed,status:"queued"}),stale:undefined});
+  vi.mocked(actions.startPublication).mockResolvedValueOnce({result:Result.success(queued),stale:undefined});
   vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success(completed));
   const hook = await openRun(editor);
     await act(() => hook.result.current.publish());
@@ -124,6 +130,75 @@ function referenceDraft(declared:boolean) {
   return session(localFindings(JSON.stringify(doc), declared ? properties : null));
 }
 
+it("drops both stored and in-memory consent when the editor or draft changes",async()=>{
+  const original=referenceDraft(true);
+  const hook=renderHook(({editor})=>usePublication(editor),{initialProps:{editor:original}});
+  await waitFor(()=>expect(hook.result.current.busy).toBe(false));
+  act(()=>hook.result.current.acknowledge(groupFindings(hook.result.current.findings)[0],true));
+  const key=original.local[0].key;
+  expect(hook.result.current.remembered).toContain(key);
+  for (const editor of [{...original,scope:"another-account"},{...original,head:{...head,version:"8"}}]) {
+    hook.rerender({editor});
+    expect(hook.result.current.remembered ?? []).not.toContain(key);
+  }
+  hook.unmount();
+  expect(actions.startPublication).not.toHaveBeenCalled();
+});
+
+it("revokes in-memory consent on a storage change without granting unseen keys",async()=>{
+  // Arrange
+  const editor=referenceDraft(true),hook=await openRun(editor);
+  const key=reviewStorageKey(editor.scope,editor.head);
+  const group=groupFindings(hook.result.current.findings)[0];
+  act(()=>hook.result.current.acknowledge(group,true));
+  // Act: another tab replaces its record for the same editor and reviewed draft.
+  localStorage.setItem(key,JSON.stringify(["another-finding"]));
+  act(()=>window.dispatchEvent(new StorageEvent("storage",{key,newValue:localStorage.getItem(key)})));
+  // Assert
+  expect(hook.result.current.remembered).toEqual([]);
+  await act(()=>hook.result.current.publish());
+  expect(actions.startPublication).not.toHaveBeenCalled();
+});
+
+it("pins the explicitly watched competing draft after its first valid read",async()=>{
+  const editor=session(),hook=await openRun(editor);
+  vi.mocked(actions.startPublication).mockResolvedValueOnce({stale:undefined,result:Result.error("Busy",undefined,undefined,{statusCode:409,existingId:"42"})});
+  await act(()=>hook.result.current.publish());act(()=>hook.result.current.watchConflict());
+  vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success({...queued,draftVersion:"6",status:"checking"}));
+  await act(()=>hook.result.current.retry());
+  expect(hook.result.current.publication?.draftVersion).toBe("6");
+  vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success(completed));
+  await act(()=>hook.result.current.retry());
+  expect(editor.interrupt).toHaveBeenCalledWith(expect.objectContaining({reason:"unavailable",publicationId:"42"}));
+  expect(editor.published).not.toHaveBeenCalled();expect(actions.startPublication).toHaveBeenCalledOnce();
+});
+
+it.each([
+  {draftVersion:"6"}, {formId:"22"}, {id:"55"}, {mode:"check"},
+  {definitionId:null}, {definitionId:"0"}, {definitionNumber:null}, {definitionNumber:0}, {outcome:null},
+])("does not announce an unbound or incomplete terminal read (%j)",async difference=>{
+  const editor=session(),hook=await openRun(editor);
+  vi.mocked(actions.startPublication).mockResolvedValueOnce({stale:undefined,result:Result.success(queued)});
+  await act(()=>hook.result.current.publish());
+  vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success({...completed,...difference} as FormPublication));
+  await act(()=>hook.result.current.retry());
+  expect(editor.published).not.toHaveBeenCalled();
+  expect(editor.interrupt).toHaveBeenCalledWith(expect.objectContaining({reason:"unavailable",publicationId:"42"}));
+  expect(actions.startPublication).toHaveBeenCalledOnce();
+});
+
+it("does not replace an observed commit with a different definition in the terminal response",async()=>{
+  const editor=session(),hook=await openRun(editor);
+  vi.mocked(actions.startPublication).mockResolvedValueOnce({stale:undefined,result:Result.success(queued)});
+  await act(()=>hook.result.current.publish());
+  vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success({...completed,status:"published"}))
+    .mockResolvedValueOnce(Result.success({...completed,definitionId:"987",definitionNumber:3}));
+  await act(()=>hook.result.current.retry());
+  expect(hook.result.current.publication?.definitionNumber).toBe(2);
+  await act(()=>hook.result.current.retry());
+  expect(editor.interrupt).toHaveBeenCalledOnce();expect(editor.published).not.toHaveBeenCalled();
+});
+
 it("ignores ambiguous consent appended by an older tab between two current reviews", async () => {
   const legacy = "publication-checks:16";
   const first = await openRun(referenceDraft(true));
@@ -138,7 +213,7 @@ it("ignores ambiguous consent appended by an older tab between two current revie
   expect(fresh.result.current.step).toBe("sheet");
   expect(fresh.result.current.remembered).not.toContain("reference/unknown:other");
   expect(fresh.result.current.remembered).toContain("reference/unknown:role");
-  expect(fresh.result.current.remembered).toContain("diagnostics:reviewed");
+  expect(fresh.result.current.remembered).not.toContain("diagnostics:reviewed");
   act(() => fresh.result.current.acknowledge(groupFindings(fresh.result.current.findings)[0],true));
 
   fresh.unmount();
@@ -168,8 +243,8 @@ it("does not pre-ack a newly required server root; merges the refused finding be
   localStorage.setItem("publication-checks:16", JSON.stringify(["seen:lint:reference/unknown:role","reference/unknown:other"]));
   const {result} = await openRun(editor);
   const server: FormCheckFinding = {...editor.local[0], origin:"server", severity:"warning",requiresAck:true,message:"Server requires review"};
-  vi.mocked(actions.startPublication).mockResolvedValue({result:Result.success({...completed,status:"queued"}),stale:undefined});
-  vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success({...completed, status:"refused",
+  vi.mocked(actions.startPublication).mockResolvedValue({result:Result.success(queued),stale:undefined});
+  vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.success({...queued, status:"refused",
     findings:{contentHash:head.contentHash,draftVersion:head.version,outcome:"warn",findings:[server]}}));
   expect(result.current.step).toBe("sheet");
   await act(() => result.current.publish());
@@ -249,7 +324,7 @@ it.each([
 ] as const)("ends the local watch on %s/%s without starting another publication", async (statusCode,errorCode,reason) => {
   const editor = session();
   const {result} = await openRun(editor);
-  vi.mocked(actions.startPublication).mockResolvedValueOnce({stale:undefined,result:Result.success({...completed,status:"queued"})});
+  vi.mocked(actions.startPublication).mockResolvedValueOnce({stale:undefined,result:Result.success(queued)});
   vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.error("Access changed",undefined,errorCode,{statusCode}));
   await act(() => result.current.publish());
   await act(async () => {document.dispatchEvent(new Event("visibilitychange"));});
@@ -375,7 +450,7 @@ it("offers to watch the existing operation after a conflict and reads its termin
 
 it.each([undefined, 429, 503])("retries the same active GET after transient %s and retries only draft refresh after completion", async statusCode => {
   const editor = session();
-  vi.mocked(actions.startPublication).mockResolvedValueOnce({stale:undefined,result:Result.success({...completed,status:"queued",definitionNumber:null})});
+  vi.mocked(actions.startPublication).mockResolvedValueOnce({stale:undefined,result:Result.success(queued)});
   vi.mocked(actions.readPublication).mockResolvedValueOnce(Result.error("Progress unavailable", undefined, undefined, {statusCode}))
     .mockResolvedValueOnce(Result.success(completed));
   vi.mocked(actions.readHead).mockResolvedValueOnce(Result.error("Refresh unavailable")).mockResolvedValueOnce(Result.success(head));

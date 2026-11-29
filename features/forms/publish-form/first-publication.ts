@@ -58,15 +58,15 @@ export async function readFirstPublication(created: CreatedDraft, operationId: s
   if (!isFormPublication(view, created.id) || view.draftVersion !== created.observation.version || view.id !== operationId)
     return reconcile(created);
   if (view.status === "refused") return refusal(view);
-  if (view.status === "failed" || view.status === "completed") return finished(created, view);
+  if (view.status === "failed" || view.status === "completed") return finished(view);
   if (["queued","checking","committing","published","rolling_out"].includes(view.status)) return { kind: "watch", operationId };
   return reconcile(created);
 }
 
-function finished(created: CreatedDraft, view: FormPublication): FirstPublication | Promise<FirstPublication> {
+function finished(view: FormPublication): FirstPublication {
   if (view.status === "failed" && !view.committedAt && !view.outcome)
     return { kind: "retained", message: view.failureReason ?? "Publication failed before commit. Your draft was kept." };
-  if (!view.definitionId || !view.definitionNumber || !view.outcome) return reconcile(created);
   const failure = view.status === "failed" ? ` Processing failed: ${view.failureReason ?? "check the publication status"}.` : "";
-  return { kind: "live", message: `v${view.definitionNumber} was published.${failure}` };
+  const receipt = view.outcome==="unchanged" ? `No new version was created. The draft matched v${view.definitionNumber}.` : `v${view.definitionNumber} was published.`;
+  return { kind: "live", message: receipt + failure };
 }

@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { Result } from "@/lib/result";
 import type { FormPublicationCheck } from "@/lib/endatix-api/forms/types";
 import { CheckRun } from "../check-run";
-import { readEditorCheck, startCheck } from "../publication.action";
+import { latestCheck, readCheck, readEditorCheck, startCheck } from "../publication.action";
 
 vi.mock("../publication.action", () => ({readEditorCheck:vi.fn(), startCheck:vi.fn(), latestCheck:vi.fn(), readCheck:vi.fn()}));
 const source = {formId:"16", observed:{scope:'["3","12","16"]', version:"0", baselineToken:"a".repeat(64)}};
@@ -44,3 +44,43 @@ it("clears a previous result and surfaces a stale baseline instead of starting a
   expect(events.change).toHaveBeenLastCalledWith(expect.objectContaining({status:"failed", findings:[]}));
   expect(startCheck).not.toHaveBeenCalled();
 });
+
+it.each([
+  {formId:"17"},{draftVersion:"2"},{baselineToken:"b".repeat(64)},{mode:"publish"},
+  {findings:{...attempt.findings!,draftVersion:"2"}},
+])("rejects a cached check from a different observation (%j)",async difference=>{
+  const events={change:vi.fn(),stale:vi.fn(),denied:vi.fn()};
+  const run=new CheckRun(source,events);
+  vi.mocked(latestCheck).mockResolvedValueOnce(Result.success({...attempt,...difference} as FormPublicationCheck));
+  await run.begin(false);
+  expect(startCheck).not.toHaveBeenCalled();
+  expect(events.change).toHaveBeenLastCalledWith(expect.objectContaining({status:"failed",findings:[],id:null}));
+});
+
+it("keeps transient check failures on the same operation and ignores a read that resolves after going offline",async()=>{
+  const events={change:vi.fn(),stale:vi.fn(),denied:vi.fn()};
+  const run=new CheckRun(source,events);
+  expect(await run.read()).toBeNull();
+  vi.mocked(startCheck).mockResolvedValueOnce(Result.success({...attempt,status:"checking"}));
+  await run.begin(true);
+  vi.mocked(readCheck).mockRejectedValueOnce(new Error("Disconnected")).mockResolvedValueOnce(Result.error("Busy",undefined,undefined,{statusCode:503}));
+  expect(await run.read()).toBeNull();
+  expect(await run.read()).toBeNull();
+  expect(events.change).toHaveBeenLastCalledWith(expect.objectContaining({id:"42",error:"Busy"}));
+  const delayed=Promise.withResolvers<Awaited<ReturnType<typeof readCheck>>>();
+  vi.mocked(readCheck).mockReturnValueOnce(delayed.promise);
+  const response=run.read();run.offline();delayed.resolve(Result.success(attempt));
+  run.receive(await response);
+  expect(events.change).toHaveBeenLastCalledWith(expect.objectContaining({status:"pending",id:null,findings:[]}));
+  expect(startCheck).toHaveBeenCalledOnce();
+});
+
+it.each([{id:"43"},{status:"refused"},{status:"failed",failureReason:"No report"},{findings:null}] as const)(
+  "does not report success for an invalid final check (%j)",async change=>{
+    const events={change:vi.fn(),stale:vi.fn(),denied:vi.fn()};
+    const run=new CheckRun(source,events);
+    vi.mocked(startCheck).mockResolvedValueOnce(Result.success({...attempt,status:"queued"}));
+    await run.begin(true);
+    run.receive(Result.success({...attempt,...change}));
+    expect(events.change).toHaveBeenLastCalledWith(expect.objectContaining({status:"failed",id:null}));
+  });
