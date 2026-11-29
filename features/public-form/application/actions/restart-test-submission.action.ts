@@ -56,6 +56,6 @@ export async function restartTestSubmissionAction(
   const api = await testerApi();
   if (Result.isError(api)) return api;
 
-  const tokenStore = new FormTokenCookieStore(await cookies());
+  const tokenStore = FormTokenCookieStore.forRespondent(await cookies());
   return restartFromCookie(api.value, tokenStore, { formId, submissionId });
 }

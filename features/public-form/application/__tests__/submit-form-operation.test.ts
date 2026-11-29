@@ -62,6 +62,17 @@ describe("submitFormOperation", () => {
     ).endatixApiConstructorArgs.length = 0;
   });
 
+  it("rejects answers when the current cookie belongs to a different submission than the opened one", async () => {
+    const api = (globalThis as unknown as GlobalTestMocks).mockEndatixApi.submissions.public;
+    mockTokenStore.getToken.mockReturnValue(Result.success("winner-token"));
+    api.getByToken.mockResolvedValueOnce(ApiResult.success({id:"18",formDefinitionId:"new-version"}));
+    const result = await submitFormOperation("1",{jsonData:"{}"},mockTokenStore as never,{openedSubmissionId:"17"});
+    expect(result.success).toBe(false);
+    expect(api.getByToken).toHaveBeenCalledWith("1","winner-token");
+    expect(api.updateByToken).not.toHaveBeenCalled();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
   it("should create new submission when no token exists", async () => {
     mockTokenStore.getToken.mockReturnValue(Result.error("No token found"));
 

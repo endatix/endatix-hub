@@ -28,6 +28,17 @@ describe("FormTokenCookieStore", () => {
   });
 
   describe("initialization", () => {
+    it("selects the partitioned HttpOnly cookie for resume, storage and Start over", () => {
+      const partition = COOKIE_NAME + "-embed";
+      const value = JSON.stringify({[TEST_FORM_ID]:TEST_TOKEN});
+      mockCookieStore.get.mockImplementation(name => name === partition ? {value} : undefined);
+      const store = FormTokenCookieStore.forRespondent(mockCookieStore as unknown as ReadonlyRequestCookies);
+      expect(store.getToken(TEST_FORM_ID)).toEqual(Result.success(TEST_TOKEN));
+      store.deleteToken(TEST_FORM_ID);
+      expect(mockCookieStore.set).toHaveBeenCalledWith(partition,"{}",expect.objectContaining({
+        sameSite:"none",partitioned:true,secure:true,httpOnly:true,expires:expect.any(Date),
+      }));
+    });
     it("creates a store instance when environment variables are set", () => {
       const store = createStore();
       expect(store).toBeDefined();

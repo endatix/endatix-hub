@@ -13,6 +13,10 @@ export type Form = {
   themeId?: string;
   webHookSettingsJson?: string;
   activeDefinitionId?: string;
+  activeNumber?: number | null;
+  publishedAt?: string | null;
+  publishedBy?: string | null;
+  hasUnpublishedChanges?: boolean;
   folderId: string | null;
 };
 

@@ -1,0 +1,309 @@
+import type { VersionedDraftComparison, FormCheckFinding, FormDraft, FormPublication, StartPublicationRequest } from "@/lib/endatix-api/forms/types";
+import { Result, toActionFailure, type ResultType } from "@/lib/result";
+import type { DraftAutosave } from "@/lib/survey-features/draft-autosave/controller";
+import { needsReview, acknowledgedFindings, persistentReviews, isPublicationTerminal, mergeFindings, refreshAfterPublication, rememberKeys, rememberedKeys } from "./publication-run";
+import { readChecks, readComparison, readHead, readPublication, startPublication } from "./publication.action";
+import { accessInterruption, lostAdmissionResponse, pollInterruption, type PublicationInterruption } from "./publication-interruption";
+import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
+import { startFirstPublication, type FirstPublication } from "./first-publication";
+import { isFormPublication, matchesAdmission, uncertainPublicationMessage } from "./publication-receipt";
+
+import { CheckRun, pendingCheck, type CheckState } from "./check-run";
+import { reviewedGroup, type FindingGroup } from "./finding-groups";
+
+export interface PublicationSession {
+  parkedNote?: string;
+  firstReview?: { version: string; findings: FormCheckFinding[]; settled(result: FirstPublication): void };
+  formId: string;
+  scope:string;
+  controller: DraftAutosave;
+  head: FormDraft;
+  local: FormCheckFinding[];
+  close(): void;
+  published(view:FormPublication):void;
+  interrupt(reason: PublicationInterruption): void;
+}
+
+type Step = "sheet" | "publish" | "competing";
+interface FlowState {
+  step: Step; busy: boolean; starting: boolean; error: string;
+  check:CheckState; remembered: string[] | null; findings: FormCheckFinding[];
+  diff?: VersionedDraftComparison; note: string; refused: boolean;
+  watch: string | null; conflict?: string; publication?: FormPublication;
+  observedVersion?: string;
+  newKeys:string[];
+}
+const unavailable = "Could not reach the server. Try again.";
+
+export class PublicationFlow {
+  private state: FlowState;
+  private readonly listeners = new Set<() => void>();
+  private lifetime = new AbortController();
+  readonly checks: CheckRun;
+  private sync:FormCheckFinding[] = [];
+  private refusal?: {attempt?: string; findings: FormCheckFinding[]};
+  constructor(private readonly session: PublicationSession) {
+    const {formId,head,scope} = session;
+    const observed = {version:head.version,baselineToken:head.baselineToken,scope};
+    this.checks = new CheckRun({formId,observed},{change:check => this.checkChanged(check),
+      stale:()=>void this.checkHead(this.lifetime.signal), denied:error=>this.checkDenied(error)});
+    this.state = {
+      step:"sheet", busy:true, starting:false, error:"", check:pendingCheck,
+      remembered:session.firstReview || session.parkedNote !== undefined ? [] : rememberedKeys(session.formId), findings:[], newKeys:[], note:session.parkedNote ?? "", refused:false, watch:null,
+    };
+  }
+  snapshot = () => this.state;
+  get currentDraftVersion() {
+    const local = this.session.controller.savedHead.version;
+    const server = this.state.observedVersion;
+    return server && BigInt(server) > BigInt(local) ? server : local;
+  }
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+  private update(fields: Partial<FlowState>) {
+    this.state = { ...this.state, ...fields };
+    this.listeners.forEach(listener => listener());
+  }
+  open() {
+    const lifetime = new AbortController();
+    this.lifetime = lifetime;
+    const online = () => {
+      if (this.state.step !== "sheet") return;
+      this.update({remembered:persistentReviews(this.state.remembered ?? [])});
+      void this.checks.begin(false);
+    };
+    const offline = () => this.checks.offline();
+    window.addEventListener("online",online,{signal:lifetime.signal});
+    window.addEventListener("offline",offline,{signal:lifetime.signal});
+    const observe = () => { if (this.state.step === "sheet" && navigator.onLine) void this.observeAttempt(); };
+    this.checks.onAnotherStart(observe, lifetime.signal);
+    window.addEventListener("focus", observe, {signal:lifetime.signal});
+    void this.prepare(lifetime.signal);
+    if (navigator.onLine) online(); else offline();
+    return () => { lifetime.abort(); this.checks.stop(); };
+  }
+  private async observeAttempt() {
+    const prior = this.checks.attempt;
+    const checked = await this.checks.observe();
+    if (prior === this.checks.attempt) return checked;
+    this.update({remembered:persistentReviews(this.state.remembered ?? [])});
+    return false;
+  }
+  private checkChanged(check:CheckState) {
+    if (this.lifetime.signal.aborted || this.state.step !== "sheet") return;
+    if (this.refusal && this.refusal.attempt === this.checks.attempt && check.status === "checked")
+      check = {...check, findings:this.refusal.findings};
+    const findings = mergeFindings(this.session.local,this.sync,check.findings);
+    const added = check.status === "checked" ? check.findings.filter(f=>!this.state.findings.some(previous=>previous.key===f.key) && !this.state.remembered?.includes(f.key)) : [];
+    this.update({check,findings,newKeys:[...new Set([...this.state.newKeys,...added.map(f=>f.key)])]});
+  }
+  private checkDenied(error:{statusCode?:number;errorCode?:string;message:string}) {
+    const reason = accessInterruption(error);
+    if (reason) this.interrupt(reason,error.message);
+    return !!reason;
+  }
+  private close() {
+    this.lifetime.abort();
+    this.checks.stop();
+    this.session.close();
+  }
+  private interrupt(reason: PublicationInterruption["reason"], message:string) {
+    const publicationId = this.state.watch ?? this.state.publication?.id;
+    this.update({watch:null, busy:false, starting:false});
+    this.lifetime.abort();
+    this.checks.stop();
+    this.session.interrupt({reason,message,publicationId});
+  }
+  private fail(result: {message: string; statusCode?: number; errorCode?:string}) {
+    const reason = accessInterruption(result);
+    if (reason) return this.interrupt(reason,result.message);
+    this.update({error: result.message});
+  }
+  private stale(head: FormDraft) {
+    this.session.controller.publicationConflict(head);
+    this.close();
+  }
+  private async checkHead(signal: AbortSignal) {
+    const result = await readHead(this.session.formId,this.session.scope).catch(toActionFailure<FormDraft>(unavailable));
+    if (signal.aborted) return;
+    if (Result.isError(result)) return this.fail(result);
+    if (!sameObservation(result.value,this.session.head)) return this.stale(result.value);
+    this.fail({message:"Could not verify which draft was compared. Run Checks again."});
+  }
+  private matchesDiff(diff:VersionedDraftComparison) {
+    const {head} = this.session;
+    return diff.eTag === `"${head.version}"` && sameObservation(head,{version:head.version,baselineToken:diff.baselineToken});
+  }
+  private async prepare(signal: AbortSignal) {
+    const {formId, head, local} = this.session;
+    this.update({step:"sheet", busy:true, error:"", publication:undefined, refused:false, conflict:undefined, diff:undefined, findings:[]});
+    try {
+      const [report, diff] = await Promise.all([readChecks(formId,this.session.scope), readComparison(formId,this.session.scope).catch(toActionFailure<VersionedDraftComparison>(unavailable))]);
+      if (signal.aborted) return;
+      if (Result.isError(report)) return this.fail(report);
+      if (!sameObservation(head,{version:report.value.draftVersion, baselineToken:report.value.baselineToken})) return await this.checkHead(signal);
+      this.sync = mergeFindings(report.value.findings, this.session.firstReview?.findings ?? []);
+      const findings = mergeFindings(local, this.sync,this.state.check.findings);
+      this.update({findings});
+      if (Result.isError(diff)) return this.fail(diff);
+      if (!this.matchesDiff(diff.value)) return await this.checkHead(signal);
+      this.update({diff:diff.value});
+    } catch { if (!signal.aborted) this.fail({message:unavailable}); }
+    finally { if (!signal.aborted) this.update({busy:false}); }
+  }
+  private acknowledge(group:FindingGroup, checked:boolean) {
+    const keys = reviewedGroup(this.state.remembered ?? [],group,checked);
+    rememberKeys(this.session.formId, keys,checked ? [] : group.keys);
+    this.update({remembered:keys, newKeys:this.state.newKeys.filter(key=>!keys.includes(key))});
+  }
+  private canSubmit() {
+    const {check,findings,remembered,diff,error,conflict} = this.state;
+    return navigator.onLine && !!diff && !error && !conflict && (check.status === "checking" || check.status === "checked") &&
+      !needsReview(findings,remembered ?? []);
+  }
+  private async verifyReview(signal:AbortSignal) {
+    const diff = await readComparison(this.session.formId,this.session.scope).catch(toActionFailure<VersionedDraftComparison>(unavailable));
+    if (signal.aborted) return false;
+    if (Result.isError(diff)) { this.fail(diff); return false; }
+    if (!this.matchesDiff(diff.value)) { await this.checkHead(signal); return false; }
+    const {controller,head} = this.session;
+    if (!controller.isSaved || !sameObservation(controller.savedHead,head)) {
+      this.fail({message:"The draft changed. Close the sheet and review the saved draft."});
+      return false;
+    }
+    return navigator.onLine && !this.state.error;
+  }
+  private async start() {
+    const {signal} = this.lifetime;
+    if (signal.aborted || !this.readyToStart()) return;
+    this.update({busy:true,error:""});
+    try {
+      if (!await this.verifyConsent(signal)) return;
+      const acknowledged = acknowledgedFindings(this.state.remembered ?? [], this.state.findings);
+      this.update({starting:true});
+      const request = { partials:{policy:"keep_all" as const}, note:this.state.note.trim() || undefined, acknowledgedFindings:acknowledged };
+      await this.submitReview(request,signal);
+    } catch { if (!signal.aborted) this.fail({message:unavailable}); }
+    finally { if (!signal.aborted) this.update({starting:false, busy:false}); }
+  }
+  private async verifyConsent(signal: AbortSignal) {
+    const early = this.state.check.status === "checking";
+    const skip = this.state.remembered?.find(key => key.startsWith("export/check-incomplete:"));
+    if (!await this.verifyReview(signal)) return false;
+    if (skip && (!await this.observeAttempt() || !this.state.remembered?.includes(skip))) return false;
+    if (!early && !this.canSubmit()) return false;
+    return !signal.aborted;
+  }
+  private async submitReview(request: StartPublicationRequest, signal: AbortSignal) {
+    const {formId, head, scope, firstReview} = this.session;
+    if (firstReview) {
+      const outcome = await startFirstPublication({id:formId, observation:{scope, version:firstReview.version}}, request);
+      if (!signal.aborted) { this.close(); firstReview.settled(outcome); }
+      return;
+    }
+    const response = await startPublication(formId, {version:head.version,baselineToken:head.baselineToken,scope}, request).catch(() => undefined);
+    if (!signal.aborted) await this.acceptStart(response, signal);
+  }
+  private readyToStart() {
+    return this.state.step === "sheet" && !this.state.busy && this.canSubmit();
+  }
+  private async acceptStart(response: Awaited<ReturnType<typeof startPublication>> | undefined, signal: AbortSignal) {
+    if (!response) return this.uncertainStart(signal);
+    const { result, stale } = response;
+    if (stale) return this.stale(stale);
+    if (Result.isError(result)) return lostAdmissionResponse(result) ? this.uncertainStart(signal) : this.startFailed(result);
+    if (!matchesAdmission(result.value, this.session.formId, this.session.head)) return this.uncertainStart(signal);
+    this.checks.stop();
+    this.update({step:"publish", watch:result.value.id, publication:result.value,refused:false});
+  }
+  private async uncertainStart(signal: AbortSignal) {
+    const message = await uncertainPublicationMessage(this.session.formId, this.session.scope);
+    if (!signal.aborted) this.interrupt("unavailable", message);
+  }
+  private startFailed(error: {message:string; statusCode?:number; existingId?:string}) {
+    if (error.statusCode === 409 && error.existingId) this.update({step:"publish", conflict:error.existingId});
+    else this.fail(error);
+  }
+  read = async () => {
+    const id = this.state.watch;
+    if (!id || this.lifetime.signal.aborted) return null;
+    return readPublication(this.session.formId,id,this.session.scope).catch(toActionFailure<FormPublication>(unavailable));
+  };
+  receive = (result: ResultType<FormPublication> | null) => {
+    if (!result || !this.state.watch || this.lifetime.signal.aborted) return;
+    if (Result.isError(result)) {
+      const reason = pollInterruption(result);
+      return reason ? this.interrupt(reason,result.message) : this.update({error:result.message});
+    }
+    const view = result.value;
+    if (!this.isWatchedPublication(view))
+      return this.interrupt("unavailable","The operation does not match the publication being watched.");
+    this.update({publication:view, error:"", watch:isPublicationTerminal(view.status) ? null : view.id});
+    if (view.status === "refused") this.refused(view);
+    if (refreshAfterPublication(view)) void this.refreshHead();
+  };
+  private isWatchedPublication(view:FormPublication) {
+    return isFormPublication(view, this.session.formId) && view.id === this.state.watch;
+  }
+  private refused(view: FormPublication) {
+    if (this.state.step !== "publish") return;
+    const report = view.findings?.findings ?? [];
+    this.refusal = {attempt:this.checks.attempt, findings:report};
+    const check = this.checks.useReport(report);
+    this.update({step:"sheet", refused:true, check, newKeys:[], remembered:persistentReviews(this.state.remembered ?? []),findings:mergeFindings(this.session.local,this.sync,report),
+      error:this.refusalError(view, report)});
+  }
+  private refusalError(view:FormPublication, report:FormCheckFinding[]) {
+    if (!sameObservation(this.session.head,{version:view.draftVersion,baselineToken:view.baselineToken})) return "These findings are for another draft version. Run Checks again for this draft.";
+    return report.length ? "" : "Publication was refused without findings. Run Checks again.";
+  }
+  private async refreshHead() {
+    const {signal} = this.lifetime;
+    this.update({busy:true, error:""});
+    try {
+      const head = await readHead(this.session.formId,this.session.scope);
+      if (Result.isError(head)) return this.refreshError(signal,head);
+      // Completion belongs to the editor even if the respondent closes the dialog during this read.
+      await this.session.controller.refreshPublishedHead(head.value);
+      if (signal.aborted) return;
+      this.update({observedVersion:head.value.version});
+      if (this.state.step === "publish" && this.state.publication?.status === "completed") {
+        this.session.published(this.state.publication);
+        this.close();
+      }
+    } catch { if (!signal.aborted) this.update({error:"Could not refresh the designer’s draft."}); }
+    finally { if (!signal.aborted) this.update({busy:false}); }
+  }
+  private refreshError(signal:AbortSignal,error:{message:string;errorCode?:string;statusCode?:number}) {
+    if (!signal.aborted) this.fail(error);
+  }
+  private retry() {
+    if (this.lifetime.signal.aborted || this.state.watch || this.state.busy) return;
+    const publication = this.state.publication;
+    if (refreshAfterPublication(publication)) return this.refreshHead();
+    this.refreshCheck();
+    return this.prepare(this.lifetime.signal);
+  }
+  private refreshCheck() {
+    this.refusal = undefined;
+    this.update({refused:false, newKeys:[], remembered:persistentReviews(this.state.remembered ?? [])});
+    if (navigator.onLine) void this.checks.begin(true);
+  }
+  readonly actions = {
+    close:() => this.close(),
+    publish:() => this.start(), retry:() => this.retry(),
+    watchConflict:() => {
+      if (!this.state.conflict) return;
+      this.checks.stop();
+      this.update({step:"competing", watch:this.state.conflict, conflict:undefined, publication:undefined});
+    },
+    acknowledge:(group:FindingGroup, checked:boolean) => this.acknowledge(group,checked),
+    reviewAgain:() => {
+      if (!navigator.onLine || this.state.busy || this.state.watch || this.state.check.status === "checking") return;
+      this.refreshCheck();
+    },
+    setNote:(note: string) => this.update({note}),
+  };
+}

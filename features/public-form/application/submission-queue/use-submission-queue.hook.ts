@@ -3,12 +3,14 @@ import { useCallback } from "react";
 import { submissionQueue } from "./submission-queue";
 import { SubmissionData } from "@/features/submissions/types";
 
-export function useSubmissionQueue(formId: string, urlToken?: string) {
+interface QueueTarget {urlToken?:string; openedSubmissionId?:string; partitionedCookie?:boolean}
+
+export function useSubmissionQueue(formId: string, {urlToken,openedSubmissionId,partitionedCookie}:QueueTarget = {}) {
   const enqueueSubmission = useCallback(
     (data: SubmissionData) => {
-      submissionQueue.enqueue({ formId, data, urlToken });
+      submissionQueue.enqueue({ formId, data, urlToken, openedSubmissionId, partitionedCookie });
     },
-    [formId, urlToken],
+    [formId, urlToken, openedSubmissionId, partitionedCookie],
   );
 
   const clearQueue = useCallback(() => {

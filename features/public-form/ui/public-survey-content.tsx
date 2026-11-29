@@ -10,7 +10,7 @@ import { TokenSubmissionError } from "@/features/public-form/ui/token-submission
 import { loadPublicSurveyPageUseCase } from "@/features/public-form/use-cases/load-public-survey-page.use-case";
 import { recaptchaConfig } from "@/features/recaptcha/recaptcha-config";
 import { ReCaptchaStyleFix } from "@/features/recaptcha/ui/recaptcha-style-fix";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import Script from "next/script";
 
@@ -64,13 +64,18 @@ function FormReCaptcha({ required }: Readonly<{ required?: boolean }>) {
   );
 }
 
+async function respondentStore(variant:PublicSurveyRuntimeProps["variant"]) {
+  const jar = await cookies();
+  const partitioned = variant === "embed" && ((await headers()).get("sec-fetch-site") === "cross-site" || FormTokenCookieStore.hasEmbedCookie(jar));
+  return {partitioned, tokenStore:new FormTokenCookieStore(jar,{partitioned})};
+}
+
 export async function PublicSurveyContent({
   formId,
   urlToken,
   variant,
 }: Readonly<PublicSurveyContentProps>) {
-  const cookieStore = await cookies();
-  const tokenStore = new FormTokenCookieStore(cookieStore);
+  const {tokenStore,partitioned} = await respondentStore(variant);
   const pageResult = await loadPublicSurveyPageUseCase({
     formId,
     tokenStore,
@@ -131,7 +136,7 @@ export async function PublicSurveyContent({
           <FormReCaptcha
             required={pageResult.activeDefinition.requiresReCaptcha}
           />
-          <SurveyJsWrapper survey={toSurveyRuntime(pageResult, request)} />
+          <SurveyJsWrapper survey={{...toSurveyRuntime(pageResult, request), partitionedCookie:partitioned}} />
         </>
       )}
     </>

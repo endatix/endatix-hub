@@ -114,7 +114,7 @@ export function conversationStateReducer(
       return {
         ...state,
         isResponsePending: false,
-        threadId: action.payload.formId,
+        formId: action.payload.formId,
         error: undefined,
       };
     default:

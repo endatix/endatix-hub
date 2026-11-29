@@ -1,6 +1,6 @@
 import type { Route } from "next";
 import { useSearchParams, useRouter } from "next/navigation";
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useEffect } from "react";
 import { EMBED_RESERVED_QUERY_PARAMS } from "@/features/embed-form/embed-query-params";
 import { DynamicVariable } from "../types";
 import { useSubmissionQueue } from "./submission-queue";
@@ -10,6 +10,10 @@ import { SurveyModel } from "survey-react-ui";
 interface UseSearchParamsVarsOptions {
   removeAfterProcessing?: boolean;
   debugMode?: boolean;
+  urlToken?:string;
+  openedSubmissionId?:string;
+  partitionedCookie?:boolean;
+  frozenVariables?:Record<string,unknown>;
 }
 
 const IGNORED_PARAMS = new Set([
@@ -22,11 +26,13 @@ const IGNORED_PARAMS = new Set([
 
 const pickPrefillParams = (
   searchParams: URLSearchParams,
+  frozen?:Record<string,unknown>,
 ): Record<string, DynamicVariable> => {
   const variables: Record<string, DynamicVariable> = {};
+  const protectedNames = new Set(Object.keys(frozen ?? {}).map(name => name.toLowerCase()));
 
   searchParams.forEach((value, key) => {
-    if (key.length > 0 && !IGNORED_PARAMS.has(key)) {
+    if (key.length > 0 && !IGNORED_PARAMS.has(key) && !protectedNames.has(key.toLowerCase())) {
       variables[key] = value;
     }
   });
@@ -37,16 +43,13 @@ const pickPrefillParams = (
 const applySearchParamsToModel = (
   model: SurveyModel,
   searchParams: URLSearchParams,
+  frozen?:Record<string,unknown>,
 ): {
   variables: Record<string, DynamicVariable>;
   hasChanges: boolean;
 } => {
-  const variables = pickPrefillParams(searchParams);
+  const variables = pickPrefillParams(searchParams,frozen);
   const entries = Object.entries(variables);
-
-  if (entries.length === 0) {
-    return { variables: {}, hasChanges: false };
-  }
 
   let hasChanges = false;
   entries.forEach(([key, value]) => {
@@ -65,7 +68,7 @@ export const useSearchParamsVariables = (
   const { removeAfterProcessing = false, debugMode = false } = options ?? {};
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { enqueueSubmission } = useSubmissionQueue(formId);
+  const { enqueueSubmission } = useSubmissionQueue(formId,options);
   const hasCleanedUpRef = useRef(false);
 
   const processSearchParams = useCallback(
@@ -73,7 +76,7 @@ export const useSearchParamsVariables = (
       model: SurveyModel,
       onSetVariables?: (vars: Record<string, DynamicVariable>) => void,
     ) => {
-      const result = applySearchParamsToModel(model, searchParams);
+      const result = applySearchParamsToModel(model, searchParams, options?.frozenVariables);
 
       if (!result.hasChanges) {
         return;
@@ -101,7 +104,7 @@ export const useSearchParamsVariables = (
         });
       }
     },
-    [searchParams, enqueueSubmission, debugMode],
+    [searchParams, enqueueSubmission, debugMode, options?.frozenVariables],
   );
 
   const cleanupUrl = useCallback(() => {
@@ -128,3 +131,12 @@ export const useSearchParamsVariables = (
 
   return { processSearchParams, cleanupUrl };
 };
+
+export function useBoundPrefill(model:SurveyModel | null, formId:string, target:UseSearchParamsVarsOptions) {
+  const {processSearchParams,cleanupUrl} = useSearchParamsVariables(formId,target);
+  useEffect(() => {
+    if (!model || !target.openedSubmissionId) return;
+    processSearchParams(model);
+    cleanupUrl();
+  },[model,target.openedSubmissionId,processSearchParams,cleanupUrl]);
+}

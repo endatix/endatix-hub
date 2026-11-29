@@ -40,6 +40,12 @@ function previewAsSearch({ member, search }: PreviewAsQuery): string {
  * `features/audience`, which already imports `features/public-form`.
  */
 export const formRoutes = Object.freeze({
+  design(formId: string, first?: { operationId?: string; version: string }): Route {
+    const query = first && new URLSearchParams({ createdVersion: first.version });
+    if (first?.operationId) query?.set("publication", first.operationId);
+    return withQuery(formPath(formId, "design"), query?.toString() ?? "");
+  },
+  overview(formId:string):Route { return formPath(formId) as Route; },
   audience(formId: string, query: AudienceQuery = {}): Route {
     return withQuery(formPath(formId, "audience"), audienceSearch(query));
   },

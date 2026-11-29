@@ -100,7 +100,6 @@ export const useThemeManagement = ({
     useState<ThemeSaveRequest | null>(null);
   const [themeDeleteRequest, setThemeDeleteRequest] =
     useState<ThemeDeleteRequest | null>(null);
-  const [originalThemeId] = useState<string | undefined>(themeId);
   const themeManagementInitializedRef = useRef(false);
   const isHydratingThemeTabRef = useRef(false);
   const isThemeDirtyRef = useRef(false);
@@ -259,13 +258,13 @@ export const useThemeManagement = ({
       setIsThemeDirty(false);
       setCurrentThemeId(selectedThemeId);
 
-      if (selectedThemeId !== originalThemeId) {
+      if (selectedThemeId !== currentThemeIdRef.current) {
         setTimeout(() => {
           onThemeIdChanged?.(selectedThemeId ?? DEFAULT_THEME_ID);
         }, 0);
       }
     },
-    [originalThemeId, onThemeIdChanged],
+    [onThemeIdChanged],
   );
 
   const handleThemePropertyChanged = useCallback(() => {

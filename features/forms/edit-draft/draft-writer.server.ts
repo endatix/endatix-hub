@@ -1,4 +1,5 @@
 import "server-only";
+import { editorScope } from "./editor-scope";
 import { auth } from "@/auth";
 import {
   authorization,
@@ -26,7 +27,7 @@ async function editorAccess(service: Access, formId: string, scope: string): Pro
     return { kind, message: access.error.message };
   }
   const actor = await service.getAuthorizationData();
-  if (!actor.success || JSON.stringify([actor.data.tenantId, actor.data.userId, formId]) !== scope) return signIn;
+  if (!actor.success || editorScope(actor.data, formId) !== scope) return signIn;
 }
 
 export async function draftWriter(

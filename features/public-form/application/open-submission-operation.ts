@@ -38,7 +38,7 @@ export async function openSubmissionOperation(
   if (cookieToken && resumed && isStaleSubmissionToken(cookieToken, resumed)) {
     tokenStore.deleteToken(formId);
   } else if (resumed) {
-    return toOperationResult(resumed);
+    return toOperationResult(resumed,true);
   }
 
   return createOnOpen(endatix, formId, tokenStore);
@@ -46,9 +46,11 @@ export async function openSubmissionOperation(
 
 function toOperationResult(
   opened: ApiResult<Submission>,
+  resumed = false,
 ): SubmissionOperationResult {
   return ApiResult.isSuccess(opened)
-    ? ApiResult.success(toSubmissionOperation(opened.data))
+    ? ApiResult.success({...toSubmissionOperation(opened.data), formDefinitionId:opened.data.formDefinitionId,resumed,
+      savedAnswers:opened.data.jsonData,savedPage:opened.data.currentPage,savedMetadata:opened.data.metadata})
     : opened;
 }
 

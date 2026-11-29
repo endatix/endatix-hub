@@ -5,6 +5,7 @@ import {
   parseJsonBody,
   toApiResponse,
 } from "@/lib/utils/route-handlers";
+import { openedTarget } from "../../application/submission-target";
 import { cookies } from "next/headers";
 import {
   SubmitPublicFormRequestSchema,
@@ -46,12 +47,12 @@ async function submitPublicFormPostHandler(
   const { submissionData, urlToken } = validatedBody.data;
 
   const cookieStore = await cookies();
-  const tokenStore = new FormTokenCookieStore(cookieStore);
+  const tokenStore = new FormTokenCookieStore(cookieStore,{partitioned:validatedBody.data.partitionedCookie});
   const result = await submitFormOperation(
     formId,
     submissionData,
     tokenStore,
-    urlToken,
+    openedTarget(urlToken,validatedBody.data.openedSubmissionId),
   );
 
   return toApiResponse(result);

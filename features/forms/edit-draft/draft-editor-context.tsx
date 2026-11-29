@@ -1,22 +1,23 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import type { SurveyCreatorModel } from "survey-creator-core";
 import { DraftAutosave, type DraftView } from "@/lib/survey-features/draft-autosave/controller";
 import { openDraftStore } from "@/lib/survey-features/draft-autosave/idb-draft-store";
 import type { FormDraft } from "@/lib/endatix-api/forms/types";
 import { saveDraftAction } from "./save-draft.action";
-import { DraftResolution } from "./draft-resolution";
+import { ConflictReview } from "./conflict-review";
 
-interface EditorSession { controller: DraftAutosave; view: DraftView }
+interface EditorSession { formId: string; scope:string; controller: DraftAutosave; view: DraftView; canPublish: boolean; creator: SurveyCreatorModel | null; setCreator(model:SurveyCreatorModel | null):void }
 const DraftContext = createContext<EditorSession | null>(null);
 export const LegacyScope = createContext("");
 export const useEditorDraft = () => useContext(DraftContext);
 
 interface Source { formId: string; scope: string; head: FormDraft; userId: string }
-interface Props extends Source { children(document: object): ReactNode }
+interface Props extends Source { canPublish: boolean; children(document: object): ReactNode }
 interface Bindings {
   change(view: DraftView): void;
-  load(document: string): void;
+  load(document: string, mode?: "refresh"): void;
   ready(controller: DraftAutosave): void;
 }
 
@@ -62,17 +63,19 @@ function LastSaver({ source, view }: { source: Source; view: DraftView }) {
 }
 
 export function DraftEditorProvider(props: Props) {
+  const [creator,setCreator] = useState<SurveyCreatorModel | null>(null);
   // A refresh may return a newer head. An open editor reconciles it through If-Match.
   // The parent keys this provider by form and identity.
   const [source] = useState<Source>(() => ({ formId: props.formId, head: props.head, scope: props.scope, userId: props.userId }));
   const [canvas, setCanvas] = useState(() => ({ document: JSON.parse(source.head.jsonData), revision: 0 }));
-  const [load] = useState(() => (json: string) => setCanvas(prior => ({ document: JSON.parse(json), revision: prior.revision + 1 })));
+  const [load] = useState<Bindings["load"]>(() => (json:string,mode?:"refresh") => setCanvas(prior => ({ document: JSON.parse(json), revision: mode === "refresh" ? prior.revision : prior.revision + 1 })));
   const { session, error } = useSession(source, load);
   if (error) return <p role="alert">Could not open the local draft. Reload to try again.</p>;
   if (!session) return <p role="status">Opening draft…</p>;
-  return <DraftContext.Provider value={session}>
-    <LastSaver source={source} view={session.view} />
-    <div key={canvas.revision} className="contents">{props.children(canvas.document)}</div>
-    <DraftResolution {...session} />
+  return <DraftContext.Provider value={{ ...session, formId:source.formId, scope:source.scope, canPublish: props.canPublish, creator, setCreator }}>
+    <ConflictReview {...session} formId={source.formId} scope={source.scope}>
+      <LastSaver source={source} view={session.view} />
+      <div key={canvas.revision} className="contents">{props.children(canvas.document)}</div>
+    </ConflictReview>
   </DraftContext.Provider>;
 }

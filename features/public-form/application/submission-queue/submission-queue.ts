@@ -1,6 +1,7 @@
 import { captureException } from "@/features/analytics/posthog/client";
 import { SubmissionData } from "@/features/submissions/types";
 import { ApiResult } from "@/lib/endatix-api";
+import { openedTarget } from "../submission-target";
 import { openPublicForm } from "../open-public-form";
 import { submitPublicForm } from "../submit-public-form";
 import type {
@@ -12,13 +13,17 @@ interface QueueItem {
   formId: string;
   data: SubmissionData;
   urlToken?: string;
+  openedSubmissionId?:string;
+  partitionedCookie?:boolean;
 }
 
 /** The respondent's open: it runs before any save queued after it, so they don't both create. */
 interface OpenItem {
+  partitionedCookie?:boolean;
   formId: string;
   urlToken?: string;
   onOpened: (opened: SubmissionOperation) => void;
+  onFailure?: () => void;
 }
 
 interface QueueJob {
@@ -26,6 +31,7 @@ interface QueueJob {
   failure: string;
   run: () => Promise<SubmissionOperationResult>;
   onSuccess?: (result: SubmissionOperation) => void;
+  onFailure?: () => void;
 }
 
 export class SubmissionQueue {
@@ -48,14 +54,11 @@ export class SubmissionQueue {
     }
 
     this.isProcessing = true;
+    const job = this.queue.shift()!;
     try {
-      const job = this.queue.shift();
-      if (!job) {
-        return;
-      }
-
       const result = await job.run();
       if (ApiResult.isError(result)) {
+        job.onFailure?.();
         captureException(job.failure, {
           form_id: job.formId,
           error_type: result.error.type,
@@ -65,6 +68,7 @@ export class SubmissionQueue {
         job.onSuccess?.(result.data);
       }
     } catch {
+      job.onFailure?.();
       captureException("Error processing partial submission", {
         error_type: "submission_queue_processing_error",
         queue_length: this.queue.length,
@@ -92,7 +96,7 @@ export class SubmissionQueue {
     this.queue.push({
       formId: item.formId,
       failure: "Partial submission failed",
-      run: () => submitPublicForm(item.formId, item.data, item.urlToken),
+      run: () => submitPublicForm(item.formId, item.data, openedTarget(item.urlToken,item.openedSubmissionId,item.partitionedCookie)),
     });
     void this.processQueue();
   }
@@ -101,8 +105,9 @@ export class SubmissionQueue {
     this.queue.push({
       formId: item.formId,
       failure: "Open submission failed",
-      run: () => openPublicForm(item.formId, item.urlToken),
+      run: () => item.partitionedCookie ? openPublicForm(item.formId,item.urlToken,true) : openPublicForm(item.formId,item.urlToken),
       onSuccess: item.onOpened,
+      onFailure: item.onFailure,
     });
     void this.processQueue();
   }

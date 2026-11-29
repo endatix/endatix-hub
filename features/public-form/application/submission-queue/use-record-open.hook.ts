@@ -4,11 +4,13 @@ import type { SubmissionOperation } from "../submit-form-operation";
 import { submissionQueue } from "./submission-queue";
 
 export type RecordOpen = {
+  partitionedCookie?:boolean;
   formId: string;
   urlToken: string | undefined;
   /** The survey shows: its model loaded without error. */
   isReady: boolean;
   onOpened: (opened: SubmissionOperation) => void;
+  onFailure?: () => void;
 };
 
 /**
@@ -21,6 +23,8 @@ export function useRecordOpen({
   urlToken,
   isReady,
   onOpened,
+  onFailure,
+  partitionedCookie,
 }: RecordOpen): void {
   const recordedRef = useRef(false);
   useEffect(() => {
@@ -29,6 +33,6 @@ export function useRecordOpen({
     }
 
     recordedRef.current = true;
-    submissionQueue.enqueueOpen({ formId, urlToken, onOpened });
-  }, [formId, urlToken, isReady, onOpened]);
+    submissionQueue.enqueueOpen({ formId, urlToken, onOpened, onFailure, partitionedCookie });
+  }, [formId, urlToken, isReady, onOpened, onFailure, partitionedCookie]);
 }

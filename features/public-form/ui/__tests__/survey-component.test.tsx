@@ -59,7 +59,6 @@ vi.mock("@/features/public-form/application/submit-public-form", () => ({
 
 vi.mock("../../application/submission-queue", () => {
   return {
-    useRecordOpen: mockUseRecordOpen,
     useSubmissionQueue: vi.fn(() => ({
       enqueueSubmission: mockEnqueueSubmission,
       clearQueue: mockClearQueue,
@@ -166,7 +165,10 @@ vi.mock("survey-react-ui", () => ({
   ),
 }));
 
+vi.mock("../use-opened-binding", () => ({useOpenedBinding:(input:unknown) => { mockUseRecordOpen(input); return "bound"; }}));
+
 const defaultProps = {
+  definitionId:"definition-1",
   definition: JSON.stringify({
     pages: [
       {

@@ -1,6 +1,7 @@
 import { toast } from "@/components/ui/toast";
 import { Result } from "@/lib/result";
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { openCreatedForm } from "@/features/forms/publish-form/client";
 import {
   useTemplateAction,
   type UseTemplateResult,
@@ -19,8 +20,7 @@ export async function runCreateFormFromTemplate(
   const result = await useTemplateAction({ templateId, folderId });
 
   if (Result.isSuccess(result)) {
-    toast.success("Form created from template successfully");
-    router.push(`/forms/${result.value}/design`);
+    await openCreatedForm(result.value, router);
   } else {
     toast.error(result.message || "Failed to create form from template");
   }

@@ -45,7 +45,7 @@ function jsonTabBlocks(model: JsonEditorBaseModel): boolean {
 export type { JsonEditorState } from "./json-editor-state";
 
 export interface UseJsonEditorOptions {
-  onJsonEdit?: (creator: SurveyCreatorModel) => void;
+  onJsonEdit?: (creator: SurveyCreatorModel, text:string) => void;
   onJsonStateChange?: (state: JsonEditorState) => void;
   /** The form's name, for the obfuscated download's file name. */
   downloadName?: string;
@@ -150,7 +150,7 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
 
         // Reading creator.text after an edit applies the pending buffer to Designer.
         // Compare with the saved text captured before Ace starts editing instead.
-        const buffer = { model, savedText: creator.text, modified: false, recordEdit: () => optionsRef.current.onJsonEdit?.(creator) };
+        const buffer = { model, savedText: creator.text, modified: false, recordEdit: () => optionsRef.current.onJsonEdit?.(creator,model.text) };
         activeBuffer.current = buffer;
         let unsubscribe: (() => void) | undefined;
 

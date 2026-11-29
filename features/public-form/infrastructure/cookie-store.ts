@@ -15,6 +15,7 @@ type CookieConfig = {
   readonly name: string;
   readonly expirationInDays: number;
   readonly secure: boolean;
+  readonly partitioned?: boolean;
 };
 
 // Type for base cookie options without expiration/maxAge, name, or value
@@ -23,8 +24,22 @@ type BaseCookieOptions = Omit<
   "expires" | "maxAge" | "name" | "value"
 >;
 
+function cookieDuration() {
+  const days = Number(process.env.NEXT_FORMS_COOKIE_DURATION_DAYS ?? DEFAULT_COOKIE_DURATION);
+  if (Number.isNaN(days)) throw new Error(`Cookie duration "${process.env.NEXT_FORMS_COOKIE_DURATION_DAYS}" is not a valid number`);
+  return days;
+}
+
 class FormTokenCookieStore {
   private readonly COOKIE_CONFIG: CookieConfig;
+
+  static hasEmbedCookie(jar:ReadonlyRequestCookies) {
+    return Boolean(jar.get(`${process.env.NEXT_FORMS_COOKIE_NAME ?? DEFAULT_COOKIE_NAME}-embed`)?.value);
+  }
+
+  static forRespondent(jar:ReadonlyRequestCookies) {
+    return new FormTokenCookieStore(jar,{partitioned:FormTokenCookieStore.hasEmbedCookie(jar)});
+  }
 
   constructor(
     private readonly cookieStore: ReadonlyRequestCookies,
@@ -36,20 +51,11 @@ class FormTokenCookieStore {
       throw new Error("Default cookie name is invalid");
     }
 
-    const cookieDurationValue =
-      process.env.NEXT_FORMS_COOKIE_DURATION_DAYS ?? DEFAULT_COOKIE_DURATION;
-    const cookieDuration = Number(cookieDurationValue);
-
-    if (isNaN(cookieDuration)) {
-      throw new Error(
-        `Cookie duration "${cookieDurationValue}" is not a valid number`,
-      );
-    }
-
     this.COOKIE_CONFIG = {
-      name: config?.name ?? cookieName,
-      expirationInDays: config?.expirationInDays ?? cookieDuration,
-      secure: config?.secure ?? process.env.NODE_ENV === "production",
+      name: config?.name ?? (config?.partitioned ? `${cookieName}-embed` : cookieName),
+      expirationInDays: config?.expirationInDays ?? cookieDuration(),
+      secure: config?.partitioned || (config?.secure ?? process.env.NODE_ENV === "production"),
+      partitioned: config?.partitioned,
     };
   }
 
@@ -71,7 +77,8 @@ class FormTokenCookieStore {
     return {
       httpOnly: true,
       secure: this.COOKIE_CONFIG.secure,
-      sameSite: "strict",
+      sameSite: this.COOKIE_CONFIG.partitioned ? "none" : "strict",
+      ...(this.COOKIE_CONFIG.partitioned && {partitioned:true}),
       path: "/",
     };
   }
@@ -154,16 +161,7 @@ class FormTokenCookieStore {
       }
 
       delete currentTokens[formId];
-      const isEmpty = Object.keys(currentTokens).length === 0;
-
-      this.cookieStore.set(
-        this.COOKIE_CONFIG.name,
-        isEmpty ? "" : JSON.stringify(currentTokens),
-        {
-          ...this.getBaseCookieOptions(),
-          ...(isEmpty ? { maxAge: 0 } : { expires: this.getExpires() }),
-        },
-      );
+      this.writeRemainingTokens(currentTokens);
 
       return Result.success(void 0);
     } catch (error) {
@@ -174,6 +172,15 @@ class FormTokenCookieStore {
       );
     }
   }
+
+  private writeRemainingTokens(tokens:Record<string,string>) {
+    // The empty partition identifies the next response on an iframe's same-origin refresh.
+    const remove = Object.keys(tokens).length === 0 && !this.COOKIE_CONFIG.partitioned;
+    this.cookieStore.set(this.COOKIE_CONFIG.name, remove ? "" : JSON.stringify(tokens), {
+      ...this.getBaseCookieOptions(), ...(remove ? {maxAge:0} : {expires:this.getExpires()}),
+    });
+  }
 }
+
 
 export { DEFAULT_COOKIE_NAME, DEFAULT_COOKIE_DURATION, FormTokenCookieStore };

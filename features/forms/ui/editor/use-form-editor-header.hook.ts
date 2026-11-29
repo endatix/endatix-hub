@@ -10,6 +10,7 @@ import {
   RefObject,
 } from "react";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
+import { useEditorDraft } from "../../edit-draft/draft-editor-context";
 
 interface UseFormEditorHeaderProps {
   formId: string;
@@ -42,6 +43,18 @@ export interface FormEditorHeaderState {
   setName: (name: string) => void;
 }
 
+function useSaveNameOnOutsideClick(editing: boolean, input: RefObject<HTMLInputElement | null>, save: () => void) {
+  useEffect(() => {
+    if (!editing) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const outside = (event: MouseEvent) => {
+      if (input.current && !input.current.contains(event.target as Node)) timer = setTimeout(save, 0);
+    };
+    document.addEventListener("mousedown", outside);
+    return () => { clearTimeout(timer); document.removeEventListener("mousedown", outside); };
+  }, [editing, input, save]);
+}
+
 export const useFormEditorHeader = ({
   formId,
   initialFormName,
@@ -60,8 +73,11 @@ export const useFormEditorHeader = ({
   const [isPending, startTransition] = useTransition();
   const [isSaving, setIsSaving] = useState(false);
   const [showSavedSuccess, setShowSavedSuccess] = useState(false);
+  const controller = useEditorDraft()?.controller;
+  const hasChanges = hasUnsavedChanges || isCurrentThemeModified || isJsonModified;
 
   const handleNameSave = useCallback(() => {
+    if (controller?.editingPaused) return;
     if (name !== originalName) {
       startTransition(async () => {
         const updateNameResult = await updateFormNameAction(formId, name).catch(
@@ -84,11 +100,9 @@ export const useFormEditorHeader = ({
       });
     }
     setIsEditingName(false);
-  }, [formId, name, originalName, startTransition]);
+  }, [controller, formId, name, originalName, startTransition]);
 
   const handleSaveAndGoBack = useCallback(() => {
-    const hasChanges =
-      hasUnsavedChanges || isCurrentThemeModified || isJsonModified;
     if (!hasChanges) {
       onNavigateBack();
       return;
@@ -101,10 +115,8 @@ export const useFormEditorHeader = ({
       onNavigateBack();
     }
   }, [
-    hasUnsavedChanges,
-    isCurrentThemeModified,
+    hasChanges,
     onNavigateBack,
-    isJsonModified,
   ]);
 
   const handleKeyDown = useCallback(
@@ -123,46 +135,27 @@ export const useFormEditorHeader = ({
   // waits on the user, and a transition would both keep `isPending` stuck for as long
   // as the dialog is open and deprioritise the render that paints it.
   const saveFormHandler = useCallback(async () => {
-    const hasChanges =
-      hasUnsavedChanges || isCurrentThemeModified || isJsonModified;
     if (!hasChanges) {
       toast.info("Nothing to save");
       return;
     }
 
     setIsSaving(true);
+    const signal = controller?.editSignal;
     try {
       await onSave();
-      setShowSavedSuccess(true);
+      setShowSavedSuccess(!controller || !signal?.aborted && controller.isSaved);
     } catch (error) {
       console.error("Error in save flow:", error);
       toast.error("Failed to save changes");
     } finally {
       setIsSaving(false);
     }
-  }, [hasUnsavedChanges, isCurrentThemeModified, isJsonModified, onSave]);
+  }, [controller, hasChanges, onSave]);
 
   const clearSavedSuccess = useCallback(() => setShowSavedSuccess(false), []);
 
-  // Handle click outside to save name
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (inputRef.current && !inputRef.current.contains(e.target as Node)) {
-        setTimeout(() => {
-          handleNameSave();
-        }, 0);
-      }
-    };
-
-    if (isEditingName) {
-      document.addEventListener("mousedown", handleClickOutside);
-    } else {
-      document.removeEventListener("mousedown", handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [isEditingName, handleNameSave]);
+  useSaveNameOnOutsideClick(isEditingName, inputRef, handleNameSave);
 
   return {
     isEditingName,

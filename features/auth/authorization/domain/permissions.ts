@@ -39,6 +39,7 @@ export const Permissions = {
     View: "forms.view",
     Create: "forms.create",
     Edit: "forms.edit",
+    Publish: "forms.publish",
     Delete: "forms.delete",
     Test: "forms.test",
   },

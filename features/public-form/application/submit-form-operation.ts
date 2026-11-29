@@ -12,9 +12,15 @@ import {
 import type { Submission } from "@/lib/endatix-api";
 import { Result } from "@/lib/result";
 import { isAccessToken } from "@/lib/utils";
+import type { SubmissionTarget } from "./submission-target";
 
 export type SubmissionOperation = {
   submissionId: string;
+  formDefinitionId?: string;
+  resumed?: boolean;
+  savedAnswers?:string;
+  savedPage?:number;
+  savedMetadata?:string;
   isComplete?: boolean;
   status?: string;
   completedAt?: string;
@@ -118,50 +124,36 @@ export async function submitFormOperation(
   formId: string,
   submissionData: SubmissionData,
   tokenStore: FormTokenCookieStore,
-  urlToken?: string,
+  target?: SubmissionTarget,
 ): Promise<SubmissionOperationResult> {
-  const syncCookies = !urlToken;
-
-  const tokenResult = tokenStore.getToken(formId);
-
-  if (urlToken) {
-    return updateExistingSubmissionViaToken(
-      formId,
-      urlToken,
-      submissionData,
-      tokenStore,
-      syncCookies,
-    );
+  const input = {formId, submissionData, tokenStore};
+  const urlToken = typeof target === "object" ? target.urlToken : target;
+  const saved = tokenStore.getToken(formId);
+  const token = urlToken ?? (Result.isSuccess(saved) ? saved.value : undefined);
+  if (typeof target === "object") {
+    if (!token) return ApiResult.conflictError("This response changed. Reopen the form.");
+    return updateOpenedSubmission(input,{token,expected:target.openedSubmissionId,syncCookies:!urlToken});
   }
-
-  if (Result.isSuccess(tokenResult)) {
-    return updateExistingSubmissionViaToken(
-      formId,
-      tokenResult.value,
-      submissionData,
-      tokenStore,
-      syncCookies,
-    );
-  }
-
-  return createSubmission(formId, submissionData, tokenStore);
+  return token ? updateExistingSubmissionViaToken(input, token, {syncCookies:!urlToken, recoverExpired:!urlToken})
+    : createSubmission(formId,submissionData,tokenStore);
 }
 
-/**
- * Updates an existing submission via a token.
- * @param formId - The ID of the form.
- * @param token - The token.
- * @param submissionData - The submission data.
- * @param tokenStore - The token store.
- * @param syncCookies - Whether to sync cookies.
- * @returns The submission operation result.
- */
+async function updateOpenedSubmission(
+  input:CookieUpdate, {token,expected,syncCookies}:{token:string;expected:string;syncCookies:boolean},
+): Promise<SubmissionOperationResult> {
+  const api = new EndatixApi(await getSession());
+  const reads = api.submissions.public;
+  const bound = isAccessToken(token)
+    ? await reads.getByAccessToken(input.formId,token) : await reads.getByToken(input.formId,token);
+  if (!bound.success) return bound;
+  if (bound.data.id !== expected) return ApiResult.conflictError("This response changed. Reopen the form.");
+  return updateExistingSubmissionViaToken(input,token,{syncCookies,recoverExpired:false});
+}
+
 async function updateExistingSubmissionViaToken(
-  formId: string,
+  {formId,submissionData,tokenStore}: CookieUpdate,
   token: string,
-  submissionData: SubmissionData,
-  tokenStore: FormTokenCookieStore,
-  syncCookies: boolean,
+  {syncCookies,recoverExpired}: {syncCookies:boolean;recoverExpired:boolean},
 ): Promise<SubmissionOperationResult> {
   const endatix = new EndatixApi(await getSession());
   const updateResult = isAccessToken(token)
@@ -178,7 +170,7 @@ async function updateExistingSubmissionViaToken(
 
   if (ApiResult.isError(updateResult)) {
     const recoverable =
-      syncCookies &&
+      recoverExpired &&
       updateResult.error.errorCode === ERROR_CODE.SUBMISSION_TOKEN_INVALID;
     return recoverable
       ? recoverWithNewSubmission({ formId, submissionData, tokenStore })

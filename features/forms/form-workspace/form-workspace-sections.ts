@@ -13,6 +13,7 @@ export type FormWorkspaceSectionId =
 export type FormWorkspaceFlags = {
   analytics: boolean;
   audience: boolean;
+  publication?: boolean;
 };
 
 export type FormWorkspaceSection = {

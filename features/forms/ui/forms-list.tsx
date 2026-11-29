@@ -26,7 +26,6 @@ const FormsList = ({
   workspaceFlags = NO_OPTIONAL_SECTIONS,
 }: FormDataProps) => {
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [isSaveAsTemplateOpen, setIsSaveAsTemplateOpen] = useState(false);
   const [saveAsTemplateFormId, setSaveAsTemplateFormId] = useState<
     string | null
@@ -43,7 +42,6 @@ const FormsList = ({
   );
 
   const handleOnOpenChange = (open: boolean) => {
-    setIsSheetOpen(open);
     if (!open) {
       setSelectedFormId(null);
     }
@@ -51,7 +49,6 @@ const FormsList = ({
 
   const handleFormSelected = (formId: string) => {
     setSelectedFormId(formId);
-    setIsSheetOpen(true);
   };
 
   const handleSaveAsTemplateClick = (formId: string) => {
@@ -99,6 +96,7 @@ const FormsList = ({
             folderContext={resolveFolderContext(form)}
             isSelected={form.id === selectedFormId}
             showAudienceLink={workspaceFlags.audience}
+            showPublication={workspaceFlags.publication}
             onOpen={() => handleFormSelected(form.id)}
             onSaveAsTemplate={() => handleSaveAsTemplateClick(form.id)}
           />
@@ -106,7 +104,7 @@ const FormsList = ({
       </div>
 
       <FormSheet
-        open={isSheetOpen}
+        open={selectedFormId !== null}
         onOpenChange={handleOnOpenChange}
         selectedForm={selectedForm ?? null}
         workspaceFlags={workspaceFlags}

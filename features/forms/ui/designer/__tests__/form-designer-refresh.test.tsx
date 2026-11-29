@@ -23,6 +23,7 @@ vi.mock("../../editor/form-editor-container", () => ({
   },
 }));
 vi.mock("../../../edit-draft/draft-editor-context", async () => ({
+  useEditorDraft: () => null,
   LegacyScope: (await import("react")).createContext(""),
   DraftEditorProvider: ({ head, children }: { head: { jsonData: string }; children: (doc: object) => React.ReactNode }) =>
     <section aria-label="draft writer">{children(JSON.parse(head.jsonData))}</section>,
@@ -31,7 +32,7 @@ vi.mock("../../../edit-draft/draft-editor-context", async () => ({
 function source(mode: "draft" | "active", scope: string): EditorSource {
   const doc = { title: `Loaded from ${scope}` };
   if (mode === "active") return { kind: mode, scope, formJson: doc };
-  return { kind: mode, scope, userId: "u", head: {
+  return { kind: mode, scope, userId: "u", canPublish: false, head: {
     version: "1", jsonData: JSON.stringify(doc), recordsSinceSnapshot: 0, hasUnpublishedChanges: false, contentHash: "hash",
   } };
 }

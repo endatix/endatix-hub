@@ -10,7 +10,7 @@ import {
   ResponsivePanelHeader,
   ResponsivePanelTitle,
 } from "@/components/ui/responsive-panel";
-import { toast } from "@/components/ui/toast";
+import { openCreatedForm } from "../../../../publish-form/client";
 import { runCreateFormFromTemplate } from "@/features/form-templates/application/run-create-form-from-template.client";
 import { FormTemplatePreview } from "@/features/form-templates/ui/form-template-preview";
 import { useCreateFormFolderContext } from "../../use-create-form-folder-context";
@@ -81,10 +81,7 @@ export function CreateFormSheet({
 
   const { isAssistantEnabled, chatContext } = useFormAssistant();
   const { isCreatingForm } = useAutoCreateForm({
-    onFormCreated: (formId) => {
-      toast.success("Form created successfully");
-      router.push(`/forms/${formId}/design`);
-    },
+    onFormCreated: (form) => openCreatedForm(form, router),
   });
 
   const isFromScratch = selectedOption === "from_scratch";

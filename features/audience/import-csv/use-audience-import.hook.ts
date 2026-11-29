@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePollWhileVisible } from "@/lib/hooks/use-poll-while-visible";
 import { useRouter } from "next/navigation";
 import {
   AudienceImportStatus,
@@ -23,26 +24,9 @@ import {
 
 export type { RunState } from "./import-run-steps";
 
-/** How often a checking or writing import is read again while the tab is visible. */
-export const POLL_INTERVAL_MS = 2_000;
+export { POLL_INTERVAL_MS } from "@/lib/hooks/use-poll-while-visible";
 
 const IDLE: RunState = { kind: "idle" };
-
-/** Runs `read` every `ms` and when the tab shows again; never while hidden or while one is running. */
-function everyWhileVisible(read: () => Promise<void>, ms: number): () => void {
-  let busy = false;
-  const tick = async () => {
-    if (busy || document.visibilityState === "hidden") return;
-    busy = true;
-    await read().finally(() => (busy = false));
-  };
-  const timer = setInterval(tick, ms);
-  document.addEventListener("visibilitychange", tick);
-  return () => {
-    clearInterval(timer);
-    document.removeEventListener("visibilitychange", tick);
-  };
-}
 
 /** The latest callback, for an effect that must not restart when it changes. */
 function useLatest<T>(value: T) {
@@ -69,19 +53,9 @@ function usePolling(
   importId: string | null,
   onRead: (view: AudienceImportView) => void,
 ) {
-  const onReadRef = useLatest(onRead);
-  useEffect(() => {
-    if (!importId) return;
-    let live = true;
-    const stop = everyWhileVisible(async () => {
-      const read = await readImport(formId, importId);
-      if (live && Result.isSuccess(read)) onReadRef.current(read.value);
-    }, POLL_INTERVAL_MS);
-    return () => {
-      live = false;
-      stop();
-    };
-  }, [formId, importId, onReadRef]);
+  usePollWhileVisible(importId && `${formId}:${importId}`, () => readImport(formId, importId!), result => {
+    if (Result.isSuccess(result)) onRead(result.value);
+  });
 }
 
 /** Opens on the form's unfinished import, if it has one (B5). */

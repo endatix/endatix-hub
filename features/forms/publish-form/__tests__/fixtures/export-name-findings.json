@@ -1,0 +1,273 @@
+[
+  {
+    "key": "export/name-collision:2385471968231436582/native/__/Id",
+    "code": "export/name-collision",
+    "severity": "warning",
+    "blocking": false,
+    "requiresAck": true,
+    "message": "CSV: Export name 'Id' (native names, separator '__') would mean both the submission's 'Id' column and question 'Id'. To fix it, rename question 'Id' before that form version has responses, or change the export naming settings.",
+    "path": {
+      "page": "/pages/name:one",
+      "element": "/pages/name:one/elements/name:Id",
+      "choice": null,
+      "property": null
+    },
+    "data": {
+      "formatId": "2385471968231436582",
+      "format": "CSV",
+      "name": "Id",
+      "first": {
+        "question": "Id",
+        "kind": "system",
+        "column": null
+      },
+      "second": {
+        "question": "Id",
+        "kind": "ordinary",
+        "column": null
+      },
+      "profile": "native",
+      "separator": "__"
+    },
+    "origin": "server",
+    "group": {
+      "key": "export/question:Id",
+      "title": "Question 'Id' has an export-name clash",
+      "affects": [
+        "CSV",
+        "Excel (XLSX)",
+        "JSON",
+        "csv (built-in)",
+        "csv-shoji (built-in)",
+        "json (built-in)",
+        "xlsx (built-in)"
+      ]
+    }
+  },
+  {
+    "key": "export/name-collision:4081657228272747996/native/__/id",
+    "code": "export/name-collision",
+    "severity": "warning",
+    "blocking": false,
+    "requiresAck": true,
+    "message": "JSON: Export name 'id' (native names, separator '__') would mean both the submission's 'Id' column and question 'Id'. To fix it, rename question 'Id' before that form version has responses, or change the export naming settings.",
+    "path": {
+      "page": "/pages/name:one",
+      "element": "/pages/name:one/elements/name:Id",
+      "choice": null,
+      "property": null
+    },
+    "data": {
+      "formatId": "4081657228272747996",
+      "format": "JSON",
+      "name": "id",
+      "first": {
+        "question": "Id",
+        "kind": "system",
+        "column": null
+      },
+      "second": {
+        "question": "Id",
+        "kind": "ordinary",
+        "column": null
+      },
+      "profile": "native",
+      "separator": "__"
+    },
+    "origin": "server",
+    "group": {
+      "key": "export/question:Id",
+      "title": "Question 'Id' has an export-name clash",
+      "affects": [
+        "CSV",
+        "Excel (XLSX)",
+        "JSON",
+        "csv (built-in)",
+        "csv-shoji (built-in)",
+        "json (built-in)",
+        "xlsx (built-in)"
+      ]
+    }
+  },
+  {
+    "key": "export/name-collision:8219126799618945949/native/__/Id",
+    "code": "export/name-collision",
+    "severity": "warning",
+    "blocking": false,
+    "requiresAck": true,
+    "message": "Excel (XLSX): Export name 'Id' (native names, separator '__') would mean both the submission's 'Id' column and question 'Id'. To fix it, rename question 'Id' before that form version has responses, or change the export naming settings.",
+    "path": {
+      "page": "/pages/name:one",
+      "element": "/pages/name:one/elements/name:Id",
+      "choice": null,
+      "property": null
+    },
+    "data": {
+      "formatId": "8219126799618945949",
+      "format": "Excel (XLSX)",
+      "name": "Id",
+      "first": {
+        "question": "Id",
+        "kind": "system",
+        "column": null
+      },
+      "second": {
+        "question": "Id",
+        "kind": "ordinary",
+        "column": null
+      },
+      "profile": "native",
+      "separator": "__"
+    },
+    "origin": "server",
+    "group": {
+      "key": "export/question:Id",
+      "title": "Question 'Id' has an export-name clash",
+      "affects": [
+        "CSV",
+        "Excel (XLSX)",
+        "JSON",
+        "csv (built-in)",
+        "csv-shoji (built-in)",
+        "json (built-in)",
+        "xlsx (built-in)"
+      ]
+    }
+  },
+  {
+    "key": "export/name-collision:legacy/csv-shoji/Id",
+    "code": "export/name-collision",
+    "severity": "warning",
+    "blocking": false,
+    "requiresAck": true,
+    "message": "Built-in csv-shoji: if the first exported row contains answer 'Id', the fixed name 'Id' appears twice.",
+    "path": {
+      "page": "/pages/name:one",
+      "element": "/pages/name:one/elements/name:Id",
+      "choice": null,
+      "property": null
+    },
+    "data": {
+      "format": "csv-shoji",
+      "name": "Id",
+      "answer": "Id",
+      "possible": true
+    },
+    "origin": "server",
+    "group": {
+      "key": "export/question:Id",
+      "title": "Question 'Id' has an export-name clash",
+      "affects": [
+        "CSV",
+        "Excel (XLSX)",
+        "JSON",
+        "csv (built-in)",
+        "csv-shoji (built-in)",
+        "json (built-in)",
+        "xlsx (built-in)"
+      ]
+    }
+  },
+  {
+    "key": "export/name-collision:legacy/csv/Id",
+    "code": "export/name-collision",
+    "severity": "warning",
+    "blocking": false,
+    "requiresAck": true,
+    "message": "Built-in csv: if the first exported row contains answer 'Id', the fixed name 'Id' appears twice.",
+    "path": {
+      "page": "/pages/name:one",
+      "element": "/pages/name:one/elements/name:Id",
+      "choice": null,
+      "property": null
+    },
+    "data": {
+      "format": "csv",
+      "name": "Id",
+      "answer": "Id",
+      "possible": true
+    },
+    "origin": "server",
+    "group": {
+      "key": "export/question:Id",
+      "title": "Question 'Id' has an export-name clash",
+      "affects": [
+        "CSV",
+        "Excel (XLSX)",
+        "JSON",
+        "csv (built-in)",
+        "csv-shoji (built-in)",
+        "json (built-in)",
+        "xlsx (built-in)"
+      ]
+    }
+  },
+  {
+    "key": "export/name-collision:legacy/json/Id",
+    "code": "export/name-collision",
+    "severity": "warning",
+    "blocking": false,
+    "requiresAck": true,
+    "message": "Built-in json: if the first exported row contains answer 'Id', the fixed name 'id' appears twice.",
+    "path": {
+      "page": "/pages/name:one",
+      "element": "/pages/name:one/elements/name:Id",
+      "choice": null,
+      "property": null
+    },
+    "data": {
+      "format": "json",
+      "name": "id",
+      "answer": "Id",
+      "possible": true
+    },
+    "origin": "server",
+    "group": {
+      "key": "export/question:Id",
+      "title": "Question 'Id' has an export-name clash",
+      "affects": [
+        "CSV",
+        "Excel (XLSX)",
+        "JSON",
+        "csv (built-in)",
+        "csv-shoji (built-in)",
+        "json (built-in)",
+        "xlsx (built-in)"
+      ]
+    }
+  },
+  {
+    "key": "export/name-collision:legacy/xlsx/Id",
+    "code": "export/name-collision",
+    "severity": "warning",
+    "blocking": false,
+    "requiresAck": true,
+    "message": "Built-in xlsx: if the first exported row contains answer 'Id', the fixed name 'Id' appears twice.",
+    "path": {
+      "page": "/pages/name:one",
+      "element": "/pages/name:one/elements/name:Id",
+      "choice": null,
+      "property": null
+    },
+    "data": {
+      "format": "xlsx",
+      "name": "Id",
+      "answer": "Id",
+      "possible": true
+    },
+    "origin": "server",
+    "group": {
+      "key": "export/question:Id",
+      "title": "Question 'Id' has an export-name clash",
+      "affects": [
+        "CSV",
+        "Excel (XLSX)",
+        "JSON",
+        "csv (built-in)",
+        "csv-shoji (built-in)",
+        "json (built-in)",
+        "xlsx (built-in)"
+      ]
+    }
+  }
+]

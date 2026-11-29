@@ -1,6 +1,7 @@
 "use server";
 
 import { auth } from "@/auth";
+import { editorScope } from "./editor-scope";
 import { authorization, Permissions } from "@/features/auth/authorization";
 import { EndatixApi } from "@/lib/endatix-api";
 import { formPublishFlag } from "@/lib/feature-flags/form-publish.server";
@@ -13,7 +14,7 @@ const logging = { fallbackMessage: "Could not save form.", logMessage: "Form sav
 
 async function sameEditor(access: Awaited<ReturnType<typeof authorization>>, formId: string, scope: string) {
   const actor = await access.getAuthorizationData();
-  return actor.success && JSON.stringify([actor.data.tenantId, actor.data.userId, formId]) === scope;
+  return actor.success && editorScope(actor.data, formId) === scope;
 }
 
 /** Compatibility writer for deployments still using immediate publication. */

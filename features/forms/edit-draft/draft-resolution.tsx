@@ -2,47 +2,104 @@
 
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { downloadText } from "@/lib/utils/files-download";
+import { Result, toActionFailure } from "@/lib/result";
 import type { DraftAutosave, DraftView } from "@/lib/survey-features/draft-autosave/controller";
+import { readConflictHead } from "./read-conflict-head.action";
 
-const resolutions = {
-  recovery: {
-    title: "Unsaved changes found on this device",
-    description: "This device has changes that haven’t reached the server. Restore them or use the server copy.",
-    discard: "Use the server copy", keep: "Restore my changes",
-  },
-  conflict: {
-    title: "This form changed elsewhere",
-    description: "Load the server version to discard your local changes, or keep your changes as the latest draft.",
-    discard: "Load server version", keep: "Keep mine",
-  },
-};
-type Resolution = typeof resolutions.recovery;
+interface Props {
+  controller: DraftAutosave;
+  view: DraftView;
+  scope: string;
+  formId: string;
+  recheck: boolean;
+  dismiss(): void;
+}
 
-function ResolutionActions({ controller, copy }: { controller: DraftAutosave; copy: Resolution }) {
-  const [busy, setBusy] = useState(false);
-  const choose = async (keep: boolean) => {
-    setBusy(true);
-    try { await controller.resolve(keep); }
-    finally { setBusy(false); }
-  };
-  return <DialogFooter>
-    <Button disabled={busy} variant="outline" onClick={() => void choose(false)}>{copy.discard}</Button>
-    <Button disabled={busy} onClick={() => void choose(true)}>{copy.keep}</Button>
+async function currentHead({controller, formId, scope, view}: Props, signal: AbortSignal) {
+  if (view.status === "recovery" && !navigator.onLine) return Result.success(view.head);
+  const stopped = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), {once:true}));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {timer = setTimeout(() => reject(new Error("Timed out")), 15000);});
+  try {
+    await Promise.race([controller.flush(), stopped, timeout]);
+    return await Promise.race([readConflictHead(formId, scope), stopped, timeout]);
+  } finally { clearTimeout(timer); }
+}
+
+function useResolutionRequest(props: Props) {
+  const [phase, setPhase] = useState<"idle" | "reading" | "resolving">(props.recheck ? "reading" : "idle");
+  const [error, setError] = useState<string>();
+  const pending = useRef<AbortController | null>(null);
+  async function review(keep?: boolean) {
+    const request = new AbortController();
+    pending.current = request;
+    setPhase("reading"); setError(undefined);
+    try {
+      const head = await currentHead(props, request.signal).catch(toActionFailure<DraftView["head"]>("Could not check the current draft. Your local changes are kept. Try again."));
+      if (request.signal.aborted) return;
+      if (Result.isError(head)) return setError(head.message);
+      if (keep === undefined) { props.controller.reviewHead(props.view.head, head.value); return; }
+      setPhase("resolving");
+      await props.controller.resolveReviewed(keep, props.view.head, head.value);
+    } catch { setError("Could not keep the resolution on this device."); }
+    finally { if (!request.signal.aborted) setPhase("idle"); }
+  }
+  return {busy:phase !== "idle", resolving:phase === "resolving", error, choose:review, cancel:() => pending.current?.abort()};
+}
+
+function useResolution(props: Props) {
+  const request = useResolutionRequest(props);
+  const recheck = useEffectEvent(() => { void request.choose(); });
+  const cancel = useEffectEvent(() => request.cancel());
+  useEffect(() => {
+    if (props.recheck) recheck();
+    return () => cancel();
+  }, [props.recheck]);
+  return request;
+}
+
+function ResolutionActions({controller, conflict, action}: {
+  controller: DraftAutosave; conflict: boolean; action: ReturnType<typeof useResolution>;
+}) {
+  const download = () => downloadText(controller.rawText ?? controller.localDocument, "local-form-draft.json", "application/json");
+  return <DialogFooter className="flex-wrap">
+    <Button variant="outline" onClick={download}>Download local copy</Button>
+    <Button disabled={action.busy} variant="outline" onClick={() => void action.choose(false)}>
+      {conflict ? "Load server version" : "Use the server copy"}
+    </Button>
+    <Button disabled={action.busy} onClick={() => void action.choose(true)}>
+      {conflict ? "Keep mine" : "Restore my changes"}
+    </Button>
   </DialogFooter>;
 }
 
-export function DraftResolution({ controller, view }: { controller: DraftAutosave; view: DraftView }) {
-  if (view.status !== "recovery" && view.status !== "conflict") return null;
-  const copy = resolutions[view.status];
-  const user = view.head.lastModifiedBy?.userId;
-  const saver = user ? `user ${user}` : "another editor";
-  return <Dialog open>
-    <DialogContent showCloseButton={false}>
-      <DialogTitle>{copy.title}</DialogTitle>
-      <DialogDescription>{view.message ?? copy.description}</DialogDescription>
-      {controller.serverMoved && <p>Restoring saves your copy over the version saved by {saver}. Their save stays in the draft history.</p>}
-      <ResolutionActions controller={controller} copy={copy} />
+function ResolutionDetails({view, controller}: Props) {
+  const conflict = view.status === "conflict";
+  const saver = view.head.lastModifiedBy?.userId;
+  return <>
+    <DialogTitle>{conflict ? "This form changed elsewhere" : "Unsaved changes found on this device"}</DialogTitle>
+    <DialogDescription>{view.message ?? (conflict
+      ? "Load the server version to discard your local changes, or keep your changes as the latest draft. Close to review later from Draft actions."
+      : "This device has changes that haven’t reached the server. Restore them or use the server copy.")}</DialogDescription>
+    {controller.serverMoved && <p>Restoring saves your copy over the version saved by {saver ? `user ${saver}` : "another editor"}. Their save stays in the draft history.</p>}
+  </>;
+}
+
+export function DraftResolution(props: Props) {
+  const action = useResolution(props);
+  const conflict = props.view.status === "conflict";
+  if (!conflict && props.view.status !== "recovery") return null;
+  const dismissible = conflict && !action.resolving;
+  return <Dialog open onOpenChange={open => { if (!open && dismissible) { action.cancel(); props.dismiss(); } }}>
+    <DialogContent showCloseButton={dismissible} onCloseAutoFocus={event => {
+      const trigger = document.getElementById(`draft-actions-${props.formId}`);
+      if (trigger) { event.preventDefault(); trigger.focus(); }
+    }}>
+      <ResolutionDetails {...props}/>
+      {action.error && <p role="alert">{action.error}</p>}
+      <ResolutionActions controller={props.controller} action={action} conflict={conflict}/>
     </DialogContent>
   </Dialog>;
 }

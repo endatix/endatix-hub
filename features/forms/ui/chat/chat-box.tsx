@@ -88,16 +88,35 @@ const SubmitButton = ({
   );
 };
 
+function translationPrompt(language:string, context: {threadId?:string | null; agentId?:string | null} | null | undefined) {
+  if (!language.trim()) return null;
+  const data = new FormData();
+  data.set("prompt", `Add ${language} translations to this form...`);
+  if (context) {
+    data.set("threadId",context.threadId ?? "");
+    data.set("agentId",context.agentId ?? "");
+  }
+  return data;
+}
+
+function submitOnEnter(event:React.KeyboardEvent<HTMLTextAreaElement>, enabled:boolean) {
+  if (event.key !== "Enter" || event.shiftKey) return;
+  event.preventDefault();
+  if (enabled) event.currentTarget.form?.requestSubmit();
+}
+
 interface ChatBoxProps extends React.HTMLAttributes<HTMLDivElement> {
   currentDefinition?: string;
+  promptRevision?: () => number | undefined;
   placeholder?: string;
-  onFormGenerated?: (conversation: ConversationState, original?: string) => void;
+  onFormGenerated?: (conversation: ConversationState, original?: string, revision?:number) => void;
 }
 
 const ChatBox = ({
   className,
   placeholder,
   currentDefinition,
+  promptRevision,
   onFormGenerated,
   ...props
 }: ChatBoxProps) => {
@@ -120,32 +139,10 @@ const ChatBox = ({
     }
   }, [isTranslationMode]);
 
-  const [, promptAction] = useActionState(
-    async (
-      _: ConversationState | undefined,
-      formData: FormData,
-    ): Promise<ConversationState | undefined> => {
-      return await handleSendPrompt(formData);
-    },
-    undefined as unknown as ConversationState,
-  );
-
   const handleTranslateSubmit = () => {
     setRetryMode(false);
-    if (!targetLanguage.trim()) {
-      return;
-    }
-    const formData = new FormData();
-    formData.set(
-      "prompt",
-      `Add ${targetLanguage} translations to this form...`,
-    );
-
-    if (chatContext) {
-      formData.set("threadId", chatContext.threadId ?? "");
-      formData.set("agentId", chatContext.agentId ?? "");
-    }
-
+    const formData = translationPrompt(targetLanguage,chatContext);
+    if (!formData) return;
     startTransition(() => {
       promptAction(formData);
     });
@@ -153,26 +150,25 @@ const ChatBox = ({
     setIsTranslationMode(false);
   };
 
-  const handleSendPrompt = async (
+  const [, promptAction] = useActionState(async (_: ConversationState | undefined,
     formData: FormData,
   ): Promise<ConversationState | undefined> => {
     const prompt = formData.get("prompt") as string;
-    if (!prompt?.trim()) {
-      return undefined;
-    }
+    if (!prompt?.trim()) return undefined;
 
     setRetryMode(false);
 
+    const revision = promptRevision?.();
     const reply = await sendPrompt(prompt, currentDefinition);
     if (Result.isError(reply)) {
       setRetryMode(true);
       return undefined;
     }
 
-    onFormGenerated?.(reply.value, currentDefinition);
+    onFormGenerated?.(reply.value, currentDefinition, revision);
     setInput(current => current === prompt ? "" : current);
     return reply.value;
-  };
+  }, undefined);
 
   const handleAddLanguages = () => {
     setIsTranslationMode(true);
@@ -253,17 +249,7 @@ const ChatBox = ({
           name="prompt"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              if (input.trim() && !isGeneratingResponse) {
-                const form = e.currentTarget.form;
-                if (form) {
-                  form.requestSubmit();
-                }
-              }
-            }
-          }}
+          onKeyDown={event => submitOnEnter(event, Boolean(input.trim()) && !isGeneratingResponse)}
           placeholder={
             isTranslationMode && targetLanguage
               ? `Add ${targetLanguage} translations to this form...`

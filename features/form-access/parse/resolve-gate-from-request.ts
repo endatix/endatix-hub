@@ -26,7 +26,7 @@ export async function resolveStorageGateInput(
   }
 
   const cookieStore = await cookies();
-  const tokenStore = new FormTokenCookieStore(cookieStore);
+  const tokenStore = FormTokenCookieStore.forRespondent(cookieStore);
   const cookieTokenResult = tokenStore.getToken(gate.formId);
 
   if (Result.isError(cookieTokenResult)) {

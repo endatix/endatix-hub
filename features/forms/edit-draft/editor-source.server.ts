@@ -1,4 +1,5 @@
 import "server-only";
+import { editorScope } from "./editor-scope";
 import type { EndatixApi } from "@/lib/endatix-api";
 import type { FormDraft } from "@/lib/endatix-api/forms/types";
 import { Result, toResult, type ResultType } from "@/lib/result";
@@ -8,7 +9,7 @@ import { formPublishFlag } from "@/lib/feature-flags/form-publish.server";
 
 export type EditorSource =
   | { kind: "active"; formJson: object | null; scope: string }
-  | { kind: "draft"; head: FormDraft; scope: string; userId: string };
+  | { kind: "draft"; head: FormDraft; scope: string; userId: string; canPublish: boolean };
 type Access = Awaited<ReturnType<typeof authorization>>;
 type EditorForm = { id: string; activeDefinitionId?: string | null };
 const readError = {
@@ -30,7 +31,7 @@ async function activeEditorSource(
 ): Promise<ResultType<EditorSource>> {
   const actor = await access.getAuthorizationData();
   if (!actor.success) return Result.error(actor.error.message);
-  const scope = JSON.stringify([actor.data.tenantId, actor.data.userId, form.id]);
+  const scope = editorScope(actor.data, form.id);
   if (!form.activeDefinitionId)
     return Result.success({ kind: "active", formJson: null, scope });
   const result = toResult(
@@ -47,18 +48,17 @@ export async function draftEditorSource(
   formId: string,
   access: Access,
 ): Promise<ResultType<EditorSource>> {
-  const [remote, actor] = await Promise.all([
+  const [remote, actor, publish] = await Promise.all([
     api.forms.drafts.get(formId),
     access.getAuthorizationData(),
+    access.checkPermission(Permissions.Forms.Publish),
   ]);
   const result = toResult(remote, readError);
   if (Result.isError(result)) return result;
   if (!actor.success) return Result.error(actor.error.message);
-  const { userId, tenantId } = actor.data;
   return Result.success({
-    kind: "draft",
-    head: result.value,
-    scope: JSON.stringify([tenantId, userId, formId]),
-    userId,
+    kind: "draft", head: result.value, canPublish: publish.success,
+    scope: editorScope(actor.data, formId),
+    userId: actor.data.userId,
   });
 }
