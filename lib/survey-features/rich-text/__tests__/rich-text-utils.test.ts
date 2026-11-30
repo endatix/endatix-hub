@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { normalizeWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
+import {
+  normalizeWhitespace,
+  replaceNonBreakingSpaces,
+  unwrapSingleParagraph,
+} from "../rich-text-utils";
 
 describe("normalizeWhitespace", () => {
   it("should return empty string for empty string", () => {
@@ -122,5 +126,21 @@ describe("unwrapSingleParagraph", () => {
     const value = "<p>  trimmed content  </p>";
     const result = unwrapSingleParagraph(value);
     expect(result).toBe("trimmed content");
+  });
+});
+
+describe("replaceNonBreakingSpaces", () => {
+  it("should replace U+00A0 and &nbsp; with plain spaces", () => {
+    const result = replaceNonBreakingSpaces("<p>a\u00A0b&nbsp;c&NBSP;d</p>");
+    expect(result).toBe("<p>a b c d</p>");
+  });
+
+  it("should keep leading and trailing spaces", () => {
+    const result = replaceNonBreakingSpaces("\u00A0a\u00A0");
+    expect(result).toBe(" a ");
+  });
+
+  it("should return empty string for a missing value", () => {
+    expect(replaceNonBreakingSpaces(undefined as unknown as string)).toBe("");
   });
 });
