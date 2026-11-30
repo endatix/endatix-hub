@@ -122,3 +122,14 @@ it("adds a CSS class only when it is a valid class list", () => {
   apply();
   expect(image().getAttribute("class")).toBe("rounded shadow");
 });
+
+it("fits the editor's resize frame to a capped choice image and keeps the cap in the stored HTML", () => {
+  // Arrange & Act
+  const { editor, image } = setup(`<img src="${source}" alt="Map" style="max-width: min(100%, 100px); height: auto;">`, true);
+
+  // Assert
+  const frame = image().closest<HTMLElement>("[data-resize-container]")!;
+  expect(frame.style.maxWidth).toBe("min(100%, 100px)");
+  expect(image().style.maxWidth).toBe("100%");
+  expect(editor.getHTML()).toContain("max-width: min(100%, 100px)");
+});

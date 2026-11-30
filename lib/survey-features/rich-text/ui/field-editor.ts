@@ -16,7 +16,32 @@ function renderedSize(attrs: Record<string, unknown>) {
   return { style: image.style.cssText };
 }
 
+// A cap with a percentage on the <img> (a choice image's `min(100%, 100px)`) cannot
+// size Tiptap's shrink-to-fit resize frame, so the frame spanned the line and its
+// outline and handle sat away from the image. In the editor only, the frame takes
+// the cap and the image fills the frame; the stored HTML keeps the cap on the <img>.
+function fitFrame(frame: HTMLElement) {
+  const image = frame.querySelector("img");
+  if (!image) return;
+  const cap = image.style.maxWidth;
+  const relative = cap.includes("%") && cap !== "100%";
+  frame.style.maxWidth = relative ? cap : "";
+  if (relative) image.style.maxWidth = "100%";
+}
+
 const fieldImage = Image.extend({
+  addNodeView() {
+    const create = this.parent?.();
+    if (!create) return null;
+    return props => {
+      const view = create(props);
+      const frame = view.dom as HTMLElement;
+      const update = view.update?.bind(view);
+      fitFrame(frame);
+      if (update) view.update = (...args) => { const kept = update(...args); fitFrame(frame); return kept; };
+      return view;
+    };
+  },
   addAttributes() {
     return {
       ...this.parent?.(),

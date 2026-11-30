@@ -186,6 +186,8 @@
   display: flex !important;
   justify-content: center;
   margin-block: .5em;
+  /* A frame that carries the image's cap (field-editor.ts) is narrower than the line. */
+  margin-inline: auto;
 }
 .rich-text-surface [data-resize-container]:has(img[style*="float: left"]) { float: left; margin: 0 .75em .5em 0; }
 .rich-text-surface [data-resize-container]:has(img[style*="float: right"]) { float: right; margin: 0 0 .5em .75em; }
