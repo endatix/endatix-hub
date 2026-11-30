@@ -28,7 +28,7 @@ export interface PublicationSession {
 type Step = "sheet" | "publish" | "competing";
 interface FlowState {
   step: Step; busy: boolean; starting: boolean; error: string;
-  check:CheckState; remembered: string[] | null; findings: FormCheckFinding[];
+  check:CheckState; remembered: string[]; findings: FormCheckFinding[];
   diff?: VersionedDraftComparison; note: string; refused: boolean;
   watch: string | null; conflict?: string; publication?: FormPublication;
   observedVersion?: string;
@@ -77,7 +77,7 @@ export class PublicationFlow {
     }
     this.listeners.forEach(listener => listener());
   }
-  private confirmed(keys=this.state.remembered ?? []) {
+  private confirmed(keys=this.state.remembered) {
     const currentSkips = this.state.findings.filter(f=>this.skipped.has(f.key) && this.skipped.get(f.key)===f.reviewToken && !f.blocking);
     const regular = this.consent.confirmed(keys,this.state.findings);
     return [...regular,...currentSkips.map(f=>f.key).filter(key=>keys.includes(key))];
@@ -87,7 +87,7 @@ export class PublicationFlow {
     this.lifetime = lifetime;
     const online = () => {
       if (this.state.step !== "sheet") return;
-      this.update({remembered:persistentReviews(this.state.remembered ?? [])});
+      this.update({remembered:persistentReviews(this.state.remembered)});
       void this.checks.begin(!!this.session.firstReview);
     };
     const offline = () => this.checks.offline();
@@ -109,7 +109,7 @@ export class PublicationFlow {
     const prior = this.checks.attempt;
     const checked = await this.checks.observe();
     if (prior === this.checks.attempt) return checked;
-    this.update({remembered:persistentReviews(this.state.remembered ?? [])});
+    this.update({remembered:persistentReviews(this.state.remembered)});
     return false;
   }
   private checkChanged(check:CheckState) {
@@ -117,7 +117,7 @@ export class PublicationFlow {
     if (this.refusal && this.refusal.attempt === this.checks.attempt && check.status === "checked")
       check = {...check, findings:mergeFindings(check.findings,this.refusal.findings)};
     const findings = this.reviewFindings(check);
-    const added = check.status === "checked" ? check.findings.filter(f=>!this.state.findings.some(previous=>previous.key===f.key) && !this.state.remembered?.includes(f.key)) : [];
+    const added = check.status === "checked" ? check.findings.filter(f=>!this.state.findings.some(previous=>previous.key===f.key) && !this.state.remembered.includes(f.key)) : [];
     this.update({check,findings,newKeys:[...new Set([...this.state.newKeys,...added.map(f=>f.key)])]});
   }
   private reviewFindings(check:CheckState) {
@@ -189,7 +189,7 @@ export class PublicationFlow {
     const seen = {...current,keys:members.map(f=>f.key)};
     const persisted = this.consent.record(members.filter(f=>!f.key.startsWith("export/check-incomplete:")),checked);
     this.reviewIncomplete(members,checked);
-    const keys = this.confirmed(reviewedGroup(this.state.remembered ?? [],seen,checked));
+    const keys = this.confirmed(reviewedGroup(this.state.remembered,seen,checked));
     this.update({remembered:keys, newKeys:this.state.newKeys.filter(key=>!keys.includes(key))});
     if (!persisted) this.fail({message:"Could not save your review on this device. Check browser storage and review again."});
   }
@@ -203,7 +203,7 @@ export class PublicationFlow {
     const {check,findings,remembered,diff,error,conflict} = this.state;
     if (this.session.firstReview && check.status!=="checked") return false;
     return navigator.onLine && !!diff && !error && !conflict && (check.status === "checking" || check.status === "checked") &&
-      !needsReview(findings,remembered ?? []);
+      !needsReview(findings,remembered);
   }
   private async verifyReview(signal:AbortSignal) {
     const diff = await readComparison(this.session.formId,this.session.scope).catch(toActionFailure<VersionedDraftComparison>(unavailable));
@@ -239,9 +239,9 @@ export class PublicationFlow {
   }
   private async verifyConsent(signal: AbortSignal) {
     const early = this.state.check.status === "checking";
-    const skip = this.state.remembered?.find(key => key.startsWith("export/check-incomplete:"));
+    const skip = this.state.remembered.find(key => key.startsWith("export/check-incomplete:"));
     if (!await this.verifyReview(signal)) return false;
-    if (skip && (!await this.observeAttempt() || !this.state.remembered?.includes(skip))) return false;
+    if (skip && (!await this.observeAttempt() || !this.state.remembered.includes(skip))) return false;
     if (!early && !this.canSubmit()) return false;
     return !signal.aborted;
   }
@@ -322,7 +322,7 @@ export class PublicationFlow {
     this.refusal = {attempt:this.checks.attempt, findings:report};
     this.sync = [];
     const check = this.checks.useReport(report);
-    this.update({step:"sheet", refused:true, check, newKeys:[], remembered:persistentReviews(this.state.remembered ?? []),findings:mergeFindings(this.session.local,this.sync,report),
+    this.update({step:"sheet", refused:true, check, newKeys:[], remembered:persistentReviews(this.state.remembered),findings:mergeFindings(this.session.local,this.sync,report),
       error:this.refusalError(view, report)});
   }
   private refusalError(view:FormPublication, report:FormCheckFinding[]) {
@@ -362,7 +362,7 @@ export class PublicationFlow {
   }
   private refreshCheck() {
     this.refusal = undefined;
-    this.update({refused:false, newKeys:[], remembered:persistentReviews(this.state.remembered ?? [])});
+    this.update({refused:false, newKeys:[], remembered:persistentReviews(this.state.remembered)});
     if (navigator.onLine) void this.checks.begin(true);
   }
   readonly actions = {

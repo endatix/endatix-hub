@@ -39,8 +39,8 @@ function help(run:Run) {
   if (run.check.status === "failed") return "Run the check again before publishing.";
   if (run.findings.some(f=>missingReviewToken(f)))
     return "Choose Review again to get a current warning before acknowledging it.";
-  if (run.findings.some(f=>f.code === "export/check-incomplete" && f.requiresAck && !run.remembered?.includes(f.key))) return "Run the check again, or confirm you want to publish without it.";
-  if (run.findings.some(f=>f.requiresAck && !run.remembered?.includes(f.key))) return "Confirm you reviewed the warning.";
+  if (run.findings.some(f=>f.code === "export/check-incomplete" && f.requiresAck && !run.remembered.includes(f.key))) return "Run the check again, or confirm you want to publish without it.";
+  if (run.findings.some(f=>f.requiresAck && !run.remembered.includes(f.key))) return "Confirm you reviewed the warning.";
   return "";
 }
 function ProgressStage({label,state}: {label:string;state:"done"|"current"|"waiting"}) {
@@ -128,7 +128,7 @@ function RefusalNotice({run}:{run:Run}) {
 }
 function ReviewChecks({run,jumpTo}:{run:Run;jumpTo:QuestionLink}) {
   const checking = !run.diff || run.busy || run.check.status !== "checked";
-  return <CheckFindings {...run} document={run.diff?.draftJson} busy={run.step!=="sheet" || run.busy} reviewed={run.remembered ?? []} checking={checking} jumpTo={jumpTo}><CheckRow run={run}/></CheckFindings>;
+  return <CheckFindings {...run} document={run.diff?.draftJson} busy={run.step!=="sheet" || run.busy} reviewed={run.remembered} checking={checking} jumpTo={jumpTo}><CheckRow run={run}/></CheckFindings>;
 }
 function ReviewDocument({run,locked}:{run:Run;locked:boolean}) {
   if (run.diff) return <PublicationReview diff={run.diff} note={run.note} onNote={run.setNote} readOnly={locked}/>;
