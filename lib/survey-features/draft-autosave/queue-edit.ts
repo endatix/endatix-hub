@@ -21,7 +21,8 @@ export function journalPeriod(jsonData: string) {
 }
 
 function advance(cursor: number, count: number, period: number) {
-  return count ? ((cursor >= period ? 0 : cursor) + count) % period : 0;
+  if (!count) return 0;
+  return ((cursor >= period ? 0 : cursor) + count) % period;
 }
 
 function cursorBefore(queue: DraftQueue, previous?: LocalEdit) {

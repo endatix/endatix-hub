@@ -14,10 +14,14 @@ function indentJson(json:string) {
 }
 
 function JsonLine({line}:Readonly<{line:string}>) {
-  const marker = line[0];
-  const style = marker==="+" ? "bg-success-background text-success" : marker==="-" ? "bg-destructive/10 text-destructive" : "";
-  return <span className={`block min-w-full w-fit px-3 ${style}`}><span className="sr-only">{marker==="+" ? "added: " : marker==="-" ? "removed: " : ""}</span>{line}</span>;
+  const marker = lineMarkers.get(line[0]);
+  return <span className={`block min-w-full w-fit px-3 ${marker?.style ?? ""}`}><span className="sr-only">{marker?.label}</span>{line}</span>;
 }
+
+const lineMarkers = new Map([
+  ["+", { style: "bg-success-background text-success", label: "added: " }],
+  ["-", { style: "bg-destructive/10 text-destructive", label: "removed: " }],
+]);
 
 export function JsonChanges({diff}:Readonly<{diff:DraftComparison}>) {
   const before = indentJson(diff.publishedJson ?? ""), after = indentJson(diff.draftJson ?? "");

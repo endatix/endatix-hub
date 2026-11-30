@@ -58,6 +58,7 @@ it.each([
   {title:"{ς} {Σ} {ß} {SS}", pairs:[["ς",2],["ß",1],["ss",1]]},
   {title:"{İ} {i} {ſ} {s} {ı} {I} {ᾀ} {ᾈ}", pairs:[["İ",1],["i",2],["ſ",1],["s",1],["ı",1],["ᾀ",2]]},
   {title:"{𐐀root} {q𐐀} {q𐐨}", pairs:[["q𐐨",2]]},
+  {title:"{Role\u0085} {ROLE\u00a0} {Role\ufeff}", pairs:[["role",2],["role\ufeff",1]]},
 ])("counts the authored roots of $title in first-seen order", ({title,pairs}) => {
   const findings = localFindings(JSON.stringify({elements:[{type:"text",name:"q",title}]}));
   expect(findings.filter(f => f.key.startsWith("reference/unknown:"))

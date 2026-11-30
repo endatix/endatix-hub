@@ -338,11 +338,9 @@ export class DraftAutosave {
       if (this.paused()) return;
       if (!(await this.sendFirst(edit))) return;
     }
-    if (!this.remote && !this.queue.edits.length) {
-      await this.persist();
-      if (!this.queue.edits.length)
-        this.show(this.ports.online() ? "saved" : "offline");
-    }
+    if (this.remote || this.queue.edits.length) return;
+    await this.persist();
+    if (!this.queue.edits.length) this.show(this.ports.online() ? "saved" : "offline");
   }
 
   private canDrain() {

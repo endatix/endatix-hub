@@ -40,12 +40,10 @@ function failure(error: ApiError): WriteResult {
     logMessage: "Draft save failed.",
     fallbackMessage: "Could not save draft.",
   });
-  const kind = isValidationError(error) && error.error.details?.statusCode === 400 ? "rejected" : isAuthError(error)
-    ? "auth"
-    : isNetworkError(error)
-      ? "offline"
-      : "error";
-  return { kind, message: error.error.message };
+  const { message } = error.error;
+  if (isValidationError(error) && error.error.details?.statusCode === 400) return { kind: "rejected", message };
+  if (isAuthError(error)) return { kind: "auth", message };
+  return { kind: isNetworkError(error) ? "offline" : "error", message };
 }
 
 async function readAcknowledgedHead(

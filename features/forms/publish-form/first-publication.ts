@@ -25,7 +25,7 @@ function receiptKey(created:CreatedDraft,operationId:string) {
 }
 
 function seedMountedPin(created:CreatedDraft,operationId:string,pin?:FirstCommitPin) {
-  if (pin && pin.current===null) {
+  if (pin?.current === null) {
     try {pin.current=sessionStorage.getItem(receiptKey(created,operationId));}
     catch {return false;}
   }
