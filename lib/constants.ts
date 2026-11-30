@@ -104,7 +104,7 @@ const sitemapArray: INavItem[] = [
   {
     key: "integrations",
     title: "Integrations",
-    url: "/",
+    url: "/integrations",
     icon: Plug,
   },
   {

@@ -2,6 +2,7 @@ import {
   BarChart3,
   LayoutDashboard,
   List,
+  Plug,
   Settings,
   Users,
   type LucideIcon,
@@ -17,6 +18,7 @@ export const NAV_ICONS = Object.freeze({
   users: Users,
   "bar-chart": BarChart3,
   settings: Settings,
+  plug: Plug,
 } satisfies Record<string, LucideIcon>);
 
 export type NavIconName = keyof typeof NAV_ICONS;

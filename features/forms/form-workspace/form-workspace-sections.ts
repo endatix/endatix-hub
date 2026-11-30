@@ -7,12 +7,14 @@ export type FormWorkspaceSectionId =
   | "submissions"
   | "audience"
   | "analytics"
-  | "settings";
+  | "settings"
+  | "connect";
 
 /** Which optional sections the tenant has; the others are always shown. */
 export type FormWorkspaceFlags = {
   analytics: boolean;
   audience: boolean;
+  connect?: boolean;
 };
 
 export type FormWorkspaceSection = {
@@ -56,6 +58,13 @@ const SECTIONS: ReadonlyArray<{
     flag: "analytics",
   },
   { id: "settings", label: "Settings", path: "/settings", icon: "settings" },
+  {
+    id: "connect",
+    label: "Connect",
+    path: "/connect",
+    icon: "plug",
+    flag: "connect",
+  },
 ]);
 
 const RETURN_QUERY_KEY = "from";

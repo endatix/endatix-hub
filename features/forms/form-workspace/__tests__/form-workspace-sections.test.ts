@@ -6,6 +6,17 @@ import {
 } from "../form-workspace-sections";
 
 describe("getFormWorkspaceSections", () => {
+  it("adds Connect after Settings for an editor", () => {
+    // Arrange
+    const flags = { analytics: false, audience: false, connect: true };
+
+    // Act & Assert
+    expect(getFormWorkspaceSections("f1", flags).at(-1)).toMatchObject({
+      id: "connect",
+      label: "Connect",
+      href: "/forms/f1/connect",
+    });
+  });
   it("lists only the always-on sections when no optional section is enabled", () => {
     // Arrange
     const flags = { analytics: false, audience: false };

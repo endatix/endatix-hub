@@ -40,6 +40,9 @@ function previewAsSearch({ member, search }: PreviewAsQuery): string {
  * `features/audience`, which already imports `features/public-form`.
  */
 export const formRoutes = Object.freeze({
+  webhooks(formId: string): Route {
+    return formPath(formId, "connect", "webhooks") as Route;
+  },
   draftReview(formId: string, reviewId: string): Route {
     return formPath(formId, "draft-reviews", reviewId) as Route;
   },

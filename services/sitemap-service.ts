@@ -22,6 +22,7 @@ export class SitemapService {
       sitemap.formTemplates,
       sitemap.folders,
       sitemap.dataLists,
+      sitemap.integrations,
       sitemap.documentation,
       sitemap.settings,
       sitemap.platformAdmin,
