@@ -138,7 +138,7 @@ it("shows the last image selected, stages removal reversibly and offers addition
   click("Apply");
   expect(editor.view.dom.querySelector<HTMLImageElement>("img[src]")).toBeNull();
   openImageTools();
-  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.queryByRole("radio", { name: /^\d+\. / })).toBeNull();
   expect(screen.queryByRole("button",{name:"Remove selected image from this field"})).toBeNull();
   expect(screen.getByLabelText("New image file")).toBeTruthy();
   click("Cancel");
@@ -257,7 +257,7 @@ it("opens field settings by icon and image, preserving an uncapped image when ch
   openImageTools();
   expect(screen.getByRole("radio", {name:"1. One"}).getAttribute("aria-checked")).toBe("true");
   click("Add image");
-  expect(screen.getByLabelText<HTMLInputElement>("Maximum width").value).toBe("");
+  expect(screen.getByRole<HTMLInputElement>("radio", { name: "Original" }).checked).toBe(true);
   screen.getByRole("button", { name: "Cancel" }).focus();
   click("Cancel");
   await waitFor(() => expect(document.activeElement).toBe(editor.view.dom));
@@ -281,6 +281,7 @@ it("offers no image controls in a read-only rich-text field", () => {
 it("rejects invalid dimensions and a row that became read-only", () => {
   const { matrix, openRow, rowAction } = setup();
   openRow(0);
+  fireEvent.click(screen.getByRole("radio", { name: "Custom" }));
   change("Maximum width", "-12");
   expect(screen.getByRole("alert").textContent).toContain("positive size");
   expect(screen.getByRole("button", { name: "Apply" }).hasAttribute("disabled")).toBe(true);
