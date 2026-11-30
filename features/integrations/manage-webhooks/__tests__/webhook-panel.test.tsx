@@ -6,6 +6,7 @@ import { WebhookPanel } from "../webhook-panel";
 
 const endpoint = {
   id: "321",
+  version: "1",
   url: "https://receiver.example/events",
   description: "Response receiver",
   events: ["submission.completed"],

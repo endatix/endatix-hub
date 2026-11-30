@@ -53,15 +53,22 @@ function RowActions(props: Readonly<RowProps>) {
   );
 }
 
+function EndpointSummary({ endpoint }: Pick<RowProps, "endpoint">) {
+  return (
+    <>
+      <span className="font-mono">{endpoint.url}</span>
+      <p className="text-muted-foreground">{endpoint.description}</p>
+      {endpoint.secretHint && <small>Signing secret hint: {endpoint.secretHint}</small>}
+      {endpoint.configurationMessage && <p>{endpoint.configurationMessage}</p>}
+    </>
+  );
+}
+
 function WebhookRow({ endpoint, open }: Readonly<RowProps>) {
   return (
     <TableRow>
       <TableCell>
-        <span className="font-mono">{endpoint.url}</span>
-        <p className="text-muted-foreground">{endpoint.description}</p>
-        {endpoint.secretHint && (
-          <small>Signing secret hint: {endpoint.secretHint}</small>
-        )}
+        <EndpointSummary endpoint={endpoint} />
       </TableCell>
       <TableCell>{endpoint.events.join(", ")}</TableCell>
       <TableCell>

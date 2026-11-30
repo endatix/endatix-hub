@@ -13,7 +13,7 @@ it("shows the tenant-managed notice without endpoint controls to an editor", asy
   checkPermission.mockResolvedValue({ success: false });
 
   // Act
-  render(await TenantWebhooks());
+  render(await TenantWebhooks({ searchParams: Promise.resolve({}) }));
 
   // Assert
   expect(checkPermission).toHaveBeenCalledWith("tenant.settings.manage");

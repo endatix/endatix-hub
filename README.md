@@ -44,6 +44,14 @@ Endatix Hub is a commercial product and it requires the purchase of a license fr
 - **Role Based Access Control**
 - **Single-Sign-On** (Supports Keycloak and other [OAuth 2.0](https://oauth.net/2/) implementations)
 
+### Manage webhook endpoints
+
+Open a form and choose **Connect → Webhooks** to manage its endpoints. For endpoints that receive events from every form, choose **Integrations → Webhooks** in the main sidebar. Form endpoints require `forms.edit`; tenant endpoints require `tenant.settings.manage`.
+
+Choose **Add endpoint**, enter the receiver’s HTTPS URL, and select the events it needs. Copy the signing secret before closing the dialog. The list shows only a hint. Use the endpoint’s actions menu to edit it, rotate its secret, disable or enable it, or delete it. Rotation also shows the new secret only once.
+
+**API compatibility:** Endpoint management requires an API build containing [endatix/endatix#1994](https://github.com/endatix/endatix/pull/1994). At commit `dc57fdb4`, set `Endatix:FeatureFlags:IntegrationsModule` to `true` and restart the API. This enables management only: delivery still reads the existing webhook settings. See the [webhook upgrade guide](https://docs.endatix.com/docs/guides/webhooks) before changing live destinations.
+
 ## Screenshots
 
 **Form builder**<br>

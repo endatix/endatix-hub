@@ -151,8 +151,8 @@ export function PagedTableFooter({
   );
 }
 
-export function createPagedTableFooterProps<T>(
-  paged: NormalizedPagedResponse<T>,
+export function createPagedTableFooterProps(
+  paged: Omit<NormalizedPagedResponse<unknown>, "items">,
   entityLabel: string,
   updateUrl: UrlSearchParamsUpdater,
 ): PagedTableFooterProps {

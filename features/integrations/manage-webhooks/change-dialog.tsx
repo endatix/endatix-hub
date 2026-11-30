@@ -20,7 +20,7 @@ const labels = {
   delete: "Delete",
 };
 const descriptions = {
-  create: "Payloads are signed with Standard Webhooks headers.",
+  create: "Choose where to send events and which events to send.",
   edit: "Choose where to send events and which events to send.",
   rotate: "Store the new signing secret and update your receiver.",
   disable: "This endpoint will stop receiving events.",
@@ -31,14 +31,14 @@ const descriptions = {
 function readChange(dialog: EndpointDialog, data: FormData): EndpointChange {
   const kind = dialog.kind;
   if (kind !== "create" && kind !== "edit")
-    return { kind, id: dialog.endpoint.id };
+    return { kind, id: dialog.endpoint.id, version: dialog.endpoint.version };
   const fields = {
     url: String(data.get("url")).trim(),
     description: String(data.get("description")).trim(),
     events: data.getAll("events").map(String),
   };
   if (kind === "create") return { kind, ...fields };
-  return { kind, id: dialog.endpoint.id, ...fields };
+  return { kind, id: dialog.endpoint.id, version: dialog.endpoint.version, ...fields };
 }
 
 type Props = {

@@ -8,14 +8,16 @@ export type EndpointFields = {
 
 export type EndpointRow = EndpointFields & {
   id: string;
+  version: string;
   enabled: boolean;
   secretHint?: string;
+  configurationMessage?: string | null;
 };
 
 export type EndpointChange =
   | ({ kind: "create" } & EndpointFields)
-  | ({ kind: "edit"; id: string } & EndpointFields)
-  | { kind: "rotate" | "disable" | "enable" | "delete"; id: string };
+  | ({ kind: "edit"; id: string; version: string } & EndpointFields)
+  | { kind: "rotate" | "disable" | "enable" | "delete"; id: string; version: string };
 
 export type EndpointDialog =
   | { kind: "create" }

@@ -15,13 +15,17 @@ vi.mock("@/features/forms/form-workspace/load-workspace-form.server", () => ({
 }));
 
 const params = Promise.resolve({ formId: "321" });
+const searchParams = Promise.resolve({});
+vi.mock("@/features/integrations/manage-webhooks/webhook-endpoints-section", () => ({
+  WebhookEndpointsSection: () => null,
+}));
 
 it("checks the editor grant before loading the form", async () => {
   // Arrange
   requireAllPermissions.mockRejectedValueOnce(new Error("forbidden"));
 
   // Act & Assert
-  await expect(FormWebhooks({ params })).rejects.toThrow("forbidden");
+  await expect(FormWebhooks({ params, searchParams })).rejects.toThrow("forbidden");
   expect(requireAllPermissions).toHaveBeenCalledWith(["access.apps.hub", "forms.edit"]);
   expect(loadForm).not.toHaveBeenCalled();
 });
@@ -31,7 +35,7 @@ it("opens the requested form’s Connect workspace after authorization", async (
   loadForm.mockResolvedValueOnce(Result.success({ id: "321" }));
 
   // Act
-  render(await FormWebhooks({ params }));
+  render(await FormWebhooks({ params, searchParams }));
 
   // Assert
   expect(loadForm).toHaveBeenCalledWith("321", "connect");
