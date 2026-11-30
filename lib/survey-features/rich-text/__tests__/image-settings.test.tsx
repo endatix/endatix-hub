@@ -160,3 +160,16 @@ it("replaces an image by dropping a file on the dialog, and Keep current undoes 
   expect(screen.queryByText("harbor-view.png")).toBeNull();
   expect(screen.getByRole("button", { name: "Replace image" })).toBeTruthy();
 });
+
+it("explains what a decorative image is, to sighted and screen-reader users alike", () => {
+  // Arrange
+  const { open } = setup(`<p><img src="${source}" alt="Map"></p>`);
+
+  // Act
+  open();
+
+  // Assert
+  const checkbox = screen.getByRole("checkbox", { name: "Decorative image" });
+  expect(document.getElementById(checkbox.getAttribute("aria-describedby")!)?.textContent).toMatch(/screen readers skip it/);
+  expect(screen.getByRole("button", { name: "What is a decorative image?" })).toBeTruthy();
+});

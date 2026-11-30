@@ -614,7 +614,9 @@ to `value` are `completed`; the `value` step itself is `active`. Reference:
     one row and always show what is stored. A presets menu on Width ("Medium · 320 px") fills
     the input, and its button names the preset that matches.
   - **One hint per group, not per field.** Short notes go beside the label ("Link · Opens in a
-    new tab"). A checkbox that qualifies a field (Decorative) sits on that field's label row.
+    new tab"). A checkbox that qualifies a field sits on that field's label row. When its name
+    is jargon (Decorative image), an info tooltip says what it does, and the same text is the
+    checkbox's description for screen readers.
 - **Typed values use the control that produces their wire format**, so the API never refuses a
   value the form let through: a date is `type="date"` (`YYYY-MM-DD`), a date-time
   `datetime-local`, a number `type="number"`, a yes/no a `Select` (`Yes` / `No`), a choice from a

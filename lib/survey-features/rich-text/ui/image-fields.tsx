@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ChevronRight, WrapText } from "lucide-react";
+import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ChevronRight, InfoIcon, WrapText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { sizePreset, sizePresets, type Align, type Settings, type SizePreset } from "./image-settings-model";
 
@@ -92,19 +93,37 @@ function PositionField({ draft, change }: Readonly<FieldProps>) {
   </div>;
 }
 
+const decorativeHelp = "For an image that adds nothing to the text, like a divider or an ornament. It is saved with empty alt text, so screen readers skip it instead of announcing it.";
+
+/** Decorative means alt="": the label says what it is, the tooltip and description say what it does. */
+function DecorativeToggle({ id, draft, change }: Readonly<FieldProps & { id: string }>) {
+  return <div className="flex items-center gap-1.5">
+    <Checkbox id={id} aria-describedby={`${id}-help`} checked={draft.decorative} onCheckedChange={on => change({ decorative: on === true })} />
+    <Label htmlFor={id} className="font-normal">Decorative image</Label>
+    <p id={`${id}-help`} className="sr-only">{decorativeHelp}</p>
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button type="button" aria-label="What is a decorative image?" className="grid size-6 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+            <InfoIcon aria-hidden className="size-3.5" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="top" className="max-w-64">{decorativeHelp}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  </div>;
+}
+
 function AltField({ draft, change }: Readonly<FieldProps>) {
   const id = useId();
   const missing = !draft.decorative && !draft.alt?.trim();
   return <div className="grid gap-1.5">
     <div className="flex items-center justify-between gap-3">
       <Label htmlFor={`${id}-alt`}>Alt text</Label>
-      <div className="flex items-center gap-2" title="Screen readers skip a decorative image">
-        <Checkbox id={`${id}-decorative`} checked={draft.decorative} onCheckedChange={on => change({ decorative: on === true })} />
-        <Label htmlFor={`${id}-decorative`} className="font-normal">Decorative</Label>
-      </div>
+      <DecorativeToggle id={`${id}-decorative`} draft={draft} change={change} />
     </div>
     <Input id={`${id}-alt`} aria-describedby={missing ? `${id}-hint` : undefined} disabled={draft.decorative}
-      placeholder={draft.decorative ? "Screen readers skip this image" : "Trail map with the north entrance marked"}
+      placeholder={draft.decorative ? "Not needed: screen readers skip a decorative image" : "Trail map with the north entrance marked"}
       value={draft.alt ?? ""} onChange={e => change({ alt: e.target.value })} />
     {missing && <p id={`${id}-hint`} className="text-xs text-muted-foreground">Describe what matters, or mark the image decorative.</p>}
   </div>;
