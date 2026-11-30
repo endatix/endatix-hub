@@ -17,8 +17,8 @@ import { issuerFixture } from "./issuer-fixture.mjs";
 assert.ok(process.argv.includes("--run-fixture"), "Run explicitly after exclusive allocation");
 const root = process.cwd();
 const dir = mkdtempSync(join(tmpdir(), "oauth-ui-fixture-"));
-const observations = [], navigations = [];
-let gateway, dev, browser, devPort, logs = "", stage = "setup";
+const observations = [], navigations = [], webSockets = new Set();
+let gateway, dev, browser, fixture, devPort, logs = "", stage = "setup";
 async function ready() {
   const deadline = Date.now() + 60_000;
   while (Date.now() < deadline) {
@@ -60,6 +60,24 @@ function proxyHub(req, res, fixture, origin) {
   upstream.on("error", () => { res.writeHead(502); res.end(); });
   req.pipe(upstream);
 }
+
+function proxyDevSocket(req, socket, head) {
+  if (!devPort || new URL(req.url, "http://localhost").pathname !== "/_next/hmr") return socket.destroy();
+  const upgrade = request({ hostname: "127.0.0.1", port: devPort, path: req.url, headers: req.headers });
+  upgrade.on("upgrade", (reply, upstream, buffered) => {
+    webSockets.add(socket); webSockets.add(upstream);
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\n${Object.entries(reply.headers).map(([k,v]) => `${k}: ${v}`).join("\r\n")}\r\n\r\n`);
+    if (head.length) upstream.write(head);
+    if (buffered.length) socket.write(buffered);
+    socket.pipe(upstream); upstream.pipe(socket);
+    socket.on("close", () => { upstream.destroy(); webSockets.delete(socket); });
+    upstream.on("close", () => { socket.destroy(); webSockets.delete(upstream); });
+    socket.on("error", () => upstream.destroy());
+    upstream.on("error", () => socket.destroy());
+  });
+  upgrade.on("error", () => socket.destroy());
+  upgrade.end();
+}
 async function exercise(page, origin, fixture, name) {
   const c = fixture.cases[name];
   stage = `${name}: open`;
@@ -74,13 +92,15 @@ async function exercise(page, origin, fixture, name) {
     await page.getByRole("button", { name: "Review sign-in request" }).click();
     await page.getByLabel("Enter the matching code to allow access").fill(fixture.code);
   }
-  stage = `${name}: submit`;
+  stage = `${name}: render consent`;
   await expect(page.getByRole("heading", { name: "Sign in to Fixture CLI?" })).toBeVisible({ timeout: 90_000 });
   const renewal = page.getByRole("checkbox");
   await expect(renewal).not.toBeChecked();
-  if (name === "allow") await renewal.check();
+  if (name === "allow") { stage = "allow: select renewal"; await renewal.check(); }
   assert.equal(c.decisions.length, 0);
+  stage = `${name}: click decision`;
   await page.getByRole("button", { name: name === "deny" ? "Deny" : "Allow", exact: true }).click();
+  stage = `${name}: observe decision outcome`;
   if (name === "device" || name === "accepted") {
     const message = name === "device" ? "Device sign-in approved." : "The decision could not be verified.";
     await expect(page.getByRole("status").filter({ hasText: message })).toBeVisible();
@@ -95,7 +115,7 @@ async function exercise(page, origin, fixture, name) {
 async function run() {
   assert.ok(!existsSync(".next/dev/lock"), "worktree already in use");
   const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
-  const fixture = await issuerFixture(keys.publicKey);
+  fixture = await issuerFixture(keys.publicKey);
   const tls = await generate([{ name: "commonName", value: "localhost" }], { algorithm: "sha256", extensions: [
     { name: "basicConstraints", cA: true }, { name: "subjectAltName", altNames: [{ type: 2, value: "localhost" }, { type: 7, ip: "127.0.0.1" }] },
   ] });
@@ -105,6 +125,7 @@ async function run() {
       fixture.handle(req, res, origin).catch(() => { fixture.errors.push("issuer assertion"); res.writeHead(500); res.end(); });
     } else proxyHub(req, res, fixture, origin);
   });
+  gateway.on("upgrade", proxyDevSocket);
   await new Promise(resolve => gateway.listen(0, "127.0.0.1", resolve));
   origin = `https://localhost:${gateway.address().port}`;
   dev = startHub(origin, tls.cert, keys.privateKey);
@@ -148,7 +169,10 @@ try {
   console.log(JSON.stringify({ passed: true, observations }, null, 2));
 } catch (error) {
   // Do not print Playwright call logs (locators and URLs can carry handles).
-  console.error(JSON.stringify({ passed: false, stage, errorType: error.name, observations, navigations }));
+  const results = Object.entries(fixture?.cases ?? {}).map(([name, c]) => ({ name, decisions: c.decisions.length, visits: c.visits.length }));
+  console.error(JSON.stringify({ passed: false, stage, errorType: error.name, observations, navigations,
+    actions: fixture?.actions, issuerErrors: fixture?.errors.length, results,
+    defaultOutputContainedSensitiveValue: fixture?.privateStrings.some(value => logs.includes(value)) }));
   process.exitCode = 1;
 } finally {
   await browser?.close();
@@ -158,6 +182,7 @@ try {
     const kill = setTimeout(() => { try { process.kill(-dev.pid, "SIGKILL"); } catch {} }, 10_000);
     await done; clearTimeout(kill);
   }
+  for (const socket of webSockets) socket.destroy();
   if (gateway) { gateway.closeAllConnections(); await new Promise(resolve => gateway.close(resolve)); }
   rmSync(dir, { recursive: true, force: true });
 }
