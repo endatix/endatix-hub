@@ -55,12 +55,14 @@ interface JsonBuffer {
   model: AceJsonPlugin;
   savedText: string;
   modified: boolean;
+  revision: number;
   recordEdit(): void;
 }
 
 function checkBufferEdit(buffer: JsonBuffer, onModified: () => void) {
-  if (!buffer.model.isJSONChanged) return;
+  if (!buffer.modified && !buffer.model.isJSONChanged) return;
   if (!buffer.modified && buffer.model.text === buffer.savedText) return;
+  buffer.revision++;
   buffer.recordEdit();
   if (buffer.modified) return;
   buffer.modified = true;
@@ -95,8 +97,9 @@ function useJsonSaveBuffer() {
   const captureJsonSave = useCallback(() => {
     const buffer = activeBuffer.current;
     const submitted = buffer?.model.text;
+    const revision = buffer?.revision;
     return () => {
-      if (activeBuffer.current !== buffer) return false;
+      if (activeBuffer.current !== buffer || buffer?.revision !== revision) return false;
       if (!buffer || submitted === undefined) return true;
       buffer.savedText = submitted;
       buffer.modified = buffer.model.text !== submitted;
@@ -150,7 +153,7 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
 
         // Reading creator.text after an edit applies the pending buffer to Designer.
         // Compare with the saved text captured before Ace starts editing instead.
-        const buffer = { model, savedText: creator.text, modified: false, recordEdit: () => optionsRef.current.onJsonEdit?.(creator,model.text) };
+        const buffer = { model, savedText: creator.text, modified: false, revision: 0, recordEdit: () => optionsRef.current.onJsonEdit?.(creator,model.text) };
         activeBuffer.current = buffer;
         let unsubscribe: (() => void) | undefined;
 

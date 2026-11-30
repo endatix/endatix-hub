@@ -22,6 +22,7 @@ vi.mock("survey-creator-react", () => {
     SurveyCreator: class {
       onSurveyInstanceCreated = event();
       onModified = event();
+      onActiveTabChanging = event();
       onElementGetActions = event();
 
       constructor(options: unknown) {

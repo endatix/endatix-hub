@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useEffectEvent } from "react";
-import type { ModifiedEvent, SurveyCreatorModel, TabJsonEditorBasePlugin } from "survey-creator-core";
+import { useCallback, useEffect, useEffectEvent, useRef } from "react";
+import type { ActiveTabChangingEvent, ModifiedEvent, SurveyCreatorModel, TabJsonEditorBasePlugin } from "survey-creator-core";
 import { JSON_CHANGED_TYPE } from "@/lib/survey-features/json-editor/json-editor-state";
 import { captureJournal } from "@endatix/survey-journal";
 import { useEditorDraft } from "../../edit-draft/draft-editor-context";
@@ -11,6 +11,7 @@ import {
   type JsonEditorState,
 } from "@/lib/survey-features/json-editor/use-json-editor.hook";
 import { Result } from "@/lib/result";
+import { losesNumberPrecision, NUMBER_PRECISION_MESSAGE } from "@/lib/survey-features/json-editor/number-precision";
 
 function useJsonTabState() {
   const {
@@ -51,18 +52,65 @@ export function useFormJsonEditor(
 ) {
   const draft = useEditorDraft();
   const controller = draft?.controller;
+  const {json, submitted} = useDraftJsonBuffer(formName, controller);
+  const {getJsonModel} = json;
+  const readDocument = useCallback(() => {
+    const raw = controller && creator?.activeTab === "json"
+      ? creator.getPlugin<TabJsonEditorBasePlugin>("json").model.text : undefined;
+    return editorDocument(getJsonModel(creator), raw);
+  }, [controller, creator, getJsonModel]);
+  useJournalCapture(creator, draft);
+  useGuardDraftTab(creator, controller);
+  useAcknowledgeDraft(creator, draft, {submitted, readDocument});
+  return { ...json, readDocument, controller, conflict: draft?.view.status === "conflict" };
+}
+
+function useDraftJsonBuffer(formName: string, controller?: DraftAutosave) {
+  const submitted = useRef<SubmittedJson | null>(null);
   const json = useJsonEditor({
     onJsonStateChange: useJsonTabState(),
     downloadName: formName,
     onJsonEdit(model,text) {
       if (!controller) return;
       const parsed = json.getJsonModel(model);
-      controller.recordJsonInput(text, Result.isSuccess(parsed) ? JSON.stringify(parsed.value) : undefined);
+      const document = editorDocument(parsed, text);
+      const error = Result.isError(document) ? document.message : undefined;
+      controller.recordJsonInput(text, error ? undefined : text, error);
+      submitted.current = !error && Result.isSuccess(parsed) ? {
+        controller, revision: controller.revision, canvas: JSON.stringify(parsed.value), acknowledge: json.captureJsonSave(),
+      } : null;
     },
   });
-  useJournalCapture(creator, draft);
-  useAcknowledgeDraft(creator, json, draft);
-  return { ...json, controller, conflict: draft?.view.status === "conflict" };
+  return {json, submitted};
+}
+
+interface SubmittedJson {
+  controller: DraftAutosave;
+  revision: number;
+  canvas: string;
+  acknowledge(): boolean;
+}
+
+function currentInput(edit: SubmittedJson | null, controller: DraftAutosave) {
+  if (edit?.controller === controller && edit.revision === controller.revision && controller.isSaved) return edit;
+  return null;
+}
+
+function editorDocument(parsed: ReturnType<ReturnType<typeof useJsonEditor>["getJsonModel"]>, raw?: string) {
+  if (Result.isError(parsed)) return parsed;
+  if (raw !== undefined && losesNumberPrecision(raw)) return Result.validationError<string>(NUMBER_PRECISION_MESSAGE);
+  return Result.success<string>(raw ?? JSON.stringify(parsed.value));
+}
+
+function useGuardDraftTab(creator: SurveyCreatorModel | null, controller?: DraftAutosave) {
+  useEffect(() => {
+    if (!creator || !controller) return;
+    const guard = (_: SurveyCreatorModel, event: ActiveTabChangingEvent) => {
+      if (creator.activeTab === "json" && controller.rawText !== undefined) event.allow = false;
+    };
+    creator.onActiveTabChanging.add(guard);
+    return () => creator.onActiveTabChanging.remove(guard);
+  }, [creator, controller]);
 }
 
 function useJournalCapture(creator: SurveyCreatorModel | null, draft: ReturnType<typeof useEditorDraft>) {
@@ -100,21 +148,23 @@ export function useRestoreJsonInput(creator: SurveyCreatorModel | null, controll
   }, [creator,controller]);
 }
 
-export function matchesSavedJson(model: SurveyCreatorModel | null, json: Pick<ReturnType<typeof useJsonEditor>, "getJsonModel">, saved: string) {
-  const result = json.getJsonModel(model);
-  return Result.isSuccess(result) && JSON.stringify(result.value) === saved;
+export function matchesSavedJson(read: () => ReturnType<typeof editorDocument>, submitted: string) {
+  const result = read();
+  return Result.isSuccess(result) && result.value === submitted;
 }
 
 function useAcknowledgeDraft(
   creator: SurveyCreatorModel | null,
-  json: ReturnType<typeof useJsonEditor>,
   draft: ReturnType<typeof useEditorDraft>,
+  input: {submitted: React.RefObject<SubmittedJson | null>; readDocument: () => ReturnType<typeof editorDocument>},
 ) {
   const designer = useSurveyDesigner();
   const acknowledge = useEffectEvent(() => {
     if (draft?.view.status !== "saved" || !creator) return;
-    if (!matchesSavedJson(creator, json, draft.view.head.jsonData)) return;
-    if (!json.captureJsonSave()()) return;
+    const edit = currentInput(input.submitted.current, draft.controller);
+    if (creator.activeTab === "json") {
+      if (draft.view.head !== draft.controller.savedHead || !edit?.acknowledge()) return;
+    } else if (!matchesSavedJson(input.readDocument, edit?.canvas ?? draft.controller.acceptedDocument ?? draft.view.head.jsonData)) return;
     designer.setIsJsonModified(false);
     designer.setHasUnsavedChanges(false);
   });
