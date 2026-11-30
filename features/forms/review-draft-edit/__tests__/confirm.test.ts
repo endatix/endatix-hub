@@ -112,7 +112,9 @@ it.each([["saved", "3"], ["saved", "2"], ["unchanged", "4"]])(
       .mockResolvedValueOnce(Response.json(receipt));
     vi.stubGlobal("fetch", (url: string | URL | Request, init?: RequestInit) =>
       String(url) === `${apiBase}/auth/me` ? Promise.resolve(Response.json(account)) : reviewFetch(url, init));
-    expect(Result.isError(await confirmDisplayedReview(target))).toBe(true);
+    expect(await confirmDisplayedReview(target)).toEqual(Result.error(
+      "Confirmation could not be verified. Reopen the review to check its recorded outcome.",
+    ));
     expect(Result.isError(await confirmDisplayedReview(target))).toBe(true);
     expect(reviewFetch.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "POST", "GET"]);
   });
@@ -134,6 +136,22 @@ it("refuses material different from the displayed binding, without submitting", 
   const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({ ...pending, binding: "b".repeat(43) }));
   serveReview(fetch);
   expect(Result.isError(await confirmDisplayedReview(target))).toBe(true);
+  expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(["GET"]);
+});
+
+it.each([
+  [403, "Confirmation is not permitted for this login or tenant. No confirmation was sent. Reopen the review after access is restored."],
+  [503, "The review could not be checked. No confirmation was sent. Reopen the review to try again."],
+] as const)("reports inspection HTTP %i before submitting", async (status, message) => {
+  // Arrange
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(null, { status }));
+  serveReview(fetch);
+
+  // Act
+  const result = await confirmDisplayedReview(target);
+
+  // Assert
+  expect(result).toEqual(Result.error(message));
   expect(fetch.mock.calls.map(([, init]) => init?.method)).toEqual(["GET"]);
 });
 

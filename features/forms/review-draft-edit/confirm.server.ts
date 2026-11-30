@@ -30,6 +30,13 @@ async function postConfirmation(target: ConfirmTarget, bearer: string, assertion
   return acknowledgement(response, target);
 }
 
+function inspectionFailure(httpStatus: number | null) {
+  if (httpStatus === 403) {
+    return Result.error<string>("Confirmation is not permitted for this login or tenant. No confirmation was sent. Reopen the review after access is restored.");
+  }
+  return Result.error<string>("The review could not be checked. No confirmation was sent. Reopen the review to try again.");
+}
+
 async function acknowledgement(response: Response, target: ConfirmTarget) {
   if (!response.ok) return refused(response.status);
   const ack = reviewForRoute(await response.json(), target);
@@ -55,8 +62,8 @@ export async function confirmDisplayedReview(target: ConfirmTarget) {
     if (!bearer) return refused(403);
     const trust = await consentTrust();
     if (!trust) return refused(503);
-    const review = await readDraftReview(target, bearer);
-    if (!review) return refused(503);
+    const { review, httpStatus } = await readDraftReview(target, bearer);
+    if (!review) return inspectionFailure(httpStatus);
     if (review.baseVersion !== target.baseVersion) return refused(409);
     if ("version" in review) return Result.success(`Draft ${review.status} at Version ${review.version}.`);
     if (review.status !== "pending" || review.binding !== target.binding || review.expiresAt !== target.expiresAt) return refused(409);

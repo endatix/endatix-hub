@@ -33,10 +33,10 @@ export async function readDraftReview(route: ReviewRoute, accessToken: string) {
   try {
     const url = reviewApiUrl(route);
     const response = await reviewGet(url, accessToken);
-    if (!response.ok) return null;
-    return reviewForRoute(await response.json(), route);
+    const review = response.ok ? reviewForRoute(await response.json(), route) : null;
+    return { review, httpStatus: response.status };
   } catch {
     // Older or unavailable companions cannot provide a review; never fall back to the current draft.
-    return null;
+    return { review: null, httpStatus: null };
   }
 }

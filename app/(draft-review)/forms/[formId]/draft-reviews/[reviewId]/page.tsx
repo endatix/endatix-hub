@@ -34,7 +34,7 @@ export default async function DraftReviewPage({
   if (!route.success) notFound();
   const { formId, reviewId } = route.data;
   const session = await reviewerSession(formRoutes.draftReview(formId, reviewId));
-  const review = await readDraftReview(route.data, session.accessToken!);
+  const { review } = await readDraftReview(route.data, session.accessToken!);
   if (review?.status !== "pending" || !await consentTrust()) return <DraftReview review={review} />;
   const openedBy = await reviewer(session, await headers());
   if (!openedBy) return <DraftReview review={review} />;
