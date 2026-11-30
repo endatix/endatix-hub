@@ -77,11 +77,17 @@
   &:focus-visible, &:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: -2px; }
 }
 
-/* Centres the 1.75rem toggle on the first text line instead of the box top. */
+/*
+ * Centres the 1.75rem toggle on the first text line, and insets it from the
+ * box edge by the formbox gap: at the box padding alone (4px) it hugged the
+ * border while the text sat 16px in. Radius stays the formbox action token,
+ * SurveyJS's own radius for actions inside a formbox (box 8px − 4px padding).
+ */
 .rich-text-format-toggle {
   margin-block: calc(
     (1lh + var(--sjs2-layout-component-input-medium-content-padding-vertical) * 2 - 1.75rem) / 2
   );
+  margin-inline-end: var(--sjs2-layout-component-formbox-medium-gap);
 }
 
 .rich-text-formatting {
@@ -89,7 +95,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: .125rem;
-  padding-block-end: .25rem;
+  /* Lines the first icon's glyph up with the text: content padding minus the
+     button's own inset around a 16px icon. */
+  padding-inline: calc(var(--sjs2-layout-component-input-medium-content-padding-horizontal) - .375rem);
+  padding-block: var(--sjs2-layout-component-formbox-medium-gap) .25rem;
   margin-block-end: .125rem;
   border-block-end: 1px solid var(--sjs2-color-border-basic-secondary);
   overflow: clip;

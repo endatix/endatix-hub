@@ -593,7 +593,10 @@ to `value` are `completed`; the `value` step itself is `active`. Reference:
   tint, not by turning into a close `X`. Its panel opens above the text inside the same box and
   slides in (reduced motion: none). Hover and the focus ring belong to the whole box, never to
   the editable area inside it, so input and tools read as one control. At rest the toggle is a
-  muted icon; it tints on hover. Reference: `lib/survey-features/rich-text/ui/rich-text-field.tsx`.
+  muted icon; it tints on hover. Buttons inside a box use the box's action radius (box radius
+  minus its padding, `--sjs2-radius-component-formbox-action`), sit at least as far from the edge
+  as from the text, and the first toolbar icon lines up with the text's start. Reference:
+  `lib/survey-features/rich-text/ui/rich-text-field.tsx`.
 - **Typed values use the control that produces their wire format**, so the API never refuses a
   value the form let through: a date is `type="date"` (`YYYY-MM-DD`), a date-time
   `datetime-local`, a number `type="number"`, a yes/no a `Select` (`Yes` / `No`), a choice from a
