@@ -23,6 +23,11 @@ function setup(value: string, choiceLabel = false) {
 }
 
 const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+const presets = (name: string) => screen.getByRole("button", { name: `Size presets: ${name}` });
+function pickPreset(label: RegExp) {
+  fireEvent.keyDown(screen.getByRole("button", { name: /^Size presets/ }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitemradio", { name: label }));
+}
 const change = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
 const apply = () => fireEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -31,10 +36,10 @@ it("sizes an image with a preset, caps its height, and reopens on that preset", 
   // Arrange
   const { image, open } = setup(`<p><img src="${source}" alt="Map"></p>`);
   open();
-  expect(radio("Original").checked).toBe(true);
+  expect(presets("Original")).toBeTruthy();
 
   // Act
-  fireEvent.click(radio("Medium"));
+  pickPreset(/^Medium · 320 px$/);
   change("Maximum height", "240");
   apply();
 
@@ -44,7 +49,8 @@ it("sizes an image with a preset, caps its height, and reopens on that preset", 
   expect(image().style.maxHeight).toBe("240px");
   expect(image().style.objectFit).toBe("contain");
   open();
-  expect(radio("Medium").checked).toBe(true);
+  expect(presets("Medium")).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>("Width").value).toBe("320px");
   expect(screen.getByLabelText<HTMLInputElement>("Maximum height").value).toBe("240");
 });
 
@@ -73,7 +79,7 @@ it("leaves position and link out of a choice label's image settings", () => {
   // Assert
   expect(screen.queryByRole("radiogroup", { name: "Position" })).toBeNull();
   expect(screen.queryByLabelText("Link")).toBeNull();
-  expect(screen.getByRole("radiogroup", { name: "Size" })).toBeTruthy();
+  expect(screen.getByRole("group", { name: "Size" })).toBeTruthy();
 });
 
 it("marks an image decorative with an empty alt and reopens it as decorative", () => {
@@ -132,4 +138,25 @@ it("fits the editor's resize frame to a capped choice image and keeps the cap in
   expect(frame.style.maxWidth).toBe("min(100%, 100px)");
   expect(image().style.maxWidth).toBe("100%");
   expect(editor.getHTML()).toContain("max-width: min(100%, 100px)");
+});
+
+it("replaces an image by dropping a file on the dialog, and Keep current undoes it", () => {
+  // Arrange
+  const { open } = setup(`<p><img src="${source}" alt="Map"></p>`);
+  open();
+  const body = screen.getByRole("dialog").querySelector(".overflow-y-auto")!;
+  const file = new File(["png"], "harbor-view.png", { type: "image/png" });
+
+  // Act
+  fireEvent.dragOver(body, { dataTransfer: { files: [file] } });
+  const overlay = screen.getByText("Drop to replace the image");
+  fireEvent.drop(body, { dataTransfer: { files: [file] } });
+
+  // Assert
+  expect(overlay.isConnected).toBe(false);
+  expect(screen.getByText("harbor-view.png")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Apply" }).hasAttribute("disabled")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Keep current" }));
+  expect(screen.queryByText("harbor-view.png")).toBeNull();
+  expect(screen.getByRole("button", { name: "Replace image" })).toBeTruthy();
 });

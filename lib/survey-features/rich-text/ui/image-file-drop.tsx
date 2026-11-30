@@ -1,11 +1,10 @@
-import { useEffect, useId, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { ImageUpIcon, Undo2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
 const largeFile = 1_000_000;
 
-function useObjectUrl(file?: File) {
+export function useObjectUrl(file?: File) {
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     if (!file || typeof URL.createObjectURL !== "function") return setUrl(undefined);
@@ -20,69 +19,64 @@ function fileSize(bytes: number) {
   return bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
 }
 
-function useDropZone(choose: (file?: File) => void) {
+/** One hidden file input for the dialog; buttons open it, and a drop anywhere on the dialog fills it. */
+export function useFilePicker(choose: (file?: File) => void, adding: boolean) {
+  const ref = useRef<HTMLInputElement>(null);
+  const input = <input ref={ref} type="file" accept="image/*" hidden aria-label={adding ? "New image file" : "Replace image file"}
+    onChange={e => { choose(e.target.files?.[0]); e.target.value = ""; }} />;
+  return { input, browse: () => ref.current?.click() };
+}
+
+export function useDropZone(choose: (file?: File) => void) {
   const [over, setOver] = useState(false);
   return {
     over,
-    onDragOver(event: DragEvent) { event.preventDefault(); setOver(true); },
-    onDragLeave() { setOver(false); },
-    onDrop(event: DragEvent) {
-      event.preventDefault();
-      setOver(false);
-      const dropped = Array.from(event.dataTransfer.files).find(f => f.type.startsWith("image/"));
-      if (dropped) choose(dropped);
+    zone: {
+      onDragOver(event: DragEvent) { event.preventDefault(); setOver(true); },
+      onDragLeave(event: DragEvent) { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); },
+      onDrop(event: DragEvent) {
+        event.preventDefault();
+        setOver(false);
+        const dropped = Array.from(event.dataTransfer.files).find(f => f.type.startsWith("image/"));
+        if (dropped) choose(dropped);
+      },
     },
   };
 }
 
-// The file input is visually hidden behind a button-styled label, so the zone reads
-// as an action (drop or browse), never as an empty preview of the current image.
-function BrowseLabel({ id, children }: Readonly<{ id: string; children: string }>) {
-  return <Button asChild type="button" variant="outline" size="sm" className="cursor-pointer">
-    <label htmlFor={id}>{children}</label>
-  </Button>;
+/** Shown over the dialog only while a file is dragged onto it. */
+export function DropOverlay({ adding }: Readonly<{ adding: boolean }>) {
+  return <div aria-hidden className="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-lg border-2 border-dashed border-primary bg-background/90 text-sm font-medium text-primary">
+    {adding ? "Drop to add the image" : "Drop to replace the image"}
+  </div>;
 }
 
-function ChosenFile({ file, id, keep }: Readonly<{ file: File; id: string; keep?: () => void }>) {
+/** The only full drop target: shown when there is no image to edit yet. */
+export function AddDropZone({ browse }: Readonly<{ browse(): void }>) {
+  return <div className="flex items-center gap-3 rounded-lg border-2 border-dashed p-3">
+    <ImageUpIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+    <p className="min-w-0 flex-1 text-sm text-muted-foreground">Drop an image here, or browse for one.</p>
+    <Button type="button" variant="outline" size="sm" onClick={browse}>Browse…</Button>
+  </div>;
+}
+
+interface ChosenProps { file: File; adding: boolean; browse(): void; keep(): void }
+
+/** One line for the chosen file: what it is, and how to change or drop it. */
+export function ChosenFile({ file, adding, browse, keep }: Readonly<ChosenProps>) {
   const url = useObjectUrl(file);
   const [size, setSize] = useState<[number, number]>();
   const facts = [size && `${size[0]} × ${size[1]} px`, fileSize(file.size)].filter(Boolean).join(" · ");
-  return <div className="flex flex-wrap items-center gap-3">
-    {url && <img src={url} alt="" className="size-12 shrink-0 rounded bg-muted object-contain"
-      onLoad={e => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />}
-    <div className="min-w-0 flex-1 text-sm" aria-live="polite">
-      <p className="truncate font-medium">{file.name}</p>
-      <p className="text-xs text-muted-foreground">{facts}</p>
-      {file.size > largeFile && <p className="text-xs text-amber-700 dark:text-amber-400">Large file: respondents on mobile wait for it to load.</p>}
-    </div>
-    <div className="flex gap-2">
-      <BrowseLabel id={id}>Choose another</BrowseLabel>
-      {keep && <Button type="button" variant="ghost" size="sm" onClick={keep}><Undo2Icon aria-hidden />Keep current</Button>}
-    </div>
-  </div>;
-}
-
-function EmptyZone({ id, adding }: Readonly<{ id: string; adding: boolean }>) {
-  return <div className="flex flex-wrap items-center gap-3">
-    <ImageUpIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-    <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-      {adding ? "Drop an image here, or browse for one." : "To replace this image, drop a file here or browse."}
+  return <div className="flex items-center gap-2 text-sm" aria-live="polite">
+    {url && <img src={url} alt="" hidden onLoad={e => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />}
+    <p className="min-w-0 flex-1">
+      <span className="text-muted-foreground">{adding ? "New: " : "Replacing with: "}</span>
+      <span className="font-medium break-all">{file.name}</span>
+      <span className="block text-xs text-muted-foreground">{facts}</span>
+      {file.size > largeFile && <span className="block text-xs text-amber-700 dark:text-amber-400">Large file: respondents on mobile wait for it to load.</span>}
     </p>
-    <BrowseLabel id={id}>Browse…</BrowseLabel>
-  </div>;
-}
-
-interface DropProps { file?: File; index: number; choose(file?: File): void }
-
-/** Picks the file for a new image, or a replacement for the selected one, by browsing or dropping. */
-export function ImageFileDrop({ file, index, choose }: Readonly<DropProps>) {
-  const id = useId();
-  const adding = index < 0;
-  const { over, ...zone } = useDropZone(choose);
-  return <div {...zone} className={cn("rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring",
-    file ? "border-solid" : "border-dashed border-2", over && "border-primary bg-primary/5")}>
-    <input id={id} type="file" accept="image/*" className="sr-only" aria-label={adding ? "New image file" : "Replace image file"}
-      onChange={e => { choose(e.target.files?.[0]); e.target.value = ""; }} />
-    {file ? <ChosenFile file={file} id={id} keep={adding ? undefined : () => choose(undefined)} /> : <EmptyZone id={id} adding={adding} />}
+    {adding
+      ? <Button type="button" variant="ghost" size="sm" onClick={browse}>Change</Button>
+      : <Button type="button" variant="ghost" size="sm" onClick={keep}><Undo2Icon aria-hidden />Keep current</Button>}
   </div>;
 }

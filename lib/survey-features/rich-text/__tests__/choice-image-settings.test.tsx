@@ -257,7 +257,7 @@ it("opens field settings by icon and image, preserving an uncapped image when ch
   openImageTools();
   expect(screen.getByRole("radio", {name:"1. One"}).getAttribute("aria-checked")).toBe("true");
   click("Add image");
-  expect(screen.getByRole<HTMLInputElement>("radio", { name: "Original" }).checked).toBe(true);
+  expect(screen.getByRole("button", { name: "Size presets: Original" })).toBeTruthy();
   screen.getByRole("button", { name: "Cancel" }).focus();
   click("Cancel");
   await waitFor(() => expect(document.activeElement).toBe(editor.view.dom));
@@ -281,7 +281,6 @@ it("offers no image controls in a read-only rich-text field", () => {
 it("rejects invalid dimensions and a row that became read-only", () => {
   const { matrix, openRow, rowAction } = setup();
   openRow(0);
-  fireEvent.click(screen.getByRole("radio", { name: "Custom" }));
   change("Maximum width", "-12");
   expect(screen.getByRole("alert").textContent).toContain("positive size");
   expect(screen.getByRole("button", { name: "Apply" }).hasAttribute("disabled")).toBe(true);
