@@ -12,11 +12,7 @@ import {
   hasActiveSelectionFromEditor,
   hideTooltipFromEditor,
 } from "./rich-text-editor.utils";
-import {
-  normalizeWhitespace,
-  replaceNonBreakingSpaces,
-  unwrapSingleParagraph,
-} from "../rich-text-utils";
+import { normalizeWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
 
 export const QUILL_USER_EVENT_SOURCE = "user";
 
@@ -57,15 +53,6 @@ export function normalizeAndSanitize(value: string): string {
   const sanitized = htmlSanitizer.sanitize(normalized);
 
   return unwrapSingleParagraph(sanitized);
-}
-
-/**
- * The value shown in the editor. Stored text may join words with U+00A0, which
- * stops them wrapping. Only the editor's copy changes: Quill reports the load
- * with an "api" source, so the question value stays as stored until the user edits.
- */
-export function toEditorValue(value: string | undefined): string | undefined {
-  return value ? replaceNonBreakingSpaces(value) : value;
 }
 
 export class RichTextEditorComponent extends SurveyQuestionElementBase {
@@ -138,7 +125,7 @@ export class RichTextEditorComponent extends SurveyQuestionElementBase {
           ref={this.quillRef}
           theme="bubble"
           readOnly={isReadOnly}
-          value={toEditorValue(this.value)}
+          value={this.value}
           onChange={this.handleValueChange}
           modules={modules}
           onBlur={this.handleBlur}

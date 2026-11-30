@@ -4,11 +4,7 @@ import {
   hasActiveSelectionFromEditor,
   hideTooltipFromEditor,
 } from "../../ui/rich-text-editor.utils";
-import {
-  normalizeAndSanitize,
-  QUILL_USER_EVENT_SOURCE,
-  toEditorValue,
-} from "../../ui/rich-text-editor.component";
+import { normalizeAndSanitize, QUILL_USER_EVENT_SOURCE } from "../../ui/rich-text-editor.component";
 
 describe("normalizeAndSanitize - Security", () => {
   it("should return empty string for empty string", () => {
@@ -137,18 +133,6 @@ describe("normalizeAndSanitize - Single Paragraph Unwrapping", () => {
 
     // Assert
     expect(result).toBe("Text with spaces");
-  });
-});
-
-describe("toEditorValue", () => {
-  it("should load non-breaking spaces into the editor as plain spaces", () => {
-    const result = toEditorValue("Please\u00A0provide&nbsp;the following");
-    expect(result).toBe("Please provide the following");
-  });
-
-  it("should pass an empty value through", () => {
-    expect(toEditorValue(undefined)).toBeUndefined();
-    expect(toEditorValue("")).toBe("");
   });
 });
 
