@@ -8,8 +8,7 @@ import type { FormDraft } from "@/lib/endatix-api/forms/types";
 import { saveDraftAction } from "./save-draft.action";
 import { ConflictReview } from "./conflict-review";
 import { losesNumberPrecision } from "@/lib/survey-features/json-editor/number-precision";
-import { downloadText } from "@/lib/utils/files-download";
-import { Button } from "@/components/ui/button";
+import { ExactSourceNotice } from "./exact-source-notice";
 
 interface EditorSession { formId: string; scope:string; controller: DraftAutosave; view: DraftView; canPublish: boolean; creator: SurveyCreatorModel | null; setCreator(model:SurveyCreatorModel | null):void }
 const DraftContext = createContext<EditorSession | null>(null);
@@ -67,14 +66,6 @@ function LastSaver({ source, view }: Readonly<{ source: Source; view: DraftView 
 
 function canvasSource(json: string) {
   return losesNumberPrecision(json) ? {raw: json} : {document: JSON.parse(json) as object};
-}
-
-function ExactSourceNotice({source}: Readonly<{source: string}>) {
-  return <section role="alert" className="space-y-2 p-4">
-    <p>This draft contains a number the designer cannot represent exactly. It has not been changed.
-      Download the original JSON to keep the exact values.</p>
-    <Button onClick={() => downloadText(source, "form-draft.json", "application/json")}>Download original JSON</Button>
-  </section>;
 }
 
 export function DraftEditorProvider(props: Readonly<Props>) {

@@ -8,8 +8,9 @@ import { base, editor } from "@/lib/survey-features/draft-autosave/__tests__/dra
 import { useFormJsonEditor } from "../use-form-json-editor";
 
 let session: ReturnType<typeof editor>;
+const setCreator = vi.fn();
 vi.mock("../../../edit-draft/draft-editor-context", () => ({
-  useEditorDraft: () => ({ controller: session.controller, view: session.ports.change.mock.lastCall![0] }),
+  useEditorDraft: () => ({ controller: session.controller, view: session.ports.change.mock.lastCall![0], setCreator }),
 }));
 
 const choice = (value: string) => `{"elements":[{"type":"dropdown","name":"pick","choices":[${value}]}]}`;
@@ -89,6 +90,35 @@ it("keeps an older acknowledgement from clearing an edit that was undone back to
   expect(ui.aceEditor.getValue()).toBe(reordered);
   expect(acknowledge()).toBe(false);
   expect(ui.hook.result.current.state.hasUnsavedChanges).toBe(true);
+});
+
+it.each([false,true])("acknowledges only unchanged input in a reactivated Ace tab (newer edit: %s)", async newer => {
+  // Arrange
+  const head = session.controller.savedHead;
+  const reply = Promise.withResolvers<{kind:"saved"; head: typeof head}>();
+  session.ports.send.mockReturnValueOnce(reply.promise);
+  ui.type(reordered);
+  const saving = session.controller.flush();
+  await vi.waitFor(() => expect(session.ports.send).toHaveBeenCalledOnce());
+
+  // Act
+  act(() => { ui.creator.activeTab = "designer"; ui.creator.activeTab = "json"; });
+  const reopened = ace.edit(document.createElement("div"));
+  const model = ui.creator.getPlugin<TabJsonEditorAcePlugin>("json").model;
+  if (!(model instanceof AceJsonEditorModel)) throw new Error("Expected Ace");
+  try {
+    await act(async () => { model.init(reopened); });
+    if (newer) act(() => reopened.setValue(choice("9007199254740993")));
+    await act(async () => { reply.resolve({kind:"saved", head}); await saving; });
+    ui.hook.rerender();
+
+    // Assert
+    expect(session.controller.isSaved).toBe(!newer);
+    expect(session.ports.send).toHaveBeenCalledOnce();
+    expect(session.stored().base.jsonData).toBe(durable);
+    expect(ui.hook.result.current.state.hasUnsavedChanges).toBe(newer);
+    if (newer) expect(session.stored().rawText).toBe(choice("9007199254740993"));
+  } finally { reopened.destroy(); }
 });
 
 it("keeps newer exact source dirty when an older no-op completes and the next save fails", async () => {

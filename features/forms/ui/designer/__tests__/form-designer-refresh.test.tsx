@@ -68,6 +68,16 @@ it("keeps a theme-only edit mounted when a peer changes the active form", () => 
   expect(theme).toHaveProperty("value", "Green");
 });
 
+it("offers the original unsafe active definition instead of mounting an editable rounded canvas", () => {
+  // Arrange & Act
+  const raw = '{"elements":[{"type":"dropdown","name":"q","choices":[9007199254740993]}]}';
+  render(<FormDesignerWrapper formId="1" formName="Form" source={{kind:"active",scope:"scope",formJson:raw}}/>);
+
+  // Assert
+  expect(screen.getByRole("button",{name:"Download original JSON"})).toBeTruthy();
+  expect(screen.queryByLabelText("Canvas")).toBeNull();
+});
+
 it("keeps unsent chat text across a clean peer refresh, but never across identities", () => {
   assistant.isAssistantEnabled = true;
   const view = (title: string, scope: string) => <FormDesignerWrapper formId="1" formName="Form" source={{ kind: "active", formJson: {title}, scope }} />;

@@ -11,6 +11,7 @@ import {
   type JsonEditorState,
 } from "@/lib/survey-features/json-editor/use-json-editor.hook";
 import { Result } from "@/lib/result";
+import { toast } from "@/components/ui/toast";
 import { losesNumberPrecision, NUMBER_PRECISION_MESSAGE } from "@/lib/survey-features/json-editor/number-precision";
 
 function useJsonTabState() {
@@ -55,10 +56,10 @@ export function useFormJsonEditor(
   const {json, submitted} = useDraftJsonBuffer(formName, controller);
   const {getJsonModel} = json;
   const readDocument = useCallback(() => {
-    const raw = controller && creator?.activeTab === "json"
+    const raw = creator?.activeTab === "json"
       ? creator.getPlugin<TabJsonEditorBasePlugin>("json").model.text : undefined;
     return editorDocument(getJsonModel(creator), raw);
-  }, [controller, creator, getJsonModel]);
+  }, [creator, getJsonModel]);
   useJournalCapture(creator, draft);
   useGuardDraftTab(creator, controller);
   useAcknowledgeDraft(creator, draft, {submitted, readDocument});
@@ -76,9 +77,11 @@ function useDraftJsonBuffer(formName: string, controller?: DraftAutosave) {
       const document = editorDocument(parsed, text);
       const error = Result.isError(document) ? document.message : undefined;
       controller.recordJsonInput(text, error ? undefined : text, error);
-      submitted.current = !error && Result.isSuccess(parsed) ? {
-        controller, revision: controller.revision, canvas: JSON.stringify(parsed.value), acknowledge: json.captureJsonSave(),
-      } : null;
+      submitted.current = null;
+      if (!error && Result.isSuccess(parsed)) {
+        const canvas = JSON.stringify(parsed.value);
+        submitted.current = {controller, revision: controller.revision, canvas, acknowledge: json.captureDraftSave(canvas)};
+      }
     },
   });
   return {json, submitted};
@@ -104,9 +107,14 @@ function editorDocument(parsed: ReturnType<ReturnType<typeof useJsonEditor>["get
 
 function useGuardDraftTab(creator: SurveyCreatorModel | null, controller?: DraftAutosave) {
   useEffect(() => {
-    if (!creator || !controller) return;
+    if (!creator) return;
     const guard = (_: SurveyCreatorModel, event: ActiveTabChangingEvent) => {
-      if (creator.activeTab === "json" && controller.rawText !== undefined) event.allow = false;
+      if (creator.activeTab !== "json") return;
+      if (controller?.rawText !== undefined) event.allow = false;
+      else if (losesNumberPrecision(creator.getPlugin<TabJsonEditorBasePlugin>("json").model.text)) {
+        event.allow = false;
+        toast.error(NUMBER_PRECISION_MESSAGE);
+      }
     };
     creator.onActiveTabChanging.add(guard);
     return () => creator.onActiveTabChanging.remove(guard);
