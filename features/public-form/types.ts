@@ -8,6 +8,7 @@ import type { ActiveDefinition } from "@/types";
 export type PublicSurveyVariant = "share" | "embed";
 
 export type PublicSurveyRuntimeProps = {
+  partitionedCookie?:boolean;
   activeDefinition: ActiveDefinition;
   formId: string;
   submissionPhase: SubmissionGatePhase;

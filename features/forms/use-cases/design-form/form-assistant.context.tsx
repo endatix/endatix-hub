@@ -22,6 +22,7 @@ import { resolveAssistantFolderGateError } from "./assistant-folder-gate";
 import { generateFormForConversationAction } from "./generate-form-for-conversation.action";
 import { ChatMessage } from "@/lib/endatix-api/conversations/types";
 import { Result, type ResultType } from "@/lib/result";
+import type { CreatedForm } from "../../publish-form/first-publication";
 
 export type AssistantFolderOption = { id: string; name: string };
 
@@ -43,7 +44,7 @@ interface FormAssistantContext {
     prompt: string,
     definition?: string,
   ) => Promise<ResultType<ConversationState>>;
-  generateAssociatedForm: () => Promise<string | undefined>;
+  generateAssociatedForm: () => Promise<CreatedForm | undefined>;
   /** When tenant policy requires a folder, set before generating a form from the assistant. */
   requireFolderForNewForms: boolean;
   assignableFolders: AssistantFolderOption[];
@@ -208,10 +209,10 @@ export function FormAssistantProvider({
     });
   };
 
-  const generateAssociatedForm = async (): Promise<string | undefined> => {
+  const generateAssociatedForm = async (): Promise<CreatedForm | undefined> => {
     if (chatContext?.formId) {
       console.debug("Form already created, skipping creation");
-      return chatContext.formId;
+      return { id: chatContext.formId };
     }
 
     const gateError = resolveAssistantFolderGateError(
@@ -256,7 +257,7 @@ export function FormAssistantProvider({
       dispatch({
         type: ConversationActionType.SET_FORM_ID,
         payload: {
-          formId: generateFormResult.data,
+          formId: generateFormResult.data.id,
         },
       });
       return generateFormResult.data;

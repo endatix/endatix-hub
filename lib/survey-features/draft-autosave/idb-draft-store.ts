@@ -50,7 +50,7 @@ export async function openDraftStore(scope: string, head: FormDraft, signal: Abo
   try {
     signal.throwIfAborted();
     const queue = await readQueue(lease.key, head);
-    const persist = (state: DraftQueue) => state.edits.length ? set(lease.key, state, store) : del(lease.key, store);
+    const persist = (state: DraftQueue) => state.edits.length || state.rawText !== undefined ? set(lease.key, state, store) : del(lease.key, store);
     return { ...lease, queue, persist };
   } catch (error) {
     lease.release();

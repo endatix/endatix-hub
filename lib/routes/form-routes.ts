@@ -43,6 +43,14 @@ export const formRoutes = Object.freeze({
   draftReview(formId: string, reviewId: string): Route {
     return formPath(formId, "draft-reviews", reviewId) as Route;
   },
+  design(formId: string, first?: { operationId?: string; version: string }): Route {
+    const query = first && new URLSearchParams({ createdVersion: first.version });
+    if (first?.operationId) query?.set("publication", first.operationId);
+    return withQuery(formPath(formId, "design"), query?.toString() ?? "");
+  },
+  overview(formId: string): Route {
+    return formPath(formId) as Route;
+  },
   audience(formId: string, query: AudienceQuery = {}): Route {
     return withQuery(formPath(formId, "audience"), audienceSearch(query));
   },

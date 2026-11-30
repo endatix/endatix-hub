@@ -5,8 +5,9 @@ import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 import { getSession } from "@/features/auth";
 import { createForm } from "@/services/api";
 import { z } from "zod";
+import { describeCreatedForm, type CreatedForm } from "../../publish-form/server";
 
-type GenerateFormResult = ApiResult<string>;
+type GenerateFormResult = ApiResult<CreatedForm>;
 
 const GenerateFormForConversationRequestSchema = z.object({
   formTitle: z.string().min(1, { error: "Form title is required" }),
@@ -20,12 +21,20 @@ type GenerateFormForConversationRequest = z.infer<
   typeof GenerateFormForConversationRequestSchema
 >;
 
+async function linkConversation(api:EndatixApi, formId:string, request:GenerateFormForConversationRequest) {
+  const {agentId,conversationId,formTitle:title} = request;
+  const linked = await api.conversations.partialUpdateConversation({agentId,conversationId,formId,title}).catch(() => undefined);
+  if (linked?.success) return true;
+  const latest = await api.conversations.getLatestConversation(formId).catch(() => undefined);
+  return latest?.success && latest.data.conversationId === conversationId && latest.data.agentId === agentId;
+}
+
 export async function generateFormForConversationAction(
   request: GenerateFormForConversationRequest,
 ): Promise<GenerateFormResult | never> {
-  const { requireHubAccess, requirePermission } = await authorization();
-  await requireHubAccess();
-  await requirePermission(Permissions.Forms.Create);
+  const access = await authorization();
+  await access.requireHubAccess();
+  await access.requirePermission(Permissions.Forms.Create);
 
   const session = await getSession();
   const endatix = new EndatixApi(session);
@@ -48,12 +57,11 @@ export async function generateFormForConversationAction(
       );
     }
 
+    const json = JSON.stringify(validationResult.data.formDefinitionSchema);
     const form = await createForm({
       name: validationResult.data.formTitle,
       isEnabled: false,
-      formDefinitionJsonData: JSON.stringify(
-        validationResult.data.formDefinitionSchema,
-      ),
+      formDefinitionJsonData: json,
       folderId: folderId && folderId.length > 0 ? folderId : undefined,
     });
 
@@ -61,19 +69,9 @@ export async function generateFormForConversationAction(
       return ApiResult.serverError("Failed to create form");
     }
 
-    const partialUpdateConversationResult =
-      await endatix.conversations.partialUpdateConversation({
-        agentId: validationResult.data.agentId,
-        conversationId: validationResult.data.conversationId,
-        formId: form.id,
-        title: validationResult.data.formTitle,
-      });
-
-    if (partialUpdateConversationResult.success) {
-      return ApiResult.success(form.id);
-    }
-
-    return partialUpdateConversationResult;
+    if (!await linkConversation(endatix,form.id,validationResult.data))
+      return ApiResult.success({ id: form.id, unlinkedThread: request.conversationId });
+    return ApiResult.success(await describeCreatedForm(form, access, json));
   } catch (error) {
     console.error("Failed to create form", error);
     return ApiResult.serverError("Failed to create form");

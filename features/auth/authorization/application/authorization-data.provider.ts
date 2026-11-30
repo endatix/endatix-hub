@@ -11,6 +11,7 @@ import {
   ApiResult,
   EndatixApi,
   isAuthError,
+  isForbiddenError,
   type ApiError,
 } from "@/lib/endatix-api";
 import { mapApiErrorToTelemetryAttributes } from "@/lib/result/map-api-error-to-telemetry-attributes";
@@ -64,10 +65,6 @@ async function fetchAuthorizationData(
       return AuthorizationResult.success(authorizationData.data);
     }
 
-    const errorMessage =
-      ApiResult.getErrorMessage(authorizationData) ??
-      DEFAULT_PERMISSION_ERROR_MESSAGE;
-
     if (shouldLogAuthorizationApiError(authorizationData)) {
       TelemetryLogger.error(
         "Failed to retrieve authorization data",
@@ -85,7 +82,9 @@ async function fetchAuthorizationData(
       });
     }
 
-    return AuthorizationResult.error({ message: errorMessage });
+    const message = ApiResult.getErrorMessage(authorizationData) ?? DEFAULT_PERMISSION_ERROR_MESSAGE;
+    if (isForbiddenError(authorizationData)) return AuthorizationResult.forbidden(message);
+    return AuthorizationResult.error({ message });
   } catch (error) {
     const errorMessage =
       error instanceof Error ? error.message : DEFAULT_PERMISSION_ERROR_MESSAGE;

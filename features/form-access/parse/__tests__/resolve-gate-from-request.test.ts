@@ -11,9 +11,7 @@ vi.mock("next/headers", () => ({
 }));
 
 vi.mock("@/features/public-form/infrastructure/cookie-store", () => ({
-  FormTokenCookieStore: vi.fn().mockImplementation(function () {
-    return { getToken: mockGetToken };
-  }),
+  FormTokenCookieStore: {forRespondent:()=>({ getToken: mockGetToken })},
 }));
 
 import { resolveStorageGateInput } from "../resolve-gate-from-request";

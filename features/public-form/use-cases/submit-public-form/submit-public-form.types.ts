@@ -14,6 +14,8 @@ const SubmissionDataSchema = z.object({
 export const SubmitPublicFormRequestSchema = z.object({
   submissionData: SubmissionDataSchema,
   urlToken: z.string().optional(),
+  openedSubmissionId: z.string().regex(/^\d+$/).optional(),
+  partitionedCookie:z.boolean().optional(),
 });
 
 export type SubmitPublicFormRequest = z.infer<

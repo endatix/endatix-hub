@@ -10,7 +10,6 @@ import { applyPersonalizationToModel } from "@/lib/personalization/apply-persona
 import { applyVariablesToModel } from "../application/use-dynamic-variables.hook";
 import { questionLoaderModule } from "@/lib/questions/question-loader-module";
 import { customQuestions as customQuestionsList } from "@/customizations/questions/question-registry";
-import { useSearchParamsVariables } from "../application/use-search-params-variables.hook";
 import { setSubmissionData } from "@/lib/survey-features";
 import { useInitOnly } from "@/lib/utils/hooks";
 import { useQuestionLoops } from "@/lib/survey-features/question-loops";
@@ -39,7 +38,6 @@ export function useSurveyModel({
   const [error, setError] = useState<string | null>(null);
   const [surveyModel, setSurveyModel] = useState<Model | null>(null);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(true);
-  const { processSearchParams, cleanupUrl } = useSearchParamsVariables(formId);
   const { initGlobals: initAnyAnsweredGlobals } = useAnyAnswered();
   const {
     initGlobals: initQuestionLoopsGlobals,
@@ -105,11 +103,9 @@ export function useSurveyModel({
         unbindQuestionLoops = bindQuestionLoops(model);
         initializeLanguage?.(model);
         onModelCreated?.(model);
-        processSearchParams(model);
         applyPersonalizationToModel(model, initialSubmission?.personalization);
         setSurveyModel(model);
         isInitializedRef.current = true;
-        cleanupUrl();
         formRuntime?.updateState({ surveyModel: model });
       })
       .catch((cause: unknown) => {
@@ -124,8 +120,6 @@ export function useSurveyModel({
     formId,
     definition,
     isLoadingQuestions,
-    processSearchParams,
-    cleanupUrl,
     submissionRef,
     onModelCreated,
     initializeLanguage,

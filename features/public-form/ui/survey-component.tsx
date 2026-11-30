@@ -8,6 +8,7 @@ import { DEFAULT_FILL_BACKGROUND_COLOR } from "@/features/embed-form/height-mode
 import { getEmbedMessagingContext } from "@/features/embed-form/ui/embed-messaging-context";
 import type { EmbedFormInfo } from "@/features/embed-form/types";
 import type { SubmissionOperation } from "@/features/public-form/application/submit-form-operation";
+import { openedTarget } from "../application/submission-target";
 import { submitPublicForm } from "@/features/public-form/application/submit-public-form";
 import { getReCaptchaToken } from "@/features/recaptcha/infrastructure/recaptcha-client";
 import { recaptchaConfig } from "@/features/recaptcha/recaptcha-config";
@@ -42,9 +43,10 @@ import "survey-core/survey-core.css";
 import { Survey } from "survey-react-ui";
 import { TriangleAlert } from "lucide-react";
 import {
-  useRecordOpen,
   useSubmissionQueue,
 } from "../application/submission-queue";
+import { useOpenedBinding } from "./use-opened-binding";
+import { useBoundPrefill } from "../application/use-search-params-variables.hook";
 import { LanguageSelector } from "./language-selector";
 import { initializeRespondentLanguage } from "../application/use-language-selection.hook";
 import styles from "./survey-component.module.css";
@@ -61,7 +63,9 @@ export type TestSubmissionView = {
 };
 
 interface SurveyComponentProps {
+  partitionedCookie?:boolean;
   definition: string;
+  definitionId: string;
   formId: string;
   submission?: Submission;
   theme?: string;
@@ -82,7 +86,9 @@ type PartialUpdateEvent =
   | MatrixCellValueChangedEvent;
 
 export default function SurveyComponent({
+  partitionedCookie,
   definition,
+  definitionId,
   formId,
   submission,
   theme,
@@ -107,8 +113,8 @@ export default function SurveyComponent({
     onModelCreated,
     formRuntime,
   });
-  const { enqueueSubmission, clearQueue, waitForInFlightPartial } =
-    useSubmissionQueue(formId, runtimeToken);
+  const target = {urlToken:runtimeToken,openedSubmissionId:stateRef.current.submissionId,partitionedCookie};
+  const { enqueueSubmission, clearQueue, waitForInFlightPartial } = useSubmissionQueue(formId,target);
   const [isSubmitting, startSubmitting] = useTransition();
   const { theme: appliedTheme } = useSurveyTheme(theme, surveyModel);
   useRichText(surveyModel);
@@ -119,19 +125,7 @@ export default function SurveyComponent({
   const shellRef = useRef<HTMLDivElement>(null);
   const decideScreenOutRef = useRef(createScreenOutDecision());
 
-  // SurveyComponent is only ever loaded client-side (see
-  // dynamic(..., { ssr: false }) in survey-js-wrapper.tsx), so there's no
-  // server-rendered output to mismatch — safe to read synchronously instead
-  // of via useEffect+state. Require embedId too: embed.js always sets it
-  // alongside heightMode=fill, so a bare `?heightMode=fill` visit (not
-  // driven by our own SDK) doesn't trigger fill styling.
-  const embedMessagingContext = isEmbed
-    ? getEmbedMessagingContext()
-    : undefined;
-  const isFillMode = Boolean(
-    embedMessagingContext?.heightMode === "fill" &&
-    embedMessagingContext?.embedId,
-  );
+  const isFillMode = embedFillMode(isEmbed);
 
   const getSubmissionId = useCallback(() => {
     return stateRef.current.submissionId;
@@ -158,20 +152,7 @@ export default function SurveyComponent({
   // (possibly shorter) content. Restoring the pre-fill-mode colors is a
   // separate effect, keyed only on isFillMode, so it fires on entering/
   // leaving fill mode — not on every re-paint from the effect below.
-  useEffect(() => {
-    if (!isFillMode) {
-      return;
-    }
-
-    const previousHtmlBackground =
-      document.documentElement.style.backgroundColor;
-    const previousBodyBackground = document.body.style.backgroundColor;
-
-    return () => {
-      document.documentElement.style.backgroundColor = previousHtmlBackground;
-      document.body.style.backgroundColor = previousBodyBackground;
-    };
-  }, [isFillMode]);
+  useRestoreFillBackground(isFillMode);
 
   useEffect(() => {
     if (!isFillMode || !isModelReady || !surveyModel) {
@@ -227,12 +208,15 @@ export default function SurveyComponent({
     }
   }, [submission?.id, updateState]);
 
-  useRecordOpen({
+  const binding = useOpenedBinding({
     formId,
+    definitionId,
+    partitionedCookie,
+    submission,
     urlToken: runtimeToken,
-    isReady: Boolean(isModelReady),
-    onOpened: (opened) => handleSubmissionIdChange(opened.submissionId),
-  });
+    isReady: Boolean(surveyModel),
+  }, handleSubmissionIdChange);
+  useBoundPrefill(binding === "bound" ? surveyModel : null,formId,{...target,frozenVariables:submission?.personalization?.variables});
 
   const surveyLocales = useMemo(() => surveyModel?.getUsedLocales() ?? [], [surveyModel]);
 
@@ -283,7 +267,7 @@ export default function SurveyComponent({
         const result = await submitPublicForm(
           formId,
           submissionData,
-          runtimeToken,
+          openedTarget(runtimeToken,stateRef.current.submissionId,partitionedCookie),
         );
         if (ApiResult.isSuccess(result)) {
           if (originalCompletedHtmlRef.current !== null) {
@@ -342,11 +326,13 @@ export default function SurveyComponent({
       onSubmitSuccess,
       surveyLocales.length,
       runtimeToken,
+      stateRef,
+      partitionedCookie,
     ],
   );
 
   useEffect(() => {
-    if (!surveyModel) {
+    if (!surveyModel || binding !== "bound") {
       return;
     }
 
@@ -369,27 +355,16 @@ export default function SurveyComponent({
     };
   }, [
     surveyModel,
+    binding,
     submitForm,
     trackPartialChange,
     registerStorageHandlers,
     registerEmbedHandlers,
   ]);
 
-  if (surveyModelError) {
-    // The hook's message is for developers ("Failed to parse submission data"), not
-    // for the respondent.
-    return (
-      <PublicStatusPage
-        icon={TriangleAlert}
-        layout={isEmbed ? "embed" : "page"}
-        message="Please try again later."
-        title="Unable to load form"
-        tone="warning"
-      />
-    );
-  }
+  if (surveyModelError || binding === "failed") return <UnavailableSurvey isEmbed={isEmbed}/>;
 
-  if (!isModelReady) {
+  if (!isModelReady || binding !== "bound") {
     return <div>Loading...</div>;
   }
 
@@ -418,6 +393,34 @@ export default function SurveyComponent({
       <Survey model={surveyModel} />
     </div>
   );
+}
+
+function UnavailableSurvey({isEmbed}:{isEmbed:boolean}) {
+  return <PublicStatusPage icon={TriangleAlert} layout={isEmbed ? "embed" : "page"}
+    message="Please try again later." title="Unable to load form" tone="warning"/>;
+}
+
+function embedFillMode(isEmbed:boolean) {
+  const context = isEmbed ? getEmbedMessagingContext() : undefined;
+  return context?.heightMode === "fill" && Boolean(context.embedId);
+}
+
+function useRestoreFillBackground(isFillMode:boolean) {
+  useEffect(() => {
+    if (!isFillMode) {
+      return;
+    }
+
+    const previousHtmlBackground =
+      document.documentElement.style.backgroundColor;
+    const previousBodyBackground = document.body.style.backgroundColor;
+
+    return () => {
+      document.documentElement.style.backgroundColor = previousHtmlBackground;
+      document.body.style.backgroundColor = previousBodyBackground;
+    };
+  }, [isFillMode]);
+
 }
 
 /** A partial save, a normal finish, or a screen-out (stored with `isComplete` false). */

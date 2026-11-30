@@ -149,6 +149,20 @@ const SurveyJsWrapper = (props: SurveyJsWrapperProps) => {
   );
 };
 
+function embedSettings(survey:PublicSurveyRuntimeProps): EmbedFormInfo | undefined {
+  const {activeDefinition} = survey;
+  return survey.variant === "embed"
+      ? {
+          formId: survey.formId,
+          definitionId: activeDefinition.id,
+          limitOnePerUser: activeDefinition.limitOnePerUser ?? false,
+          requiresReCaptcha: activeDefinition.requiresReCaptcha ?? false,
+          metadata: activeDefinition.metadata,
+        }
+      : undefined;
+
+}
+
 const SurveyJsWrapperInner = (props: InnerProps) => {
   const { extensionIdsToLoad, survey, testSubmission } = props;
   const { activeDefinition } = survey;
@@ -166,20 +180,13 @@ const SurveyJsWrapperInner = (props: InnerProps) => {
     return <div>Loading...</div>;
   }
 
-  const embedForm: EmbedFormInfo | undefined =
-    survey.variant === "embed"
-      ? {
-          formId: survey.formId,
-          definitionId: activeDefinition.id,
-          limitOnePerUser: activeDefinition.limitOnePerUser ?? false,
-          requiresReCaptcha: activeDefinition.requiresReCaptcha ?? false,
-          metadata: activeDefinition.metadata,
-        }
-      : undefined;
 
   return (
     <SurveyComponent
+      partitionedCookie={survey.partitionedCookie}
+      key={`${survey.formId}:${activeDefinition.id}:${survey.submission?.id ?? ""}:${survey.urlToken ?? ""}`}
       formId={survey.formId}
+      definitionId={activeDefinition.id}
       definition={activeDefinition.jsonData}
       submission={survey.submission}
       theme={activeDefinition.themeModel}
@@ -187,7 +194,7 @@ const SurveyJsWrapperInner = (props: InnerProps) => {
       requiresReCaptcha={activeDefinition.requiresReCaptcha}
       isEmbed={survey.variant === "embed"}
       testSubmission={testSubmission}
-      embedForm={embedForm}
+      embedForm={embedSettings(survey)}
       onModelCreated={onModelCreated}
     />
   );

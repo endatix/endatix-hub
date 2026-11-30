@@ -31,10 +31,14 @@ import { toast } from "@/components/ui/toast";
 
 const CRITICAL_WIDTH = 600;
 
-function acceptReply(draft: ReturnType<typeof useEditorDraft>, proposal: object, original?: string) {
-  if (!draft || draft.controller.applyProposal(original, JSON.stringify(proposal))) return true;
+function acceptReply(draft: ReturnType<typeof useEditorDraft>, proposal: object, prompt:{original?:string;revision?:number}) {
+  if (!draft || draft.controller.applyProposal(prompt.original, JSON.stringify(proposal), prompt.revision)) return true;
   toast.info("Your draft changed while the assistant was working. Your edits were kept. Ask again using the current draft.");
   return false;
+}
+
+function EditorFolderSelect() {
+  return useEditorDraft()?.view.status === "conflict" ? null : <AssistantFolderSelect/>;
 }
 
 function useAssistantDefinition(formJson: object | null) {
@@ -42,17 +46,19 @@ function useAssistantDefinition(formJson: object | null) {
   const draft = useEditorDraft();
   const { chatContext } = useFormAssistant();
   const [initialProposal] = useState(() => !draft && !formJson && !chatContext?.error ? chatContext?.resultDefinition : undefined);
-  const [json, setJson] = useState(initialProposal ?? formJson);
+  const [proposalSource, setProposalSource] = useState<{base:typeof formJson;json:object}>();
+  const json = proposalSource?.base === formJson ? proposalSource.json : initialProposal ?? formJson;
   useEffect(() => {
     if (initialProposal) setHasUnsavedChanges(true);
   }, [initialProposal, setHasUnsavedChanges]);
-  const apply = (conversation: ConversationState, original?: string) => {
+  const promptRevision = () => draft?.controller.revision;
+  const apply = (conversation: ConversationState, original?: string, revision?:number) => {
     const proposal = conversation.resultDefinition;
-    if (!proposal || conversation.definitionErrors?.length || !acceptReply(draft, proposal, original)) return;
-    setJson(proposal);
+    if (!proposal || conversation.definitionErrors?.length || !acceptReply(draft, proposal,{original,revision})) return;
+    setProposalSource({base:formJson,json:proposal});
     setHasUnsavedChanges(true);
   };
-  return { json, apply, current: draft?.controller.localDocument ?? JSON.stringify(json) };
+  return { json, apply, promptRevision, current: draft?.controller.localDocument ?? JSON.stringify(json) };
 }
 
 export interface FormEditorWithChatProps {
@@ -248,12 +254,13 @@ export default function FormEditorWithChat({
                 ) : (
                   <>
                     <ChatThread />
-                    <AssistantFolderSelect />
+                    <EditorFolderSelect />
                     {isGeneratingResponse && (
                       <DotLoader className="m-auto flex flex-none items-center" />
                     )}
                     <ChatBox
                       currentDefinition={definition.current}
+                      promptRevision={definition.promptRevision}
                       onFormGenerated={definition.apply}
                       className="flex-end flex-none"
                       placeholder="Ask for modifications to your form..."

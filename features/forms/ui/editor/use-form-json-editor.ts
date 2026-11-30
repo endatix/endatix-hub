@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useEffectEvent } from "react";
-import type { SurveyCreatorModel } from "survey-creator-core";
+import type { ModifiedEvent, SurveyCreatorModel, TabJsonEditorBasePlugin } from "survey-creator-core";
+import { JSON_CHANGED_TYPE } from "@/lib/survey-features/json-editor/json-editor-state";
 import { captureJournal } from "@endatix/survey-journal";
 import { useEditorDraft } from "../../edit-draft/draft-editor-context";
+import type { DraftAutosave } from "@/lib/survey-features/draft-autosave/controller";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import type { LocalEdit } from "@/lib/survey-features/draft-autosave/journal-batch";
 import {
@@ -9,7 +11,6 @@ import {
   type JsonEditorState,
 } from "@/lib/survey-features/json-editor/use-json-editor.hook";
 import { Result } from "@/lib/result";
-import type { DraftAutosave } from "@/lib/survey-features/draft-autosave/controller";
 
 function useJsonTabState() {
   const {
@@ -29,6 +30,21 @@ function useJsonTabState() {
   );
 }
 
+export function useCreatorModified(creator: SurveyCreatorModel | null, controller: DraftAutosave | undefined, dirty: (value: boolean) => void) {
+  useEffect(() => {
+    if (!creator) return;
+    const modified = (_: SurveyCreatorModel, event: ModifiedEvent) => {
+      if (event.type === JSON_CHANGED_TYPE || controller?.editingPaused) return;
+      dirty(true);
+      if (controller) queueMicrotask(() => {
+        if (creator.activeTab !== "json") controller.edit(JSON.stringify(creator.JSON));
+      });
+    };
+    creator.onModified.add(modified);
+    return () => creator.onModified.remove(modified);
+  }, [creator, controller, dirty]);
+}
+
 export function useFormJsonEditor(
   creator: SurveyCreatorModel | null,
   formName: string,
@@ -38,26 +54,50 @@ export function useFormJsonEditor(
   const json = useJsonEditor({
     onJsonStateChange: useJsonTabState(),
     downloadName: formName,
-    onJsonEdit(model) {
+    onJsonEdit(model,text) {
       if (!controller) return;
       const parsed = json.getJsonModel(model);
-      if (Result.isSuccess(parsed))
-        controller.edit(JSON.stringify(parsed.value));
+      controller.recordJsonInput(text, Result.isSuccess(parsed) ? JSON.stringify(parsed.value) : undefined);
     },
   });
-  useJournalCapture(creator, controller);
+  useJournalCapture(creator, draft);
   useAcknowledgeDraft(creator, json, draft);
-  return { ...json, controller };
+  return { ...json, controller, conflict: draft?.view.status === "conflict" };
 }
 
-function useJournalCapture(creator: SurveyCreatorModel | null, controller: DraftAutosave | undefined) {
+function useJournalCapture(creator: SurveyCreatorModel | null, draft: ReturnType<typeof useEditorDraft>) {
+  const controller = draft?.controller;
+  const setCreator = draft?.setCreator;
   useEffect(() => {
-    if (!creator || !controller) return;
-    return captureJournal(creator, (records, document) => {
+    if (!creator || !controller || !setCreator) return;
+    setCreator(creator);
+    const stop = captureJournal(creator, (records, document) => {
       // Records are detached JSON objects after capture; vendor types don't declare an index signature.
       controller.edit(document, records as unknown as LocalEdit["records"]);
     });
-  }, [creator, controller]);
+    return () => { setCreator(null); stop(); };
+  }, [creator, controller, setCreator]);
+}
+
+export function useRestoreJsonInput(creator: SurveyCreatorModel | null, controller?: DraftAutosave) {
+  useEffect(() => {
+    if (!creator || controller?.rawText === undefined) return;
+    const raw = controller.rawText;
+    creator.activeTab = "json";
+    const model = (creator.getPlugin("json") as TabJsonEditorBasePlugin).model;
+    let active = true;
+    const restore = () => {
+      if (active && creator.activeTab === "json" && "aceEditor" in model && model.aceEditor) {
+        active = false;
+        model.onPropertyChanged.remove(ready);
+        model.text = raw;
+      }
+    };
+    const ready = () => queueMicrotask(restore);
+    model.onPropertyChanged.add(ready);
+    ready();
+    return () => {active = false; model.onPropertyChanged.remove(ready);};
+  }, [creator,controller]);
 }
 
 export function matchesSavedJson(model: SurveyCreatorModel | null, json: Pick<ReturnType<typeof useJsonEditor>, "getJsonModel">, saved: string) {

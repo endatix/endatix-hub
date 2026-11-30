@@ -22,8 +22,8 @@ function FormPublicStatus({
 
   const statusLabel = (isPublic: boolean) => {
     const statusCssClass = isPublic
-      ? "gap-1 border-primary text-primary"
-      : "gap-1 border-muted-foreground text-muted-foreground";
+      ? "h-[22px] gap-1 border-info-border bg-info-background text-primary"
+      : "h-[22px] gap-1 border-border bg-muted text-muted-foreground";
     return (
       <Badge variant="outline" className={statusCssClass}>
         {isPublic ? <Globe className="size-4" /> : <Lock className="size-4" />}

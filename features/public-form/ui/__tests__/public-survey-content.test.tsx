@@ -21,6 +21,7 @@ const { tokenStore } = vi.hoisted(() => ({
 }));
 
 vi.mock("next/headers", () => ({
+  headers:async () => new Headers(),
   cookies: vi.fn().mockResolvedValue({}),
 }));
 
@@ -36,9 +37,9 @@ vi.mock("next/script", () => ({
 }));
 
 vi.mock("@/features/public-form/infrastructure/cookie-store", () => ({
-  FormTokenCookieStore: vi.fn().mockImplementation(function () {
+  FormTokenCookieStore: Object.assign(vi.fn().mockImplementation(function () {
     return tokenStore;
-  }),
+  }),{hasEmbedCookie:()=>false}),
 }));
 
 vi.mock(

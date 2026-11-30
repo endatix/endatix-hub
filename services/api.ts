@@ -19,7 +19,7 @@ async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
 
 export const createForm = async (
   formRequest: CreateFormRequest,
-): Promise<FormTemplate> => {
+): Promise<{ id: string; draftVersion?: string }> => {
   const session = await getSession();
   const headers = new HeaderBuilder()
     .withAuth(session)

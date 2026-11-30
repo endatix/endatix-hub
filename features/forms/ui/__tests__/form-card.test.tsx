@@ -42,6 +42,46 @@ const form = {
 } as Form;
 
 describe("FormCard", () => {
+  it.each([
+    [false, true],
+    [true, false],
+    [true, undefined],
+  ] as const)(
+    "omits the marker for mode %s and wire value %s",
+    (showPublication, hasUnpublishedChanges) => {
+      // Arrange & Act
+      render(
+        <FormCard
+          form={{ ...form, hasUnpublishedChanges }}
+          showPublication={showPublication}
+          isSelected={false}
+          onSaveAsTemplate={vi.fn()}
+        />,
+      );
+
+      // Assert
+      expect(screen.queryByText(/Unpublished changes/)).toBeNull();
+    },
+  );
+
+  it("marks changed forms without adding a second selection control", () => {
+    // Arrange & Act
+    render(
+      <FormCard
+        form={{ ...form, activeNumber: 2, hasUnpublishedChanges: true }}
+        showPublication
+        isSelected={false}
+        onSaveAsTemplate={vi.fn()}
+      />,
+    );
+
+    // Assert
+    expect(screen.getByText("Unpublished changes since v2")).toBeTruthy();
+    expect(screen.getByRole("button", { name: form.name }).title).toBe(
+      "Unpublished changes since v2",
+    );
+  });
+
   it("does not prefetch the Submissions route, whose metadata checks Hub access", () => {
     // Arrange & Act
     render(

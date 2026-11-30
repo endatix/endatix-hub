@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 type CardOpenSurfaceProps = {
   /** The button's accessible name: the card's title. */
   label: string;
+  description?: string;
   onOpen?: () => void;
   className?: string;
   children: ReactNode;
@@ -18,6 +19,7 @@ type CardOpenSurfaceProps = {
  */
 export function CardOpenSurface({
   label,
+  description,
   onOpen,
   className,
   children,
@@ -28,6 +30,7 @@ export function CardOpenSurface({
       <button
         type="button"
         aria-label={label}
+        title={description}
         onClick={onOpen}
         className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring"
       />

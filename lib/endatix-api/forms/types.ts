@@ -8,6 +8,7 @@ import { isFormVersion } from "@/lib/utils/type-validators";
 
 export const formDraftSchema = z.object({
   version: z.string().refine(isFormVersion),
+  baselineToken: z.string().regex(/^[a-f0-9]{64}$/).nullish(),
   jsonData: z.string(),
   contentHash: z.string(),
   activeNumber: z.int().nullish(),
@@ -43,6 +44,8 @@ export interface DraftAcknowledgement {
 }
 
 export interface FormCheckFinding {
+  reviewToken?: string;
+  group?: { key: string; title: string; affects: string[] } | null;
   key: string;
   code: string;
   severity: "error" | "warning" | "info";
@@ -58,30 +61,48 @@ export interface FormCheckFinding {
 
 export interface FormCheckReport {
   draftVersion: string;
+  baselineToken?: string | null;
   contentHash: string;
   outcome: "pass" | "warn" | "block";
   findings: FormCheckFinding[];
 }
 
+export interface FindingProof { key:string; reviewToken:string }
+
 export interface StartPublicationRequest {
   partials: { policy: "keep_all" };
-  acknowledgedFindings: readonly string[];
+  acknowledgedFindings: readonly [];
+  acknowledgedFindingProofs?: readonly FindingProof[];
   note?: string;
 }
 
+export interface DraftComparison {
+  baselineToken?: string | null;
+  liveTargetToken?: string | null;
+  publishedNumber: number | null;
+  changes: { kind: "added" | "removed" | "changed" | "moved"; path: string; before?: unknown; after?: unknown }[];
+  publishedJson?: string;
+  draftJson?: string;
+}
+export interface ReviewedLiveTarget {
+  publishedNumber: number;
+  liveTargetToken: string;
+}
+export interface VersionedDraftComparison extends DraftComparison {
+  eTag: string | null;
+}
+
+export const publicationStatuses = [
+  "queued", "checking", "refused", "committing", "published", "rolling_out", "completed", "failed",
+] as const;
+
 export interface FormPublication {
+  mode?: "publish";
+  baselineToken?: string | null;
   id: string;
   formId: string;
   draftVersion: string;
-  status:
-    | "queued"
-    | "checking"
-    | "refused"
-    | "committing"
-    | "published"
-    | "rolling_out"
-    | "completed"
-    | "failed";
+  status: (typeof publicationStatuses)[number];
   requestedAt: string;
   committedAt?: string | null;
   completedAt?: string | null;
@@ -91,6 +112,12 @@ export interface FormPublication {
   findings?: FormCheckReport | null;
   failureReason?: string | null;
 }
+
+/** A check cannot commit a definition. Its terminal `checked` result is not a publish success. */
+export type FormPublicationCheck = Omit<FormPublication, "status" | "mode"> & {
+  mode:"check";
+  status: "queued" | "checking" | "checked" | "refused" | "failed";
+};
 
 export type FormListSortBy = "name" | "createdAt" | "modifiedAt";
 

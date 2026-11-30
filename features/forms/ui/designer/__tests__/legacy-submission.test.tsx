@@ -4,7 +4,8 @@ import { expect, it, vi } from "vitest";
 import { DesignSurveyProvider, useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { Result } from "@/lib/result";
 import { saveActiveDefinitionAction } from "../../../edit-draft/save-active-definition.action";
-import { useSaveEditorDocument } from "../../editor/save-editor-document";
+import { savePendingEdits, useSaveEditorDocument } from "../../editor/save-editor-document";
+import {base, editor as draftEditor} from "@/lib/survey-features/draft-autosave/__tests__/draft-editor-fixture";
 import { LegacyEditorSource } from "../legacy-editor-source";
 
 vi.mock("../../../edit-draft/save-active-definition.action", () => ({ saveActiveDefinitionAction: vi.fn() }));
@@ -29,6 +30,23 @@ function editor(title: string) {
   </DesignSurveyProvider>;
 }
 const type = (text: string) => fireEvent.change(screen.getByLabelText("Canvas"), {target: {value: text}});
+
+it("does not save the old canvas when a theme decision returns after loading the server version", async () => {
+  // Arrange
+  const {controller} = draftEditor();
+  const theme = Promise.withResolvers<void>();
+  const saveForm = vi.fn();
+  const save = savePendingEdits(controller, true, {saveForm, saveThemeHandler:() => theme.promise});
+  // Act
+  const remote = {...base, version:"10", jsonData:"{}"};
+  controller.publicationConflict(remote);
+  await controller.resolveReviewed(false, remote, remote);
+  theme.resolve();
+  await save;
+  // Assert
+  expect(controller.isSaved).toBe(true);
+  expect(saveForm).not.toHaveBeenCalled();
+});
 function submit(text: string) {
   type(text);
   fireEvent.click(screen.getByRole("button", {name: "Save"}));

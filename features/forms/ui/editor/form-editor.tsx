@@ -7,6 +7,7 @@ import { useStorageWithCreator } from "@/features/asset-storage/client";
 import { useSurveyLicenseKey } from "@/features/config/survey-license-provider";
 import { designerRuntimeDeps } from "./designer-runtime-deps";
 import {
+  DEFAULT_THEME_ID,
   ThemeDeleteDialog,
   ThemeSaveDialog,
   useThemeManagement,
@@ -33,8 +34,7 @@ import {
   applyFormDiagnosticsAudience,
   useFormDiagnostics,
 } from "@/lib/survey-features/form-diagnostics";
-import { JSON_CHANGED_TYPE } from "@/lib/survey-features/json-editor/json-editor-state";
-import { matchesSavedJson, useFormJsonEditor } from "./use-form-json-editor";
+import { matchesSavedJson, useFormJsonEditor, useRestoreJsonInput, useCreatorModified } from "./use-form-json-editor";
 import { useQuestionLoops } from "@/lib/survey-features/question-loops";
 import { useRichTextEditing } from "@/lib/survey-features/rich-text";
 import { useLoopAwareSummaryTableEditing } from "@/lib/survey-features/summary-table";
@@ -58,8 +58,6 @@ import "survey-core/survey-core.css";
 import {
   getLocaleStrings,
   ICreatorOptions,
-  ModifiedEvent,
-  SurveyCreatorModel,
   SurveyInstanceCreatedEvent,
 } from "survey-creator-core";
 import "survey-creator-core/i18n";
@@ -70,7 +68,7 @@ import {
   type CustomQuestionRequest,
 } from "./custom-question-dialog";
 import { createCustomQuestionAction } from "../../application/actions/create-custom-question.action";
-import { useSaveEditorDocument, saveEditorTheme } from "./save-editor-document";
+import { canContinueSave, useSaveEditorDocument, saveEditorTheme, selectedThemeId, savePendingEdits, useConfirmLeave, usePauseThemeDecision } from "./save-editor-document";
 import {
   customizeQuestionClassesOnCreator,
   loadBuiltInCustomQuestionClasses,
@@ -198,7 +196,7 @@ function FormEditor({
     itemId: formId,
     itemType: "form",
   });
-  const { registerJsonEditor, getJsonModel, captureJsonSave, controller } =
+  const { registerJsonEditor, getJsonModel, captureJsonSave, controller, conflict } =
     useFormJsonEditor(creator, formName);
   const saveDocument = useSaveEditorDocument(formId, controller);
   const { isReady: isExtensionsReady, onCreatorCreated } = useSurveyExtensions({
@@ -210,7 +208,8 @@ function FormEditor({
   >([]);
   const markFormModified = useCallback(() => {
     setHasUnsavedChanges(true);
-  }, [setHasUnsavedChanges]);
+    if (controller && creator) controller.edit(JSON.stringify(creator.JSON));
+  }, [setHasUnsavedChanges,creator,controller]);
   useRichTextEditing(creator);
   useLoopAwareSummaryTableEditing(creator);
   const {
@@ -234,6 +233,7 @@ function FormEditor({
   });
   useCreatorJson(creator, formJson);
   useCreatorTabUrl(creator);
+  useRestoreJsonInput(creator,controller);
 
   const saveCustomQuestion = useCallback(
     async (element: Question, questionName: string, questionTitle: string) => {
@@ -294,7 +294,9 @@ function FormEditor({
     [creator],
   );
 
+  const [assignedTheme, setAssignedTheme] = useState(themeId ?? DEFAULT_THEME_ID);
   const saveForm = useCallback(async () => {
+    const signal = controller?.editSignal;
     const jsonResult = getJsonModel(creator);
     if (Result.isError(jsonResult)) {
       toast.error(jsonResult.message);
@@ -305,15 +307,10 @@ function FormEditor({
     const theme = creator?.theme as StoredTheme;
     const json = JSON.stringify(jsonResult.value);
     const saved = await saveDocument(json);
-    if (Result.isError(saved)) {
-      toast.error(saved.message);
-      return;
-    }
-    const selection = await saveEditorTheme(formId, themeId, theme);
-    if (Result.isError(selection)) {
-      toast.error(selection.message);
-      return;
-    }
+    if (!canContinueSave(saved, signal)) return;
+    const selection = await saveEditorTheme(formId, assignedTheme, theme);
+    if (!canContinueSave(selection, signal)) return;
+    setAssignedTheme(selectedThemeId(theme,assignedTheme));
 
     if (!matchesSavedJson(creator, { getJsonModel }, json) || !acknowledgeJsonSave()) {
       setHasUnsavedChanges(true);
@@ -334,10 +331,11 @@ function FormEditor({
   }, [
     getJsonModel,
     captureJsonSave,
+    controller,
     saveDocument,
     creator,
     formId,
-    themeId,
+    assignedTheme,
     setHasUnsavedChanges,
     setIsJsonModified,
   ]);
@@ -350,35 +348,32 @@ function FormEditor({
     themeSaveRequest,
     themeDeleteRequest,
     closeThemeDeleteRequest,
+    currentThemeId,
   } = useThemeManagement({
     formId,
     creator,
     themeId,
-    onThemeIdChanged: markFormModified,
   });
+  usePauseThemeDecision(conflict, themeSaveRequest);
+  const pendingTheme = isThemeDirty || (currentThemeId ?? DEFAULT_THEME_ID) !== assignedTheme;
+  const hasEditorChanges = hasUnsavedChanges || pendingTheme;
 
   // The theme is persisted first so `saveForm` picks up a newly created theme id.
   // `saveThemeHandler` is a no-op when the theme is clean and resolves once the
   // user has answered the dialog, so the form JSON is always saved exactly once.
   const saveFormHandler = useCallback(async () => {
-    if (!hasUnsavedChanges && !isThemeDirty && !isJsonModified) {
-      toast.info("Nothing to save");
-      return;
-    }
-
-    await saveThemeHandler();
-    await saveForm();
+    await savePendingEdits(controller, hasEditorChanges || isJsonModified, {saveThemeHandler, saveForm});
   }, [
-    hasUnsavedChanges,
-    isThemeDirty,
+    hasEditorChanges,
     isJsonModified,
+    controller,
     saveThemeHandler,
     saveForm,
   ]);
 
   useEffect(() => {
-    onThemeModificationChange?.(isThemeDirty);
-  }, [isThemeDirty, onThemeModificationChange]);
+    onThemeModificationChange?.(pendingTheme);
+  }, [pendingTheme, onThemeModificationChange]);
 
   // Provide save handler to parent
   useEffect(() => {
@@ -575,18 +570,7 @@ function FormEditor({
     };
   }, [creator, creatorTheme]);
 
-  useEffect(() => {
-    if (!creator) return;
-
-    const setAsModified = (_: SurveyCreatorModel, options: ModifiedEvent) => {
-      if (options.type === JSON_CHANGED_TYPE) return;
-
-      setHasUnsavedChanges(true);
-    };
-    creator.onModified.add(setAsModified);
-
-    return () => creator.onModified.remove(setAsModified);
-  }, [creator, setHasUnsavedChanges]);
+  useCreatorModified(creator, controller, setHasUnsavedChanges);
 
   useEffect(() => {
     if (!creator) return;
@@ -615,20 +599,10 @@ function FormEditor({
     };
   }, [creator, createCustomQuestionDialog]);
 
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges || isThemeDirty) {
-        e.preventDefault();
-        e.returnValue = ""; // Required for Chrome
-      }
-    };
-
-    globalThis.window.addEventListener("beforeunload", handleBeforeUnload);
-    return () =>
-      globalThis.window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasUnsavedChanges, isThemeDirty]);
+  useConfirmLeave(hasEditorChanges);
 
   const isCreatorLoading = isLoading || !isStorageReady;
+  if (conflict) return <p className="p-4 text-muted-foreground">Editing is paused until you resolve the draft.</p>;
 
   return (
     <div id="creator">

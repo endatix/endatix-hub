@@ -1,8 +1,9 @@
 import { useEffect, useRef, useTransition } from "react";
 import { useFormAssistant } from "./form-assistant.context";
+import type { CreatedForm } from "../../publish-form/first-publication";
 
 interface UseAutoCreateFormProps {
-  onFormCreated: (formId: string) => void;
+  onFormCreated: (form: CreatedForm) => Promise<void>;
 }
 
 export function useAutoCreateForm({ onFormCreated }: UseAutoCreateFormProps) {
@@ -29,9 +30,9 @@ export function useAutoCreateForm({ onFormCreated }: UseAutoCreateFormProps) {
       hasTriggeredRef.current = true;
 
       startTransition(async () => {
-        const newFormId = await generateAssociatedForm();
-        if (newFormId) {
-          onFormCreated?.(newFormId);
+        const created = await generateAssociatedForm();
+        if (created) {
+          await onFormCreated(created);
         }
       });
     }

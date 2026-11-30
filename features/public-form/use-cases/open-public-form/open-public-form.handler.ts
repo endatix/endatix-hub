@@ -32,7 +32,7 @@ async function openPublicFormPostHandler(
     return body;
   }
 
-  const tokenStore = new FormTokenCookieStore(await cookies());
+  const tokenStore = new FormTokenCookieStore(await cookies(),{partitioned:body.partitionedCookie});
   return toApiResponse(
     await openSubmissionOperation(formId, tokenStore, body.urlToken),
   );

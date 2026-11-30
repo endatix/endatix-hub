@@ -12,10 +12,11 @@ import type { SubmissionOperationResult } from "./submit-form-operation";
 export function openPublicForm(
   formId: string,
   urlToken?: string,
+  partitionedCookie?:boolean,
 ): Promise<SubmissionOperationResult> {
   return postSubmissionOperation(
     `/api/public/v0/forms/${encodeURIComponent(formId)}/submissions/open`,
-    { urlToken },
+    { urlToken, partitionedCookie },
     {
       network: "Network error while opening the form.",
       parse: "Failed to parse the open response.",

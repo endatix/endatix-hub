@@ -31,6 +31,7 @@ const SUBMISSION_TOKEN = "a1b2c3d4e5f6";
 const ACCESS_TOKEN = "42.1893456000.s.signature";
 const viewed = {
   id: "42",
+  formDefinitionId:"88",
   token: SUBMISSION_TOKEN,
   isComplete: false,
   collectionStatus: "viewed",
@@ -53,6 +54,7 @@ describe("openSubmissionOperation", () => {
       token: SUBMISSION_TOKEN,
     });
     expect(ApiResult.isSuccess(result) && result.data.submissionId).toBe("42");
+    expect(result).toMatchObject({data:{formDefinitionId:"88"}});
   });
 
   it("resumes the cookie's submission by its token", async () => {

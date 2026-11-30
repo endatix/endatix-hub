@@ -113,7 +113,7 @@ describe("Delete test submissions from the ⋯ menu", () => {
       }),
     );
     expect(screen.getByText("Delete 3 test submissions?")).toBeTruthy();
-    expect(deleteButton().disabled).toBe(false);
+    await waitFor(() => expect(deleteButton().disabled).toBe(false));
     expect(router.refresh).not.toHaveBeenCalled();
   });
 

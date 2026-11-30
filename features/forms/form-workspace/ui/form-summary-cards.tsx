@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { cn } from "@/lib/utils";
 import type { Form } from "@/types";
 import { formatRelativeOrCompactDateTime } from "@/lib/date-utils";
+import { FormVersionCard, type VersionDetails } from "./form-version-card";
 
 function submissionsCard(form: Form, pending: boolean) {
   const count = form.submissionsCount ?? 0;
@@ -86,6 +87,7 @@ function modifiedCard(form: Form, pending: boolean) {
 
 type FormSummaryCardsProps = {
   form: Form;
+  version?: VersionDetails;
   /** The facts are being read again (a preview opened on a list row). */
   pending?: boolean;
   className?: string;
@@ -98,6 +100,7 @@ type FormSummaryCardsProps = {
 export function FormSummaryCards({
   form,
   pending = false,
+  version,
   className,
 }: Readonly<FormSummaryCardsProps>) {
   const settings = `/forms/${form.id}/settings` as Route;
@@ -107,6 +110,7 @@ export function FormSummaryCards({
       {statusCard(form, settings, pending)}
       {visibilityCard(form, settings, pending)}
       {modifiedCard(form, pending)}
+      {version && <FormVersionCard form={form} version={version} />}
     </div>
   );
 }

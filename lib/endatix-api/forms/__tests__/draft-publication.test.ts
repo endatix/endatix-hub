@@ -43,7 +43,8 @@ const queued = {
 };
 const publish = {
   partials: { policy: "keep_all" },
-  acknowledgedFindings: ["name:page"],
+  acknowledgedFindings: [],
+  acknowledgedFindingProofs: [{key:"name:page",reviewToken:"v3/Case:δ+=!"}],
   note: "Approved",
 } as const;
 
@@ -63,6 +64,13 @@ function expectRequest(path: string, method: string, version?: string) {
   );
   return init?.body;
 }
+
+it("returns the comparison's own ETag without converting its version to a number", async () => {
+  const comparison = {publishedNumber:5, changes:[]};
+  const eTag = `"${draft.version}"`;
+  reply(comparison, 200, {ETag:eTag});
+  expect(await forms.drafts.compare(formId)).toEqual({success:true, data:{...comparison,eTag}});
+});
 
 it("reads the draft with its version and journal cursor", async () => {
   // Arrange
@@ -106,14 +114,54 @@ it.each([
 
 it("replaces an unsaved draft using version zero", async () => {
   // Arrange
-  reply(draft);
+  const proof = {version:"0",baselineToken:"a".repeat(64)};
+  reply({...draft,...proof});
   // Act
-  const result = await forms.drafts.replace(formId, "0", draft.jsonData);
+  const result = await forms.drafts.replace(formId, proof, draft.jsonData);
   // Assert
-  expect(result).toEqual({ success: true, data: draft });
+  expect(result).toEqual({ success: true, data: {...draft,...proof} });
+  expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get("If-Draft-Baseline")).toBe(proof.baselineToken);
   expect(expectRequest(`${formId}/draft`, "PUT", "0")).toBe(
     JSON.stringify({ jsonData: draft.jsonData }),
   );
+});
+
+it("requires the observed baseline for each zero mutation and omits it on persisted heads", async () => {
+  const proof = {version:"0",baselineToken:"b".repeat(64)};
+  for (const operation of [
+    () => forms.drafts.append(formId,proof,batch), () => forms.drafts.discard(formId,proof),
+    () => forms.publications.start(formId,proof,publish),
+  ]) {
+    reply({});
+    await operation();
+    const headers = new Headers(fetchMock.mock.lastCall?.[1]?.headers);
+    expect(headers.get("If-Match")).toBe('"0"');
+    expect(headers.get("If-Draft-Baseline")).toBe(proof.baselineToken);
+  }
+  expect((await forms.drafts.replace(formId,"0","{}")).success).toBe(false);
+  expect((await forms.publications.start(formId,{...proof,baselineToken:'"invalid"'},publish)).success).toBe(false);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  reply({});
+  await forms.drafts.discard(formId,{...proof,version:"8"});
+  expect(new Headers(fetchMock.mock.lastCall?.[1]?.headers).has("If-Draft-Baseline")).toBe(false);
+});
+
+it.each(["0","9007199254740999"])("sends the reviewed live target alongside the draft precondition for version %s", async version => {
+  const liveTarget = {publishedNumber: 3, liveTargetToken: "opaque-identity-of-live-v3"};
+  const proof = {version, baselineToken: "a".repeat(64), liveTarget};
+  reply(draft);
+  await forms.drafts.discard(formId, proof);
+  const headers = new Headers(fetchMock.mock.lastCall?.[1]?.headers);
+  expect(headers.get("If-Live-Target")).toBe("opaque-identity-of-live-v3");
+  expect(headers.get("If-Match")).toBe(`"${version}"`);
+  expect(headers.get("If-Draft-Baseline")).toBe(version === "0" ? proof.baselineToken : null);
+});
+
+it("does not downgrade a protected discard to a legacy delete when the proof is incomplete", async () => {
+  for (const liveTarget of [{publishedNumber: 0, liveTargetToken: "opaque"}, {publishedNumber: 3, liveTargetToken: ""}]) {
+    expect((await forms.drafts.discard(formId, {version:"7", liveTarget})).success).toBe(false);
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
 it("discards the version read and returns the restored draft", async () => {
@@ -175,6 +223,29 @@ it("reads a completed publication by its form and operation IDs", async () => {
   // Assert
   expect(result).toEqual({ success: true, data: completed });
   expect(expectRequest("42/publications/9001", "GET")).toBeUndefined();
+});
+
+it.each([false,true])("starts a check with the original projected baseline (refresh: %s)", async refresh => {
+  // Arrange
+  const observed = {version:"0",baselineToken:"a".repeat(64)};
+  const check = {...queued,mode:"check",draftVersion:"0",baselineToken:observed.baselineToken};
+  reply(check,202,{Location:"/api/forms/42/publications/9001","Retry-After":"2"});
+  // Act
+  const result = await forms.publications.check("42",observed,refresh);
+  // Assert
+  expect(result).toEqual({success:true,data:check});
+  expect(expectRequest("42/publications","POST","0")).toBe(JSON.stringify(refresh ? {mode:"check",refresh:true} : {mode:"check"}));
+  expect(new Headers(fetchMock.mock.lastCall?.[1]?.headers).get("If-Draft-Baseline")).toBe(observed.baselineToken);
+});
+
+it.each([404,412])("reads the latest check with the draft precondition and preserves HTTP %i", async status => {
+  // Arrange
+  reply({status,detail:"No check for this observation"},status);
+  // Act
+  const result = await forms.publications.latestCheck("42",{version:draft.version});
+  // Assert
+  expectRequest("42/publications/latest-check","GET",draft.version);
+  expect(result).toMatchObject({success:false,error:{details:{statusCode:status}}});
 });
 
 it("returns the existing operation ID when another publication is unfinished", async () => {

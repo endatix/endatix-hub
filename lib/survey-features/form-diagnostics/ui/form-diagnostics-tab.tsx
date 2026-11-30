@@ -30,6 +30,9 @@ import { ReactElementFactory } from "survey-react-ui";
 import { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
 import { AudienceFindings, useAudienceFindings } from "./audience-findings";
 import { ConvertLargeChoiceLists } from "./convert-large-choice-lists";
+import { clientCheck, DraftDiagnostics } from "./diagnostic-checks";
+
+import { diagnosticIssues, formatNumber, formatSize } from "../diagnostic-issues";
 
 interface FormDiagnosticsViewProps {
   model?: FormDiagnosticsPlugin;
@@ -37,27 +40,6 @@ interface FormDiagnosticsViewProps {
 
 interface FormDiagnosticsTabProps {
   data?: FormDiagnosticsPlugin | { model?: FormDiagnosticsPlugin };
-}
-
-interface DiagnosticsIssue {
-  title: string;
-  description: string;
-  severity: "critical" | "warning" | "info";
-  url?: string;
-}
-
-function formatNumber(n: number): string {
-  return n.toLocaleString();
-}
-
-function formatSize(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return (
-    Number.parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i]
-  );
 }
 
 function getFormAccessLabel(isPublic: boolean | undefined): string {
@@ -68,61 +50,36 @@ function getFormAccessLabel(isPublic: boolean | undefined): string {
   return isPublic ? "Public" : "Private";
 }
 
+function DiagnosticsHeader({draft}: {draft:boolean}) {
+  return <CardHeader className="pb-4">
+    <CardTitle className="flex items-center gap-2 text-xl"><Layers className="h-6 w-6" />Diagnostics</CardTitle>
+    <CardDescription className="text-sm">{draft
+      ? "Checks form size, questions, choices, logic, access, and the checks the server runs before publishing."
+      : "Checks form size, questions, choices, logic, assets, and security signals."}</CardDescription>
+  </CardHeader>;
+}
+
+function getSeverityIcon(severity: string) {
+  if (severity === "info") return <Info className="h-4 w-4" />;
+  if (severity === "critical" || severity === "warning") return <AlertTriangle className="h-4 w-4" />;
+  return <CheckCircle2 className="h-4 w-4" />;
+}
+
+function getSeverityColor(severity: string, info: string) {
+  if (severity === "critical") return "text-destructive border-destructive/50 bg-destructive/10";
+  if (severity === "warning") return "text-orange-600 border-orange-200 bg-orange-50 dark:bg-orange-950/20 dark:text-orange-400 dark:border-orange-800";
+  return severity === "info" ? info : "";
+}
+
 export const FormDiagnosticsView = ({
   model,
 }: Readonly<FormDiagnosticsViewProps>) => {
   const stats = model?.stats;
   const audienceFindings = useAudienceFindings(model);
+  const PublishChecks = React.useContext(DraftDiagnostics);
 
   const issues = useMemo(() => {
-    if (!stats) return [];
-    const list: DiagnosticsIssue[] = [];
-
-    if (stats.uncompressedSize > 1024 * 1024) {
-      list.push({
-        title: "Large JSON Size",
-        description: `The form JSON is ${formatSize(stats.uncompressedSize)} as UTF-8, which may impact load times.`,
-        severity: "warning",
-      });
-    }
-
-    if (stats.totalQuestions > 100) {
-      list.push({
-        title: "High Question Count",
-        description: `The form contains ${formatNumber(stats.totalQuestions)} questions. Consider splitting it into multiple pages or forms if possible.`,
-        severity: "info",
-      });
-    }
-
-    if (stats.embeddedImagesCount > 5) {
-      const embeddedImagesSizeText =
-        stats.embeddedImagesSizeBytes > 0
-          ? ` (${formatSize(stats.embeddedImagesSizeBytes)} total).`
-          : ".";
-      list.push({
-        title: "Embedded Images Detected",
-        description: `Found ${formatNumber(stats.embeddedImagesCount)} base64 embedded images${embeddedImagesSizeText} Use external URLs if possible.`,
-        severity: "warning",
-      });
-    }
-
-    if (stats.logicConditionsCount > 50) {
-      list.push({
-        title: "Complex Logic Found",
-        description: `The form has ${formatNumber(stats.logicConditionsCount)} logic conditions. This might affect client-side performance.`,
-        severity: "warning",
-      });
-    }
-
-    if (stats.fileUploadWithoutBlobCount > 0) {
-      list.push({
-        title: "File Upload without Blob Storage",
-        description: `${formatNumber(stats.fileUploadWithoutBlobCount)} file upload questions are storing data as text in the JSON. This can lead to massive submission sizes.`,
-        severity: "critical",
-      });
-    }
-
-    return list;
+    return diagnosticIssues(stats);
   }, [stats]);
 
   if (!model || !stats) {
@@ -158,7 +115,7 @@ export const FormDiagnosticsView = ({
   const hasLargeSingleChoicesJson =
     stats.maxChoicesJsonSize > maxSingleChoicesThreshold;
   const shouldHighlightConverter =
-    hasLargeChoiceList || hasLargeChoicesJsonTotal || hasLargeSingleChoicesJson;
+    [hasLargeChoiceList, hasLargeChoicesJsonTotal, hasLargeSingleChoicesJson].includes(true);
   const converterAttentionMessage = shouldHighlightConverter
     ? `Large choices detected (max dropdown: ${formatNumber(stats.maxDropdownChoicesCount)}, choices JSON total: ${formatSize(stats.totalChoicesJsonSize)}, max single: ${formatSize(stats.maxChoicesJsonSize)}). Use bulk conversion below to move inline choices into data lists.`
     : undefined;
@@ -168,46 +125,22 @@ export const FormDiagnosticsView = ({
       isWarning ? warningCardClassName : ""
     }`;
 
-  const getSeverityColor = (severity: string) => {
-    switch (severity) {
-      case "critical":
-        return "text-destructive border-destructive/50 bg-destructive/10";
-      case "warning":
-        return "text-orange-600 border-orange-200 bg-orange-50 dark:bg-orange-950/20 dark:text-orange-400 dark:border-orange-800";
-      case "info":
-        return infoAlertClassName;
-      default:
-        return "";
-    }
-  };
-
-  const getSeverityIcon = (severity: string) => {
-    switch (severity) {
-      case "critical":
-        return <AlertTriangle className="h-4 w-4" />;
-      case "warning":
-        return <AlertTriangle className="h-4 w-4" />;
-      case "info":
-        return <Info className="h-4 w-4" />;
-      default:
-        return <CheckCircle2 className="h-4 w-4" />;
-    }
-  };
 
   return (
     <div className="h-full overflow-y-auto bg-background p-6">
       <Card className="mx-auto max-w-6xl">
-        <CardHeader className="pb-4">
-          <CardTitle className="flex items-center gap-2 text-xl">
-            <Layers className="h-6 w-6" />
-            Diagnostics
-          </CardTitle>
-          <CardDescription className="text-sm">
-            Checks form size, questions, choices, logic, assets, and security
-            signals.
-          </CardDescription>
-        </CardHeader>
+        <DiagnosticsHeader draft={!!PublishChecks}/>
         <CardContent className="space-y-6">
+          {PublishChecks && <PublishChecks rows={[
+            clientCheck("Questions", formatNumber(stats.totalQuestions), false),
+            clientCheck("Logic conditions", formatNumber(stats.logicConditionsCount), hasComplexLogic),
+            clientCheck("Choice lists", `${stats.dropdownCount} dropdowns`, shouldHighlightConverter),
+            clientCheck("Form definition size", formatSize(stats.uncompressedSize), hasLargeJson),
+            clientCheck("Embedded images", formatNumber(stats.embeddedImagesCount), hasManyEmbeddedImages),
+            clientCheck("File uploads", formatNumber(stats.fileUploadCount), stats.fileUploadWithoutBlobCount > 0),
+            clientCheck("Personalization", `${audienceFindings.length} findings`, audienceFindings.length > 0),
+            {label:"Form access", kind:"Setting", status:formAccessLabel, variant:"outline"},
+          ]}/>}
           <div>
             <h4 className="mb-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
               FORM ELEMENTS AND COMPLEXITY
@@ -342,7 +275,7 @@ export const FormDiagnosticsView = ({
               {issues.map((issue) => (
                 <Alert
                   key={issue.title}
-                  className={getSeverityColor(issue.severity)}
+                  className={getSeverityColor(issue.severity, infoAlertClassName)}
                 >
                   {getSeverityIcon(issue.severity)}
                   <AlertTitle className="text-sm font-semibold">
@@ -367,7 +300,7 @@ export const FormDiagnosticsView = ({
               ))}
             </div>
           ) : (
-            audienceFindings.length === 0 && (
+            !PublishChecks && audienceFindings.length === 0 && (
               <Alert className="border-green-200 bg-green-50 text-green-600 dark:border-green-800 dark:bg-green-950/20 dark:text-green-400">
                 <CheckCircle2 className="h-4 w-4" />
                 <AlertTitle>All Good!</AlertTitle>

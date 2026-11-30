@@ -42,6 +42,7 @@ type FormCardProps = Omit<React.ComponentProps<typeof Card>, "onClick"> & {
   isSelected: boolean;
   /** The Audience item in the card's menu; only when the tenant has audiences. */
   showAudienceLink?: boolean;
+  showPublication?: boolean;
   onSaveAsTemplate: () => void;
 };
 
@@ -117,16 +118,53 @@ function SubmissionsLink({
   );
 }
 
+function UnpublishedMarker({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+      <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />
+      {label}
+    </span>
+  );
+}
+
+function FormCardHeading({
+  form,
+  folderContext,
+  marker,
+}: Pick<FormCardProps, "form" | "folderContext"> & { marker?: string }) {
+  return (
+    <div className="flex shrink-0 flex-col gap-2 p-4 pt-4 pb-2">
+      {folderContext && <FormFolderChip {...folderContext} className="mb-0" />}
+      <CardTitle
+        title={form.name}
+        className="line-clamp-2 min-w-0 font-sans text-2xl leading-snug font-normal break-words"
+      >
+        {form.name}
+      </CardTitle>
+      {marker && <UnpublishedMarker label={marker} />}
+    </div>
+  );
+}
+
+function unpublishedMarker(form: Form) {
+  if (!form.hasUnpublishedChanges) return undefined;
+  return form.activeNumber == null
+    ? "Unpublished changes"
+    : `Unpublished changes since v${form.activeNumber}`;
+}
+
 const FormCard = ({
   form,
   folderContext,
   isSelected,
   showAudienceLink = false,
+  showPublication,
   onSaveAsTemplate,
   className,
   onOpen,
   ...props
 }: FormCardProps) => {
+  const marker = showPublication ? unpublishedMarker(form) : undefined;
   const getFormLabel = () => (form.isEnabled ? "Enabled" : "Disabled");
   const getVisibilityLabel = () => (form.isPublic ? "Public" : "Private");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -149,7 +187,7 @@ const FormCard = ({
   return (
     <Card
       className={cn(
-        "group flex h-[230px] w-full max-w-full flex-col gap-0 py-0",
+        "group flex min-h-[230px] w-full max-w-full flex-col gap-0 py-0",
         isSelected ? "border-primary bg-accent" : "",
         className,
       )}
@@ -157,20 +195,15 @@ const FormCard = ({
     >
       <CardOpenSurface
         label={form.name}
+        description={marker}
         onOpen={onOpen}
         className="flex min-h-0 min-w-0 flex-1 cursor-pointer flex-col rounded-t-md transition-colors group-hover:bg-muted/45"
       >
-        <div className="flex shrink-0 flex-col gap-2 p-4 pt-4 pb-2">
-          {folderContext ? (
-            <FormFolderChip {...folderContext} className="mb-0" />
-          ) : null}
-          <CardTitle
-            title={form.name}
-            className="tracking-tigher line-clamp-2 min-h-[4.125rem] min-w-0 font-sans text-2xl leading-snug font-normal break-words"
-          >
-            {form.name}
-          </CardTitle>
-        </div>
+        <FormCardHeading
+          form={form}
+          folderContext={folderContext}
+          marker={marker}
+        />
         <CardContent className="mt-auto shrink-0 p-4 pt-2">
           <div className="flex min-w-0 items-center justify-between gap-2">
             <div className="min-w-0 flex-1">

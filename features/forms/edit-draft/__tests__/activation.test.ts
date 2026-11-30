@@ -1,14 +1,17 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { revalidatePath } from "next/cache";
 import { formPublishFlag } from "@/lib/feature-flags/form-publish.server";
 import { Result } from "@/lib/result";
 import { saveActiveDefinitionAction } from "../save-active-definition.action";
-import { saveDraftAction } from "../save-draft.action";
+import { discardDraftAction, saveDraftAction } from "../save-draft.action";
+import { ApiErrorType } from "@/lib/endatix-api/shared/api-result";
 
-const { patch, replace, append, get } = vi.hoisted(() => ({
+const { patch, replace, append, get, discard } = vi.hoisted(() => ({
   patch: vi.fn(),
   replace: vi.fn(),
   append: vi.fn(),
   get: vi.fn(),
+  discard: vi.fn(),
 }));
 vi.mock("@/auth", () => ({
   auth: async () => ({ accessToken: "session-token" }),
@@ -23,7 +26,7 @@ vi.mock("@/lib/endatix-api", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/endatix-api")>()),
   EndatixApi: class {
     patch = patch;
-    forms = { drafts: { replace, append, get } };
+    forms = { drafts: { replace, append, get, discard } };
   },
 }));
 vi.mock("@/features/auth/authorization", async (importActual) => ({
@@ -51,6 +54,19 @@ beforeEach(() => {
   });
 });
 
+it("gates discard on editor mode and identity and returns even a headless 412 for explicit reload", async () => {
+  const observed = {version:"9", liveTarget:{publishedNumber:2,liveTargetToken:"proof"}};
+  vi.stubEnv("FLAG_FORM_PUBLISH","false");
+  expect((await discardDraftAction("17",scope,observed)).kind).toBe("modeChanged");
+  vi.stubEnv("FLAG_FORM_PUBLISH","true");
+  expect((await discardDraftAction("17","different-actor",observed)).kind).toBe("auth");
+  expect(discard).not.toHaveBeenCalled();
+  discard.mockResolvedValue({success:false,error:{type:ApiErrorType.PreconditionFailed,details:{statusCode:412}}});
+  expect(await discardDraftAction("17",scope,observed)).toEqual({kind:"stale",head:undefined});
+  expect(discard).toHaveBeenCalledExactlyOnceWith("17",observed);
+  expect(get).not.toHaveBeenCalled();
+});
+
 it.each([
   { returned: "100", kind: "saved" },
   { returned: "101", kind: "stale" },
@@ -61,6 +77,9 @@ it.each([
   get.mockResolvedValue({ success: true, data: { version: returned } });
   expect(await saveDraftAction("17", scope, { ...request, batch })).toMatchObject({ kind, head: { version: returned } });
   expect(append).toHaveBeenCalledWith("17", request.version, batch);
+  expect(revalidatePath).toHaveBeenCalledWith("/forms/17");
+  expect(revalidatePath).toHaveBeenCalledWith("/forms");
+  expect(revalidatePath).toHaveBeenCalledWith("/forms/folders/[folderSlug]", "page");
 });
 
 it("keeps the immediate save usable and rejects a stale draft tab when rollout is off", async () => {

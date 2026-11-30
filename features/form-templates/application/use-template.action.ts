@@ -3,8 +3,9 @@
 import { authorization, Permissions } from "@/features/auth/authorization";
 import { Result } from "@/lib/result";
 import { createForm, getFormTemplate } from "@/services/api";
+import { describeCreatedForm, type CreatedForm } from "@/features/forms/publish-form/server";
 
-export type UseTemplateResult = Result<string>;
+export type UseTemplateResult = Result<CreatedForm>;
 
 export type UseTemplateRequest = {
   templateId: string;
@@ -14,9 +15,9 @@ export type UseTemplateRequest = {
 export async function useTemplateAction(
   request: UseTemplateRequest,
 ): Promise<UseTemplateResult | never> {
-  const { requireHubAccess, requirePermission } = await authorization();
-  await requireHubAccess();
-  await requirePermission(Permissions.Forms.Create);
+  const access = await authorization();
+  await access.requireHubAccess();
+  await access.requirePermission(Permissions.Forms.Create);
 
   try {
     const template = await getFormTemplate(request.templateId);
@@ -33,7 +34,7 @@ export async function useTemplateAction(
     });
 
     if (newForm.id?.length > 0) {
-      return Result.success(newForm.id);
+      return Result.success(await describeCreatedForm(newForm, access, template.jsonData));
     }
   } catch (error) {
     console.error("Failed to create form", error);

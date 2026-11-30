@@ -12,6 +12,6 @@ import { cookies } from "next/headers";
 export async function startNewResponseAction(
   formId: string,
 ): Promise<ResultType<void>> {
-  const tokenStore = new FormTokenCookieStore(await cookies());
+  const tokenStore = FormTokenCookieStore.forRespondent(await cookies());
   return tokenStore.deleteToken(formId);
 }

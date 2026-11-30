@@ -1,3 +1,4 @@
+import type { SubmissionTarget } from "./submission-target";
 import type { SubmissionData } from "@/features/submissions/types";
 import { ApiResult } from "@/lib/endatix-api";
 import { mapResponseToApiError } from "@/lib/endatix-api/shared/http-error-mapper";
@@ -20,11 +21,11 @@ export type SubmissionCallMessages = { network: string; parse: string };
 export async function submitPublicForm(
   formId: string,
   submissionData: SubmissionData,
-  urlToken?: string,
+  target?: SubmissionTarget,
 ): Promise<SubmissionOperationResult> {
   return postSubmissionOperation(
     `/api/public/v0/forms/${encodeURIComponent(formId)}/submissions`,
-    { submissionData, urlToken },
+    { submissionData, ...(typeof target === "object" ? target : {urlToken:target}) },
     {
       network: "Network error while submitting form.",
       parse: "Failed to parse submission response.",

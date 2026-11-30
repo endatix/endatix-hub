@@ -9,6 +9,7 @@ interface PanelStepsProps {
   /** 1-based position of the active step. */
   current: number;
   className?: string;
+  onCompleted?: (position: number) => void;
 }
 
 type StepStatus = "complete" | "current" | "upcoming";
@@ -62,6 +63,7 @@ type StepItemProps = {
   position: number;
   current: number;
   last: boolean;
+  onCompleted?: (position: number) => void;
 };
 
 function StepMarker({
@@ -90,7 +92,7 @@ function StepConnector({ className }: Readonly<{ className: string }>) {
   );
 }
 
-function StepItem({ label, position, current, last }: Readonly<StepItemProps>) {
+function StepItem({ label, position, current, last, onCompleted }: Readonly<StepItemProps>) {
   const status = stepStatus(position, current);
   const style = STEP_STATUS[status];
   return (
@@ -100,7 +102,7 @@ function StepItem({ label, position, current, last }: Readonly<StepItemProps>) {
     >
       <StepMarker status={status} position={position} />
       <span className={cn("truncate text-xs", style.label)}>
-        {label}
+        {status === "complete" && onCompleted ? <button type="button" onClick={() => onCompleted(position)}>{label}</button> : label}
         <span className="sr-only">{style.srLabel}</span>
       </span>
       {last ? null : <StepConnector className={style.connector} />}
@@ -108,11 +110,7 @@ function StepItem({ label, position, current, last }: Readonly<StepItemProps>) {
   );
 }
 
-export function PanelSteps({
-  steps,
-  current,
-  className,
-}: Readonly<PanelStepsProps>) {
+export function PanelSteps({ steps, current, className, onCompleted }: Readonly<PanelStepsProps>) {
   const ref = useScrollToStart(current);
   return (
     <ol ref={ref} className={cn("flex items-center gap-2", className)}>
@@ -123,6 +121,7 @@ export function PanelSteps({
           position={index + 1}
           current={current}
           last={index === steps.length - 1}
+          onCompleted={onCompleted}
         />
       ))}
     </ol>

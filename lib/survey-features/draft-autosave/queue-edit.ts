@@ -1,11 +1,19 @@
 import type { DraftQueue } from "./controller";
 import type { LocalEdit } from "./journal-batch";
+import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 
 export interface CandidateGroup {
   start: number;
   end: number;
   before: string;
   after: string;
+}
+
+export function canResumeAt(queue: DraftQueue, remote: DraftQueue["base"]) {
+  return !queue.recovery &&
+    (queue.base.version !== "0" || sameObservation(queue.base, remote)) &&
+    (!queue.request || sameObservation(queue.request,remote)) &&
+    queue.base.contentHash === remote.contentHash;
 }
 
 export function journalPeriod(jsonData: string) {
