@@ -21,7 +21,7 @@ const checkIcons = {
   "Pending": Clock, "Could not complete check": CircleAlert,
 };
 
-function CheckRow({run}: {run:Run}) {
+function CheckRow({run}: Readonly<{run:Run}>) {
   if (run.step==="publish" && run.check.status==="checking" && !publicationChecking(run))
     return <p role="status" className="text-xs text-muted-foreground">Export names · No separate result reported</p>;
   const status = exportCheckStatus(run.check);
@@ -43,7 +43,7 @@ function help(run:Run) {
   if (run.findings.some(f=>f.requiresAck && !run.remembered.includes(f.key))) return "Confirm you reviewed the warning.";
   return "";
 }
-function ProgressStage({label,state}: {label:string;state:"done"|"current"|"waiting"}) {
+function ProgressStage({label,state}: Readonly<{label:string;state:"done"|"current"|"waiting"}>) {
   const Icon = {done:Check,current:LoaderCircle,waiting:Clock}[state];
   return <span aria-current={state==="current" ? "step" : undefined} data-stage={state}
     className="inline-flex items-center gap-1.5 data-[stage=current]:font-semibold data-[stage=waiting]:text-muted-foreground">
@@ -60,7 +60,7 @@ function progressState(run:Run) {
   const publishing = early ? "waiting" : committed ? "done" : "current";
   return {early,committed,label,publishing} as const;
 }
-function Progress({run}: {run:Run}) {
+function Progress({run}: Readonly<{run:Run}>) {
   const {early,committed,label,publishing} = progressState(run);
   if (run.publication?.status==="failed" && !committed)
     return <p role="status" aria-label="Publication progress" className="mr-auto text-sm text-destructive">Publication stopped before commit.</p>;
@@ -74,7 +74,7 @@ function Progress({run}: {run:Run}) {
 const operationStatus = {
   queued:"Queued",checking:"Checking…",committing:"Publishing…",published:"Published",rolling_out:"Rolling out",completed:"Completed",failed:"Failed",refused:"Refused",
 };
-function CompetingPublication({run,resume}:{run:Run;resume:Props["resumeReview"]}) {
+function CompetingPublication({run,resume}:Readonly<{run:Run;resume:Props["resumeReview"]}>) {
   const operation = run.publication;
   return <>
     <div className="space-y-2 px-4 py-3 text-sm sm:px-6">
@@ -89,25 +89,25 @@ function CompetingPublication({run,resume}:{run:Run;resume:Props["resumeReview"]
     </DialogFooter>
   </>;
 }
-function Footer({run}:{run:Run}) {
+function Footer({run}:Readonly<{run:Run}>) {
   if (run.conflict) return <><span>This form is already being published</span><Button variant="outline" onClick={run.close}>Close</Button><Button onClick={run.watchConflict}>Watch it</Button></>;
   if (run.step === "publish") return <ProgressFooter run={run}/>;
   if (run.starting) return <span role="status">Submitting publication request…</span>;
   if (run.busy && run.diff) return <span role="status">Verifying the reviewed draft…</span>;
   return <ReadyFooter run={run}/>;
 }
-function ReadyFooter({run}:{run:Run}) {
+function ReadyFooter({run}:Readonly<{run:Run}>) {
   const reason = help(run);
   return <><span id="publish-sheet-reason" tabIndex={reason ? 0 : undefined} className="min-w-0 flex-1 rounded-sm text-xs text-muted-foreground focus-visible:outline-ring">{reason}</span><Button variant="outline" onClick={run.close}>Cancel</Button>
     {run.error ? <Button onClick={run.retry}>Review again</Button> : <Button aria-describedby="publish-sheet-reason" disabled={!!reason || run.busy || !run.diff} onClick={run.publish}>{run.refused ? "Publish anyway" : "Publish"}</Button>}</>;
 }
-function ProgressFooter({run}:{run:Run}) {
+function ProgressFooter({run}:Readonly<{run:Run}>) {
   const retryLabel = run.watching ? "Retry progress" : refreshAfterPublication(run.publication) ? "Refresh draft" : "Review again";
   return <><Progress run={run}/>
     {!run.locked && <Button variant="outline" onClick={run.close}>Close</Button>}
     {(run.error || run.publication?.status === "failed") && <Button disabled={run.busy} onClick={run.retry}>{retryLabel}</Button>}</>;
 }
-function Failure({run}:{run:Run}) {
+function Failure({run}:Readonly<{run:Run}>) {
   const view = run.publication;
   if (view?.status !== "failed") return null;
   const committed = refreshAfterPublication(view);
@@ -120,22 +120,22 @@ function refusalReason(run: Run) {
   if (run.findings.some(f=>f.code==="export/check-incomplete")) return "The export-name check could not complete after you clicked Publish. Review the check below.";
   return "Publication found a warning after you clicked Publish. Review it below before publishing anyway.";
 }
-function RefusalNotice({run}:{run:Run}) {
+function RefusalNotice({run}:Readonly<{run:Run}>) {
   const alert = useRef<HTMLDivElement>(null);
   useEffect(()=>{alert.current?.focus();},[]);
   return <div ref={alert} tabIndex={-1} role="alert" className="space-y-1 rounded-lg border border-warning-border bg-warning-background px-3.5 py-3">
     <strong>Nothing was published yet</strong><p>{refusalReason(run)}</p></div>;
 }
-function ReviewChecks({run,jumpTo}:{run:Run;jumpTo:QuestionLink}) {
+function ReviewChecks({run,jumpTo}:Readonly<{run:Run;jumpTo:QuestionLink}>) {
   const checking = !run.diff || run.busy || run.check.status !== "checked";
   return <CheckFindings {...run} document={run.diff?.draftJson} busy={run.step!=="sheet" || run.busy} reviewed={run.remembered} checking={checking} jumpTo={jumpTo}><CheckRow run={run}/></CheckFindings>;
 }
-function ReviewDocument({run,locked}:{run:Run;locked:boolean}) {
+function ReviewDocument({run,locked}:Readonly<{run:Run;locked:boolean}>) {
   if (run.diff) return <PublicationReview diff={run.diff} note={run.note} onNote={run.setNote} readOnly={locked}/>;
   if (!run.note || !run.error) return null;
   return <label className="block space-y-1">Your unsubmitted note<Textarea readOnly value={run.note}/></label>;
 }
-function Body({run,jumpTo,position}:{run:Run;jumpTo:QuestionLink;position:RefObject<number>}) {
+function Body({run,jumpTo,position}:Readonly<{run:Run;jumpTo:QuestionLink;position:RefObject<number>}>) {
   const locked = run.step !== "sheet" || run.busy;
   const body = useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{if(body.current) body.current.scrollTop=position.current;},[position]);
@@ -148,7 +148,7 @@ function Body({run,jumpTo,position}:{run:Run;jumpTo:QuestionLink;position:RefObj
     <ReviewDocument run={run} locked={locked}/>
   </div>;
 }
-export function PublishDialog(props:Props) {
+export function PublishDialog(props:Readonly<Props>) {
   const run = usePublication(props);
   const title = useRef<HTMLHeadingElement>(null);
   const position = useRef(0);

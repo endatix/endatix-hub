@@ -17,7 +17,7 @@ function useDisclosures() {
 const ReviewContext = createContext<ReturnType<typeof useDisclosures> | null>(null);
 
 /** Lives above the dialog portal so parking does not discard the author's place. */
-export function ReviewDisclosureProvider({children}:{children:ReactNode}) {
+export function ReviewDisclosureProvider({children}:Readonly<{children:ReactNode}>) {
   const disclosure = useDisclosures();
   return <ReviewContext.Provider value={disclosure}>{children}</ReviewContext.Provider>;
 }

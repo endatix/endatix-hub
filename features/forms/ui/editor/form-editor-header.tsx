@@ -29,14 +29,14 @@ function SaveIndicators({ themeModified, ...props }: React.ComponentProps<typeof
   </>;
 }
 
-function EditorSaveButton({disabled, saving, save, themeModified}: {disabled:boolean; saving:boolean; save():void; themeModified:boolean}) {
+function EditorSaveButton({disabled, saving, save, themeModified}: Readonly<{disabled:boolean; saving:boolean; save():void; themeModified:boolean}>) {
   const draft = useEditorDraft();
   if (draft && !themeModified) return null;
   return <SurveyDesignSaveButton disabled={disabled} onClick={save} label={draft ? "Save theme" : "Save"} isPending={saving} savingLabel="Saving..."/>;
 }
 
 type NameProps = Pick<FormEditorHeaderState, "name" | "isEditingName" | "inputRef" | "handleKeyDown" | "setName" | "setIsEditingName">;
-function EditorName({name, isEditingName, inputRef, setName, handleKeyDown, setIsEditingName}: NameProps) {
+function EditorName({name, isEditingName, inputRef, setName, handleKeyDown, setIsEditingName}: Readonly<NameProps>) {
   const disabled = useEditorDraft()?.view.status === "conflict";
   if (isEditingName) return <input ref={inputRef} disabled={disabled} value={name} onChange={e => setName(e.target.value)}
     onKeyDown={handleKeyDown} className="min-w-0 max-w-full rounded border border-border text-lg font-bold" autoFocus/>;

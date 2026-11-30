@@ -22,7 +22,7 @@ function saveCopy({draft: {view}, dirty}: Props) {
   return {text: view.head.activeNumber == null ? `${label} · Not published yet` : label, label, detail, Icon: CloudCheck};
 }
 
-function StatusRow({label, value, detail}: {label: string; value: string; detail?: string}) {
+function StatusRow({label, value, detail}: Readonly<{label: string; value: string; detail?: string}>) {
   return <div className="grid grid-cols-[4rem_1fr] gap-2"><dt className="text-muted-foreground">{label}</dt>
     <dd>{value}{detail && <small className="block text-muted-foreground">{detail}</small>}</dd></div>;
 }
@@ -33,7 +33,7 @@ function publishedDetail(at?: string | null, user?: string | null) {
   return `Published ${new Date(at).toLocaleString()}${by}`;
 }
 
-function StatusRows({draft, saved}: {draft: HeaderDraft; saved: ReturnType<typeof saveCopy>}) {
+function StatusRows({draft, saved}: Readonly<{draft: HeaderDraft; saved: ReturnType<typeof saveCopy>}>) {
   const {observation} = useHeaderStatus();
   const {head, count} = draft.view;
   const {facts} = observation ?? {};
@@ -47,7 +47,7 @@ function StatusRows({draft, saved}: {draft: HeaderDraft; saved: ReturnType<typeo
   </dl>;
 }
 
-function ChecksRow({count}: {count: number}) {
+function ChecksRow({count}: Readonly<{count: number}>) {
   const {observation} = useHeaderStatus();
   const check = observation?.facts?.check ?? (observation ? "Unavailable" : "Pending");
   return <StatusRow label="Checks" value={`Export names · ${check}`} detail={count ? "Last check of the saved draft" : undefined}/>;
@@ -70,7 +70,7 @@ function useStatusDisclosure() {
   return {open, setOpen, show, leave, blur, trigger, content};
 }
 
-export function StatusPopover(props: Props) {
+export function StatusPopover(props: Readonly<Props>) {
   const {open, setOpen, show, leave, blur, trigger, content} = useStatusDisclosure();
   const id = useId();
   const saved = saveCopy(props);

@@ -26,7 +26,7 @@ function groupQuestion(group: FindingGroup, jumpTo: QuestionLink) {
   }
 }
 
-function FindingExplanation({group,id,document}: {group:FindingGroup; id:string; document?:string}) {
+function FindingExplanation({group,id,document}: Readonly<{group:FindingGroup; id:string; document?:string}>) {
   const [first] = group.members;
   const possible = possibleExportFormats(group);
   const location = authoredFindingLocation(first,document);
@@ -38,14 +38,14 @@ function FindingExplanation({group,id,document}: {group:FindingGroup; id:string;
   </div>;
 }
 
-function FindingMember({finding}:{finding:FormCheckFinding}) {
+function FindingMember({finding}:Readonly<{finding:FormCheckFinding}>) {
   const label = findingDetail(finding);
   const path = Object.values(finding.path ?? {}).filter(Boolean).join(" · ");
   return <li><strong>{label}</strong>{label!==finding.message && <p>{finding.message}</p>}
     <small className="block wrap-anywhere font-mono">{finding.code} · {finding.key}{path && ` · ${path}`}</small></li>;
 }
 
-function MemberDetails({group}:{group:FindingGroup}) {
+function MemberDetails({group}:Readonly<{group:FindingGroup}>) {
   const {open,toggle} = useReviewDisclosure(`members:${group.id}`);
   const id = useId();
   return <><button type="button" aria-expanded={open} aria-controls={open?id:undefined} onClick={toggle}
@@ -53,7 +53,7 @@ function MemberDetails({group}:{group:FindingGroup}) {
     {open && <ul id={id} className="space-y-2">{group.members.map(f=><FindingMember key={f.key} finding={f}/>)}</ul>}</>;
 }
 
-export function FindingCard({group, props, isNew}: {group:FindingGroup; props:Pick<Props,"jumpTo" | "busy" | "document">; isNew?:boolean}) {
+export function FindingCard({group, props, isNew}: Readonly<{group:FindingGroup; props:Pick<Props,"jumpTo" | "busy" | "document">; isNew?:boolean}>) {
   const {open:expanded,toggle} = useReviewDisclosure(group.id);
   const id = useId();
   const jump = groupQuestion(group, props.jumpTo);
@@ -67,7 +67,7 @@ export function FindingCard({group, props, isNew}: {group:FindingGroup; props:Pi
     </div>{expanded && <FindingExplanation group={group} id={id} document={props.document}/>}</article>;
 }
 
-function Consent({group,props,skip}: {group:FindingGroup; props:Props; skip?:boolean}) {
+function Consent({group,props,skip}: Readonly<{group:FindingGroup; props:Props; skip?:boolean}>) {
   const tokenMissing=group.members.some(f=>missingReviewToken(f));
   return <label className="mt-2 flex items-start gap-2 text-[13px]"><Checkbox disabled={props.busy || tokenMissing || (!!skip && props.checking)}
     checked={group.keys.every(key=>props.reviewed.includes(key))} onCheckedChange={v=>props.acknowledge(group,v===true)}/>

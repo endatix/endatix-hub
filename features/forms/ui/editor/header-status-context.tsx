@@ -12,13 +12,13 @@ function observeResult(result: Awaited<ReturnType<typeof readEditorStatus>>, key
 const HeaderStatus = createContext<{observation?: Observation; refresh(): void}>({refresh() {}});
 export const useHeaderStatus = () => useContext(HeaderStatus);
 
-export function HeaderStatusProvider({children}: {children: ReactNode}) {
+export function HeaderStatusProvider({children}: Readonly<{children: ReactNode}>) {
   const draft = useEditorDraft();
   if (!draft) return children;
   return <DraftHeaderStatus draft={draft}>{children}</DraftHeaderStatus>;
 }
 
-export function DraftHeaderStatus({draft, children}: {draft: HeaderDraft; children: ReactNode}) {
+export function DraftHeaderStatus({draft, children}: Readonly<{draft: HeaderDraft; children: ReactNode}>) {
   const {attention, refresh} = useRefresh();
   const observation = useObservation(draft, attention);
   return <HeaderStatus.Provider value={{observation, refresh}}>{children}</HeaderStatus.Provider>;

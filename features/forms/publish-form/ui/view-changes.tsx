@@ -10,7 +10,7 @@ function comparisonCount(diff?: VersionedDraftComparison) {
   return diff && `${diff.changes.length} ${diff.changes.length === 1 ? "change" : "changes"}`;
 }
 
-export function ViewChanges({draft, close, publish, reason, trigger}: Props) {
+export function ViewChanges({draft, close, publish, reason, trigger}: Readonly<Props>) {
   const title = useRef<HTMLHeadingElement>(null);
   const {observation} = useHeaderStatus();
   const number = draft.view.head.activeNumber;

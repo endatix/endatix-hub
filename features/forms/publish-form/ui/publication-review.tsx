@@ -36,7 +36,7 @@ function summaryGroups(diff: DraftComparison) {
   return Object.fromEntries(groupBy(changes, row => row.page));
 }
 
-function Summary({diff}: {diff: DraftComparison}) {
+function Summary({diff}: Readonly<{diff: DraftComparison}>) {
   if (!diff.changes.length) return <p>No changes since v{diff.publishedNumber}.</p>;
   return <div className="space-y-2.5 rounded-lg border px-3 py-2.5">{Object.entries(summaryGroups(diff)).map(([page, rows]) =>
     <section key={page}><h4 className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">{page}</h4>
@@ -51,7 +51,7 @@ interface ReviewProps {
   diff: DraftComparison; note: string; onNote(note: string): void; readOnly?: boolean;
 }
 
-export function Comparison({diff, heading}: {diff: DraftComparison; heading?: string}) {
+export function Comparison({diff, heading}: Readonly<{diff: DraftComparison; heading?: string}>) {
   const tab = useComparisonTab();
   return <Tabs defaultValue="summary" {...tab}><div className="flex flex-wrap items-center gap-2">
     {heading && <h3 className="font-medium">{heading}</h3>}
@@ -61,7 +61,7 @@ export function Comparison({diff, heading}: {diff: DraftComparison; heading?: st
   </Tabs>;
 }
 
-function PublishNote({note, onNote, readOnly}: Pick<ReviewProps, "note" | "onNote" | "readOnly">) {
+function PublishNote({note, onNote, readOnly}: Readonly<Pick<ReviewProps, "note" | "onNote" | "readOnly">>) {
   const {open,toggle} = useReviewDisclosure("note");
   const input = useRef<HTMLTextAreaElement>(null);
   if (!open && !note) return <button type="button" className="rounded-sm text-[13px] text-primary underline underline-offset-2 focus-visible:outline-ring" aria-expanded={false}
@@ -72,7 +72,7 @@ function PublishNote({note, onNote, readOnly}: Pick<ReviewProps, "note" | "onNot
   </div>;
 }
 
-export function PublicationReview(props: ReviewProps) {
+export function PublicationReview(props: Readonly<ReviewProps>) {
   const {diff} = props;
   const {open,toggle} = useReviewDisclosure("changes");
   const id = useId();

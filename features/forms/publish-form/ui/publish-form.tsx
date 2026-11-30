@@ -89,7 +89,7 @@ function usePublishControl(draft: Draft, presets: Props["presets"], dirty:boolea
   return {snapshot, setSnapshot, busy, open, prepare};
 }
 
-function AccessNotice({interruption, draft, done}:{interruption:PublicationInterruption; draft:Draft; done():void}) {
+function AccessNotice({interruption, draft, done}:Readonly<{interruption:PublicationInterruption; draft:Draft; done():void}>) {
   const [open, setOpen] = useState(true);
   const {publicationId, reason, message} = interruption;
   return <><Button variant="outline" onClick={() => setOpen(true)}>Publication interrupted</Button>
@@ -135,7 +135,7 @@ function useParkedSheet(draft:Draft,control:ReturnType<typeof usePublishControl>
   return {...navigation,close,back,...recovery};
 }
 
-function ReturnProblem({navigation,busy}:{navigation:ReturnType<typeof useParkedSheet>;busy:boolean}) {
+function ReturnProblem({navigation,busy}:Readonly<{navigation:ReturnType<typeof useParkedSheet>;busy:boolean}>) {
   const problem = navigation.problem;
   if (!problem) return null;
   return <Dialog open onOpenChange={open=>{if(!open)navigation.dismissProblem();}}>
@@ -146,9 +146,9 @@ function ReturnProblem({navigation,busy}:{navigation:ReturnType<typeof useParked
         <Button disabled={busy} onClick={()=>void navigation.resumeReview(problem.note)}>Retry review</Button></DialogFooter>
     </DialogContent></Dialog>;
 }
-function FirstOrNormalTrigger({formId,draft,control,trigger}: {
+function FirstOrNormalTrigger({formId,draft,control,trigger}: Readonly<{
   formId:string; draft:Draft; control:ReturnType<typeof usePublishControl>; trigger:TriggerProps;
-}) {
+}>) {
   const receipt = useFirstPublicationReceipt();
   if (!receipt) return <PublishTrigger {...trigger}/>;
   async function refresh() {
@@ -204,7 +204,7 @@ function PublishControl({draft,...props}: Props & {draft:Draft}) {
   </>;
 }
 
-export function PublishForm(props: Props) {
+export function PublishForm(props: Readonly<Props>) {
   const draft = useEditorDraft();
   const receipt = useFirstPublicationReceipt();
   const inaccessibleReceipt = !!receipt && !draft?.canPublish;

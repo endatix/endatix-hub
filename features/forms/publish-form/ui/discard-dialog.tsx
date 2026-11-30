@@ -38,7 +38,7 @@ function useDiscard({draft, review, close}: Props) {
   return {busy, stale, error, confirm, reload};
 }
 
-function DiscardButtons({props, state}: {props: Props; state: ReturnType<typeof useDiscard>}) {
+function DiscardButtons({props, state}: Readonly<{props: Props; state: ReturnType<typeof useDiscard>}>) {
   const {busy, stale, confirm} = state;
   const {controller} = props.draft;
   const canReload = () => controller.needsDiscardReload || (!props.dirty && controller.isSaved && controller.revision === props.review.revision);
@@ -49,7 +49,7 @@ function DiscardButtons({props, state}: {props: Props; state: ReturnType<typeof 
   </AlertDialogFooter>;
 }
 
-export function DiscardDialog(props: Props) {
+export function DiscardDialog(props: Readonly<Props>) {
   const title = useRef<HTMLHeadingElement>(null);
   const state = useDiscard(props);
   const {busy, stale, error} = state;

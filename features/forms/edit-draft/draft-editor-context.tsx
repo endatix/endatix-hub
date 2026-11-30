@@ -50,7 +50,7 @@ function useSession(source: Source, load: Bindings["load"]) {
   return { session: view && controller ? { view, controller } : null, error };
 }
 
-function LastSaver({ source, view }: { source: Source; view: DraftView }) {
+function LastSaver({ source, view }: Readonly<{ source: Source; view: DraftView }>) {
   const [dismissed, dismiss] = useState(false);
   useEffect(() => { if (view.count) dismiss(true); }, [view.count]);
   const saver = source.head.lastModifiedBy?.userId;
@@ -62,7 +62,7 @@ function LastSaver({ source, view }: { source: Source; view: DraftView }) {
   </div>;
 }
 
-export function DraftEditorProvider(props: Props) {
+export function DraftEditorProvider(props: Readonly<Props>) {
   const [creator,setCreator] = useState<SurveyCreatorModel | null>(null);
   // A refresh may return a newer head. An open editor reconciles it through If-Match.
   // The parent keys this provider by form and identity.

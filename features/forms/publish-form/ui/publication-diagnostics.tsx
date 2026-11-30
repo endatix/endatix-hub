@@ -72,7 +72,7 @@ function serverRow(row: ServerRow, jumpTo: QuestionLink): DiagnosticRow {
   return {label:row.label, kind:"Publish check", status:row.status, detail, variant:badge(row), findings};
 }
 
-function ObservedDiagnostics(inputs: Inputs) {
+function ObservedDiagnostics(inputs: Readonly<Inputs>) {
   const {draft, ready} = inputs;
   const {state, restricted, refresh} = useObservedCheck(inputs);
   const jumpTo = useQuestionLink(draft);
@@ -95,13 +95,13 @@ function pendingHint(online: boolean, canPublish: boolean) {
   return canPublish ? "They run when you publish, or press Review again." : "A publisher can run these checks.";
 }
 
-export function PublicationDiagnostics({rows}: {rows: DiagnosticRow[]}) {
+export function PublicationDiagnostics({rows}: Readonly<{rows: DiagnosticRow[]}>) {
   const draft = useEditorDraft();
   if (!draft) return null;
   return <EditorChecks key={JSON.stringify([draft.scope,draft.canPublish])} draft={draft} rows={rows}/>;
 }
 
-function EditorChecks({draft, rows}: Pick<Inputs,"draft" | "rows">) {
+function EditorChecks({draft, rows}: Readonly<Pick<Inputs,"draft" | "rows">>) {
   const designer = useSurveyDesigner();
   const [denied, setDenied] = useState(false);
   const router = useRouter();

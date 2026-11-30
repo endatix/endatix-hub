@@ -6,7 +6,7 @@ type Input = [string, Dispatch<SetStateAction<string>>];
 const ComposerInput = createContext<Input | null>(null);
 
 /** Mounted at the designer's tenant/user/form boundary, outside canvas revisions. */
-export function EditorComposerProvider({ children }: { children: ReactNode }) {
+export function EditorComposerProvider({ children }: Readonly<{ children: ReactNode }>) {
   const input = useState("");
   return <ComposerInput.Provider value={input}>{children}</ComposerInput.Provider>;
 }

@@ -13,13 +13,13 @@ function indentJson(json:string) {
   return chunks.join("") + json.slice(offset);
 }
 
-function JsonLine({line}:{line:string}) {
+function JsonLine({line}:Readonly<{line:string}>) {
   const marker = line[0];
   const style = marker==="+" ? "bg-success-background text-success" : marker==="-" ? "bg-destructive/10 text-destructive" : "";
   return <span className={`block min-w-full w-fit px-3 ${style}`}><span className="sr-only">{marker==="+" ? "added: " : marker==="-" ? "removed: " : ""}</span>{line}</span>;
 }
 
-export function JsonChanges({diff}:{diff:DraftComparison}) {
+export function JsonChanges({diff}:Readonly<{diff:DraftComparison}>) {
   const before = indentJson(diff.publishedJson ?? ""), after = indentJson(diff.draftJson ?? "");
   const patch = structuredPatch("live","draft",before,after,undefined,undefined,{context:3,timeout:300});
   return <pre tabIndex={0} aria-label="JSON diff against the live version" className="max-h-[300px] overflow-auto rounded-lg border bg-content-canvas py-2 text-xs leading-relaxed">

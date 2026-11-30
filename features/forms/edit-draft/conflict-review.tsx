@@ -13,7 +13,7 @@ interface Props {
   children: ReactNode;
 }
 
-export function ConflictReview({children, ...session}: Props) {
+export function ConflictReview({children, ...session}: Readonly<Props>) {
   const [dismissed, dismiss] = useState<DraftView>();
   const [reopened, reopen] = useState<DraftView>();
   const {view} = session;
