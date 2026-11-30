@@ -130,3 +130,34 @@ it("keeps the same Formatting options toggle in place while the toolbar is open"
   expect(screen.queryByRole("toolbar")).toBeNull();
   expect(screen.getByRole("button", { name: "Formatting options" })).toBe(toggle);
 });
+
+it("moves between formatting commands with the arrow keys", () => {
+  // Arrange
+  render(<RichTextField value="Notes" />);
+  fireEvent.click(screen.getByRole("button", { name: "Formatting options" }));
+  const bold = screen.getByRole("button", { name: "Bold" });
+  act(() => bold.focus());
+
+  // Act & Assert
+  fireEvent.keyDown(bold, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Italic" }));
+  fireEvent.keyDown(document.activeElement!, { key: "End" });
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Insert image" }));
+  fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(bold);
+});
+
+it("clears every mark on the selection and names its shortcut on each style", () => {
+  // Arrange
+  render(<RichTextField value="<p><strong><em>Notes</em></strong></p>" />);
+  const editor = mountedEditor();
+  fireEvent.click(screen.getByRole("button", { name: "Formatting options" }));
+  act(() => { editor.commands.setTextSelection({ from: 1, to: 6 }); });
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Clear formatting" }));
+
+  // Assert
+  expect(editor.getHTML()).toBe("<p>Notes</p>");
+  expect(screen.getByRole("button", { name: "Bold" }).getAttribute("aria-keyshortcuts")).toMatch(/^(Meta|Control)\+B$/);
+});

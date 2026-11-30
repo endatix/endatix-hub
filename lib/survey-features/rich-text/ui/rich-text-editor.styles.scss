@@ -110,6 +110,15 @@
 
 .rich-text-color {
   position: relative;
+  /* The current colour, under the icon, so a coloured selection is visible at a glance. */
+  .rich-text-swatch {
+    position: absolute;
+    inset-inline: .375rem;
+    inset-block-end: .25rem;
+    block-size: 3px;
+    border-radius: 1px;
+    box-shadow: 0 0 0 1px var(--sjs2-color-border-basic-secondary);
+  }
   input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
 }
 
@@ -139,17 +148,43 @@
     var(--sjs2-layout-component-input-medium-content-padding-horizontal);
 }
 
+/*
+ * Image chrome, after Google Docs: nothing at rest, a pointer and a light
+ * outline on hover, a brand outline and the corner handle once selected or
+ * while dragging. The handle is a ringed dot centred on the corner with a
+ * larger invisible grab area (::before), so it never reads as a stray pixel.
+ */
 .rich-text-surface [data-resize-container] {
   vertical-align: middle;
   max-width: 100%;
+  border-radius: 2px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  cursor: pointer;
+  transition: outline-color var(--sjs-transition-duration, 150ms);
+  &:hover { outline-color: var(--sjs2-color-border-basic-secondary); }
+  &.ProseMirror-selectednode, &[data-resize-state=true] {
+    outline-color: var(--sjs2-color-fg-brand-primary);
+  }
 }
 .rich-text-surface [data-resize-wrapper] { max-width: 100%; }
 .rich-text-surface [data-resize-handle] {
-  width: .8rem;
-  height: .8rem;
-  background: var(--sjs2-color-component-input-default-value);
-  border: 2px solid var(--sjs2-color-component-formbox-default-bg);
+  width: .625rem;
+  height: .625rem;
+  border-radius: 50%;
+  background: var(--sjs2-color-bg-basic-primary);
+  box-shadow: 0 0 0 2px var(--sjs2-color-fg-brand-primary);
+  transform: translate(calc(50% + 2px), calc(50% + 2px));
   cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity var(--sjs-transition-duration, 150ms);
+  &::before { content: ""; position: absolute; inset: -.5rem; }
+}
+.rich-text-surface :is(.ProseMirror-selectednode, [data-resize-state=true]) [data-resize-handle] {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .rich-text-surface [data-resize-container]:hover [data-resize-handle] { opacity: 1; }
 }
 .rich-text-surface [data-resize-state=true] img {
   max-width: none !important;
