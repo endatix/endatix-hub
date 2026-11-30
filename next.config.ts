@@ -24,7 +24,7 @@ const privateConsentHeaders = ["/forms/:formId/draft-reviews/:reviewId", "/oauth
   source,
   headers: [
     { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
-    { key: "Referrer-Policy", value: "no-referrer" },
+    { key: "Referrer-Policy", value: source.startsWith("/forms/") ? "no-referrer" : "strict-origin" },
     { key: "Cache-Control", value: "private, no-store" },
     noSniff,
   ],
@@ -33,10 +33,20 @@ const privateConsentHeaders = ["/forms/:formId/draft-reviews/:reviewId", "/oauth
 const signInReturnHeaders = {
   source: "/signin",
   has: [{ type: "query" as const, key: "returnUrl" }],
-  headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+  headers: [{ key: "Referrer-Policy", value: "strict-origin" }],
 };
 
 const nextConfig: NextConfig = {
+  logging: {
+    // Next dev logs request URLs and action arguments before telemetry redaction.
+    incomingRequests: { ignore: [
+      /\/oauth\/(?:consent|interactions|resume)(?:[/?#]|$)/i,
+      /\/device(?:[/?#]|$)/i,
+      /\/signin(?:[/?#]|$)/i,
+      /[?&]returnUrl=/i,
+      /%(?:25)*2foauth%(?:25)*2fconsent/i,
+    ] },
+  },
   env: {
     HUB_VERSION: hubBuild.version ?? "",
     HUB_BRANCH: hubBuild.branch ?? "",

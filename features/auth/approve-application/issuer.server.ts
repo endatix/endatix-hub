@@ -23,7 +23,7 @@ export async function issuerRequest(path: string, bearer: string, post?: { body:
     method: post ? "POST" : "GET", body: post && JSON.stringify(post.body), headers: requestHeaders,
     credentials: "omit", redirect: "error", cache: "no-store",
   });
-  return response.ok ? response.json() as Promise<unknown> : null;
+  return response.status === 200 ? response.json() as Promise<unknown> : null;
 }
 
 const accountId = createEndatixIdSchema("account identifier");

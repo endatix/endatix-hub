@@ -5,7 +5,7 @@ import { ConsentForm, DeviceLookup } from "../consent-form";
 
 it("renders unapproved renewal and submits only the person's explicit allow", async () => {
   // Arrange
-  const submit = vi.fn().mockResolvedValue(Result.success("Recorded"));
+  const submit = vi.fn().mockResolvedValue(Result.success({ message: "Recorded" }));
   render(<ConsentForm submit={submit} renewal />);
   expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
   expect(submit).not.toHaveBeenCalled();
@@ -21,7 +21,7 @@ it("renders unapproved renewal and submits only the person's explicit allow", as
 
 it("allows denial without supplying a matching device code", async () => {
   // Arrange
-  const submit = vi.fn().mockResolvedValue(Result.success("Denied"));
+  const submit = vi.fn().mockResolvedValue(Result.success({ message: "Denied" }));
   render(<ConsentForm submit={submit} renewal={false} userCode="ABCD-1234" />);
   expect(screen.getByText("ABCD-1234")).toBeTruthy();
   expect(screen.queryByRole("checkbox")).toBeNull();

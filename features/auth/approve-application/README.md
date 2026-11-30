@@ -15,3 +15,7 @@ Use the same HTTPS API base as the Hub's native sign-in and a canonical `AUTH_UR
 | `OAUTH_CONSENT_AUDIENCE` | Consent audience unique to this issuer instance |
 
 The companion issuer must support interaction inspection, device lookup, signed decisions, and browser resumption. The issuer checks the native bearer and signed decision independently; the Hub never issues codes or tokens. Without pairing, requests cannot be approved. Treat interaction references, resume handles, user codes, cookies and assertion headers as sensitive in any operator-configured proxy or request logger.
+
+A decision requires HTTP 200 with an exact matching receipt. On browser allow **or** deny, the browser navigates directly to the validated issuer resume path so it can present its correlation cookie. The Hub server does not prefetch that path. Consent and device pages use an origin-only referrer policy, including for same-origin submissions.
+
+The opt-in synthetic browser test is `node tools/oauth-consent/test/browser.mjs --run-fixture` from a clean Hub checkout with Playwright Chromium installed. It starts Next dev and a loopback-only HTTPS fixture on a shared browser origin. It checks browser-generated POST headers, document-only resume, device lookup, and a non-final acknowledgement. It does not run the production issuer or redeem OAuth credentials.

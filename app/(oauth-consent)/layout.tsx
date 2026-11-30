@@ -2,7 +2,7 @@ import "@/app/globals.css";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Application sign-in", robots: { index: false, follow: false }, referrer: "no-referrer",
+  title: "Application sign-in", robots: { index: false, follow: false }, referrer: "strict-origin",
 };
 
 export default function ConsentLayout({ children }: Readonly<React.PropsWithChildren>) {

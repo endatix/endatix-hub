@@ -4,9 +4,9 @@ import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Result, type ResultType } from "@/lib/result";
-import { normalizeUserCode } from "./interaction";
+import { normalizeUserCode, type ConsentOutcome } from "./interaction";
 
-type Submit = (form: FormData) => Promise<ResultType<string>>;
+type Submit<T = string> = (form: FormData) => Promise<ResultType<T>>;
 function useSubmission(submit: Submit) {
   return useActionState((_previous: ResultType<string> | null, form: FormData) => submit(form), null);
 }
@@ -34,10 +34,20 @@ function DeviceComparison({ userCode, code, setCode }: Readonly<{
   </div>;
 }
 
+function useConsentSubmission(submit: Submit<ConsentOutcome>) {
+  return useSubmission(async form => {
+    const response = await submit(form);
+    if (Result.isError(response)) return response;
+    if ("message" in response.value) return Result.success(response.value.message);
+    window.location.assign(response.value.resume);
+    return Result.success("Returning to the application.");
+  });
+}
+
 export function ConsentForm({ submit, renewal, userCode }: Readonly<{
-  submit: Submit; renewal: boolean; userCode?: string;
+  submit: Submit<ConsentOutcome>; renewal: boolean; userCode?: string;
 }>) {
-  const [result, action, pending] = useSubmission(submit);
+  const [result, action, pending] = useConsentSubmission(submit);
   const [code, setCode] = useState("");
   const matches = !userCode || normalizeUserCode(code) === normalizeUserCode(userCode);
   if (result) return <p role="status">{Result.isSuccess(result) ? result.value : result.message}</p>;

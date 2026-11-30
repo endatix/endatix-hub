@@ -4,22 +4,24 @@ import { auth } from "@/auth";
 import { RETURN_URL_PARAM, SIGNIN_PATH } from "../infrastructure/auth-constants";
 import { ConsentForm, DeviceLookup } from "./consent-form";
 import { decide, inspect, lookupDevice } from "./interaction.server";
-import { handle, type Display } from "./interaction";
+import { handle, type ConsentOutcome, type Display } from "./interaction";
 
 async function requireLogin(path: string) {
   const session = await auth();
   if (!session?.user || session.error) redirect(`${SIGNIN_PATH}?${RETURN_URL_PARAM}=${encodeURIComponent(path)}`);
 }
 
-async function recordChoice(display: Display, form: FormData): Promise<ResultType<string>> {
+async function recordChoice(display: Display, form: FormData): Promise<ResultType<ConsentOutcome>> {
   const decision = form.get("decision");
   if (decision !== "allow" && decision !== "deny") return Result.error("Choose Allow or Deny.");
   const code = form.get("code");
   const result = await decide(display, { decision, renewal: form.get("renewal") === "yes", code: typeof code === "string" ? code : undefined });
   if (Result.isError(result)) return result;
-  if (result.value.resume) redirect(result.value.resume);
+  // A server-action redirect to a same-host URL can fetch it on the server.
+  // Only the browser may spend the validated handle with its correlation cookie.
+  if (result.value.resume) return Result.success({ resume: result.value.resume });
   const outcome = decision === "allow" ? "approved" : "denied";
-  return Result.success(`Device sign-in ${outcome}. Return to your application.`);
+  return Result.success({ message: `Device sign-in ${outcome}. Return to your application.` });
 }
 
 export async function ReviewApplication({ id }: Readonly<{ id: string }>) {

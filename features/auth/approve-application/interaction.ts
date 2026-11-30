@@ -4,8 +4,9 @@ export const handle = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const userCode = z.string().regex(/^[A-Z0-9]{4}-?[A-Z0-9]{4}$/);
 export function normalizeUserCode(input: unknown) {
   if (typeof input !== "string") return null;
-  const parsed = userCode.safeParse(input.trim().toUpperCase());
-  return parsed.success ? parsed.data.replace("-", "") : null;
+  const text = input.trim();
+  if (!/^[a-zA-Z0-9]{4}-?[a-zA-Z0-9]{4}$/.test(text)) return null;
+  return text.replace("-", "").toUpperCase();
 }
 
 const common = z.object({
@@ -28,6 +29,7 @@ export type Interaction = z.infer<typeof interaction>;
 export type Person = { sub: string; tenantId: string; loginIssuer: string; loginSid: string };
 export type Display = { view: Interaction; person: Person };
 export type Choice = { decision: "allow" | "deny"; renewal: boolean; code?: string };
+export type ConsentOutcome = { resume: string } | { message: string };
 
 export function approvedScopes(view: Interaction, choice: Choice) {
   if (choice.decision === "deny") return [];

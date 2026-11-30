@@ -146,6 +146,15 @@ it("looks up a device user code in the request body without deciding", async () 
   expect(fetch.mock.calls.some(([url]) => url.endsWith("/decision"))).toBe(false);
 });
 
+it("rejects non-ASCII device codes before case folding or lookup", async () => {
+  // Arrange
+  const fetch = serve();
+
+  // Act & Assert
+  expect(await lookupDevice("abcß123")).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it.each(["ABCD1234", "WXYZ9999"])("compares the device code before approving: %s", async code => {
   // Arrange
   const device = { ...view, flow: "device" as const, userCode: "ABCD-1234" };
@@ -177,6 +186,23 @@ it("does not follow an issuer response containing a callback URL", async () => {
   const result = await decide({ view, person }, { decision: "allow", renewal: false });
   expect(Result.isError(result)).toBe(true);
   expect(fetch.mock.calls.filter(([url]) => url.endsWith("/decision"))).toHaveLength(1);
+});
+
+it("does not confirm a matching receipt delivered with 202 Accepted", async () => {
+  // Arrange
+  const fetch = serve();
+  const respond = fetch.getMockImplementation()!;
+  fetch.mockImplementation(async (url, init) => {
+    const response = await respond(url, init);
+    return url.endsWith("/decision") ? new Response(response.body, { status: 202 }) : response;
+  });
+
+  // Act
+  const result = await decide({ view, person }, { decision: "allow", renewal: false });
+
+  // Assert
+  expect(Result.isError(result)).toBe(true);
+  expect(fetch.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "GET", "POST"]);
 });
 
 it("never repeats a decision after its acknowledgement is lost", async () => {
