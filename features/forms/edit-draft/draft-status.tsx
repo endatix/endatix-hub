@@ -8,7 +8,7 @@ import type { DraftAutosave, DraftView } from "@/lib/survey-features/draft-autos
 import { useEditorDraft } from "./draft-editor-context";
 import { toast } from "@/components/ui/toast";
 
-export function DraftAccessAction({ reason, controller }: { reason: "auth" | "modeChanged"; controller: DraftAutosave }) {
+export function DraftAccessAction({ reason, controller }: Readonly<{ reason: "auth" | "modeChanged"; controller: DraftAutosave }>) {
   const router = useRouter();
   if (reason === "auth") {
     const signIn = () => router.push(`/signin?returnUrl=${encodeURIComponent(location.pathname + location.search)}`);
@@ -24,14 +24,14 @@ export async function reloadEditorDraft(controller: DraftAutosave) {
   } catch { toast.error("Could not keep your changes. The designer has not reloaded."); }
 }
 
-function SaveAction({ view, controller }: { view: DraftView; controller: DraftAutosave }) {
+function SaveAction({ view, controller }: Readonly<{ view: DraftView; controller: DraftAutosave }>) {
   if (view.status === "auth" || view.status === "modeChanged") return <DraftAccessAction controller={controller} reason={view.status}/>;
   if (view.status !== "error") return null;
   if (controller.needsDiscardReload) return <Button size="sm" variant="outline" onClick={() => void reloadEditorDraft(controller)}>Reload</Button>;
   return <Button size="sm" variant="outline" onClick={() => void controller.resume()}>Retry</Button>;
 }
 
-export function DraftSaveStatus({ hasUnsavedChanges }: { hasUnsavedChanges: boolean }) {
+export function DraftSaveStatus({ hasUnsavedChanges }: Readonly<{ hasUnsavedChanges: boolean }>) {
   const draft = useEditorDraft();
   if (!draft) return null;
   return <span className="flex min-w-0 items-center gap-2">

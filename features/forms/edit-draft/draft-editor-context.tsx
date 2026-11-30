@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import { DraftAutosave, type DraftView } from "@/lib/survey-features/draft-autosave/controller";
 import { openDraftStore } from "@/lib/survey-features/draft-autosave/idb-draft-store";
@@ -37,43 +37,46 @@ async function mountEditor(source: Source, bindings: Bindings, signal: AbortSign
 }
 
 function useSession(source: Source, load: Bindings["load"]) {
-  const [view, change] = useState<DraftView>();
-  const [controller, ready] = useState<DraftAutosave>();
+  const [view, setView] = useState<DraftView>();
+  const [controller, setController] = useState<DraftAutosave>();
   const [error, setError] = useState(false);
   useEffect(() => {
     const abort = new AbortController();
-    void mountEditor(source, { change, load, ready }, abort.signal).catch(() => {
+    void mountEditor(source, { change: setView, load, ready: setController }, abort.signal).catch(() => {
       if (!abort.signal.aborted) setError(true);
     });
     return () => abort.abort();
   }, [source, load]);
-  return { session: view && controller ? { view, controller } : null, error };
+  return { view, controller, error };
 }
 
-function LastSaver({ source, view }: { source: Source; view: DraftView }) {
-  const [dismissed, dismiss] = useState(false);
-  useEffect(() => { if (view.count) dismiss(true); }, [view.count]);
+function LastSaver({ source, view }: Readonly<{ source: Source; view: DraftView }>) {
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => { if (view.count) setDismissed(true); }, [view.count]);
   const saver = source.head.lastModifiedBy?.userId;
   if (dismissed || !saver || saver === source.userId) return null;
   const at = source.head.lastModifiedAt;
   return <div className="flex items-center gap-2 px-4 text-sm">
     Last saved by user {saver}{at && `, ${new Date(at).toLocaleString()}`}.
-    <button type="button" onClick={() => dismiss(true)}>Dismiss</button>
+    <button type="button" onClick={() => setDismissed(true)}>Dismiss</button>
   </div>;
 }
 
-export function DraftEditorProvider(props: Props) {
+export function DraftEditorProvider(props: Readonly<Props>) {
   const [creator,setCreator] = useState<SurveyCreatorModel | null>(null);
   // A refresh may return a newer head. An open editor reconciles it through If-Match.
   // The parent keys this provider by form and identity.
   const [source] = useState<Source>(() => ({ formId: props.formId, head: props.head, scope: props.scope, userId: props.userId }));
   const [canvas, setCanvas] = useState(() => ({ document: JSON.parse(source.head.jsonData), revision: 0 }));
   const [load] = useState<Bindings["load"]>(() => (json:string,mode?:"refresh") => setCanvas(prior => ({ document: JSON.parse(json), revision: mode === "refresh" ? prior.revision : prior.revision + 1 })));
-  const { session, error } = useSession(source, load);
+  const { view, controller, error } = useSession(source, load);
+  const session = useMemo(() => view && controller ? {
+    view, controller, formId: source.formId, scope: source.scope, canPublish: props.canPublish, creator, setCreator,
+  } : null, [view, controller, source, props.canPublish, creator]);
   if (error) return <p role="alert">Could not open the local draft. Reload to try again.</p>;
-  if (!session) return <p role="status">Opening draft…</p>;
-  return <DraftContext.Provider value={{ ...session, formId:source.formId, scope:source.scope, canPublish: props.canPublish, creator, setCreator }}>
-    <ConflictReview {...session} formId={source.formId} scope={source.scope}>
+  if (!session) return <output className="block">Opening draft…</output>;
+  return <DraftContext.Provider value={session}>
+    <ConflictReview controller={session.controller} view={session.view} formId={source.formId} scope={source.scope}>
       <LastSaver source={source} view={session.view} />
       <div key={canvas.revision} className="contents">{props.children(canvas.document)}</div>
     </ConflictReview>

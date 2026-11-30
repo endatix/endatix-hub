@@ -26,7 +26,7 @@ export class CheckRun {
   private generation = 0;
   private starting = false;
   attempt?: string;
-  constructor(private source:Source, private events:Events) {}
+  constructor(private readonly source: Source, private readonly events: Events) {}
 
   private update(state:Partial<CheckState>) {
     this.state = {...this.state,...state};

@@ -50,7 +50,7 @@ function getFormAccessLabel(isPublic: boolean | undefined): string {
   return isPublic ? "Public" : "Private";
 }
 
-function DiagnosticsHeader({draft}: {draft:boolean}) {
+function DiagnosticsHeader({draft}: Readonly<{draft:boolean}>) {
   return <CardHeader className="pb-4">
     <CardTitle className="flex items-center gap-2 text-xl"><Layers className="h-6 w-6" />Diagnostics</CardTitle>
     <CardDescription className="text-sm">{draft

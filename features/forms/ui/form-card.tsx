@@ -118,7 +118,7 @@ function SubmissionsLink({
   );
 }
 
-function UnpublishedMarker({ label }: { label: string }) {
+function UnpublishedMarker({ label }: Readonly<{ label: string }>) {
   return (
     <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
       <span aria-hidden="true" className="size-1.5 rounded-full bg-warning" />

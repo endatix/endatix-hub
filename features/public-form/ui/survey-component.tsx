@@ -395,7 +395,7 @@ export default function SurveyComponent({
   );
 }
 
-function UnavailableSurvey({isEmbed}:{isEmbed:boolean}) {
+function UnavailableSurvey({isEmbed}:Readonly<{isEmbed:boolean}>) {
   return <PublicStatusPage icon={TriangleAlert} layout={isEmbed ? "embed" : "page"}
     message="Please try again later." title="Unable to load form" tone="warning"/>;
 }

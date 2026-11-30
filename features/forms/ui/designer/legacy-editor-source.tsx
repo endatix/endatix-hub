@@ -36,7 +36,7 @@ function useSubmissions(source: Document) {
   return { submit, acknowledge };
 }
 
-function LegacyRefreshDialog({ load, keep }: { load(): void; keep(): void }) {
+function LegacyRefreshDialog({ load, keep }: Readonly<{ load(): void; keep(): void }>) {
   return <Dialog open>
     <DialogContent showCloseButton={false}>
       <DialogTitle>This form changed elsewhere</DialogTitle>
@@ -50,7 +50,7 @@ function LegacyRefreshDialog({ load, keep }: { load(): void; keep(): void }) {
 }
 
 interface LegacySourceProps { source: Document; frozen: boolean; themeModified: boolean; children(json: Document): ReactNode }
-export function LegacyEditorSource({ source, frozen, themeModified, children }: LegacySourceProps) {
+export function LegacyEditorSource({ source, frozen, themeModified, children }: Readonly<LegacySourceProps>) {
   const designer = useSurveyDesigner();
   const [view, setView] = useState<Snapshot>(() => ({ source, canvas: source, revision: 0, conflict: false }));
   const submissions = useSubmissions(view.source);

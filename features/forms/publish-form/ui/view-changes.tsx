@@ -10,7 +10,7 @@ function comparisonCount(diff?: VersionedDraftComparison) {
   return diff && `${diff.changes.length} ${diff.changes.length === 1 ? "change" : "changes"}`;
 }
 
-export function ViewChanges({draft, close, publish, reason, trigger}: Props) {
+export function ViewChanges({draft, close, publish, reason, trigger}: Readonly<Props>) {
   const title = useRef<HTMLHeadingElement>(null);
   const {observation} = useHeaderStatus();
   const number = draft.view.head.activeNumber;
@@ -22,7 +22,7 @@ export function ViewChanges({draft, close, publish, reason, trigger}: Props) {
       <SheetHeader><SheetTitle ref={title} tabIndex={-1}>Changes since v{number}</SheetTitle>
         <SheetDescription>{count && `${count} in the saved draft. `}Respondents still get v{number}.</SheetDescription></SheetHeader>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {diff ? <Comparison diff={diff} heading={count}/> : <p role="status">{comparisonMessage(observation, draft.view.status)}</p>}
+        {diff ? <Comparison diff={diff} heading={count}/> : <output className="block">{comparisonMessage(observation, draft.view.status)}</output>}
       </div>
       <SheetFooter className="flex-row justify-end border-t"><Button variant="outline" onClick={close}>Close</Button>
         {publish && <Button disabled={!!reason || !diff} title={reason} onClick={publish}>Publish…</Button>}</SheetFooter>

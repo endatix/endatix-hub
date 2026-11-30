@@ -18,13 +18,13 @@ type ServerRow = ReturnType<typeof publicationRows>[number];
 type Inputs = {draft: Draft; ready: boolean; rows: DiagnosticRow[]; deny(): void; canStart: boolean};
 
 function useObservedCheck({draft, ready, deny}: Inputs) {
-  const [state, change] = useState(pendingCheck);
-  const [restricted, restrict] = useState(false);
+  const [state, setState] = useState(pendingCheck);
+  const [restricted, setRestricted] = useState(false);
   const [run] = useState(() => {
     const {version, baselineToken} = draft.view.head;
     const source = {formId:draft.formId, observed:{version, baselineToken, scope:draft.scope}};
-    return new CheckRun(source, {change,
-      stale:() => {restrict(true); change({...pendingCheck, error:"The draft changed. Reopen the designer to review the current draft."});},
+    return new CheckRun(source, {change: setState,
+      stale:() => {setRestricted(true); setState({...pendingCheck, error:"The draft changed. Reopen the designer to review the current draft."});},
       denied:error => {
         if (!accessInterruption(error)) return false;
         deny();
@@ -72,7 +72,7 @@ function serverRow(row: ServerRow, jumpTo: QuestionLink): DiagnosticRow {
   return {label:row.label, kind:"Publish check", status:row.status, detail, variant:badge(row), findings};
 }
 
-function ObservedDiagnostics(inputs: Inputs) {
+function ObservedDiagnostics(inputs: Readonly<Inputs>) {
   const {draft, ready} = inputs;
   const {state, restricted, refresh} = useObservedCheck(inputs);
   const jumpTo = useQuestionLink(draft);
@@ -80,7 +80,7 @@ function ObservedDiagnostics(inputs: Inputs) {
   const online = navigator.onLine;
   return <div className="space-y-3">
     <div className="flex items-center justify-between gap-2">
-      <p role="status">{summary(rows)}</p>
+      <output className="block">{summary(rows)}</output>
       {inputs.canStart && !restricted && <Button variant="outline" disabled={!ready || !online || state.status === "checking"}
         title={online ? undefined : "Reconnect to run the publish checks"} onClick={refresh}>Review again</Button>}
     </div>
@@ -95,13 +95,13 @@ function pendingHint(online: boolean, canPublish: boolean) {
   return canPublish ? "They run when you publish, or press Review again." : "A publisher can run these checks.";
 }
 
-export function PublicationDiagnostics({rows}: {rows: DiagnosticRow[]}) {
+export function PublicationDiagnostics({rows}: Readonly<{rows: DiagnosticRow[]}>) {
   const draft = useEditorDraft();
   if (!draft) return null;
   return <EditorChecks key={JSON.stringify([draft.scope,draft.canPublish])} draft={draft} rows={rows}/>;
 }
 
-function EditorChecks({draft, rows}: Pick<Inputs,"draft" | "rows">) {
+function EditorChecks({draft, rows}: Readonly<Pick<Inputs,"draft" | "rows">>) {
   const designer = useSurveyDesigner();
   const [denied, setDenied] = useState(false);
   const router = useRouter();

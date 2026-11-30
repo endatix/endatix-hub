@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useEditorDraft } from "../../edit-draft/draft-editor-context";
 import { readEditorStatus } from "../../publish-form/publication.action";
 import { Result } from "@/lib/result";
@@ -12,16 +12,17 @@ function observeResult(result: Awaited<ReturnType<typeof readEditorStatus>>, key
 const HeaderStatus = createContext<{observation?: Observation; refresh(): void}>({refresh() {}});
 export const useHeaderStatus = () => useContext(HeaderStatus);
 
-export function HeaderStatusProvider({children}: {children: ReactNode}) {
+export function HeaderStatusProvider({children}: Readonly<{children: ReactNode}>) {
   const draft = useEditorDraft();
   if (!draft) return children;
   return <DraftHeaderStatus draft={draft}>{children}</DraftHeaderStatus>;
 }
 
-export function DraftHeaderStatus({draft, children}: {draft: HeaderDraft; children: ReactNode}) {
+export function DraftHeaderStatus({draft, children}: Readonly<{draft: HeaderDraft; children: ReactNode}>) {
   const {attention, refresh} = useRefresh();
   const observation = useObservation(draft, attention);
-  return <HeaderStatus.Provider value={{observation, refresh}}>{children}</HeaderStatus.Provider>;
+  const value = useMemo(() => ({observation, refresh}), [observation, refresh]);
+  return <HeaderStatus.Provider value={value}>{children}</HeaderStatus.Provider>;
 }
 
 function useObservation(draft: HeaderDraft, attention: number) {

@@ -43,7 +43,7 @@ interface FormDesignerContentProps extends Omit<
   formSaveHandlerRef: React.RefObject<(() => Promise<void>) | null>;
 }
 
-function DraftEditingSurface({children}: {children: React.ReactNode}) {
+function DraftEditingSurface({children}: Readonly<{children: React.ReactNode}>) {
   const paused = useEditorDraft()?.view.status === "conflict";
   return <div inert={paused} className="contents">{children}</div>;
 }
@@ -125,7 +125,7 @@ function useEditorContent(props: Omit<FormDesignerWrapperProps, "source">) {
   return { editor, themeModified };
 }
 
-function ScopedFormDesigner({source: refreshed, ...props}: FormDesignerWrapperProps) {
+function ScopedFormDesigner({source: refreshed, ...props}: Readonly<FormDesignerWrapperProps>) {
   const [source] = useState(refreshed);
   const { editor, themeModified } = useEditorContent(props);
   return (
@@ -146,6 +146,6 @@ function ScopedFormDesigner({source: refreshed, ...props}: FormDesignerWrapperPr
   );
 }
 
-export default function FormDesignerWrapper(props: FormDesignerWrapperProps) {
+export default function FormDesignerWrapper(props: Readonly<FormDesignerWrapperProps>) {
   return <EditorComposerProvider key={props.source.scope}><ScopedFormDesigner {...props} /></EditorComposerProvider>;
 }

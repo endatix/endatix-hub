@@ -17,7 +17,7 @@ export function clientCheck(label: string, detail: string, needsReview: boolean)
   return {label, detail, status:needsReview ? "Needs review" : "Checked", variant:needsReview ? "warning" : "success"};
 }
 
-function StatusRow({row}: {row: DiagnosticRow}) {
+function StatusRow({row}: Readonly<{row: DiagnosticRow}>) {
   return <div className="flex flex-wrap items-center justify-between gap-2 py-2">
     <dt className="font-medium">{row.label} {row.kind && <Badge variant="outline">{row.kind}</Badge>}</dt>
     <dd className="flex flex-wrap items-center gap-2 text-muted-foreground">
@@ -27,7 +27,7 @@ function StatusRow({row}: {row: DiagnosticRow}) {
   </div>;
 }
 
-export function AllChecks({rows}: {rows: DiagnosticRow[]}) {
+export function AllChecks({rows}: Readonly<{rows: DiagnosticRow[]}>) {
   const [open, setOpen] = useState(true);
   return <section className="rounded-lg border bg-card p-4">
     <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 text-left">

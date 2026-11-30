@@ -89,7 +89,7 @@ function usePublishControl(draft: Draft, presets: Props["presets"], dirty:boolea
   return {snapshot, setSnapshot, busy, open, prepare};
 }
 
-function AccessNotice({interruption, draft, done}:{interruption:PublicationInterruption; draft:Draft; done():void}) {
+function AccessNotice({interruption, draft, done}:Readonly<{interruption:PublicationInterruption; draft:Draft; done():void}>) {
   const [open, setOpen] = useState(true);
   const {publicationId, reason, message} = interruption;
   return <><Button variant="outline" onClick={() => setOpen(true)}>Publication interrupted</Button>
@@ -102,14 +102,14 @@ function AccessNotice({interruption, draft, done}:{interruption:PublicationInter
 }
 
 function useParkedQuestion(draft:Draft, snapshot?: Snapshot) {
-  const [parked, park] = useState(false);
+  const [parked, setParked] = useState(false);
   const pending = useRef<() => void>(undefined);
   const note = useRef("");
   const link = useQuestionLink(draft);
   const current = () => !!snapshot && draft.controller.revision === snapshot.revision && sameObservation(draft.controller.savedHead,snapshot.head);
   const jumpTo: QuestionLink = finding => {
     const reveal = current() && link(finding);
-    if (reveal) return () => {if (current()) {pending.current = reveal; park(true);}};
+    if (reveal) return () => {if (current()) {pending.current = reveal; setParked(true);}};
   };
   const finishJump = (reviewNote: string) => {
     const reveal = pending.current;
@@ -117,7 +117,7 @@ function useParkedQuestion(draft:Draft, snapshot?: Snapshot) {
     if (reveal) {note.current = reviewNote; reveal();}
     return !!reveal;
   };
-  return {parked,park,current,jumpTo,finishJump,note};
+  return {parked,park: setParked,current,jumpTo,finishJump,note};
 }
 
 function useParkedSheet(draft:Draft,control:ReturnType<typeof usePublishControl>,reason:string) {
@@ -135,7 +135,7 @@ function useParkedSheet(draft:Draft,control:ReturnType<typeof usePublishControl>
   return {...navigation,close,back,...recovery};
 }
 
-function ReturnProblem({navigation,busy}:{navigation:ReturnType<typeof useParkedSheet>;busy:boolean}) {
+function ReturnProblem({navigation,busy}:Readonly<{navigation:ReturnType<typeof useParkedSheet>;busy:boolean}>) {
   const problem = navigation.problem;
   if (!problem) return null;
   return <Dialog open onOpenChange={open=>{if(!open)navigation.dismissProblem();}}>
@@ -146,9 +146,9 @@ function ReturnProblem({navigation,busy}:{navigation:ReturnType<typeof useParked
         <Button disabled={busy} onClick={()=>void navigation.resumeReview(problem.note)}>Retry review</Button></DialogFooter>
     </DialogContent></Dialog>;
 }
-function FirstOrNormalTrigger({formId,draft,control,trigger}: {
+function FirstOrNormalTrigger({formId,draft,control,trigger}: Readonly<{
   formId:string; draft:Draft; control:ReturnType<typeof usePublishControl>; trigger:TriggerProps;
-}) {
+}>) {
   const receipt = useFirstPublicationReceipt();
   if (!receipt) return <PublishTrigger {...trigger}/>;
   async function refresh() {
@@ -165,7 +165,7 @@ function FirstOrNormalTrigger({formId,draft,control,trigger}: {
 function usePublishedNotice(formId: string) {
   const router = useRouter();
   return (label:string) => {
-    toast.success({title:<span role="status">{label}</span>,action:{label:"View",onClick:()=>router.push(formRoutes.overview(formId))}});
+    toast.success({title:<output>{label}</output>,action:{label:"View",onClick:()=>router.push(formRoutes.overview(formId))}});
   };
 }
 
@@ -176,13 +176,13 @@ function triggerReason(control: ReturnType<typeof usePublishControl>, parked: bo
 }
 
 function useAccessInterruption() {
-  const [interruption, interrupt] = useState<PublicationInterruption>();
+  const [interruption, setInterruption] = useState<PublicationInterruption>();
   const router = useRouter();
   function interrupted(reason: PublicationInterruption) {
-    interrupt(reason);
+    setInterruption(reason);
     if (reason.reason === "forbidden") router.refresh();
   }
-  return {interruption, interrupted,clear:()=>interrupt(undefined)};
+  return {interruption, interrupted,clear:()=>setInterruption(undefined)};
 }
 
 function PublishControl({draft,...props}: Props & {draft:Draft}) {
@@ -204,7 +204,7 @@ function PublishControl({draft,...props}: Props & {draft:Draft}) {
   </>;
 }
 
-export function PublishForm(props: Props) {
+export function PublishForm(props: Readonly<Props>) {
   const draft = useEditorDraft();
   const receipt = useFirstPublicationReceipt();
   const inaccessibleReceipt = !!receipt && !draft?.canPublish;

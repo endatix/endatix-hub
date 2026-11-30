@@ -32,7 +32,10 @@ const rules: DiagnosticRule[] = [
   { metric:"totalQuestions", above:100, title:"High Question Count", severity:"info",
     describe:s => `The form contains ${formatNumber(s.totalQuestions)} questions. Consider splitting it into multiple pages or forms if possible.` },
   { metric:"embeddedImagesCount", above:5, title:"Embedded Images Detected", severity:"warning",
-    describe:s => `Found ${formatNumber(s.embeddedImagesCount)} base64 embedded images${s.embeddedImagesSizeBytes > 0 ? ` (${formatSize(s.embeddedImagesSizeBytes)} total)` : ""}. Use external URLs if possible.` },
+    describe:s => {
+      const size = s.embeddedImagesSizeBytes > 0 ? ` (${formatSize(s.embeddedImagesSizeBytes)} total)` : "";
+      return `Found ${formatNumber(s.embeddedImagesCount)} base64 embedded images${size}. Use external URLs if possible.`;
+    } },
   { metric:"logicConditionsCount", above:50, title:"Complex Logic Found", severity:"warning",
     describe:s => `The form has ${formatNumber(s.logicConditionsCount)} logic conditions. This might affect client-side performance.` },
   { metric:"fileUploadWithoutBlobCount", above:0, title:"File Upload without Blob Storage", severity:"critical",

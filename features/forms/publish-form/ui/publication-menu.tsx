@@ -11,7 +11,7 @@ import { reviewedDiscard } from "../status-observation";
 import { useReviewConflict } from "../../edit-draft/conflict-review";
 
 interface ItemProps { name: string; reason?: string; select?: () => void; destructive?: boolean }
-function ActionItem({name, reason, select, destructive}: ItemProps) {
+function ActionItem({name, reason, select, destructive}: Readonly<ItemProps>) {
   return <DropdownMenuItem aria-disabled={!select || !!reason} className="aria-disabled:text-muted-foreground" variant={destructive ? "destructive" : "default"}
     onSelect={event => { if (!select || reason) event.preventDefault(); else select(); }}>
     <span>{name}{reason && <small className="block text-muted-foreground">{reason}</small>}</span>
@@ -50,7 +50,7 @@ function useDiscardReview(draft: HeaderDraft, pendingTheme?: boolean) {
   return {review, select, reason, dirty: !!local, close: () => setReview(undefined)};
 }
 
-export function PublicationMenu({draft, publish, reason, pendingTheme, splitVariant}: Props) {
+export function PublicationMenu({draft, publish, reason, pendingTheme, splitVariant}: Readonly<Props>) {
   const [view, setView] = useState(false);
   const discard = useDiscardReview(draft, pendingTheme);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -84,7 +84,7 @@ function useActionsMenu() {
   return {open, toggle, review, reviewing};
 }
 
-function ViewItem({reason, open}: {reason: string; open(): void}) {
+function ViewItem({reason, open}: Readonly<{reason: string; open(): void}>) {
   return <DropdownMenuItem ref={focusItem} className="aria-disabled:text-muted-foreground" aria-disabled={!!reason}
     onSelect={event => {if (reason) event.preventDefault(); else open();}}>
     <span>View changes{reason && <small className="block text-muted-foreground">{reason}</small>}</span></DropdownMenuItem>;

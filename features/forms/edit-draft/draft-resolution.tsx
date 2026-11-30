@@ -60,9 +60,9 @@ function useResolution(props: Props) {
   return request;
 }
 
-function ResolutionActions({controller, conflict, action}: {
+function ResolutionActions({controller, conflict, action}: Readonly<{
   controller: DraftAutosave; conflict: boolean; action: ReturnType<typeof useResolution>;
-}) {
+}>) {
   const download = () => downloadText(controller.rawText ?? controller.localDocument, "local-form-draft.json", "application/json");
   if (conflict && !controller.hasLocalWork) return <DialogFooter>
     <Button disabled={action.busy} onClick={()=>void action.choose(false)}>Load latest draft</Button>
@@ -78,7 +78,7 @@ function ResolutionActions({controller, conflict, action}: {
   </DialogFooter>;
 }
 
-function ResolutionDetails({view, controller}: Props) {
+function ResolutionDetails({view, controller}: Readonly<Pick<Props, "view" | "controller">>) {
   const conflict = view.status === "conflict";
   const saver = view.head.lastModifiedBy?.userId;
   if (conflict && !controller.hasLocalWork) return <>
@@ -94,7 +94,7 @@ function ResolutionDetails({view, controller}: Props) {
   </>;
 }
 
-export function DraftResolution(props: Props) {
+export function DraftResolution(props: Readonly<Props>) {
   const action = useResolution(props);
   const conflict = props.view.status === "conflict";
   if (!conflict && props.view.status !== "recovery") return null;
@@ -104,7 +104,7 @@ export function DraftResolution(props: Props) {
       const trigger = document.getElementById(`draft-actions-${props.formId}`);
       if (trigger) { event.preventDefault(); trigger.focus(); }
     }}>
-      <ResolutionDetails {...props}/>
+      <ResolutionDetails view={props.view} controller={props.controller}/>
       {action.error && <p role="alert">{action.error}</p>}
       <ResolutionActions controller={props.controller} action={action} conflict={conflict}/>
     </DialogContent>

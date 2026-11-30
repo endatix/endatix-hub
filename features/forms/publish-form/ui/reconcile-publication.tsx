@@ -34,11 +34,11 @@ function useHeadReconciliation(draft:RecoveryDraft) {
   }
   return {message,busy,verified,refresh};
 }
-export function ReconcilePublication({draft,done}:{draft:RecoveryDraft;done():void}) {
+export function ReconcilePublication({draft,done}:Readonly<{draft:RecoveryDraft;done():void}>) {
   const {message,busy,verified,refresh}=useHeadReconciliation(draft);
   return <div className="space-y-2 px-4 text-sm">
     <p>Check the current draft before returning to the designer. This does not submit a publication.</p>
-    {message && <p role="status">{message}</p>}
+    {message && <output className="block">{message}</output>}
     <Button variant="outline" disabled={busy} onClick={()=>void refresh()}>{busy?"Checking…":"Check current draft"}</Button>
     {verified && <Button onClick={done}>Return to designer</Button>}
   </div>;

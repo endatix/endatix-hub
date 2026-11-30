@@ -8,13 +8,13 @@ import { PublicationMenu } from "./publication-menu";
 
 export interface TriggerProps { draft: HeaderDraft; reason: string; open(): void; pendingTheme?: boolean }
 
-function PublishLabel({head, count}: HeaderDraft["view"]) {
+function PublishLabel({head, count}: Readonly<HeaderDraft["view"]>) {
   if (head.activeNumber == null) return <>Publish</>;
   if (head.hasUnpublishedChanges || count) return <>Publish <span aria-hidden className="size-[7px] rounded-full bg-primary-foreground/85 ring-2 ring-primary-foreground/25"/></>;
   return <><Check aria-hidden className="size-[15px] text-success"/>Published · v{head.activeNumber}</>;
 }
 
-export function PublishTrigger({draft, reason, open, pendingTheme}: TriggerProps) {
+export function PublishTrigger({draft, reason, open, pendingTheme}: Readonly<TriggerProps>) {
   const id = useId();
   const {observation, refresh} = useHeaderStatus();
   const {head, count} = draft.view;

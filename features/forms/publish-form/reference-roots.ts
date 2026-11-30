@@ -33,6 +33,13 @@ function isDeclaration(name:string, collection:string) {
 
 type Occurrence = { path:string; name:string; root:string };
 
+function trimRoot(root: string) {
+  // Match .NET whitespace: unlike String.trim(), this includes NEL and excludes BOM.
+  let end = root.length;
+  while (end > 0 && /\p{White_Space}/u.test(root[end - 1])) end--;
+  return root.slice(0, end).replace(/^\p{White_Space}+/u, "");
+}
+
 class ReferenceRoots {
   private readonly known: Set<string>;
   private readonly references = new Map<string,{root:string;count:number}>();
@@ -43,7 +50,7 @@ class ReferenceRoots {
   }
 
   private readonly count = (at:Occurrence) => {
-    const root = lowerInvariant(at.root.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, ""));
+    const root = lowerInvariant(trimRoot(at.root));
     const key = ordinalKey(root);
     const prior = this.references.get(key);
     if (prior) prior.count++;

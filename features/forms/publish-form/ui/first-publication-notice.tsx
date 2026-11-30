@@ -60,7 +60,7 @@ function settled(next: FirstPublication) {
   window.history.replaceState(null, "", url);
 }
 
-export function FirstPublicationNotice(props: Props) {
+export function FirstPublicationNotice(props: Readonly<Props>) {
   const [visible,setVisible] = useState(true);
   const { created, savedVersion, disabled, review } = props;
   const { status, retry } = useFirstPublicationStatus(props);
