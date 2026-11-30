@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash, randomUUID, X509Certificate } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { request } from "node:https";
 import { createInterface } from "node:readline";
 import { once } from "node:events";
+import { generate } from "selfsigned";
 
 const sha = input => createHash("sha256").update(input).digest("hex");
 const endpoint = "/api/internal/draft-reviews/evaluate";
@@ -18,15 +19,24 @@ function input(ops, baseJson = JSON.stringify(form)) {
     baseJson, operationsJson, baseDigest: sha(baseJson), operationsDigest: sha(operationsJson) };
 }
 
-function certificates(dir) {
-  const openssl = (...args) => execFileSync("openssl", args, { cwd: dir, stdio: "ignore" });
-  openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=synthetic-ca",
-    "-keyout", "ca.key", "-out", "ca.pem", "-addext", "basicConstraints=critical,CA:TRUE");
+async function certificates(dir) {
+  const commonName = value => [{ name: "commonName", value }];
+  const options = { algorithm: "sha256", notAfterDate: new Date(Date.now() + 86_400_000) };
+  const issuer = await generate(commonName("synthetic-ca"), {
+    ...options, extensions: [{ name: "basicConstraints", cA: true, critical: true }],
+  });
+  writeFileSync(join(dir, "ca.pem"), issuer.cert);
   for (const name of ["server", "client", "other"]) {
-    writeFileSync(join(dir, `${name}.ext`), `basicConstraints=CA:FALSE\nextendedKeyUsage=${name === "server" ? "serverAuth" : "clientAuth"}\nsubjectAltName=IP:127.0.0.1\n`);
-    openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", `/CN=${name}`, "-keyout", `${name}.key`, "-out", `${name}.csr`);
-    openssl("x509", "-req", "-in", `${name}.csr`, "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial",
-      "-out", `${name}.pem`, "-days", "1", "-extfile", `${name}.ext`);
+    const leaf = await generate(commonName(name), {
+      ...options, ca: { key: issuer.private, cert: issuer.cert },
+      extensions: [
+        { name: "basicConstraints", cA: false },
+        { name: "extKeyUsage", serverAuth: name === "server", clientAuth: name !== "server" },
+        { name: "subjectAltName", altNames: [{ type: 7, ip: "127.0.0.1" }] },
+      ],
+    });
+    writeFileSync(join(dir, `${name}.pem`), leaf.cert);
+    writeFileSync(join(dir, `${name}.key`), leaf.private, { mode: 0o600 });
   }
 }
 
@@ -51,7 +61,7 @@ test("paired artifact evaluates exact inputs over mutual TLS without a user cred
   const digest = sha(readFileSync(file));
   const dir = mkdtempSync(join(tmpdir(), "review-pair-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  certificates(dir);
+  await certificates(dir);
   const cert = new X509Certificate(readFileSync(join(dir, "client.pem")));
   const proc = spawn(process.execPath, [file], { env: {
     DRAFT_EVALUATOR_DIGEST: digest, DRAFT_EVALUATOR_PORT: "0", DRAFT_EVALUATOR_CLIENT_SHA256: sha(cert.raw),

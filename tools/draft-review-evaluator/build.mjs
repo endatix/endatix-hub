@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { extract } from "tar";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +18,13 @@ if (survey.version !== "3.2.5") throw new Error("The evaluator requires survey-c
 const tmp = await mkdtemp(join(root, "node_modules/.review-build-"));
 try {
   // Extract the same bytes that were verified; never resolve "latest" or fetch at startup.
-  execFileSync("tar", ["-xz", "-C", tmp, "-f", "-"], { input: bytes });
+  await extract({
+    input: bytes,
+    cwd: tmp,
+    strict: true,
+    filter: (path, entry) => entry.type === "File" &&
+      /^package\/(?:LICENSE|package\.json|dist\/[a-z-]+\.js)$/.test(path),
+  });
   const result = await build({
     entryPoints: [join(root, "tools/draft-review-evaluator/server.mjs")],
     alias: { "@endatix/form-tools": join(tmp, "package/dist/index.js") },

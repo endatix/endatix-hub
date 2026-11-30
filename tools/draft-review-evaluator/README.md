@@ -6,7 +6,7 @@ The evaluator is a separate Node process. It has a fixed mutual-TLS endpoint, `P
 
 1. In the public `endatix/endatix` checkout at `3cc24240406c638b12bb3d925861a0921ea8297e`, run `pnpm install --frozen-lockfile` and `pnpm --filter @endatix/form-tools build`. From `packages/form-tools`, run `pnpm pack --pack-destination <output-directory>`.
 2. In the Hub checkout, install the frozen workspace lockfile. Run `node tools/draft-review-evaluator/build.mjs <path-to-endatix-form-tools-0.0.0.tgz> <output-directory>/evaluator.cjs`. Run and deploy on a supported Node 22 or 24 runtime. Keep the license beside the executable. The builder checks the tarball's SHA-256 and the installed `survey-core` version before bundling both. The embedded SurveyJS library includes its upstream MIT notice.
-3. Record the printed `evaluatorDigest` and `surveyCoreVersion` on both sides. Configure the API's evaluator digest with the **executable digest**, not the tarball digest or npm package version. Test the built artifact with `DRAFT_EVALUATOR_ARTIFACT=<output-directory>/evaluator.cjs node --test tools/draft-review-evaluator/test/pair.test.mjs` (OpenSSL CLI required).
+3. Record the printed `evaluatorDigest` and `surveyCoreVersion` on both sides. Configure the API's evaluator digest with the **executable digest**, not the tarball digest or npm package version. Test the built artifact with `DRAFT_EVALUATOR_ARTIFACT=<output-directory>/evaluator.cjs node --test tools/draft-review-evaluator/test/pair.test.mjs`. The test generates its own temporary CA and peer certificates.
 
 | Evaluator setting | Value |
 | --- | --- |
