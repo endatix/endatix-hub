@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/core";
-import { Bold, Italic, Underline, Strikethrough, ImagePlus, RotateCcw, Baseline, Highlighter } from "lucide-react";
+import { Bold, Italic, Underline, Strikethrough, ImagePlus, RotateCcw, Palette, Highlighter } from "lucide-react";
 
 const marks = [
   { name: "bold", label: "Bold", Icon: Bold },
@@ -49,7 +49,7 @@ function ColorControl({ formats, apply, name }: Formatting & { name: "color" | "
   const label = name === "color" ? "Text color" : "Highlight";
   const defaultColor = name === "color" ? "#000000" : "#ffffff";
   const value = formats[name];
-  const Icon = name === "color" ? Baseline : Highlighter;
+  const Icon = name === "color" ? Palette : Highlighter;
   return <span role="group" aria-label={label}>
     <label className="rich-text-color" title={label}><Icon size={15} aria-hidden />
       <input type="color" aria-label={label}
@@ -80,7 +80,7 @@ type ToolbarProps = { editor: Editor; id: string; upload: Upload; openSettings?:
 
 export function FormattingToolbar({ editor, id, upload, openSettings }: Readonly<ToolbarProps>) {
   const formatting = useFormatting(editor);
-  return <div id={id} className="rich-text-formatting-commands">
+  return <div id={id} role="toolbar" aria-label="Text formatting" className="rich-text-formatting">
     <MarkButtons {...formatting} />
     <ColorControl {...formatting} name="color" />
     <ColorControl {...formatting} name="background" />

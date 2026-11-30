@@ -113,3 +113,20 @@ it("formats the last character selected before tabbing directly to the toolbar",
   // Assert
   expect(editor.getHTML()).toBe("<p><strong>Follow</strong> the trail</p>");
 });
+
+it("keeps the same Formatting options toggle in place while the toolbar is open", () => {
+  // Arrange
+  render(<RichTextField value="Notes" />);
+  const toggle = screen.getByRole("button", { name: "Formatting options" });
+
+  // Act
+  fireEvent.click(toggle);
+
+  // Assert
+  expect(screen.getByRole("button", { name: "Formatting options" })).toBe(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByRole("toolbar", { name: "Text formatting" }).contains(toggle)).toBe(false);
+  fireEvent.click(toggle);
+  expect(screen.queryByRole("toolbar")).toBeNull();
+  expect(screen.getByRole("button", { name: "Formatting options" })).toBe(toggle);
+});
