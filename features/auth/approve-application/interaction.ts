@@ -53,13 +53,18 @@ export function readChoice(form: FormData): Choice | null {
   return { decision: decision[0], renewal: renewal.length === 1, products: productScope, code: code[0] };
 }
 
+function validUserCode(view: Interaction, choice: Choice) {
+  if (view.flow === "browser") return choice.code === undefined;
+  return choice.decision === "deny" || normalizeUserCode(choice.code) === normalizeUserCode(view.userCode);
+}
+
 export function approvedScopes(view: Interaction, choice: Choice): ConsentScope[] | null {
+  if (!validUserCode(view, choice)) return null;
   const selected: ConsentScope[] = [...(choice.products ?? [])];
   if (choice.renewal) selected.push("offline_access");
   const membership = new Set(selected);
   if (membership.size !== selected.length || selected.some(scope => !view.requestedScopes.includes(scope))) return null;
   if (choice.decision === "deny") return [];
   if (choice.decision !== "allow") return null;
-  if (view.flow === "device" && normalizeUserCode(choice.code) !== normalizeUserCode(view.userCode)) return null;
   return view.requestedScopes.filter(scope => membership.has(scope));
 }

@@ -9,6 +9,7 @@ import { decide, inspect, lookupDevice } from "../interaction.server";
 import { Result } from "@/lib/result";
 import { readChoice } from "../interaction";
 import granular from "./fixtures/product-consent.json";
+import * as pairing from "../pairing.server";
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), headers: vi.fn() }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
@@ -229,6 +230,44 @@ it("looks up a device user code in the request body without deciding", async () 
   const lookup = fetch.mock.calls.find(([url]) => url.endsWith("/device/inspect"));
   expect(JSON.parse(String(lookup?.[1].body))).toEqual({ userCode: "ABCD1234" });
   expect(fetch.mock.calls.some(([url]) => url.endsWith("/decision"))).toBe(false);
+});
+
+describe.each(["allow", "deny"])("browser %s", decision => {
+  it.each(["", "ABCD-2345"])("rejects a posted device code (%s) before signing or posting", async code => {
+    // Arrange
+    const fetch = serve(view, decision);
+    const display = await inspect(id);
+    const sign = vi.spyOn(pairing, "signDecision");
+    const form = new FormData();
+    form.set("decision", decision);
+    form.set("code", code);
+
+    // Act
+    const result = await decide(display!, readChoice(form)!);
+
+    // Assert
+    expect(Result.isError(result)).toBe(true);
+    expect(sign).not.toHaveBeenCalled();
+    expect(fetch.mock.calls.some(([url]) => url.endsWith("/decision"))).toBe(false);
+  });
+});
+
+it.each([undefined, "", "WXYZ-9999"])("records device denial without a matching code (%s)", async code => {
+  // Arrange
+  const device = { ...view, flow: "device", userCode: "ABCD-2345" };
+  const ack = { interactionId: id, binding, flow: "device", decision: "deny" };
+  const fetch = serve(device, "deny", ack);
+  const display = await inspect(id);
+  const form = new FormData();
+  form.set("decision", "deny");
+  if (code !== undefined) form.set("code", code);
+
+  // Act
+  const result = await decide(display!, readChoice(form)!);
+
+  // Assert
+  expect(result).toEqual(Result.success({}));
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)![1].body))).toEqual({ binding, decision: "deny", approvedScopes: [] });
 });
 
 it("rejects non-ASCII device codes before case folding or lookup", async () => {

@@ -17,8 +17,9 @@ export const permissionCopy: Record<ProductScope, { label: string; description: 
     description: "Read a draft, compare it with its published form, and check the draft. Does not edit or publish.",
   },
   "submissions:read": {
-    label: "Read submission lists and counts",
-    description: "See submissions listed for a form and their counts. Does not open individual submission details.",
+    // ListByFormId uses SubmissionMapper.MapFromDto, so the list itself contains answers and submitter data.
+    label: "Read submission answers and submitter information",
+    description: "Read submitted answers and counts, plus submission metadata, status and timestamps. When available, see who submitted each response, their identifiers and saved profile information.",
   },
   "submissions:write": {
     label: "Change submission status",

@@ -46,6 +46,19 @@ it("device entry offers lookup only", () => {
   expect(submit).not.toHaveBeenCalled();
 });
 
+it.each([undefined, "ABCD-2345"])("discloses what the submission list returns before consent (device code: %s)", userCode => {
+  // Arrange & Act
+  render(<ConsentForm submit={vi.fn()} requestedScopes={["submissions:read"]} userCode={userCode} />);
+
+  // Assert: ListByFormId uses SubmissionMapper.MapFromDto, including JsonData,
+  // Metadata and, where recorded, SubmittedBy, submitter identifiers and SubmitterProfile.
+  const permission = screen.getByRole<HTMLInputElement>("checkbox", {
+    name: "Read submission answers and submitter information",
+    description: /submitted answers.*counts.*metadata.*who submitted.*identifiers.*profile/i,
+  });
+  expect(permission.checked).toBe(false);
+});
+
 it("shows only the requested product permissions with their consequences, all unchecked", async () => {
   // Arrange
   const submit = vi.fn().mockResolvedValue(Result.success({ message: "Recorded" }));
