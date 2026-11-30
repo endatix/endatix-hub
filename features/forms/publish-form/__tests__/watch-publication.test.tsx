@@ -97,7 +97,7 @@ it("drops both stored and in-memory consent when the editor or draft changes",as
   expect(hook.result.current.remembered).toContain(key);
   for (const editor of [{...original,scope:"another-account"},{...original,head:{...head,version:"8"}}]) {
     hook.rerender({editor});
-    expect(hook.result.current.remembered ?? []).not.toContain(key);
+    expect(hook.result.current.remembered).toEqual([]);
   }
   hook.unmount();
   expect(actions.startPublication).not.toHaveBeenCalled();
@@ -229,7 +229,7 @@ it.each([{prior:[]}, {prior:["lint:reference/unknown:role"]}, {prior:["reference
   vi.mocked(actions.startPublication).mockResolvedValue({result:Result.success(completed),stale:undefined});
   const first = await openRun(editor);
   expect(first.result.current.step).toBe("sheet");
-  expect(first.result.current.remembered ?? []).not.toContain("reference/unknown:role");
+  expect(first.result.current.remembered).toEqual([]);
   act(() => first.result.current.acknowledge(groupFindings(first.result.current.findings)[0],true));
 
   expect(first.result.current.step).toBe("sheet");
@@ -254,7 +254,7 @@ it("does not pre-ack a newly required server root; merges the refused finding be
   expect(actions.startPublication).toHaveBeenLastCalledWith("16",expect.objectContaining({version:"7",scope:"editor-scope"}),expect.objectContaining({acknowledgedFindings:[]}));
   await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
   expect(result.current.findings).toEqual([server]);
-  expect(result.current.remembered ?? []).not.toContain(server.key);
+  expect(result.current.remembered).toEqual([]);
   await act(() => result.current.publish());
   expect(result.current.step).toBe("sheet");
   act(() => result.current.acknowledge(groupFindings(result.current.findings)[0],true));
