@@ -86,6 +86,23 @@ describe("shouldDrop", () => {
 });
 
 describe("FilteringSpanProcessor", () => {
+  it("removes the OAuth decision assertion and device code from retained spans and events", () => {
+    // Arrange
+    const kept = span({
+      kind: SpanKind.CLIENT,
+      attributes: { "http.request.header.endatix_oauth_consent": ["fixture-proof"], "http.response.status_code": 200 },
+      events: [{ name: "device lookup", attributes: { userCode: "ABCD-2345" } }],
+    });
+
+    // Act
+    new FilteringSpanProcessor().onEnd(kept);
+
+    // Assert
+    expect(kept.attributes).toEqual({ "http.request.header.endatix_oauth_consent": "[redacted]", "http.response.status_code": 200 });
+    expect(kept.events[0].attributes?.userCode).toBe("[redacted]");
+    expect(kept.traceFlagsRef.traceFlags).toBe(TraceFlags.SAMPLED);
+  });
+
   it("clears the sampled flag on dropped spans", () => {
     // Arrange
     const processor = new FilteringSpanProcessor();

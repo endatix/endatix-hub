@@ -221,3 +221,33 @@ it("never repeats a decision after its acknowledgement is lost", async () => {
   expect(result).toEqual(Result.error("The decision could not be verified. Check the application before starting again."));
   expect(fetch.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "GET", "POST"]);
 });
+
+it("stops before signing when the account authorization expires after display", async () => {
+  // Arrange
+  const fetch = serve();
+  const displayed = await inspect(id);
+  expect(displayed).toEqual({ view, person });
+  fetch.mockClear().mockResolvedValueOnce(Response.json({
+    userId: "7", localUserId: "7", tenantId: "8", expiresAt: "2000-01-01T00:00:00Z",
+  }));
+
+  // Act
+  const result = await decide(displayed!, { decision: "allow", renewal: true });
+
+  // Assert
+  expect(Result.isError(result)).toBe(true);
+  expect(fetch.mock.calls.map(([url, init]) => [url, init.method])).toEqual([[`${api}/auth/me`, "GET"]]);
+});
+
+it("does not resume a browser from a device decision receipt", async () => {
+  // Arrange
+  const device = { ...view, flow: "device" as const, userCode: "ABCD-2345" };
+  const fetch = serve(device, "deny", { interactionId: id, binding, flow: "device", decision: "deny", resumeHandle: "r".repeat(43) });
+
+  // Act
+  const result = await decide({ view: device, person }, { decision: "deny", renewal: true });
+
+  // Assert
+  expect(result).toEqual(Result.error("The decision could not be verified. Check the application before starting again."));
+  expect(fetch.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "GET", "POST"]);
+});
