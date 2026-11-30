@@ -2,11 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { Result } from "@/lib/result";
 import { ConsentForm, DeviceLookup } from "../consent-form";
+import { readChoice } from "../interaction";
 
 it("renders unapproved renewal and submits only the person's explicit allow", async () => {
   // Arrange
   const submit = vi.fn().mockResolvedValue(Result.success({ message: "Recorded" }));
-  render(<ConsentForm submit={submit} renewal />);
+  render(<ConsentForm submit={submit} requestedScopes={["offline_access"]} />);
   expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(false);
   expect(submit).not.toHaveBeenCalled();
 
@@ -22,7 +23,7 @@ it("renders unapproved renewal and submits only the person's explicit allow", as
 it("allows denial without supplying a matching device code", async () => {
   // Arrange
   const submit = vi.fn().mockResolvedValue(Result.success({ message: "Denied" }));
-  render(<ConsentForm submit={submit} renewal={false} userCode="ABCD-1234" />);
+  render(<ConsentForm submit={submit} requestedScopes={[]} userCode="ABCD-1234" />);
   expect(screen.getByText("ABCD-1234")).toBeTruthy();
   expect(screen.queryByRole("checkbox")).toBeNull();
 
@@ -43,4 +44,38 @@ it("device entry offers lookup only", () => {
   expect(screen.getByRole("button", { name: "Review sign-in request" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
   expect(submit).not.toHaveBeenCalled();
+});
+
+it("shows only the requested product permissions with their consequences, all unchecked", async () => {
+  // Arrange
+  const submit = vi.fn().mockResolvedValue(Result.success({ message: "Recorded" }));
+  render(<ConsentForm submit={submit} requestedScopes={["submissions:read", "webhooks:test", "offline_access"]} />);
+  const boxes = screen.getAllByRole<HTMLInputElement>("checkbox");
+
+  // Act
+  expect(boxes.map(box => [box.value, box.checked])).toEqual([
+    ["submissions:read", false], ["webhooks:test", false], ["yes", false],
+  ]);
+  expect(screen.getByText(/Each invocation can send another event/)).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Send test events"));
+  fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+
+  // Assert
+  expect((await screen.findByRole("status")).textContent).toBe("Recorded");
+  expect(readChoice(submit.mock.calls[0][0])).toMatchObject({ decision: "allow", products: ["webhooks:test"], renewal: false });
+});
+
+it("keeps webhook management independent of inspection and test sends", async () => {
+  // Arrange
+  const submit = vi.fn().mockResolvedValue(Result.success({ message: "Recorded" }));
+  render(<ConsentForm submit={submit} requestedScopes={["webhooks:read", "webhooks:manage", "webhooks:test"]} />);
+  expect(screen.getByText(/Does not authorize test sends or destination signing/)).toBeTruthy();
+
+  // Act
+  fireEvent.click(screen.getByLabelText("Change event subscriptions"));
+  fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+
+  // Assert
+  expect((await screen.findByRole("status")).textContent).toBe("Recorded");
+  expect(readChoice(submit.mock.calls[0][0])).toMatchObject({ decision: "allow", products: ["webhooks:manage"], renewal: false });
 });

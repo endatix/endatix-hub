@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { RETURN_URL_PARAM, SIGNIN_PATH } from "../infrastructure/auth-constants";
 import { ConsentForm, DeviceLookup } from "./consent-form";
 import { decide, inspect, lookupDevice } from "./interaction.server";
-import { handle, type ConsentOutcome, type Display } from "./interaction";
+import { handle, readChoice, type ConsentOutcome, type Display } from "./interaction";
 
 async function requireLogin(path: string) {
   const session = await auth();
@@ -12,15 +12,14 @@ async function requireLogin(path: string) {
 }
 
 async function recordChoice(display: Display, form: FormData): Promise<ResultType<ConsentOutcome>> {
-  const decision = form.get("decision");
-  if (decision !== "allow" && decision !== "deny") return Result.error("Choose Allow or Deny.");
-  const code = form.get("code");
-  const result = await decide(display, { decision, renewal: form.get("renewal") === "yes", code: typeof code === "string" ? code : undefined });
+  const choice = readChoice(form);
+  if (!choice) return Result.error("Choose Allow or Deny using the displayed permissions.");
+  const result = await decide(display, choice);
   if (Result.isError(result)) return result;
   // A server-action redirect to a same-host URL can fetch it on the server.
   // Only the browser may spend the validated handle with its correlation cookie.
   if (result.value.resume) return Result.success({ resume: result.value.resume });
-  const outcome = decision === "allow" ? "approved" : "denied";
+  const outcome = choice.decision === "allow" ? "approved" : "denied";
   return Result.success({ message: `Device sign-in ${outcome}. Return to your application.` });
 }
 
@@ -39,9 +38,8 @@ export async function ReviewApplication({ id }: Readonly<{ id: string }>) {
     <h1 className="text-2xl font-semibold">Sign in to {view.clientName}?</h1>
     <p>Application ID: <code>{view.clientId}</code></p>
     <p>Resource: <code className="break-all">{view.resource}</code></p>
-    <p>Allow this application to look up your account and organization. This does not grant access to forms or submissions.</p>
-    <p>Requested scopes: {view.requestedScopes.join(", ") || "None"}</p>
-    <ConsentForm key={view.binding} submit={submit} renewal={view.requestedScopes.includes("offline_access")} userCode={userCode} />
+    <p>Allow lets this application look up your account and organization. With no boxes checked, that is all it can do.</p>
+    <ConsentForm key={view.binding} submit={submit} requestedScopes={view.requestedScopes} userCode={userCode} />
   </>;
 }
 

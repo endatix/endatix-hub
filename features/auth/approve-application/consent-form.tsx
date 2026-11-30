@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Result, type ResultType } from "@/lib/result";
 import { normalizeUserCode, type ConsentOutcome } from "./interaction";
+import { permissionCopy, type ConsentScope } from "./scopes";
 
 type Submit<T = string> = (form: FormData) => Promise<ResultType<T>>;
 function useSubmission(submit: Submit) {
@@ -44,16 +45,33 @@ function useConsentSubmission(submit: Submit<ConsentOutcome>) {
   });
 }
 
-export function ConsentForm({ submit, renewal, userCode }: Readonly<{
-  submit: Submit<ConsentOutcome>; renewal: boolean; userCode?: string;
+function PermissionChoices({ scopes }: Readonly<{ scopes: ConsentScope[] }>) {
+  const products = scopes.filter(scope => scope !== "offline_access");
+  if (products.length === 0) return null;
+  return <fieldset className="space-y-3">
+    <legend>Choose which permissions to grant</legend>
+    <p>The application can use selected permissions only where your account already has access.</p>
+    {products.map(scope => <div key={scope}>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" name="productScope" value={scope} aria-describedby={`help-${scope}`} />
+        {permissionCopy[scope].label}
+      </label>
+      <p id={`help-${scope}`}>{permissionCopy[scope].description} <code>{scope}</code></p>
+    </div>)}
+  </fieldset>;
+}
+
+export function ConsentForm({ submit, requestedScopes, userCode }: Readonly<{
+  submit: Submit<ConsentOutcome>; requestedScopes: ConsentScope[]; userCode?: string;
 }>) {
   const [result, action, pending] = useConsentSubmission(submit);
   const [code, setCode] = useState("");
   const matches = !userCode || normalizeUserCode(code) === normalizeUserCode(userCode);
   if (result) return <p role="status">{Result.isSuccess(result) ? result.value : result.message}</p>;
-  return <form action={action} className="space-y-4">
+  return <form action={action} autoComplete="off" className="space-y-4">
     {userCode && <DeviceComparison userCode={userCode} code={code} setCode={setCode} />}
-    {renewal && <label className="flex items-center gap-2">
+    <PermissionChoices scopes={requestedScopes} />
+    {requestedScopes.includes("offline_access") && <label className="flex items-center gap-2">
       <input type="checkbox" name="renewal" value="yes" />
       Allow this application to renew access when I am not present (offline_access).
     </label>}

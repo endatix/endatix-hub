@@ -4,15 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { encode } from "next-auth/jwt";
 import { jwtVerify, UnsecuredJWT } from "jose";
-import { afterAll, beforeEach, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { decide, inspect, lookupDevice } from "../interaction.server";
 import { Result } from "@/lib/result";
+import { readChoice } from "../interaction";
+import granular from "./fixtures/product-consent.json";
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), headers: vi.fn() }));
 vi.mock("@/auth", () => ({ auth: mocks.auth }));
 vi.mock("next/headers", () => ({ headers: mocks.headers }));
-const id = "i".repeat(43);
-const binding = "b".repeat(43);
+const { interactionId: id, binding } = granular.browser;
 const api = "https://issuer.example.test/api";
 const origin = "https://hub.example.test";
 const secret = "synthetic-test-session";
@@ -62,6 +63,90 @@ it("inspects without deciding and keeps the bearer out of the display", async ()
   const display = await inspect(id);
   expect(display).toEqual({ view, person });
   expect(fetch.mock.calls.map(([, init]) => init.method)).toEqual(["GET", "GET"]);
+});
+
+describe.each(["browser", "device"])("%s product consent", flow => {
+  it.each(granular.decisions)("signs $decision with exactly $approvedScopes", async choice => {
+    // Arrange
+    const requested = flow === "browser" ? granular.browser : { ...granular.browser, ...granular.deviceFields };
+    const ack = { interactionId: id, binding, decision: choice.decision, flow, ...(flow === "browser" && { resumeHandle: "r".repeat(43) }) };
+    const fetch = serve(requested, choice.decision, ack);
+    const display = await inspect(id);
+    expect(display).not.toBeNull();
+    const form = new FormData();
+    form.set("decision", choice.decision);
+    if (choice.renewal) form.set("renewal", "yes");
+    if (flow === "device") form.set("code", "ABCD2345");
+    for (const scope of choice.checkedProducts) form.append("productScope", scope);
+
+    // Act
+    const result = await decide(display!, readChoice(form)!);
+
+    // Assert
+    expect(Result.isSuccess(result)).toBe(true);
+    const [, init] = fetch.mock.calls.at(-1)!;
+    expect(JSON.parse(String(init.body))).toEqual({ binding, decision: choice.decision, approvedScopes: choice.approvedScopes });
+    const proof = new Headers(init.headers).get("Endatix-OAuth-Consent")!;
+    const { payload } = await jwtVerify(proof, key.publicKey, { audience: "urn:fixture:oauth", issuer: "endatix-hub-oauth-consent" });
+    expect(payload.approvedScopes).toEqual(choice.approvedScopes);
+  });
+});
+
+it.each([["forms:write"], ["forms:read", "forms:read"], ["WEBHOOKS:TEST"], ["offline_access", "offline_access"]])(
+  "does not display unknown or duplicate requested scopes (%s)", async (...requestedScopes) => {
+    // Arrange
+    const fetch = serve({ ...view, requestedScopes });
+
+    // Act & Assert
+    expect(await inspect(id)).toBeNull();
+    expect(fetch.mock.calls.every(([, init]) => init.method === "GET")).toBe(true);
+  });
+
+it.each([["forms:read", "forms:read"], ["webhooks:manage"]])(
+  "does not send a decision for duplicate or unrequested product selections (%s)", async (...products) => {
+    // Arrange
+    const fetch = serve(granular.browser);
+    const form = new FormData();
+    form.set("decision", "allow");
+    for (const scope of products) form.append("productScope", scope);
+    const display = await inspect(id);
+
+    // Act
+    const result = await decide(display!, readChoice(form)!);
+
+    // Assert
+    expect(Result.isError(result)).toBe(true);
+    expect(fetch.mock.calls.every(([, init]) => init.method === "GET")).toBe(true);
+  });
+
+it("refuses to sign after the issuer changes the displayed request order", async () => {
+  // Arrange
+  serve(granular.browser);
+  const display = await inspect(id);
+  const fetch = serve({ ...granular.browser, requestedScopes: [...granular.browser.requestedScopes].reverse() });
+
+  // Act
+  const result = await decide(display!, { decision: "allow", renewal: false, products: ["webhooks:test"] });
+
+  // Assert
+  expect(Result.isError(result)).toBe(true);
+  expect(fetch.mock.calls.some(([url]) => url.endsWith("/decision"))).toBe(false);
+});
+
+it("accepts an unchanged identity-only interaction and form with no scope fields", async () => {
+  // Arrange
+  const fetch = serve({ ...view, requestedScopes: [] });
+  const display = await inspect(id);
+  const form = new FormData();
+  form.set("decision", "allow");
+  form.set("$ACTION_REF_fixture", "");
+
+  // Act
+  const result = await decide(display!, readChoice(form)!);
+
+  // Assert
+  expect(Result.isSuccess(result)).toBe(true);
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)![1].body))).toEqual({ decision: "allow", binding, approvedScopes: [] });
 });
 
 it.each([["allow", false, []], ["allow", true, ["offline_access"]], ["deny", true, []]] as const)(

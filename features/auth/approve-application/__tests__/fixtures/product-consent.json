@@ -1,0 +1,20 @@
+{
+  "browser": {
+    "interactionId": "W9TfCCoR_uIOaSkGpgdV33RLr4FGCw1Bcp60W_ODJWI",
+    "binding": "IEAxbySPvpXhx3gizz_sphtfpD_JHA0aLzbVN1VgY9k",
+    "flow": "browser",
+    "clientId": "endatix-cli",
+    "clientName": "Synthetic CLI",
+    "resource": "https://issuer.example.test/api",
+    "requestedScopes": ["webhooks:test", "offline_access", "submissions:write", "forms:read"],
+    "expiresAt": "2099-01-01T00:00:00Z"
+  },
+  "deviceFields": { "flow": "device", "userCode": "ABCD-2345" },
+  "decisions": [
+    { "decision": "allow", "checkedProducts": [], "renewal": false, "approvedScopes": [] },
+    { "decision": "allow", "checkedProducts": [], "renewal": true, "approvedScopes": ["offline_access"] },
+    { "decision": "allow", "checkedProducts": ["forms:read", "webhooks:test"], "renewal": false, "approvedScopes": ["webhooks:test", "forms:read"] },
+    { "decision": "allow", "checkedProducts": ["forms:read", "webhooks:test"], "renewal": true, "approvedScopes": ["webhooks:test", "offline_access", "forms:read"] },
+    { "decision": "deny", "checkedProducts": ["submissions:write"], "renewal": true, "approvedScopes": [] }
+  ]
+}

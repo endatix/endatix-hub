@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { consentScope, requestedScopes, type ConsentScope, type ProductScope } from "./scopes";
 
 export const handle = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const userCode = z.string().regex(/^[A-Z0-9]{4}-?[A-Z0-9]{4}$/);
@@ -18,7 +19,7 @@ const common = z.object({
     const url = new URL(value);
     return !url.username && !url.password && !url.hash && !url.search;
   }),
-  requestedScopes: z.array(z.literal("offline_access")).max(1),
+  requestedScopes,
   expiresAt: z.iso.datetime({ offset: true }),
 });
 export const interaction = z.discriminatedUnion("flow", [
@@ -28,13 +29,37 @@ export const interaction = z.discriminatedUnion("flow", [
 export type Interaction = z.infer<typeof interaction>;
 export type Person = { sub: string; tenantId: string; loginIssuer: string; loginSid: string };
 export type Display = { view: Interaction; person: Person };
-export type Choice = { decision: "allow" | "deny"; renewal: boolean; code?: string };
+export type Choice = { decision: "allow" | "deny"; renewal: boolean; products?: ProductScope[]; code?: string };
 export type ConsentOutcome = { resume: string } | { message: string };
 
-export function approvedScopes(view: Interaction, choice: Choice) {
+const postedChoice = z.strictObject({
+  decision: z.tuple([z.enum(["allow", "deny"])]),
+  renewal: z.array(z.literal("yes")).max(1),
+  productScope: z.array(consentScope.exclude(["offline_access"])).max(consentScope.options.length - 1),
+  code: z.array(z.string()).max(1),
+});
+
+export function readChoice(form: FormData): Choice | null {
+  // Next adds its own $ACTION_ metadata for progressive form submission.
+  for (const name of form.keys()) {
+    if (!name.startsWith("$ACTION_") && !Object.hasOwn(postedChoice.shape, name)) return null;
+  }
+  const data = postedChoice.safeParse({
+    decision: form.getAll("decision"), renewal: form.getAll("renewal"),
+    productScope: form.getAll("productScope"), code: form.getAll("code"),
+  });
+  if (!data.success) return null;
+  const { decision, renewal, productScope, code } = data.data;
+  return { decision: decision[0], renewal: renewal.length === 1, products: productScope, code: code[0] };
+}
+
+export function approvedScopes(view: Interaction, choice: Choice): ConsentScope[] | null {
+  const selected: ConsentScope[] = [...(choice.products ?? [])];
+  if (choice.renewal) selected.push("offline_access");
+  const membership = new Set(selected);
+  if (membership.size !== selected.length || selected.some(scope => !view.requestedScopes.includes(scope))) return null;
   if (choice.decision === "deny") return [];
   if (choice.decision !== "allow") return null;
   if (view.flow === "device" && normalizeUserCode(choice.code) !== normalizeUserCode(view.userCode)) return null;
-  if (!choice.renewal) return [];
-  return view.requestedScopes.includes("offline_access") ? ["offline_access"] : null;
+  return view.requestedScopes.filter(scope => membership.has(scope));
 }

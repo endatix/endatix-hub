@@ -2,7 +2,9 @@
 
 The Hub displays an interaction from its paired OAuth issuer. `/oauth/consent/{interactionId}` is a read-only page until the person selects **Allow** or **Deny**. `/device` accepts the user code from the application; the person checks the device code again before allowing the displayed request. The device credential stays with the polling application.
 
-The first-party client can request an account lookup. If it also requested `offline_access`, the person can separately allow renewal. It is unchecked by default. Neither decision grants access to forms or submissions.
+Allow with no boxes checked grants only account lookup. For an issuer that supports product-scope issuance, the page shows individual unchecked choices only for the product permissions in the interaction. Each choice explains what the application can do within the person's existing access. Renewal (`offline_access`) is a separate unchecked choice if requested. Deny grants nothing.
+
+The Hub signs the selected subset in the issuer's original request order. A scoped resource endpoint alone does not make a permission requestable: the issuer must register it for the client and resource, persist and bind the exact requested and approved lists, and enforce them at issuance and renewal. An identity-only issuer continues to send `[]` or `["offline_access"]` unchanged. An unfamiliar or duplicate requested scope makes the request unavailable.
 
 ## Pair a self-hosted issuer
 
