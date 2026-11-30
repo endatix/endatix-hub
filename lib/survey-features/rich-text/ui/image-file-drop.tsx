@@ -23,8 +23,12 @@ function useObjectUrl(file?: File) {
   return url;
 }
 
+function fileSize(bytes: number) {
+  return bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
+}
+
 function Facts({ size, bytes }: Readonly<{ size?: [number, number]; bytes?: number }>) {
-  const facts = [size && `${size[0]} × ${size[1]} px`, bytes !== undefined && `${(bytes / 1e6).toFixed(1)} MB`].filter(Boolean);
+  const facts = [size && `${size[0]} × ${size[1]} px`, bytes !== undefined && fileSize(bytes)].filter(Boolean);
   return <div className="text-xs text-muted-foreground" aria-live="polite">
     {facts.join(" · ")}
     {bytes !== undefined && bytes > largeFile &&

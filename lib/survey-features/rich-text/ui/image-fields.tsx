@@ -11,11 +11,14 @@ interface FieldProps { draft: Settings; change: Change }
 interface Option<T extends string> { value: T; label: string; icon?: ReactNode }
 
 /** A row of mutually exclusive choices: native radios, styled as one segmented control. */
+// Equal columns that divide the options evenly, so no empty cell is left over.
+const columns: Record<number, string> = { 4: "grid-cols-2 sm:grid-cols-4", 6: "grid-cols-3" };
+
 function Segmented<T extends string>({ name, value, options, pick }: Readonly<{ name: string; value: T; options: Option<T>[]; pick(value: T): void }>) {
   const group = useId();
-  return <div role="radiogroup" aria-label={name} className="inline-flex flex-wrap overflow-hidden rounded-md border">
+  return <div role="radiogroup" aria-label={name} className={cn("grid gap-px overflow-hidden rounded-md border bg-border", columns[options.length])}>
     {options.map(option => <label key={option.value} className={cn(
-      "flex cursor-pointer items-center gap-1.5 border-e px-2.5 py-1.5 text-sm last:border-e-0 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset",
+      "flex cursor-pointer items-center justify-center gap-1.5 bg-background px-2.5 py-1.5 text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset",
       option.value === value && "bg-primary/10 font-medium text-primary")}>
       <input type="radio" className="sr-only" name={group} checked={option.value === value} onChange={() => pick(option.value)} />
       {option.icon}{option.label}
