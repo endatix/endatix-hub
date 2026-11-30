@@ -4,7 +4,7 @@ import { formPublishFlag } from "@/lib/feature-flags/form-publish.server";
 import { Result } from "@/lib/result";
 import { saveActiveDefinitionAction } from "../save-active-definition.action";
 import { discardDraftAction, saveDraftAction } from "../save-draft.action";
-import { ApiErrorType } from "@/lib/endatix-api/shared/api-result";
+import { ApiErrorType, ApiResult } from "@/lib/endatix-api/shared/api-result";
 
 const { patch, replace, append, get, discard } = vi.hoisted(() => ({
   patch: vi.fn(),
@@ -80,6 +80,25 @@ it.each([
   expect(revalidatePath).toHaveBeenCalledWith("/forms/17");
   expect(revalidatePath).toHaveBeenCalledWith("/forms");
   expect(revalidatePath).toHaveBeenCalledWith("/forms/folders/[folderSlug]", "page");
+});
+
+it.each([
+  { response: ApiResult.validationError("Invalid draft", undefined, { statusCode: 400 }), kind: "rejected", message: "Invalid draft" },
+  { response: ApiResult.validationError("Validation unavailable"), kind: "error", message: "Validation unavailable" },
+  { response: ApiResult.authError("Sign in again"), kind: "auth", message: "Sign in again" },
+  { response: ApiResult.networkError("Connection lost"), kind: "offline", message: "Connection lost" },
+  { response: ApiResult.serverError("Save failed"), kind: "error", message: "Save failed" },
+])("reports '$message' as $kind without refreshing the form", async ({ response, kind, message }) => {
+  // Arrange
+  vi.stubEnv("FLAG_FORM_PUBLISH", "true");
+  replace.mockResolvedValueOnce(response);
+
+  // Act
+  const result = await saveDraftAction("17", scope, request);
+
+  // Assert
+  expect(result).toEqual({ kind, message });
+  expect(revalidatePath).not.toHaveBeenCalled();
 });
 
 it("keeps the immediate save usable and rejects a stale draft tab when rollout is off", async () => {
