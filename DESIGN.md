@@ -597,6 +597,16 @@ to `value` are `completed`; the `value` step itself is `active`. Reference:
   minus its padding, `--sjs2-radius-component-formbox-action`), sit at least as far from the edge
   as from the text, and the first toolbar icon lines up with the text's start. Reference:
   `lib/survey-features/rich-text/ui/rich-text-field.tsx`.
+- **In a Creator matrix the rich-text column gets the room.** In the choices, rows, columns and
+  rate-values grids, Text takes 50% and Value 20%: Text holds rich text, images and the
+  toolbar, while a value is a short code. In a cell the editor is as tall as the Value input.
+  Reference: `lib/survey-features/infrastructure/creator-property-grid.css`.
+- **A file picker is an action, never an empty preview.** Before a file is chosen it is a
+  one-line dashed zone ("drop or browse", with a Browse button). After, it shows that file's
+  thumbnail, name, pixel size and file size, with "Choose another" (and, when replacing, "Keep
+  current"). The image being edited is shown once, in the image picker; a second, larger
+  copy beside the fields read as a preview that failed to load. Reference:
+  `lib/survey-features/rich-text/ui/image-file-drop.tsx`.
 - **Typed values use the control that produces their wire format**, so the API never refuses a
   value the form let through: a date is `type="date"` (`YYYY-MM-DD`), a date-time
   `datetime-local`, a number `type="number"`, a yes/no a `Select` (`Yes` / `No`), a choice from a

@@ -1,16 +1,9 @@
 import { useEffect, useId, useState, type DragEvent } from "react";
-import { ImageIcon } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { ImageUpIcon, Undo2Icon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const largeFile = 1_000_000;
-
-// An inline (data:) image's size is in its source; a stored one's is unknown here.
-function sourceBytes(src: string) {
-  const comma = src.indexOf(",");
-  return src.startsWith("data:") && comma > 0 ? Math.floor((src.length - comma - 1) * 3 / 4) : undefined;
-}
 
 function useObjectUrl(file?: File) {
   const [url, setUrl] = useState<string>();
@@ -25,15 +18,6 @@ function useObjectUrl(file?: File) {
 
 function fileSize(bytes: number) {
   return bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
-}
-
-function Facts({ size, bytes }: Readonly<{ size?: [number, number]; bytes?: number }>) {
-  const facts = [size && `${size[0]} × ${size[1]} px`, bytes !== undefined && fileSize(bytes)].filter(Boolean);
-  return <div className="text-xs text-muted-foreground" aria-live="polite">
-    {facts.join(" · ")}
-    {bytes !== undefined && bytes > largeFile &&
-      <p className="text-amber-700 dark:text-amber-400">Large file: respondents on mobile wait for it to load.</p>}
-  </div>;
 }
 
 function useDropZone(choose: (file?: File) => void) {
@@ -51,29 +35,54 @@ function useDropZone(choose: (file?: File) => void) {
   };
 }
 
-function Preview({ src, measured }: Readonly<{ src: string; measured(size: [number, number]): void }>) {
-  return <div className="grid h-36 place-items-center overflow-hidden rounded-md bg-muted">
-    {src
-      ? <img src={src} alt="" className="max-h-full max-w-full object-contain" onLoad={e => measured([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />
-      : <ImageIcon aria-hidden className="size-8 text-muted-foreground" />}
+// The file input is visually hidden behind a button-styled label, so the zone reads
+// as an action (drop or browse), never as an empty preview of the current image.
+function BrowseLabel({ id, children }: Readonly<{ id: string; children: string }>) {
+  return <Button asChild type="button" variant="outline" size="sm" className="cursor-pointer">
+    <label htmlFor={id}>{children}</label>
+  </Button>;
+}
+
+function ChosenFile({ file, id, keep }: Readonly<{ file: File; id: string; keep?: () => void }>) {
+  const url = useObjectUrl(file);
+  const [size, setSize] = useState<[number, number]>();
+  const facts = [size && `${size[0]} × ${size[1]} px`, fileSize(file.size)].filter(Boolean).join(" · ");
+  return <div className="flex flex-wrap items-center gap-3">
+    {url && <img src={url} alt="" className="size-12 shrink-0 rounded bg-muted object-contain"
+      onLoad={e => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />}
+    <div className="min-w-0 flex-1 text-sm" aria-live="polite">
+      <p className="truncate font-medium">{file.name}</p>
+      <p className="text-xs text-muted-foreground">{facts}</p>
+      {file.size > largeFile && <p className="text-xs text-amber-700 dark:text-amber-400">Large file: respondents on mobile wait for it to load.</p>}
+    </div>
+    <div className="flex gap-2">
+      <BrowseLabel id={id}>Choose another</BrowseLabel>
+      {keep && <Button type="button" variant="ghost" size="sm" onClick={keep}><Undo2Icon aria-hidden />Keep current</Button>}
+    </div>
   </div>;
 }
 
-interface DropProps { src: string; file?: File; index: number; choose(file?: File): void }
+function EmptyZone({ id, adding }: Readonly<{ id: string; adding: boolean }>) {
+  return <div className="flex flex-wrap items-center gap-3">
+    <ImageUpIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+    <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+      {adding ? "Drop an image here, or browse for one." : "To replace this image, drop a file here or browse."}
+    </p>
+    <BrowseLabel id={id}>Browse…</BrowseLabel>
+  </div>;
+}
 
-/** Preview of the image being edited, with a file input that also accepts a dropped file. */
-export function ImageFileDrop({ src, file, index, choose }: Readonly<DropProps>) {
+interface DropProps { file?: File; index: number; choose(file?: File): void }
+
+/** Picks the file for a new image, or a replacement for the selected one, by browsing or dropping. */
+export function ImageFileDrop({ file, index, choose }: Readonly<DropProps>) {
   const id = useId();
+  const adding = index < 0;
   const { over, ...zone } = useDropZone(choose);
-  const [size, setSize] = useState<[number, number]>();
-  const preview = useObjectUrl(file) ?? src;
-  return <div className="grid content-start gap-2">
-    <div {...zone} className={cn("grid gap-3 rounded-lg border-2 border-dashed p-3 transition-colors", over && "border-primary bg-primary/5")}>
-      <Preview src={preview} measured={setSize} />
-      <Label htmlFor={id}>{index < 0 ? "New image file" : "Replace image file"}</Label>
-      <Input id={id} type="file" accept="image/*" onChange={e => choose(e.target.files?.[0])} />
-      <p className="text-xs text-muted-foreground">Or drop an image here.</p>
-    </div>
-    <Facts size={preview ? size : undefined} bytes={file?.size ?? sourceBytes(src)} />
+  return <div {...zone} className={cn("rounded-lg border p-3 transition-colors focus-within:ring-2 focus-within:ring-ring",
+    file ? "border-solid" : "border-dashed border-2", over && "border-primary bg-primary/5")}>
+    <input id={id} type="file" accept="image/*" className="sr-only" aria-label={adding ? "New image file" : "Replace image file"}
+      onChange={e => { choose(e.target.files?.[0]); e.target.value = ""; }} />
+    {file ? <ChosenFile file={file} id={id} keep={adding ? undefined : () => choose(undefined)} /> : <EmptyZone id={id} adding={adding} />}
   </div>;
 }

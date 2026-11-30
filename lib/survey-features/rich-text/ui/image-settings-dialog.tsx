@@ -64,8 +64,7 @@ function useImageDraft(target: ImageTarget) {
   const select = (next: number) => { setEdits({}); setCustom(false); choose(undefined); setIndex(next); };
   const problem = draftProblem(draft, saved);
   const validFile = file ? file.type.startsWith("image/") : Boolean(image.getAttribute("src"));
-  const src = image.getAttribute("src") ?? "";
-  return { image: applySettings(image, draft), src, draft, change, custom, setCustom, file, choose, problem, canApply: !problem && validFile, dirty, index, select };
+  return { image: applySettings(image, draft), draft, change, custom, setCustom, file, choose, problem, canApply: !problem && validFile, dirty, index, select };
 }
 
 function DraftEditor({target, close}: Readonly<Omit<EditorProps, "index">>) {
@@ -100,10 +99,8 @@ function ImageActions({close, apply, busy, enabled}: Readonly<ActionProps>) {
 function DraftFields({edit, target}: Readonly<{edit: ReturnType<typeof useImageDraft>; target: ImageTarget}>) {
   return <>
     {edit.dirty && target.images.length > 0 && <p role="status" className="text-sm text-muted-foreground">Apply or cancel these changes before editing another image.</p>}
-    <div className="grid gap-5 sm:grid-cols-[13rem_minmax(0,1fr)]">
-      <ImageFileDrop key={edit.index} src={edit.src} file={edit.file} index={edit.index} choose={edit.choose} />
-      <ImageFields draft={edit.draft} change={edit.change} scope={target.scope} custom={edit.custom} setCustom={edit.setCustom} />
-    </div>
+    <ImageFileDrop key={edit.index} file={edit.file} index={edit.index} choose={edit.choose} />
+    <ImageFields draft={edit.draft} change={edit.change} scope={target.scope} custom={edit.custom} setCustom={edit.setCustom} />
   </>;
 }
 
@@ -130,7 +127,7 @@ interface DialogProps { target: ImageTarget; close(): void; PreviewDisplay: Comp
 export function ImageSettingsDialog({ target, close, PreviewDisplay }: Readonly<DialogProps>) {
   const [opener] = useState(() => document.activeElement);
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
-    <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl" onOpenAutoFocus={focusApply} onCloseAutoFocus={event => {
+    <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-xl" onOpenAutoFocus={focusApply} onCloseAutoFocus={event => {
       event.preventDefault();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({preventScroll:true});
     }}>

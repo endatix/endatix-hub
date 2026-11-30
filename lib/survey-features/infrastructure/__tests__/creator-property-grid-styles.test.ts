@@ -104,21 +104,23 @@ describe("creator property grid stylesheet", () => {
     expect(focused?.body).toMatch(/box-shadow:/);
   });
 
-  it("keeps Value and Text one width and Group narrower", () => {
+  it("gives Text the most room, then Value, then Group", () => {
+    // Text holds rich text, images and the formatting toolbar; a value is a short code.
     const widthOf = (match: string) =>
       Number(
-        BLOCKS.find(({ selector }) => selector.includes(match))?.body.match(
+        BLOCKS.find(({ selector }) => selector.endsWith(match))?.body.match(
           /width:\s*(\d+)%/,
         )?.[1],
       );
 
-    // One shared rule for columns 2 and 3 is what keeps them equal.
-    const shared = widthOf(":is(:nth-child(2), :nth-child(3))");
+    const value = widthOf(".spg-table__cell:nth-child(2)");
+    const text = widthOf(".spg-table__cell:nth-child(3)");
     const group = widthOf(":nth-child(4):not(.spg-table__cell--actions)");
 
-    expect(shared).toBeGreaterThan(0);
-    expect(group).toBeGreaterThan(0);
-    expect(group).toBeLessThan(shared);
+    expect(value).toBeGreaterThan(group);
+    expect(text).toBeGreaterThan(value);
+    // Under 100% in all, so the widths are honoured instead of compressed unevenly.
+    expect(value + text + group).toBeLessThan(100);
   });
 
   it("shrinks the icon columns so the slack lands on the data columns", () => {
