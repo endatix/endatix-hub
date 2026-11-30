@@ -20,15 +20,15 @@ import { OTEL_SERVER_EXTERNAL_PACKAGES } from "./features/telemetry/infrastructu
 const hubBuild = resolveHubBuild();
 
 const noSniff = { key: "X-Content-Type-Options", value: "nosniff" };
-const draftReviewHeaders = {
-  source: "/forms/:formId/draft-reviews/:reviewId",
+const privateConsentHeaders = ["/forms/:formId/draft-reviews/:reviewId", "/oauth/consent/:path*", "/device"].map(source => ({
+  source,
   headers: [
     { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
     { key: "Referrer-Policy", value: "no-referrer" },
     { key: "Cache-Control", value: "private, no-store" },
     noSniff,
   ],
-};
+}));
 
 const signInReturnHeaders = {
   source: "/signin",
@@ -121,7 +121,7 @@ const nextConfig: NextConfig = {
     },
   ],
   headers: async () => [
-    draftReviewHeaders,
+    ...privateConsentHeaders,
     signInReturnHeaders,
     {
       // Security headers for embeddable form pages

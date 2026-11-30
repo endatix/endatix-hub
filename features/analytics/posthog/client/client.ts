@@ -4,7 +4,7 @@
 import posthog, { type CaptureResult } from "posthog-js";
 import { PostHogClientOptions, PostHogConfig } from "../shared/types";
 import {
-  containsDraftReviewPath,
+  containsPrivateConsentPath,
   redactLinkTokensInEvent,
   redactStoredLinkTokens,
 } from "./redact-link-tokens";
@@ -52,7 +52,7 @@ const shouldInitialize = (config?: PostHogConfig): boolean => {
     return false;
   }
 
-  return !containsDraftReviewPath(window.location?.href) && !containsDraftReviewPath(globalThis.document?.referrer);
+  return !containsPrivateConsentPath(window.location?.href) && !containsPrivateConsentPath(globalThis.document?.referrer);
 };
 
 /**

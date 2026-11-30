@@ -18,6 +18,7 @@ import {
   RETURN_URL_PARAM,
 } from "@/features/auth/infrastructure";
 import SigninForm from "@/features/auth/use-cases/signin/ui/signin-form";
+import { containsOAuthConsentRoute } from "@/lib/routes/oauth-consent-routes";
 
 export async function generateMetadata(): Promise<Metadata> {
   const brand = await getBrand();
@@ -52,7 +53,7 @@ const SignInPage = async ({ searchParams }: SignInPageProps) => {
   for (const provider of authPresentation) {
     if (provider.id === ENDATIX_AUTH_PROVIDER_ID) {
       endatixAuthProvider = provider;
-    } else {
+    } else if (!containsOAuthConsentRoute(returnUrl ?? "")) {
       externalAuthProviders.push(provider);
     }
   }

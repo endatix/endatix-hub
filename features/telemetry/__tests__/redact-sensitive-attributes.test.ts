@@ -16,6 +16,9 @@ describe("redactSensitiveAttributes", () => {
     "x_api_key",
     "connectionString",
     "connection_string",
+    "http.request.header.endatix_oauth_consent",
+    "resumeHandle",
+    "user_code",
   ])("redacts %s", (key) => {
     expect(redactSensitiveAttributes({ [key]: "value" })).toEqual({
       [key]: REDACTED,

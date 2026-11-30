@@ -1,3 +1,5 @@
+import { containsOAuthConsentRoute } from "@/lib/routes/oauth-consent-routes";
+
 // A path can appear in a span name, an absolute URL, or a sign-in returnUrl.
 // Match the collection too: preparing a review already identifies its form.
 const reviewPath = /\/forms\/[^/?#&\s"'<>]+\/(draft-reviews|draft\/reviews)(?=$|[/?#&\s"'<>])(?:\/([^/?#&\s"'<>]+))?/gi;
@@ -17,6 +19,7 @@ function redactEncodedLocation(fragment: string): string {
 }
 
 export function redactReviewPaths(text: string): string {
+  if (containsOAuthConsentRoute(text)) return "[redacted]";
   const raw = text.replace(reviewPath, routeTemplate);
   if (!raw.includes("%")) return raw;
   return raw.replace(/[^?&#=\s"'<>]+/g, fragment =>

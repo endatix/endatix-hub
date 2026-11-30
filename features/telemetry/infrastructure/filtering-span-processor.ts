@@ -5,7 +5,7 @@ import type {
   Span,
   SpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
-import { redactSensitiveText } from "./redact-sensitive-attributes";
+import { OAUTH_INTERACTION_ATTRIBUTE, redactSensitiveText } from "./redact-sensitive-attributes";
 import { redactReviewPaths } from "./redact-review-paths";
 import {
   isNextWrapperSpan,
@@ -147,6 +147,10 @@ function markUnsampled(span: ReadableSpan): void {
 
 function redactAttributes(attributes: Record<string, AttributeValue | undefined> = {}, secretKeys: readonly string[] = []) {
   for (const [key, value] of Object.entries(attributes)) {
+    if (OAUTH_INTERACTION_ATTRIBUTE.test(key)) {
+      attributes[key] = "[redacted]";
+      continue;
+    }
     const sanitize = secretKeys.includes(key) ? redactSpanText : redactReviewPaths;
     if (typeof value === "string") attributes[key] = sanitize(value);
     else if (Array.isArray(value) && value.every(item => typeof item === "string")) {

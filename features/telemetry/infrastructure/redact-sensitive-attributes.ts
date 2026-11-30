@@ -1,3 +1,4 @@
+export const OAUTH_INTERACTION_ATTRIBUTE = /(?:endatix[-_]oauth[-_]consent|interactionId|resumeHandle|user[_-]?code|device[_-]?code)$/i;
 const SENSITIVE_ATTRIBUTE_KEY =
   /(authorization|cookie|token|secret|password|api[-_ ]?key|connection[-_ ]?string)/i;
 
@@ -19,6 +20,10 @@ const SENSITIVE_QUERY_NAMES = [
   "id_token_hint",
   "refresh_token",
   "code",
+  "user_code",
+  "device_code",
+  "resumeHandle",
+  "interactionId",
   "client_secret",
   "password",
   "api_key",
@@ -53,7 +58,7 @@ export function redactSensitiveAttributes<T>(
   return Object.fromEntries(
     Object.entries(attributes).map(([key, value]) => [
       key,
-      SENSITIVE_ATTRIBUTE_KEY.test(key) && isRedactableValue(value)
+      (SENSITIVE_ATTRIBUTE_KEY.test(key) || OAUTH_INTERACTION_ATTRIBUTE.test(key)) && isRedactableValue(value)
         ? REDACTED
         : value,
     ]),

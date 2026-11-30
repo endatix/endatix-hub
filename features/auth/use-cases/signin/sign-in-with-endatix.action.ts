@@ -29,16 +29,15 @@ export async function signInWithEndatixAction(
   _prevState: SignInFormState,
   formData: FormData,
 ): Promise<SignInFormState> {
-  const rawData = {
+  const publicFields = {
     email: formData.get("email") as string,
-    password: formData.get("password") as string,
     returnUrl: formData.get("returnUrl") as string,
   };
 
-  const validatedData = SignInRequestSchema.safeParse(rawData);
+  const validatedData = SignInRequestSchema.safeParse({ ...publicFields, password: formData.get("password") });
 
   if (!validatedData.success) {
-    return ServerActionState.fromZodError(validatedData.error, rawData);
+    return ServerActionState.fromZodError(validatedData.error, publicFields);
   }
 
   try {
@@ -79,7 +78,7 @@ export async function signInWithEndatixAction(
       isSuccess: false,
       formErrors: [errorMessage],
       errors: errors,
-      data: rawData,
+      data: publicFields,
     };
   }
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTrackEvent } from "@/features/analytics/posthog";
-import { containsDraftReviewPath } from "./redact-link-tokens";
+import { containsPrivateConsentPath } from "./redact-link-tokens";
 
 const POSTHOG_PAGEVIEW = "$pageview";
 
@@ -20,7 +20,7 @@ interface PostHogPageViewProps {
 function pageProperties(path: string, search: string) {
   const url = window.location.origin + path + (search ? `?${search}` : "");
   const referrer = document.referrer;
-  if (containsDraftReviewPath(url) || containsDraftReviewPath(referrer)) return null;
+  if (containsPrivateConsentPath(url) || containsPrivateConsentPath(referrer)) return null;
   return { url, path, referrer, title: document.title, search: search || null };
 }
 

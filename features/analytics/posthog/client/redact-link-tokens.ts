@@ -1,4 +1,5 @@
 import type { CaptureResult } from "posthog-js";
+import { containsOAuthConsentRoute } from "@/lib/routes/oauth-consent-routes";
 
 /** The token segment of a personalized link, `/share/{formId}/a/{token}` (any base path). */
 const LINK_TOKEN = /(\/share\/[^/?#\s"']+\/a\/)[^/?#\s"'&]+/g;
@@ -8,7 +9,8 @@ const HAS_TOKEN_PARAM = /(^|[?&])token=/;
 
 // Sign-in carries a percent-encoded return path; referrers may encode that URL again.
 const REVIEW_PATH = /\/draft-reviews\//i;
-export function containsDraftReviewPath(value?: string): boolean {
+export function containsPrivateConsentPath(value?: string): boolean {
+  if (value && containsOAuthConsentRoute(value)) return true;
   if (!value || !value.includes("%")) return REVIEW_PATH.test(value ?? "");
   // Decode only for detection. A malformed escape elsewhere must not defeat redaction.
   const decoded = value.replace(/%(?:25)*([\da-f]{2})/gi, (_, hex: string) =>
@@ -32,7 +34,7 @@ function dropTokenParam(value: string): string {
  * `[redacted]` and a `token` query parameter is dropped. Other text is left as it is.
  */
 export function redactLinkTokens(value: string): string {
-  if (containsDraftReviewPath(value)) return "[redacted]";
+  if (containsPrivateConsentPath(value)) return "[redacted]";
   return dropTokenParam(value.replace(LINK_TOKEN, "$1[redacted]"));
 }
 

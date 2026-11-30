@@ -80,7 +80,6 @@ const EndatixSignInForm: FC<EndatixSignInFormProps> = ({
             autoComplete="current-password"
             required
             tabIndex={2}
-            defaultValue={state?.data?.password}
           />
           {state?.errors?.password && (
             <ErrorMessage message={state?.errors?.password} />
