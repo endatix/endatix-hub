@@ -78,7 +78,7 @@ function ResolutionActions({controller, conflict, action}: Readonly<{
   </DialogFooter>;
 }
 
-function ResolutionDetails({view, controller}: Readonly<Props>) {
+function ResolutionDetails({view, controller}: Readonly<Pick<Props, "view" | "controller">>) {
   const conflict = view.status === "conflict";
   const saver = view.head.lastModifiedBy?.userId;
   if (conflict && !controller.hasLocalWork) return <>
@@ -104,7 +104,7 @@ export function DraftResolution(props: Readonly<Props>) {
       const trigger = document.getElementById(`draft-actions-${props.formId}`);
       if (trigger) { event.preventDefault(); trigger.focus(); }
     }}>
-      <ResolutionDetails {...props}/>
+      <ResolutionDetails view={props.view} controller={props.controller}/>
       {action.error && <p role="alert">{action.error}</p>}
       <ResolutionActions controller={props.controller} action={action} conflict={conflict}/>
     </DialogContent>

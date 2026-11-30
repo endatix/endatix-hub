@@ -18,13 +18,13 @@ type ServerRow = ReturnType<typeof publicationRows>[number];
 type Inputs = {draft: Draft; ready: boolean; rows: DiagnosticRow[]; deny(): void; canStart: boolean};
 
 function useObservedCheck({draft, ready, deny}: Inputs) {
-  const [state, change] = useState(pendingCheck);
-  const [restricted, restrict] = useState(false);
+  const [state, setState] = useState(pendingCheck);
+  const [restricted, setRestricted] = useState(false);
   const [run] = useState(() => {
     const {version, baselineToken} = draft.view.head;
     const source = {formId:draft.formId, observed:{version, baselineToken, scope:draft.scope}};
-    return new CheckRun(source, {change,
-      stale:() => {restrict(true); change({...pendingCheck, error:"The draft changed. Reopen the designer to review the current draft."});},
+    return new CheckRun(source, {change: setState,
+      stale:() => {setRestricted(true); setState({...pendingCheck, error:"The draft changed. Reopen the designer to review the current draft."});},
       denied:error => {
         if (!accessInterruption(error)) return false;
         deny();
@@ -80,7 +80,7 @@ function ObservedDiagnostics(inputs: Readonly<Inputs>) {
   const online = navigator.onLine;
   return <div className="space-y-3">
     <div className="flex items-center justify-between gap-2">
-      <p role="status">{summary(rows)}</p>
+      <output className="block">{summary(rows)}</output>
       {inputs.canStart && !restricted && <Button variant="outline" disabled={!ready || !online || state.status === "checking"}
         title={online ? undefined : "Reconnect to run the publish checks"} onClick={refresh}>Review again</Button>}
     </div>

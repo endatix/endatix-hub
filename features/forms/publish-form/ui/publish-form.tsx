@@ -102,14 +102,14 @@ function AccessNotice({interruption, draft, done}:Readonly<{interruption:Publica
 }
 
 function useParkedQuestion(draft:Draft, snapshot?: Snapshot) {
-  const [parked, park] = useState(false);
+  const [parked, setParked] = useState(false);
   const pending = useRef<() => void>(undefined);
   const note = useRef("");
   const link = useQuestionLink(draft);
   const current = () => !!snapshot && draft.controller.revision === snapshot.revision && sameObservation(draft.controller.savedHead,snapshot.head);
   const jumpTo: QuestionLink = finding => {
     const reveal = current() && link(finding);
-    if (reveal) return () => {if (current()) {pending.current = reveal; park(true);}};
+    if (reveal) return () => {if (current()) {pending.current = reveal; setParked(true);}};
   };
   const finishJump = (reviewNote: string) => {
     const reveal = pending.current;
@@ -117,7 +117,7 @@ function useParkedQuestion(draft:Draft, snapshot?: Snapshot) {
     if (reveal) {note.current = reviewNote; reveal();}
     return !!reveal;
   };
-  return {parked,park,current,jumpTo,finishJump,note};
+  return {parked,park: setParked,current,jumpTo,finishJump,note};
 }
 
 function useParkedSheet(draft:Draft,control:ReturnType<typeof usePublishControl>,reason:string) {
@@ -165,7 +165,7 @@ function FirstOrNormalTrigger({formId,draft,control,trigger}: Readonly<{
 function usePublishedNotice(formId: string) {
   const router = useRouter();
   return (label:string) => {
-    toast.success({title:<span role="status">{label}</span>,action:{label:"View",onClick:()=>router.push(formRoutes.overview(formId))}});
+    toast.success({title:<output>{label}</output>,action:{label:"View",onClick:()=>router.push(formRoutes.overview(formId))}});
   };
 }
 
@@ -176,13 +176,13 @@ function triggerReason(control: ReturnType<typeof usePublishControl>, parked: bo
 }
 
 function useAccessInterruption() {
-  const [interruption, interrupt] = useState<PublicationInterruption>();
+  const [interruption, setInterruption] = useState<PublicationInterruption>();
   const router = useRouter();
   function interrupted(reason: PublicationInterruption) {
-    interrupt(reason);
+    setInterruption(reason);
     if (reason.reason === "forbidden") router.refresh();
   }
-  return {interruption, interrupted,clear:()=>interrupt(undefined)};
+  return {interruption, interrupted,clear:()=>setInterruption(undefined)};
 }
 
 function PublishControl({draft,...props}: Props & {draft:Draft}) {

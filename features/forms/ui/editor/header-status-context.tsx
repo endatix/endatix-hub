@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useEditorDraft } from "../../edit-draft/draft-editor-context";
 import { readEditorStatus } from "../../publish-form/publication.action";
 import { Result } from "@/lib/result";
@@ -21,7 +21,8 @@ export function HeaderStatusProvider({children}: Readonly<{children: ReactNode}>
 export function DraftHeaderStatus({draft, children}: Readonly<{draft: HeaderDraft; children: ReactNode}>) {
   const {attention, refresh} = useRefresh();
   const observation = useObservation(draft, attention);
-  return <HeaderStatus.Provider value={{observation, refresh}}>{children}</HeaderStatus.Provider>;
+  const value = useMemo(() => ({observation, refresh}), [observation, refresh]);
+  return <HeaderStatus.Provider value={value}>{children}</HeaderStatus.Provider>;
 }
 
 function useObservation(draft: HeaderDraft, attention: number) {

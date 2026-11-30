@@ -84,7 +84,7 @@ export function CheckFindings(props: Props & {children:React.ReactNode}) {
   const optional = blocked ? [] : groups.filter(group=>optionalExportCheck(group));
   const sections = ["Fix before publishing","Needs review","Information"].map(title =>
     [title, groups.filter(group => !optional.includes(group) && reviewHeading(group) === title)] as const);
-  return <section aria-label="Checks" className="space-y-2.5">{!groups.length && !props.checking && <p role="status" className="flex items-center gap-2 rounded-lg border border-success-border bg-success-background px-3 py-2.5 font-medium"><CircleCheck aria-hidden className="size-4 text-success"/>No action needed</p>}
+  return <section aria-label="Checks" className="space-y-2.5">{!groups.length && !props.checking && <output className="flex items-center gap-2 rounded-lg border border-success-border bg-success-background px-3 py-2.5 font-medium"><CircleCheck aria-hidden className="size-4 text-success"/>No action needed</output>}
     {sections.map(([title,items]) => items.length>0 && <section key={title}><h3 className="mb-2 flex items-center gap-2 text-[13px] font-semibold">{title}<span className="rounded-full bg-muted px-1.5 text-xs">{items.length}</span></h3>
       <ul className="space-y-2">{items.map(group=><li key={group.id}><FindingCard group={group} props={props} isNew={group.keys.some(key=>props.newKeys.includes(key))}/>
         {!blocked && group.keys.length>0 && <Consent group={group} props={props}/>}</li>)}</ul></section>)}
