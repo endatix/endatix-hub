@@ -4,11 +4,12 @@ import type { EndatixApi } from "@/lib/endatix-api";
 import type { FormDraft } from "@/lib/endatix-api/forms/types";
 import { Result, toResult, type ResultType } from "@/lib/result";
 import { parseSurveyJson } from "@/lib/survey-js";
+import { losesNumberPrecision } from "@/lib/survey-features/json-editor/number-precision";
 import { type authorization, Permissions } from "@/features/auth/authorization";
 import { formPublishFlag } from "@/lib/feature-flags/form-publish.server";
 
 export type EditorSource =
-  | { kind: "active"; formJson: object | null; scope: string }
+  | { kind: "active"; formJson: object | string | null; scope: string }
   | { kind: "draft"; head: FormDraft; scope: string; userId: string; canPublish: boolean };
 type Access = Awaited<ReturnType<typeof authorization>>;
 type EditorForm = { id: string; activeDefinitionId?: string | null };
@@ -39,7 +40,8 @@ async function activeEditorSource(
     readError,
   );
   if (Result.isError(result)) return result;
-  const formJson = parseSurveyJson(result.value.jsonData);
+  const raw = result.value.jsonData;
+  const formJson = raw && losesNumberPrecision(raw) ? raw : parseSurveyJson(raw);
   return Result.success({ kind: "active", scope, formJson });
 }
 

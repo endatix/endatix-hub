@@ -7,6 +7,8 @@ import { openDraftStore } from "@/lib/survey-features/draft-autosave/idb-draft-s
 import type { FormDraft } from "@/lib/endatix-api/forms/types";
 import { saveDraftAction } from "./save-draft.action";
 import { ConflictReview } from "./conflict-review";
+import { losesNumberPrecision } from "@/lib/survey-features/json-editor/number-precision";
+import { ExactSourceNotice } from "./exact-source-notice";
 
 interface EditorSession { formId: string; scope:string; controller: DraftAutosave; view: DraftView; canPublish: boolean; creator: SurveyCreatorModel | null; setCreator(model:SurveyCreatorModel | null):void }
 const DraftContext = createContext<EditorSession | null>(null);
@@ -62,13 +64,17 @@ function LastSaver({ source, view }: Readonly<{ source: Source; view: DraftView 
   </div>;
 }
 
+function canvasSource(json: string) {
+  return losesNumberPrecision(json) ? {raw: json} : {document: JSON.parse(json) as object};
+}
+
 export function DraftEditorProvider(props: Readonly<Props>) {
   const [creator,setCreator] = useState<SurveyCreatorModel | null>(null);
   // A refresh may return a newer head. An open editor reconciles it through If-Match.
   // The parent keys this provider by form and identity.
   const [source] = useState<Source>(() => ({ formId: props.formId, head: props.head, scope: props.scope, userId: props.userId }));
-  const [canvas, setCanvas] = useState(() => ({ document: JSON.parse(source.head.jsonData), revision: 0 }));
-  const [load] = useState<Bindings["load"]>(() => (json:string,mode?:"refresh") => setCanvas(prior => ({ document: JSON.parse(json), revision: mode === "refresh" ? prior.revision : prior.revision + 1 })));
+  const [canvas, setCanvas] = useState(() => ({ ...canvasSource(source.head.jsonData), revision: 0 }));
+  const [load] = useState<Bindings["load"]>(() => (json:string,mode?:"refresh") => setCanvas(prior => ({ ...canvasSource(json), revision: mode === "refresh" ? prior.revision : prior.revision + 1 })));
   const { view, controller, error } = useSession(source, load);
   const session = useMemo(() => view && controller ? {
     view, controller, formId: source.formId, scope: source.scope, canPublish: props.canPublish, creator, setCreator,
@@ -78,7 +84,7 @@ export function DraftEditorProvider(props: Readonly<Props>) {
   return <DraftContext.Provider value={session}>
     <ConflictReview controller={session.controller} view={session.view} formId={source.formId} scope={source.scope}>
       <LastSaver source={source} view={session.view} />
-      <div key={canvas.revision} className="contents">{props.children(canvas.document)}</div>
+      <div key={canvas.revision} className="contents">{canvas.raw !== undefined ? <ExactSourceNotice source={canvas.raw}/> : props.children(canvas.document)}</div>
     </ConflictReview>
   </DraftContext.Provider>;
 }

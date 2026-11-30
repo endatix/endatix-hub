@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { canonicalSurvey } from "@endatix/survey-journal/hash";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
+import { ExactSourceNotice } from "../../edit-draft/exact-source-notice";
 
 type Submission = { document: string };
 // Each save owns its cancellation, including when two requests have identical documents.
 export const LegacySubmission = createContext<(json: string) => () => void>(() => () => {});
-type Document = object | null;
+type Document = object | string | null;
 interface Snapshot { source: Document; canvas: Document; revision: number; conflict: boolean }
 
 function acceptPeer(prior: Snapshot, source: Document, dirty: boolean): Snapshot {
@@ -49,7 +50,7 @@ function LegacyRefreshDialog({ load, keep }: Readonly<{ load(): void; keep(): vo
   </Dialog>;
 }
 
-interface LegacySourceProps { source: Document; frozen: boolean; themeModified: boolean; children(json: Document): ReactNode }
+interface LegacySourceProps { source: Document; frozen: boolean; themeModified: boolean; children(json: object | null): ReactNode }
 export function LegacyEditorSource({ source, frozen, themeModified, children }: Readonly<LegacySourceProps>) {
   const designer = useSurveyDesigner();
   const [view, setView] = useState<Snapshot>(() => ({ source, canvas: source, revision: 0, conflict: false }));
@@ -66,7 +67,7 @@ export function LegacyEditorSource({ source, frozen, themeModified, children }: 
     setView({ ...view, canvas: view.source, revision: view.revision + 1, conflict: false });
   }
   return <LegacySubmission.Provider value={submissions.submit}>
-    <div className="contents" key={view.revision}>{children(view.canvas)}</div>
+    <div className="contents" key={view.revision}>{typeof view.canvas === "string" ? <ExactSourceNotice source={view.canvas}/> : children(view.canvas)}</div>
     {view.conflict && <LegacyRefreshDialog load={load} keep={() => setView({ ...view, conflict: false })} />}
   </LegacySubmission.Provider>;
 }

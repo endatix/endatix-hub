@@ -11,23 +11,24 @@ import {
   useSurveyDesigner,
 } from "@/lib/survey-features/designer/design-survey.context";
 import { Result } from "@/lib/result";
+import { SurveyCreatorModel, AceJsonEditorModel, type TabJsonEditorAcePlugin } from "survey-creator-core";
+import ace from "ace-builds";
+import { stubResizeObserver } from "@/test/stubs/resize-observer";
+import { useJsonEditor } from "@/lib/survey-features/json-editor/use-json-editor.hook";
+import { saveActiveDefinitionAction } from "../../../edit-draft/save-active-definition.action";
 
 const surveyCreator = vi.hoisted(() => vi.fn());
+const manual = vi.hoisted(() => ({creator: null as SurveyCreatorModel | null}));
 const canvas = vi.hoisted(() => ({ title: "Edited" }));
 
 vi.mock("survey-creator-react", () => {
   const event = () => ({ add: vi.fn(), remove: vi.fn() });
 
   return {
-    SurveyCreator: class {
-      onSurveyInstanceCreated = event();
-      onModified = event();
-      onElementGetActions = event();
-
-      constructor(options: unknown) {
-        surveyCreator(options);
-      }
-    },
+    SurveyCreator: vi.fn(function(options: unknown) {
+      surveyCreator(options);
+      return manual.creator ?? {onSurveyInstanceCreated:event(), onModified:event(), onActiveTabChanging:event(), onElementGetActions:event()};
+    }),
     SurveyCreatorComponent: () => null,
   };
 });
@@ -69,11 +70,11 @@ vi.mock("@/features/asset-storage/client", () => ({
 }));
 
 vi.mock("@/lib/survey-features/json-editor/use-json-editor.hook", () => ({
-  useJsonEditor: () => ({
+  useJsonEditor: vi.fn(() => ({
     registerJsonEditor: () => vi.fn(),
     getJsonModel: () => Result.success({ ...canvas }),
     captureJsonSave: () => () => true,
-  }),
+  })),
 }));
 
 vi.mock("@/lib/survey-features/rich-text", () => ({
@@ -177,8 +178,9 @@ const draft = vi.hoisted(() => ({
 vi.mock("@endatix/survey-journal", () => ({ captureJournal: () => vi.fn() }));
 vi.mock("../../../edit-draft/draft-editor-context", async () => ({
   LegacyScope: (await import("react")).createContext("test"),
-  useEditorDraft: () => ({ controller: draft, view: draft.view }),
+  useEditorDraft: () => manual.creator ? null : ({ controller: draft, view: draft.view }),
 }));
+vi.mock("../../../edit-draft/save-active-definition.action", () => ({saveActiveDefinitionAction: vi.fn()}));
 
 vi.mock("@/features/themes/update-form-theme", () => ({
   updateFormThemeAction: vi.fn(),
@@ -205,6 +207,43 @@ function EditIndicator() {
     </button>
   );
 }
+
+it("manual Save refuses an inexact choice and submits the corrected Ace source without reserializing", async () => {
+  // Arrange
+  stubResizeObserver();
+  const real = await vi.importActual<typeof import("@/lib/survey-features/json-editor/use-json-editor.hook")>("@/lib/survey-features/json-editor/use-json-editor.hook");
+  vi.mocked(useJsonEditor).mockImplementation(real.useJsonEditor);
+  manual.creator = new SurveyCreatorModel();
+  const ready = vi.fn<(save: () => Promise<void>) => void>();
+  const mounted = render(<DesignSurveyProvider><FormEditor formId="1" formJson={{}} formName="Form" onSaveHandlerReady={ready}/><EditIndicator/></DesignSurveyProvider>);
+  const editor = ace.edit(document.createElement("div"));
+  try {
+    await waitFor(() => expect(surveyCreator).toHaveBeenCalled());
+    act(() => { manual.creator!.activeTab = "json"; });
+    const model = manual.creator.getPlugin<TabJsonEditorAcePlugin>("json").model;
+    if (!(model instanceof AceJsonEditorModel)) throw new Error("Expected Ace");
+    act(() => model.init(editor));
+    const unsafe = '{"elements":[{"type":"dropdown","name":"pick","choices":[9007199254740993]}]}';
+    act(() => editor.setValue(unsafe));
+    await waitFor(() => expect(screen.getByText("Modified")).toBeTruthy());
+    vi.mocked(saveActiveDefinitionAction).mockResolvedValue(Result.success({}));
+
+    // Act & Assert
+    await act(() => ready.mock.lastCall![0]());
+    expect(saveActiveDefinitionAction).not.toHaveBeenCalled();
+    act(() => { manual.creator!.activeTab = "designer"; });
+    expect(manual.creator.activeTab).toBe("json");
+    expect(editor.getValue()).toBe(unsafe);
+    expect(screen.getByText("Modified")).toBeTruthy();
+    const safe = unsafe.replace("9007199254740993", "9007199254740992");
+    act(() => editor.setValue(safe));
+    await act(() => ready.mock.lastCall![0]());
+    expect(saveActiveDefinitionAction).toHaveBeenCalledExactlyOnceWith("1",safe,"test");
+  } finally {
+    mounted.unmount(); manual.creator.dispose(); manual.creator = null; editor.destroy();
+    vi.mocked(useJsonEditor).mockReset();
+  }
+});
 
 it("preserves a rejected form edit so the same save can be retried", async () => {
   // Arrange

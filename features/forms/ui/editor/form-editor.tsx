@@ -196,7 +196,7 @@ function FormEditor({
     itemId: formId,
     itemType: "form",
   });
-  const { registerJsonEditor, getJsonModel, captureJsonSave, controller, conflict } =
+  const { registerJsonEditor, readDocument, captureJsonSave, controller, conflict } =
     useFormJsonEditor(creator, formName);
   const saveDocument = useSaveEditorDocument(formId, controller);
   const { isReady: isExtensionsReady, onCreatorCreated } = useSurveyExtensions({
@@ -297,7 +297,7 @@ function FormEditor({
   const [assignedTheme, setAssignedTheme] = useState(themeId ?? DEFAULT_THEME_ID);
   const saveForm = useCallback(async () => {
     const signal = controller?.editSignal;
-    const jsonResult = getJsonModel(creator);
+    const jsonResult = readDocument();
     if (Result.isError(jsonResult)) {
       toast.error(jsonResult.message);
       return;
@@ -305,14 +305,14 @@ function FormEditor({
 
     const acknowledgeJsonSave = captureJsonSave();
     const theme = creator?.theme as StoredTheme;
-    const json = JSON.stringify(jsonResult.value);
+    const json = jsonResult.value;
     const saved = await saveDocument(json);
     if (!canContinueSave(saved, signal)) return;
     const selection = await saveEditorTheme(formId, assignedTheme, theme);
     if (!canContinueSave(selection, signal)) return;
     setAssignedTheme(selectedThemeId(theme,assignedTheme));
 
-    if (!matchesSavedJson(creator, { getJsonModel }, json) || !acknowledgeJsonSave()) {
+    if (!matchesSavedJson(readDocument, json) || !acknowledgeJsonSave()) {
       setHasUnsavedChanges(true);
       return;
     }
@@ -329,7 +329,7 @@ function FormEditor({
       </p>,
     );
   }, [
-    getJsonModel,
+    readDocument,
     captureJsonSave,
     controller,
     saveDocument,

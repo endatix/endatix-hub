@@ -21,6 +21,7 @@ import {
 } from "./json-editor-state";
 import { addObfuscatedJsonDownload } from "./json-download-menu";
 import { Result } from "@/lib/result";
+import { canonicalSurvey } from "@endatix/survey-journal/hash";
 
 const INVALID_JSON_ERROR_MESSAGE =
   "Please fix the errors in the JSON schema and try again.";
@@ -55,12 +56,14 @@ interface JsonBuffer {
   model: AceJsonPlugin;
   savedText: string;
   modified: boolean;
+  revision: number;
   recordEdit(): void;
 }
 
 function checkBufferEdit(buffer: JsonBuffer, onModified: () => void) {
-  if (!buffer.model.isJSONChanged) return;
+  if (!buffer.modified && !buffer.model.isJSONChanged) return;
   if (!buffer.modified && buffer.model.text === buffer.savedText) return;
+  buffer.revision++;
   buffer.recordEdit();
   if (buffer.modified) return;
   buffer.modified = true;
@@ -90,20 +93,35 @@ function listenForJsonEdits(
   };
 }
 
+function captureBuffer(activeBuffer: React.RefObject<JsonBuffer | null>) {
+  const buffer = activeBuffer.current;
+  const submitted = buffer?.model.text;
+  const revision = buffer?.revision;
+  return () => {
+    if (activeBuffer.current !== buffer || buffer?.revision !== revision) return false;
+    if (!buffer || submitted === undefined) return true;
+    buffer.savedText = submitted;
+    buffer.modified = buffer.model.text !== submitted;
+    return !buffer.modified;
+  };
+}
+
 function useJsonSaveBuffer() {
   const activeBuffer = useRef<JsonBuffer | null>(null);
-  const captureJsonSave = useCallback(() => {
-    const buffer = activeBuffer.current;
-    const submitted = buffer?.model.text;
+  const captureJsonSave = useCallback(() => captureBuffer(activeBuffer), []);
+  const captureDraftSave = useCallback((canvas: string) => {
+    const submitted = activeBuffer.current;
+    const acknowledge = captureJsonSave();
     return () => {
-      if (activeBuffer.current !== buffer) return false;
-      if (!buffer || submitted === undefined) return true;
-      buffer.savedText = submitted;
-      buffer.modified = buffer.model.text !== submitted;
-      return !buffer.modified;
+      const current = activeBuffer.current;
+      if (current === submitted) return acknowledge();
+      // The draft controller checks the submission generation. A tab switch installs
+      // a new clean projection; even an edit followed by undo invalidates it.
+      if (!current || current.modified || current.revision !== 0 || current.model.isJSONChanged) return false;
+      return canonicalSurvey(current.savedText) === canonicalSurvey(canvas);
     };
-  }, []);
-  return { activeBuffer, captureJsonSave };
+  }, [captureJsonSave]);
+  return { activeBuffer, captureJsonSave, captureDraftSave };
 }
 
 /**
@@ -117,7 +135,7 @@ function useJsonSaveBuffer() {
  */
 export function useJsonEditor(options: UseJsonEditorOptions) {
   const { onJsonStateChange } = options;
-  const { activeBuffer, captureJsonSave } = useJsonSaveBuffer();
+  const { activeBuffer, captureJsonSave, captureDraftSave } = useJsonSaveBuffer();
   const optionsRef = useRef(options);
   useEffect(() => {
     optionsRef.current = options;
@@ -150,7 +168,7 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
 
         // Reading creator.text after an edit applies the pending buffer to Designer.
         // Compare with the saved text captured before Ace starts editing instead.
-        const buffer = { model, savedText: creator.text, modified: false, recordEdit: () => optionsRef.current.onJsonEdit?.(creator,model.text) };
+        const buffer = { model, savedText: creator.text, modified: false, revision: 0, recordEdit: () => optionsRef.current.onJsonEdit?.(creator,model.text) };
         activeBuffer.current = buffer;
         let unsubscribe: (() => void) | undefined;
 
@@ -262,5 +280,5 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
     [],
   );
 
-  return { registerJsonEditor, getJsonModel, captureJsonSave };
+  return { registerJsonEditor, getJsonModel, captureJsonSave, captureDraftSave };
 }

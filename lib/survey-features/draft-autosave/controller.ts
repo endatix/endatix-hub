@@ -4,7 +4,7 @@ import type {
   FormDraft,
 } from "@/lib/endatix-api/forms/types";
 import { journalBatch, type LocalEdit } from "./journal-batch";
-import { canResumeAt, queueEdit } from "./queue-edit";
+import { canResumeAt, queueEdit, type DraftQueue } from "./queue-edit";
 import { hasBaseline, sameObservation, type DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 
 export type DraftWrite = DraftObservation & {
@@ -17,19 +17,7 @@ export type WriteResult =
   | { kind: "auth" | "offline" | "error" | "modeChanged" | "rejected"; message: string };
 export type DiscardResult = Exclude<WriteResult, {kind: "stale"}> | {kind: "stale"; head?: FormDraft};
 type DiscardRequest = (proof: DraftObservation) => Promise<DiscardResult>;
-export interface DraftQueue {
-  base: FormDraft;
-  edits: LocalEdit[];
-  next: number;
-  sealed: number;
-  request?: DraftWrite;
-  replacementThrough?: number;
-  recovery?: boolean;
-  rejected?: boolean;
-  rawText?: string;
-  /** Newest draft version whose live metadata was read; never a write precondition. */
-  observedVersion?:string;
-}
+export type { DraftQueue } from "./queue-edit";
 export type DraftStatus =
   | "saved"
   | "invalid"
@@ -67,6 +55,7 @@ export class DraftAutosave {
   private unreadableWinner = false;
   private deferredFlush = false;
   private editRevision = 0;
+  private receipt?: {revision: number; submitted: string; head: FormDraft};
   private editLifetime = new AbortController();
 
   constructor(
@@ -117,10 +106,13 @@ export class DraftAutosave {
   get editingPaused() { return this.closed || !!this.remote; }
   get editSignal() { return this.editLifetime.signal; }
   get revision() { return this.editRevision; }
-  recordJsonInput(raw:string, valid?:string) {
+  get acceptedDocument() {
+    return this.receipt?.revision === this.revision && this.receipt.head === this.savedHead ? this.receipt.submitted : undefined;
+  }
+  recordJsonInput(raw:string, valid?:string, error?:string) {
     if (this.closed || this.remote) return;
     this.editRevision++;
-    this.queue = {...this.queue,rawText:valid === undefined ? raw : undefined};
+    this.queue = {...this.queue,rawText:valid === undefined ? raw : undefined,rawTextError:error};
     if (valid !== undefined) this.edit(valid);
     if (this.status === "saved" || this.status === "invalid") this.show("saved");
     void this.persist().catch(() => {});
@@ -275,7 +267,7 @@ export class DraftAutosave {
     if (!this.closed)
       this.ports.change({
         status,
-        message,
+        message: status === "invalid" ? this.queue.rawTextError : message,
         head: this.remote ?? this.queue.base,
         count: this.queue.edits.length,
       });
@@ -390,7 +382,9 @@ export class DraftAutosave {
   private async sendQueued(request: DraftWrite, retry: boolean) {
     await this.persist();
     if (this.editingPaused) return false;
+    const revision = this.revision;
     const result = await this.ports.send(request).catch(unreachable);
+    if (result.kind === "saved") this.receipt = {revision, submitted: request.jsonData, head: result.head};
     return this.remote ? false : this.applyResult(result, retry);
   }
 
@@ -452,7 +446,7 @@ export class DraftAutosave {
     if (canResumeAt(this.queue, remote)) return {...this.queue,base:remote};
     const json = this.queue.edits.length ? this.localDocument : remote.jsonData;
     const replacement = json === remote.jsonData ? empty : queueEdit(empty,json,[]);
-    return {...replacement,rawText:this.queue.rawText};
+    return {...replacement,rawText:this.queue.rawText,rawTextError:this.queue.rawTextError};
   }
   async resolve(keepLocal: boolean) {
     const remote = this.remote;

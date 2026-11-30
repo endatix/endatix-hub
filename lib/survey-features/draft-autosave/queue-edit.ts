@@ -1,6 +1,22 @@
-import type { DraftQueue } from "./controller";
+import type { DraftWrite } from "./controller";
+import type { FormDraft } from "@/lib/endatix-api/forms/types";
 import type { LocalEdit } from "./journal-batch";
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
+
+export interface DraftQueue {
+  base: FormDraft;
+  edits: LocalEdit[];
+  next: number;
+  sealed: number;
+  request?: DraftWrite;
+  replacementThrough?: number;
+  recovery?: boolean;
+  rejected?: boolean;
+  rawText?: string;
+  rawTextError?: string;
+  /** Newest draft version whose live metadata was read; never a write precondition. */
+  observedVersion?:string;
+}
 
 export interface CandidateGroup {
   start: number;
