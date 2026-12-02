@@ -21,6 +21,7 @@ import type { ClientStorageConfig } from "@endatix/storage-core";
 import { collectRichTextImageSources } from "./rich-text-image-sources";
 import { canonicalContentImage } from "../view-protected-files/canonical-content-image";
 import { getActiveFormDefinition } from "@/services/api";
+import { TelemetryLogger } from "@/features/telemetry";
 
 export type ReadUrlResolvedEntry = { url: string } | { error: string };
 
@@ -100,12 +101,16 @@ async function resolveAuthorizedReadBatch(
   });
 }
 
+type DefinitionSources = Set<string> | typeof definitionLoadFailed;
+const definitionLoadFailed = "Form definition could not be loaded";
+
 function assertReferencedImage(
-  sources: Set<string> | undefined,
+  sources: DefinitionSources | undefined,
   url: string,
   config: ClientStorageConfig,
 ) {
   if (!sources) return null;
+  if (sources === definitionLoadFailed) return definitionLoadFailed;
   return canonicalContentImage(url, config) && sources.has(url)
     ? null
     : "Image is not in the form definition";
@@ -114,7 +119,7 @@ function assertReferencedImage(
 async function loadRichTextSources(access: {
   formId: string;
   definitionJson?: string | null;
-}) {
+}): Promise<DefinitionSources> {
   try {
     const json =
       access.definitionJson === undefined
@@ -123,8 +128,14 @@ async function loadRichTextSources(access: {
     return json
       ? collectRichTextImageSources(JSON.parse(json))
       : new Set<string>();
-  } catch {
-    return new Set<string>();
+  } catch (error) {
+    TelemetryLogger.error(
+      "Failed to load the form definition for rich-text images",
+      error,
+      { formId: access.formId },
+      "asset-storage.read-urls",
+    );
+    return definitionLoadFailed;
   }
 }
 

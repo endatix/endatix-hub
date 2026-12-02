@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiResult } from "@/lib/endatix-api";
 import { PublicFormPermissions } from "@/features/form-access/domain/public-form-permissions";
 import { clientStorageConfig } from "@/features/asset-storage/__tests__/test-storage-config";
+import { TelemetryLogger } from "@/features/telemetry";
 import { POST } from "../route";
 
 const {
@@ -211,3 +212,25 @@ it.each(["anonymous", "signed-in"])(
     expect(sign).not.toHaveBeenCalled();
   },
 );
+
+it("reports a definition load failure instead of a missing image", async () => {
+  // Arrange
+  const logError = vi
+    .spyOn(TelemetryLogger, "error")
+    .mockImplementation(() => undefined);
+  const failure = new Error("API unavailable");
+  definition.mockRejectedValue(failure);
+  // Act
+  const response = await request();
+  // Assert
+  expect(await response.json()).toEqual({
+    resolved: { [src]: { error: "Form definition could not be loaded" } },
+  });
+  expect(sign).not.toHaveBeenCalled();
+  expect(logError).toHaveBeenCalledExactlyOnceWith(
+    "Failed to load the form definition for rich-text images",
+    failure,
+    { formId },
+    "asset-storage.read-urls",
+  );
+});
