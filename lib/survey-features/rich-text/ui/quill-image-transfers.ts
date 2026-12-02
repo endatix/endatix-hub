@@ -3,13 +3,14 @@ import type { StoreImage } from "./image-upload-context";
 import { insertUploadedContent } from "./insert-uploaded-content";
 import { acceptsImage, pastedImageContent } from "./pasted-image-content";
 import { ClipboardImageError } from "./clipboard-image-files";
+import { uploadFailureReason } from "./upload-failure-message";
 import { toast } from "sonner";
 
 export interface ImageTransfer {
   readonly id: string;
   cancel(): void;
   retry?: () => void;
-  /** Why the last attempt failed, while Retry is offered. */
+  /** A known-safe reason the last attempt failed, while Retry is offered. */
   error?: string;
 }
 
@@ -49,7 +50,7 @@ class Transfer implements ImageTransfer {
       this.cancel();
       return;
     }
-    this.error = error instanceof Error ? error.message : undefined;
+    this.error = uploadFailureReason(error);
     return new Promise<void>((resolve) => {
       this.retry = () => {
         this.retry = undefined;

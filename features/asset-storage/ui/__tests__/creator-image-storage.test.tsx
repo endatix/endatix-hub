@@ -64,7 +64,8 @@ it("dismisses a failed image without modifying the rich text", async () => {
 
 it("shows why the image upload failed beside Retry and Cancel", async () => {
   // Arrange
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail: "Storage quota exceeded" }, { status: 507 })));
+  const reason = "File extension is required. Please provide a valid file.";
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail: reason }, { status: 400 })));
   const editor = renderEditor("form");
 
   // Act
@@ -72,7 +73,7 @@ it("shows why the image upload failed beside Retry and Cancel", async () => {
 
   // Assert
   const status = await screen.findByRole("status");
-  await waitFor(() => expect(status.textContent).toContain("Storage quota exceeded"));
+  await waitFor(() => expect(status.textContent).toContain(reason));
   expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
 });
@@ -90,4 +91,25 @@ it("keeps Quill's inline image when storage is disabled", async () => {
   await waitFor(() => expect(editor.root.querySelector("img")?.src).toMatch(/^data:image\/png;base64,/));
   expect(request).not.toHaveBeenCalled();
   expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("shows a generic failure line instead of the storage provider's response", async () => {
+  // Arrange
+  const src = "https://testaccount.blob.core.windows.net/content/example.png";
+  const grant = { url: `${src}?sig=temporary`, headers: {} };
+  const xml = "<Error><Code>SignatureDoesNotMatch</Code><AWSAccessKeyId>AKIAEXAMPLE</AWSAccessKeyId>"
+    + "<StringToSign>PUT\n\nimage/png</StringToSign></Error>";
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ uploads: { [image.name]: grant } }))
+    .mockResolvedValueOnce(new Response(xml, { status: 400 })));
+  const editor = renderEditor("form");
+
+  // Act
+  act(() => editor.uploader.upload({ index: 0, length: 0 }, [image]));
+
+  // Assert
+  await screen.findByRole("button", { name: "Retry" });
+  const status = screen.getByRole("status");
+  expect(status.textContent).toBe("Image upload failed.RetryCancel");
+  expect(status.textContent).not.toMatch(/AKIA|SignatureDoesNotMatch|StringToSign/);
 });
