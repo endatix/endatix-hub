@@ -51,9 +51,6 @@ interface PrivateReadUrlParseResult {
   resolved: Record<string, ReadUrlResolvedEntry>;
 }
 
-/**
- * Public form read-urls: OSS gate, per-object path checks, then provider presign.
- */
 interface PublicReadBatch {
   richTextImages?: true;
   gate: FormStorageGateInput;
@@ -62,6 +59,10 @@ interface PublicReadBatch {
   clientConfig: ClientStorageConfig;
 }
 
+/**
+ * Public form read-urls: form-access gate, per-object path checks, then provider presign.
+ * A `richTextImages` batch also requires each image to appear in the form definition.
+ */
 export async function resolvePublicReadUrls(
   input: PublicReadBatch,
 ): Promise<Result<ReadUrlsResponse>> {

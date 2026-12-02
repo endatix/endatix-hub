@@ -29,6 +29,8 @@ function readImages(runtime: () => StorageReadRuntime | null): ReadImage {
     (await queue.enqueue([src], runtime())).get(src) ?? null;
 }
 
+// Not enrich-image-urls.ts: that one rewrites src through the cached `urls` resolver; this one asks for
+// `richTextImages` grants (definition-checked) and restores canonical markup before the Creator edits it.
 class DisplaySources {
   private readonly projections = new WeakMap<HTMLImageElement, { source: string; display?: string }>();
   private active = true;

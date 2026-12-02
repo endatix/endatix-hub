@@ -10,7 +10,7 @@ export type { FormStorageGateRunContext } from "./gate-context";
 
 /**
  * Runs gate strategies in h415 order (fail closed):
- * token → hub policy (success only) → anonymous public definition → forbidden.
+ * token → form policy (signed-in, success only) → anonymous public definition → forbidden.
  */
 export async function runFormStorageGateStrategies(
   gate: FormStorageGateInput,
