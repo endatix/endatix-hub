@@ -249,15 +249,15 @@ it("reports a definition load failure instead of a missing image", async () => {
 
 describe("signed-in reader with a stale cookie", () => {
   it.each([
-    ["missing resume", {}, "abc123", "missing"],
-    ["refused resume", {}, "abc123", "refused"],
-    ["invalid resume", {}, "abc123", "invalid"],
-    ["personalized cookie", {}, personalizedToken, "missing"],
-    ["required submission", { submissionId: "19" }, "abc123", "missing"],
-    ["resume without file-view policy", {}, "abc123", "no-file-view"],
+    { label: "missing resume", context: {}, token: "abc123", partialState: "missing" },
+    { label: "refused resume", context: {}, token: "abc123", partialState: "refused" },
+    { label: "invalid resume", context: {}, token: "abc123", partialState: "invalid" },
+    { label: "personalized cookie", context: {}, token: personalizedToken, partialState: "missing" },
+    { label: "required submission", context: { submissionId: "19" }, token: "abc123", partialState: "missing" },
+    { label: "resume without file-view policy", context: {}, token: "abc123", partialState: "no-file-view" },
   ] as const)(
-    "grants a %s no more than the normal read path, under form policy",
-    async (_label, context, token, partialState) => {
+    "grants a $label no more than the normal read path, under form policy",
+    async ({ context, token, partialState }) => {
       // Arrange
       setCookie(token);
       if (partialState === "refused") {
