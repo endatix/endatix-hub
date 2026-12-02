@@ -66,9 +66,9 @@ class Transfer implements ImageTransfer {
 
 type Publish = (jobs: ImageTransfer[]) => void;
 
-export function bindImageTransfers(editor: Quill, store: StoreImage, options: Publish | { publish: Publish; choiceLabel: boolean }) {
-  const publish = typeof options === "function" ? options : options.publish;
-  const choice = typeof options !== "function" && options.choiceLabel;
+interface TransferOptions { publish: Publish; choiceLabel?: boolean }
+
+export function bindImageTransfers(editor: Quill, store: StoreImage, { publish, choiceLabel = false }: TransferOptions) {
   const active = new Set<Transfer>();
   const changed = () => publish([...active]);
   const start: Start = (range, load) => {
@@ -80,7 +80,7 @@ export function bindImageTransfers(editor: Quill, store: StoreImage, options: Pu
       changed();
     });
   };
-  const unbind = bindImageInputs(editor, store, choice ? insertChoiceImages(start) : start);
+  const unbind = bindImageInputs(editor, store, choiceLabel ? insertChoiceImages(start) : start);
   return () => {
     unbind();
     active.forEach((job) => job.cancel());
