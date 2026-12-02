@@ -5,7 +5,7 @@ import { QuestionMatrixDynamicModel } from "survey-core";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ChoiceImageSettings } from "../ui/choice-image-settings";
-import { ImageUploadContext, type StoreImage } from "../ui/image-upload-context";
+import { ImageUploadContext, StoreImageError, type StoreImage } from "../ui/image-upload-context";
 import { UploadableQuill } from "../ui/uploadable-quill";
 import "../ui/responsive-image";
 
@@ -177,6 +177,21 @@ it("retries a failed replacement from Quill, using only the stored reference", a
   expect(second.src).toBe(replacement);
   expect(second.getAttribute("width")).toBe("50");
   expect(store).toHaveBeenCalledTimes(2);
+});
+
+it("shows a safe store reason verbatim and never raw failure text", async () => {
+  const reason = "File was rejected by security scan. Please check the file and try again.";
+  const store = vi.fn<StoreImage>()
+    .mockRejectedValueOnce(new StoreImageError(reason))
+    .mockRejectedValueOnce(new Error("provider body <Code>AccessDenied</Code>"));
+  const { editor } = setup(store);
+  fireEvent.click(editor.root.querySelectorAll("img")[1]);
+  upload();
+  click("Apply");
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(reason));
+  click("Apply");
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Could not store the image. Apply again to retry."));
+  expect(screen.getByRole("alert").textContent).not.toContain("AccessDenied");
 });
 
 it("discards a late upload after the author cancels", async () => {

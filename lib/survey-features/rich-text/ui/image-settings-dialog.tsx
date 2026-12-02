@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { PlusIcon, Trash2Icon, Undo2Icon } from "lucide-react";
 import { ImageThumbnailPicker } from "./image-thumbnail-picker";
 import { fileLabel, imageOption } from "./image-label";
-import { ImageUploadContext, type StoreImage } from "./image-upload-context";
+import { ImageUploadContext, StoreImageError, type StoreImage } from "./image-upload-context";
 import { imageDraft, inlineImage, type ImageTarget } from "./image-settings-target";
 
 type Settings = { alt: string | null; width: string; cap: string };
@@ -86,13 +86,18 @@ function useApplyImage({target, index, close}: EditorProps) {
       if (!alive.current) return;
       if (target.commit(index, image)) close();
       else setError("The content changed. Close and reopen image settings.");
-    } catch {
-      if (alive.current) setError("Could not store the image. Apply again to retry.");
+    } catch (failure) {
+      if (alive.current) setError(storeFailureMessage(failure));
     } finally {
       if (alive.current) setBusy(false);
     }
   }
   return {apply, busy, error};
+}
+
+/** Only a StoreImageError carries a safe reason; any other failure shows the generic line. */
+function storeFailureMessage(failure: unknown) {
+  return failure instanceof StoreImageError ? failure.message : "Could not store the image. Apply again to retry.";
 }
 
 function useMounted() {
