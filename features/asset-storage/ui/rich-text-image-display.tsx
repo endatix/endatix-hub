@@ -11,7 +11,15 @@ import { canonicalContentImage } from "../use-cases/view-protected-files/canonic
 import { useAssetStorage } from "./asset-storage.context";
 import { useStorageReadRuntime } from "./use-storage-read-runtime";
 
-const richText = ".sv-string-viewer, .sv-string-editor--html, .sd-html";
+/** String viewers, HTML questions, and the raw-HTML completed, completed-before and loading pages. */
+const richText = [
+  ".sv-string-viewer",
+  ".sv-string-editor--html",
+  ".sd-html",
+  ".sd-completedpage",
+  ".sd-completed-before-page",
+  ".sd-body--loading",
+].join(", ");
 type ReadImage = (src: string) => Promise<string | null>;
 
 function isDisplayImage(image: HTMLImageElement) {

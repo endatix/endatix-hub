@@ -100,3 +100,18 @@ it("keeps the canonical source while the inline editor still has focus", async (
   // Assert
   expect(image.getAttribute("src")).toBe(src);
 });
+
+it.each(["sd-completedpage", "sd-completed-before-page", "sd-body--loading"])(
+  "shows a private image on the survey's raw HTML page (%s)",
+  async (pageClass) => {
+    // Arrange & Act
+    const { getByRole } = renderDisplay(
+      <div className={`sd-body ${pageClass}`}>
+        <img alt="Thanks" src={src} />
+      </div>,
+    );
+
+    // Assert
+    await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(signed));
+  },
+);
