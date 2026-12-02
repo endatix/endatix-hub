@@ -113,7 +113,7 @@ function useMounted() {
 
 interface Baseline { index: number; saved: Settings; hasSource: boolean }
 
-/** Reads the selected image once, outside render, so the draft holds only plain values. */
+/** Reads the selected image once per selection, so the draft holds only plain values. */
 function baseline(target: ImageTarget, index: number): Baseline {
   const image = imageDraft(target, index);
   return { index, saved: settings(image), hasSource: Boolean(image.getAttribute("src")) };
