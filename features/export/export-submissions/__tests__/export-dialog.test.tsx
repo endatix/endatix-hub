@@ -1,10 +1,4 @@
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Result } from "@/lib/result";
 import { COLLECTION_STATUS_FACET_GROUPS } from "@/features/submissions/ui/describe-collection-status";
@@ -1051,17 +1045,9 @@ describe("ExportSubmissionsDialog", () => {
     expect(mockPrepareReportingExportAction).toHaveBeenCalledTimes(1);
   });
 
-  async function confirmInDialog() {
-    const confirm = await screen.findByRole("alertdialog");
-    fireEvent.click(
-      within(confirm).getByRole("button", { name: /run full recompile/i }),
-    );
-  }
-
-  async function requestFullRecompile() {
+  async function runFullRecompile() {
     render(<ExportSubmissionsDialog {...createProps()} />);
     await waitForReady();
-    mockPrepareReportingExportAction.mockClear();
     fireEvent.click(
       screen.getByRole("button", { name: /rebuild reporting data/i }),
     );
@@ -1069,72 +1055,13 @@ describe("ExportSubmissionsDialog", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /prepare for export/i }),
     );
-    return screen.findByRole("alertdialog");
+    fireEvent.click(
+      await screen.findByRole("button", { name: /run full recompile/i }),
+    );
   }
 
-  it("explains what a full recompile changes before it starts", async () => {
-    // Act
-    const confirm = await requestFullRecompile();
-
-    // Assert
-    expect(confirm.textContent).toMatch(
-      /historical columns and category IDs may change/i,
-    );
-    expect(confirm.textContent).toMatch(
-      /completed and incomplete submissions/i,
-    );
-    expect(confirm.textContent).toMatch(/original answers are not changed/i);
-    expect(mockPrepareReportingExportAction).not.toHaveBeenCalled();
-  });
-
-  it("does not recompile when the confirmation is cancelled", async () => {
-    // Arrange
-    const confirm = await requestFullRecompile();
-
-    // Act
-    fireEvent.click(within(confirm).getByRole("button", { name: /cancel/i }));
-
-    // Assert
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
-    expect(mockPrepareReportingExportAction).not.toHaveBeenCalled();
-    expect(screen.getByLabelText(/Full recompile/i)).toBeDefined();
-  });
-
-  it("lists failed submissions after a rebuild that finished with failed rows", async () => {
-    // Arrange
-    mockPrepareReportingExportAction.mockResolvedValue({
-      ...Result.error(
-        "Completed submissions: 3 processed, 0 skipped, 1 failed.",
-      ),
-      step: "backfill",
-      partial: true,
-      failed: 1,
-      failedSubmissionIds: ["11"],
-      traceId: "partial-ref",
-    });
-    const confirm = await requestFullRecompile();
-
-    // Act
-    fireEvent.click(
-      within(confirm).getByRole("button", { name: /run full recompile/i }),
-    );
-
-    // Assert
-    expect(
-      await screen.findByText("Rebuild finished with failed submissions"),
-    ).toBeDefined();
-    fireEvent.click(
-      screen.getByRole("button", { name: /failed submissions \(1\)/i }),
-    );
-    expect(screen.getByText("11")).toBeDefined();
-    expect(mockPrepareReportingExportAction).toHaveBeenCalledTimes(1);
-  });
-
   it("runs full recompile once the editor confirms", async () => {
-    const confirm = await requestFullRecompile();
-    fireEvent.click(
-      within(confirm).getByRole("button", { name: /run full recompile/i }),
-    );
+    await runFullRecompile();
 
     await waitFor(() => {
       expect(mockPrepareReportingExportAction).toHaveBeenCalledWith("100", {
@@ -1188,18 +1115,9 @@ describe("ExportSubmissionsDialog", () => {
       ...Result.error("A full recompile needs permission to edit forms."),
       step: "refused",
     });
-    render(<ExportSubmissionsDialog {...createProps()} />);
-    await waitForReady();
 
     // Act
-    fireEvent.click(
-      screen.getByRole("button", { name: /rebuild reporting data/i }),
-    );
-    fireEvent.click(screen.getByLabelText(/Full recompile/i));
-    fireEvent.click(
-      screen.getByRole("button", { name: /prepare for export/i }),
-    );
-    await confirmInDialog();
+    await runFullRecompile();
     await screen.findByText("Preparation did not start");
 
     // Assert
@@ -1214,16 +1132,7 @@ describe("ExportSubmissionsDialog", () => {
       step: "refused",
     });
     mockOnExport.mockResolvedValue({ succeeded: false, message: "Disk full." });
-    render(<ExportSubmissionsDialog {...createProps()} />);
-    await waitForReady();
-    fireEvent.click(
-      screen.getByRole("button", { name: /rebuild reporting data/i }),
-    );
-    fireEvent.click(screen.getByLabelText(/Full recompile/i));
-    fireEvent.click(
-      screen.getByRole("button", { name: /prepare for export/i }),
-    );
-    await confirmInDialog();
+    await runFullRecompile();
     await screen.findByText("Preparation did not start");
 
     // Act

@@ -211,22 +211,30 @@ function RetainedRemedies({ failure, selection = null }: FailureCardProps) {
 function FailedSubmissions({ failure }: Readonly<{ failure: PrepareFailure }>) {
   const ids = failure.failedSubmissionIds ?? [];
   if (!ids.length) return null;
-  const unlisted = (failure.failed ?? ids.length) - ids.length;
+  const total = failure.failed ?? ids.length;
   return (
     <Collapsible className="grid gap-1">
       <CollapsibleTrigger className="group inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline">
-        Failed submissions ({failure.failed ?? ids.length})
+        Failed submissions ({total})
         <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" />
       </CollapsibleTrigger>
       <CollapsibleContent className="grid gap-1">
-        <ul className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs select-all">
-          {ids.map((id) => (
-            <li key={id}>{id}</li>
-          ))}
-        </ul>
-        {unlisted > 0 && <p>and {unlisted} more.</p>}
+        <FailedIdList ids={ids} unlisted={total - ids.length} />
       </CollapsibleContent>
     </Collapsible>
+  );
+}
+
+function FailedIdList(props: Readonly<{ ids: string[]; unlisted: number }>) {
+  return (
+    <>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs select-all">
+        {props.ids.map((id) => (
+          <li key={id}>{id}</li>
+        ))}
+      </ul>
+      {props.unlisted > 0 && <p>and {props.unlisted} more.</p>}
+    </>
   );
 }
 

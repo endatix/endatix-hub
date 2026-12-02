@@ -1,11 +1,15 @@
 import "server-only";
 
 import type { EndatixApi } from "@/lib/endatix-api";
-import { Result } from "@/lib/result";
+import { Result, type Error as ResultError } from "@/lib/result";
 import {
+  addToSummary,
   backfillReportingSubmissions,
+  emptyBackfillSummary,
+  failedRowList,
   formatBackfillCounts,
   type BackfillRunSummary,
+  type FailedRowList,
 } from "../backfill-reporting-submissions.server";
 
 const SCOPES = [
@@ -18,6 +22,7 @@ export type EveryScopeRun = { summary: BackfillRunSummary; report: string };
 
 const asSentence = (text: string) => (text.endsWith(".") ? text : `${text}.`);
 
+/** The scope lines so far, then every scope after `stoppedAt` as not started. */
 function report(lines: string[], stoppedAt: number) {
   const notStarted = SCOPES.slice(stoppedAt + 1).map(
     ({ label }) => `${label}: not started.`,
@@ -25,14 +30,28 @@ function report(lines: string[], stoppedAt: number) {
   return [...lines, ...notStarted].join(" ");
 }
 
-function add(total: BackfillRunSummary, run: BackfillRunSummary) {
-  total.batches += run.batches;
-  total.processed += run.processed;
-  total.skipped += run.skipped;
-  total.failed += run.failed;
-  total.failedSubmissionIds.push(...run.failedSubmissionIds);
-  total.finished = run.finished;
+/** An errored scope keeps the failed rows found before it, in this scope and the earlier ones. */
+function stoppedByError(
+  error: ResultError & FailedRowList,
+  summary: BackfillRunSummary,
+  message: string,
+) {
+  const failedSubmissionIds = error.failedSubmissionIds ?? [];
+  const failed = error.failed ?? 0;
+  addToSummary(summary, {
+    ...emptyBackfillSummary(),
+    failed,
+    failedSubmissionIds,
+  });
+  return { ...error, message, ...failedRowList(summary) };
 }
+
+const forceScope = (
+  api: EndatixApi,
+  formId: string,
+  completionScope: (typeof SCOPES)[number]["scope"],
+) =>
+  backfillReportingSubmissions(api, formId, { force: true, completionScope });
 
 /**
  * Force-reprocesses completed, then incomplete, submissions, each paged to
@@ -43,32 +62,19 @@ export async function rebuildEveryScope(
   api: EndatixApi,
   formId: string,
 ): Promise<Result<EveryScopeRun>> {
-  const summary: BackfillRunSummary = {
-    batches: 0,
-    processed: 0,
-    skipped: 0,
-    failed: 0,
-    failedSubmissionIds: [],
-    finished: false,
-  };
+  const summary = emptyBackfillSummary();
   const lines: string[] = [];
-
   for (const [index, { scope, label }] of SCOPES.entries()) {
-    const run = await backfillReportingSubmissions(api, formId, {
-      force: true,
-      completionScope: scope,
-    });
+    const run = await forceScope(api, formId, scope);
     if (Result.isError(run)) {
       const line = `${label}: ${asSentence(run.message)}`;
-      return { ...run, message: report([...lines, line], index) };
+      return stoppedByError(run, summary, report([...lines, line], index));
     }
-
-    add(summary, run.value);
+    addToSummary(summary, run.value);
     lines.push(`${label}: ${formatBackfillCounts(run.value)}`);
-    if (!run.value.finished) {
+    if (!run.value.finished)
       return Result.success({ summary, report: report(lines, index) });
-    }
   }
-
+  summary.finished = true;
   return Result.success({ summary, report: lines.join(" ") });
 }

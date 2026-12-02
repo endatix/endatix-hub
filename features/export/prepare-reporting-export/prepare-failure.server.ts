@@ -4,37 +4,22 @@ import { randomUUID } from "node:crypto";
 import { TelemetryLogger } from "@/features/telemetry";
 import { ErrorType, Kind, type Error as ResultError } from "@/lib/result";
 import {
+  failedRowList,
   formatBackfillCounts,
   type BackfillRunSummary,
+  type FailedRowList,
 } from "../backfill-reporting-submissions.server";
 import type { ApiResult } from "@/lib/endatix-api/shared/api-result";
 
 export type PrepareStep = "compile" | "backfill";
 
-/** How many failed submission IDs a failure keeps; the count says how many there were. */
-export const LISTED_FAILED_SUBMISSIONS = 50;
-
 /** Rows the run could not process. `partial` means every page ran and only these rows failed. */
-export type FailedRows = {
-  partial?: true;
-  failed?: number;
-  failedSubmissionIds?: string[];
-};
+export type FailedRows = FailedRowList & { partial?: true };
 
-function failedRows({
-  finished,
-  failed,
-  failedSubmissionIds,
-}: BackfillRunSummary): FailedRows {
+function failedRows(summary: BackfillRunSummary): FailedRows {
   return {
-    ...(finished && { partial: true }),
-    ...(failed > 0 && {
-      failed,
-      failedSubmissionIds: failedSubmissionIds.slice(
-        0,
-        LISTED_FAILED_SUBMISSIONS,
-      ),
-    }),
+    ...(summary.finished && { partial: true }),
+    ...failedRowList(summary),
   };
 }
 

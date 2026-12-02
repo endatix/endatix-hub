@@ -58,10 +58,6 @@ export type UseExportDialogResult = {
   prepareOutcome: PrepareOutcome | null;
   fullRecompile: boolean;
   setFullRecompile: (fullRecompile: boolean) => void;
-  /** The confirmation a full recompile shows before it starts. */
-  confirmingFullRecompile: boolean;
-  confirmFullRecompile: () => Promise<void>;
-  cancelFullRecompile: () => void;
   exportFormatId: string;
   setExportFormatId: (id: string) => void;
   options: TenantExportOption[];

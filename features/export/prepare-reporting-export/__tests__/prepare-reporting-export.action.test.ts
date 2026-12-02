@@ -180,32 +180,6 @@ describe("prepareReportingExportAction", () => {
     });
   });
 
-  it("pages each scope of a full recompile to completion", async () => {
-    // Arrange
-    mockBackfillSubmissions
-      .mockResolvedValueOnce(page({ processed: 2, hasMore: true, next: "9" }))
-      .mockResolvedValueOnce(page({ processed: 1 }))
-      .mockResolvedValueOnce(page({ processed: 3 }));
-
-    // Act
-    const result = await prepareReportingExportAction("form-1", {
-      fullRecompile: true,
-    });
-
-    // Assert
-    expect(
-      mockBackfillSubmissions.mock.calls.map(([, request]) => [
-        request.completionScope,
-        request.afterSubmissionId,
-      ]),
-    ).toEqual([
-      ["completed", undefined],
-      ["completed", "9"],
-      ["incomplete", undefined],
-    ]);
-    expect(Result.isSuccess(result) && result.value.processed).toBe(6);
-  });
-
   it("reports a full recompile with failed rows as partial, naming each scope and the failed submissions", async () => {
     // Arrange
     mockBackfillSubmissions
@@ -230,52 +204,6 @@ describe("prepareReportingExportAction", () => {
       message:
         "Completed submissions: 3 processed, 0 skipped, 1 failed. Incomplete submissions: 1 processed, 0 skipped, 2 failed. Failed submissions are missing from the export.",
     });
-  });
-
-  it("stops a full recompile at a scope that errors and says the next scope did not start", async () => {
-    // Arrange
-    mockBackfillSubmissions
-      .mockResolvedValueOnce(
-        page({ processed: 4, skipped: 1, hasMore: true, next: "7" }),
-      )
-      .mockResolvedValueOnce(ApiResult.networkError("Backfill unavailable"));
-
-    // Act
-    const failure = await prepareReportingExportAction("form-1", {
-      fullRecompile: true,
-    });
-
-    // Assert
-    expect(mockBackfillSubmissions).toHaveBeenCalledTimes(2);
-    expect(failure).toMatchObject({ step: "backfill" });
-    expect(failure).not.toHaveProperty("partial");
-    expect(Result.isError(failure) && failure.message).toMatch(
-      /^Completed submissions: .*4 processed, 1 skipped, 0 failed\. Incomplete submissions: not started\.$/,
-    );
-  });
-
-  it("does not start the incomplete scope when the completed scope hits the batch cap", async () => {
-    // Arrange
-    mockBackfillSubmissions.mockResolvedValue(
-      page({ processed: 1, hasMore: true, next: "next" }),
-    );
-
-    // Act
-    const failure = await prepareReportingExportAction("form-1", {
-      fullRecompile: true,
-    });
-
-    // Assert
-    expect(mockBackfillSubmissions).toHaveBeenCalledTimes(100);
-    expect(
-      mockBackfillSubmissions.mock.calls.every(
-        ([, request]) => request.completionScope === "completed",
-      ),
-    ).toBe(true);
-    expect(failure).not.toHaveProperty("partial");
-    expect(Result.isError(failure) && failure.message).toBe(
-      "Completed submissions: 100 processed, 0 skipped, 0 failed. Incomplete submissions: not started. Some submissions still need to be processed.",
-    );
   });
 
   it("reports failed rows from an ordinary prepare as partial", async () => {

@@ -90,7 +90,6 @@ export function useExportDialog({
     requiresRepair,
   } = usePrepareAttempt(formId);
   const [fullRecompile, setFullRecompile] = useState(false);
-  const [confirmingFullRecompile, setConfirmingFullRecompile] = useState(false);
   const [exportFormatId, setExportFormatId] = useState("");
   const [filterDraft, setFilterDraft] = useState<ExportFilterDraft>(
     createFilterDraftFromListFilters,
@@ -182,7 +181,7 @@ export function useExportDialog({
     setPhase("error");
   };
 
-  const runPrepare = async () => {
+  const handlePrepare = async () => {
     setPhase("preparing");
     setInlineError(null);
     setPrepareOutcome(null);
@@ -197,17 +196,6 @@ export function useExportDialog({
     if (ready) {
       setPrepareOutcome(outcome);
     }
-  };
-
-  // A full recompile can change historical columns, so every path to it asks first.
-  const handlePrepare = async () => {
-    if (fullRecompile) return setConfirmingFullRecompile(true);
-    await runPrepare();
-  };
-
-  const confirmFullRecompile = async () => {
-    setConfirmingFullRecompile(false);
-    await runPrepare();
   };
 
   const restoreIncomplete = useEffectEvent(() => {
@@ -405,9 +393,6 @@ export function useExportDialog({
     prepareOutcome,
     fullRecompile,
     setFullRecompile,
-    confirmingFullRecompile,
-    confirmFullRecompile,
-    cancelFullRecompile: () => setConfirmingFullRecompile(false),
     exportFormatId,
     setExportFormatId: (id) => {
       setLocaleDirty(false);

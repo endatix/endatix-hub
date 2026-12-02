@@ -15,11 +15,15 @@ import {
 } from "../use-export-dialog.hook";
 import type { TenantExportOptionGroup } from "../map-tenant-export-options";
 import type { FacetedFilterGroup } from "@/components/table";
+import type { RefObject } from "react";
 import { ExportDialogActions } from "./export-dialog-actions";
 import { ExportDialogFiltersForm } from "./export-dialog-filters-form";
 import { ExportDialogPrepareOptions } from "./export-dialog-prepare-options";
 import { ExportDialogStatusPanel } from "./export-dialog-status-panel";
-import { FullRecompileConfirm } from "./full-recompile-confirm";
+import {
+  FullRecompileConfirm,
+  useFullRecompileConfirm,
+} from "./full-recompile-confirm";
 
 interface ExportSubmissionsDialogProps {
   open: boolean;
@@ -59,6 +63,7 @@ export function ExportSubmissionsDialog({
     isExporting,
     onExport,
   });
+  const recompile = useFullRecompileConfirm(dialog);
 
   return (
     <ResponsivePanel
@@ -66,18 +71,7 @@ export function ExportSubmissionsDialog({
       onOpenChange={dialog.handleOpenChange}
       desktopType="complex"
       dismissible={!dialog.busy}
-      onOpenAutoFocus={(event) => {
-        const exportButton = dialog.exportButtonRef.current;
-        // Land on Export so Enter exports with the prefilled choices. It is
-        // absent for the prepare CTA and disabled while checking; let Radix
-        // focus the first control then.
-        if (!exportButton || exportButton.disabled) {
-          return;
-        }
-
-        event.preventDefault();
-        exportButton.focus();
-      }}
+      onOpenAutoFocus={(event) => landOnExport(event, dialog.exportButtonRef)}
       sheetContentClassName="flex h-full flex-col"
       drawerContentClassName="flex flex-col"
     >
@@ -154,19 +148,30 @@ export function ExportSubmissionsDialog({
           onClose={() => onOpenChange(false)}
           onCancel={() => dialog.handleOpenChange(false)}
           onBackToExport={dialog.exitRebuildMode}
-          onPrepare={() => void dialog.handlePrepare()}
+          onPrepare={recompile.request}
         />
       </form>
-      <FullRecompileConfirm
-        open={dialog.confirmingFullRecompile}
-        onConfirm={() => void dialog.confirmFullRecompile()}
-        onCancel={dialog.cancelFullRecompile}
-      />
+      <FullRecompileConfirm {...recompile.confirm} />
     </ResponsivePanel>
   );
 }
 
 export type { ExportSubmissionsDialogProps };
+
+/**
+ * Lands on Export so Enter exports with the prefilled choices. It is absent
+ * for the prepare CTA and disabled while checking; Radix then focuses the
+ * first control.
+ */
+function landOnExport(
+  event: Event,
+  exportButtonRef: RefObject<HTMLButtonElement | null>,
+) {
+  const exportButton = exportButtonRef.current;
+  if (!exportButton || exportButton.disabled) return;
+  event.preventDefault();
+  exportButton.focus();
+}
 
 function RebuildEntry(
   props: Readonly<{ disabled: boolean; onClick: () => void }>,
