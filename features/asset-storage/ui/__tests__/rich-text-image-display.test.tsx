@@ -1,5 +1,5 @@
 import { fireEvent, render, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { DesignerRuntimeProvider, useDesignerRuntime } from "@/lib/designer-runtime";
 import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
@@ -11,6 +11,7 @@ const config = clientStorageConfig({ isPrivate: true });
 const src = `https://${config.hostName}/content/t/2/img.png`;
 const signed = `${src}?signature=temporary`;
 const fetchRead = vi.fn();
+const StoredImage = (props: { alt: string; src: string }) => createElement("img", props);
 const nextTask = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 beforeEach(() => {
@@ -34,7 +35,7 @@ function renderInlineEditor() {
   return renderDisplay(
     <>
       <span className="sv-string-editor--html" role="textbox" tabIndex={0} contentEditable suppressContentEditableWarning>
-        <img alt="Template logo" src={src} />
+        <StoredImage alt="Template logo" src={src} />
       </span>
       <button type="button">Elsewhere</button>
     </>,
@@ -108,7 +109,7 @@ it.each(["sd-completedpage", "sd-completed-before-page", "sd-body--loading"])(
     // Arrange & Act
     const { getByRole } = renderDisplay(
       <div className={`sd-body ${pageClass}`}>
-        <img alt="Thanks" src={src} />
+        <StoredImage alt="Thanks" src={src} />
       </div>,
     );
 
@@ -139,7 +140,7 @@ it("keeps a live grant across Designer state updates", async () => {
       <AssetStorageClientProvider config={config}>
         <RenameForm />
         <RichTextImageDisplay>
-          <span className="sv-string-viewer"><img alt="Logo" src={src} /></span>
+          <span className="sv-string-viewer"><StoredImage alt="Logo" src={src} /></span>
         </RichTextImageDisplay>
       </AssetStorageClientProvider>
     </DesignerRuntimeProvider>,
@@ -161,7 +162,7 @@ it("reuses a live grant when a string viewer is recreated", async () => {
   const s3Signed = s3SignedNow();
   const viewer = (key: string) => (
     <span key={key} className="sv-string-viewer">
-      <img alt="Logo" src={src} />
+      <StoredImage alt="Logo" src={src} />
     </span>
   );
   const { getByRole, rerender } = renderDisplay(viewer("first"));
