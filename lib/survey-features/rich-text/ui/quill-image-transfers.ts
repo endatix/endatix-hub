@@ -3,6 +3,7 @@ import { StoreImageError, type StoreImage } from "./image-upload-context";
 import { insertUploadedContent } from "./insert-uploaded-content";
 import { acceptsImage, pastedImageContent } from "./pasted-image-content";
 import { fileLabel } from "./image-label";
+import { CHOICE_IMAGE_CAP } from "./image-settings-target";
 import { ClipboardImageError } from "./clipboard-image-files";
 import { toast } from "sonner";
 
@@ -97,7 +98,7 @@ function sizeNewChoiceImages(delta: Delta) {
     if (typeof op.insert !== "object" || !op.insert.image) continue;
     const attrs = op.attributes ?? {};
     if (!attrs.width && !attrs.height && !attrs.imageWidth && !attrs.imageCap && !attrs.imageHeight) {
-      op.attributes = { ...attrs, imageCap: "min(100%, 100px)", imageHeight: "auto" };
+      op.attributes = { ...attrs, imageCap: CHOICE_IMAGE_CAP, imageHeight: "auto" };
     }
   }
   return delta;
