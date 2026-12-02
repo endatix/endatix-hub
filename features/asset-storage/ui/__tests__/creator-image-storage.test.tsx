@@ -65,7 +65,7 @@ it("dismisses a failed image without modifying the rich text", async () => {
 it("shows why the image upload failed beside Retry and Cancel", async () => {
   // Arrange
   const reason = "File extension is required. Please provide a valid file.";
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail: reason }, { status: 400 })));
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ uploads: { [image.name]: { error: reason } } })));
   const editor = renderEditor("form");
 
   // Act
