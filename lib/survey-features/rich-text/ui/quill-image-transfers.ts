@@ -1,9 +1,8 @@
 import { Delta, type default as Quill, type Range } from "quill";
-import type { StoreImage } from "./image-upload-context";
+import { StoreImageError, type StoreImage } from "./image-upload-context";
 import { insertUploadedContent } from "./insert-uploaded-content";
 import { acceptsImage, pastedImageContent } from "./pasted-image-content";
 import { ClipboardImageError } from "./clipboard-image-files";
-import { uploadFailureReason } from "./upload-failure-message";
 import { toast } from "sonner";
 
 export interface ImageTransfer {
@@ -50,7 +49,7 @@ class Transfer implements ImageTransfer {
       this.cancel();
       return;
     }
-    this.error = uploadFailureReason(error);
+    this.error = error instanceof StoreImageError ? error.message : undefined;
     return new Promise<void>((resolve) => {
       this.retry = () => {
         this.retry = undefined;
