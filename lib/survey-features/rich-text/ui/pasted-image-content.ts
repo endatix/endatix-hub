@@ -31,8 +31,7 @@ export function pastedImageContent(
   if (!images.length) return;
   const attachments = Array.from(clipboard.files).filter(file => file.type.startsWith("image/"));
   const formats = editor.getFormat();
-  const accepts = (file: File) => acceptsImage(editor, file);
-  const upload = uploadImages(images, attachments, { store, accepts });
+  const upload = uploadImages(images, attachments, { store, accepts: file => acceptsImage(editor, file) });
   return async (signal: AbortSignal) => {
     await upload(signal);
     return editor.clipboard.convert({ html: template.innerHTML }, formats);
