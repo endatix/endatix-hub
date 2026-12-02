@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ClientStorageConfig } from "@endatix/storage-core";
 import {
   PrivateReadUrlBatchQueue,
@@ -30,13 +30,15 @@ function isDisplayImage(image: HTMLImageElement) {
   return image.closest(richText) && !image.closest(".ql-editor, [contenteditable=true]:focus");
 }
 
-/** The grant is kept per runtime, so another form, submission or token never reuses it. */
-function readImages(runtime: () => StorageReadRuntime | null): ReadImage {
+/** Grants are keyed by runtime, so another form, submission or token never reuses one. */
+function readImages(
+  runtime: () => StorageReadRuntime | null,
+  grants: SignedReadUrlCache,
+): ReadImage {
   const queue = new PrivateReadUrlBatchQueue({
     onBatchResolved() {},
     fetchBatch: (urls, scope) => fetchStorageReadUrls(urls, scope, "rich-text"),
   });
-  const grants = new SignedReadUrlCache();
   return async (src) => {
     const scope = runtime();
     const key = `${runtimeBucketKey(scope)}\n${src}`;
@@ -169,13 +171,14 @@ export function RichTextImageDisplay({
   const root = useRef<HTMLDivElement>(null);
   const { config } = useAssetStorage();
   const runtime = useStorageReadRuntime();
+  const [grants] = useState(() => new SignedReadUrlCache());
   useEffect(() => {
     if (!root.current || !config?.isPrivate || !config.isEnabled) return;
     return bindRichTextImages(
       root.current,
-      new DisplaySources(config, readImages(runtime)),
+      new DisplaySources(config, readImages(runtime, grants)),
     );
-  }, [config, runtime]);
+  }, [config, runtime, grants]);
   return (
     <div ref={root} style={{ display: "contents" }}>
       {children}

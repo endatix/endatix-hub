@@ -1,6 +1,7 @@
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { DesignerRuntimeProvider, useDesignerRuntime } from "@/lib/designer-runtime";
 import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
 import { clientStorageConfig } from "../../__tests__/test-storage-config";
 import { AssetStorageClientProvider } from "../asset-storage.context";
@@ -116,12 +117,48 @@ it.each(["sd-completedpage", "sd-completed-before-page", "sd-body--loading"])(
   },
 );
 
-it("reuses a live grant when a string viewer is recreated", async () => {
-  // Arrange
-  const s3Signed = `${src}?X-Amz-Date=20261202T100000Z&X-Amz-Expires=60&X-Amz-Signature=abc`;
+function s3SignedNow() {
+  const amzDate = new Date().toISOString().replaceAll(/[-:]|\.\d+/g, "");
+  const s3Signed = `${src}?X-Amz-Date=${amzDate}&X-Amz-Expires=60&X-Amz-Signature=abc`;
   fetchRead.mockImplementation(() =>
     Promise.resolve(Response.json({ resolved: { [src]: { url: s3Signed } } })),
   );
+  return s3Signed;
+}
+
+function RenameForm() {
+  const { updateState } = useDesignerRuntime();
+  return <button type="button" onClick={() => updateState({ formName: "Renamed" })}>Rename</button>;
+}
+
+it("keeps a live grant across Designer state updates", async () => {
+  // Arrange
+  const s3Signed = s3SignedNow();
+  const { getByRole } = render(
+    <DesignerRuntimeProvider initialState={{ formId: "1" }}>
+      <AssetStorageClientProvider config={config}>
+        <RenameForm />
+        <RichTextImageDisplay>
+          <span className="sv-string-viewer"><img alt="Logo" src={src} /></span>
+        </RichTextImageDisplay>
+      </AssetStorageClientProvider>
+    </DesignerRuntimeProvider>,
+  );
+  const image = getByRole("img");
+  await waitFor(() => expect(image.getAttribute("src")).toBe(s3Signed));
+
+  // Act
+  fireEvent.click(getByRole("button"));
+  await nextTask();
+
+  // Assert
+  expect(image.getAttribute("src")).toBe(s3Signed);
+  expect(fetchRead).toHaveBeenCalledTimes(1);
+});
+
+it("reuses a live grant when a string viewer is recreated", async () => {
+  // Arrange
+  const s3Signed = s3SignedNow();
   const viewer = (key: string) => (
     <span key={key} className="sv-string-viewer">
       <img alt="Logo" src={src} />
