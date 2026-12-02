@@ -19,13 +19,14 @@ async function takeInlineAttachment(files: File[], bytes: Uint8Array) {
   }
 }
 
-/** A data: image as a file, named after its redundant attachment; none when its bytes cannot be read. */
+const pastedFileName = (type: string) => `paste.${type.split("/")[1]}`;
+
 async function inlineImageFile(source: string, remaining: File[]) {
   const loaded = await inlineFile(source).catch(() => undefined);
   if (!loaded) return undefined;
   const { bytes, type } = loaded;
   const attachment = await takeInlineAttachment(remaining, bytes);
-  return new File([bytes], attachment?.name ?? `paste.${type.split("/")[1]}`, { type });
+  return new File([bytes], attachment?.name ?? pastedFileName(type), { type });
 }
 
 async function inlineImageFiles(images: HTMLImageElement[], remaining: File[]) {

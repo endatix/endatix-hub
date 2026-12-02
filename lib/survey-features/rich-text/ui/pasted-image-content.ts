@@ -42,8 +42,7 @@ type Placement = { image: HTMLImageElement; file?: File };
 type Matched = Required<Placement>;
 type Accepts = (file: File) => boolean;
 
-/** Drop occurrences without a file, or of a type the uploader refuses; the author keeps the rest. */
-async function matchedPlacements(images: HTMLImageElement[], attachments: File[], accepts: Accepts) {
+async function dropUnmatchedImages(images: HTMLImageElement[], attachments: File[], accepts: Accepts) {
   const placements = await clipboardImageFiles(images, attachments)
     .catch(() => { throw new ClipboardImageError(); });
   const isMatched = (placement: Placement): placement is Matched =>
@@ -60,7 +59,7 @@ function uploadImages(
   attachments: File[],
   { store, accepts }: { store: StoreImage; accepts: Accepts },
 ) {
-  const files = matchedPlacements(images, attachments, accepts);
+  const files = dropUnmatchedImages(images, attachments, accepts);
   let next = 0;
   return async (signal: AbortSignal) => {
     const placements = await files;

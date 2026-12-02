@@ -25,7 +25,7 @@ it("keeps the author's caret and undo history when the stored value echoes back"
   // Arrange
   const { question, editor } = renderEditor();
 
-  // Act: type, then place the caret before the echo has settled.
+  // Act
   act(() => {
     editor.insertText(0, "Hello", "user");
     editor.setSelection(5, 0, "user");
