@@ -24,6 +24,9 @@ import { FormDrafts } from "./drafts";
 import { FormPublications } from "./publications";
 import { ifMatch } from "../shared/if-match";
 
+/** One strong entity tag, as the API sends it in `ETag`: quoted, no `W/`, no list. */
+const STRONG_ENTITY_TAG = /^"[^"\s,]{1,200}"$/;
+
 export class Forms {
   private _drafts?: FormDrafts;
   private _publications?: FormPublications;
@@ -57,20 +60,32 @@ export class Forms {
     if (Result.isError(validateFormIdResult)) {
       return ApiResult.validationError(validateFormIdResult.message);
     }
-    return this.endatix.get<Form>(`/forms/${validateFormIdResult.value}`);
+    const result = await this.endatix.get<Form>(`/forms/${validateFormIdResult.value}`);
+    if (!result.success || !result.eTag) return result;
+    return ApiResult.success({ ...result.data, webHookTag: result.eTag }, result.eTag);
   }
 
+  /**
+   * Partially updates a form. Pass the `webHookTag` the caller read when the request replaces
+   * `webHookSettingsJson`: an API that keeps webhook endpoints as rows requires it as `If-Match`.
+   */
   async update(
     formId: string,
     request: UpdateFormRequest,
+    condition: { webHookTag?: string } = {},
   ): Promise<ApiResult<void>> {
     const validateFormIdResult = validateEndatixId(formId, "formId");
     if (Result.isError(validateFormIdResult)) {
       return ApiResult.validationError(validateFormIdResult.message);
     }
+    const tag = condition.webHookTag;
+    if (tag !== undefined && !STRONG_ENTITY_TAG.test(tag)) {
+      return ApiResult.validationError("Invalid webhook settings version.");
+    }
     return this.endatix.patch<void>(
       `/forms/${validateFormIdResult.value}`,
       request,
+      ...(tag === undefined ? [] : [{ headers: { "If-Match": tag } }]),
     );
   }
 

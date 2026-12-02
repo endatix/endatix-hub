@@ -52,6 +52,8 @@ export interface ApiErrorDetails {
 export type ApiSuccess<T> = {
   success: true;
   data: T;
+  /** The response's `ETag`, when it sent one: the version a later conditional write names in `If-Match`. */
+  eTag?: string;
 };
 
 /**
@@ -76,10 +78,8 @@ export type ApiError = {
 export type ApiResult<T> = ApiSuccess<T> | ApiError;
 
 export const ApiResult = {
-  success: <T>(data: T): ApiSuccess<T> => ({
-    success: true,
-    data,
-  }),
+  success: <T>(data: T, eTag?: string): ApiSuccess<T> =>
+    eTag ? { success: true, data, eTag } : { success: true, data },
 
   networkError: <T>(
     message?: string,

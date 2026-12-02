@@ -400,11 +400,11 @@ export class EndatixApi {
         response.status === 204 ||
         response.headers.get("content-length") === "0"
       ) {
-        return ApiResult.success(null as T);
+        return ApiResult.success(null as T, response.headers.get("ETag") ?? undefined);
       }
 
       const data = await response.json();
-      return ApiResult.success(data);
+      return ApiResult.success(data, response.headers.get("ETag") ?? undefined);
     } catch (error) {
       return ApiResult.jsonParseError("Failed to parse response JSON", {
         ...details,

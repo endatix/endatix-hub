@@ -31,6 +31,8 @@ import {
 interface WebhookSettingsProps {
   formId: string;
   initialSettings?: string;
+  /** The settings version from the form read; each save names the latest one it knows. */
+  webHookTag?: string;
 }
 
 type WebhookEventInfo = {
@@ -83,9 +85,23 @@ function EventLabel({ event }: Readonly<{ event: WebhookEvent }>) {
 
 const initialState: WebhookSettingsState = ServerActionState.emptyState();
 
+type OwnerFieldsProps = { formId: string; useCustomSettings: boolean; tag?: string | boolean; readTag?: string };
+
+/** The owner, the mode, and the settings version this save names: the last save's, else the read's. */
+function OwnerFields({ formId, useCustomSettings, tag, readTag }: Readonly<OwnerFieldsProps>) {
+  return (
+    <>
+      <input type="hidden" name="formId" value={formId} />
+      <input type="hidden" name="useCustomSettings" value={String(useCustomSettings)} />
+      <input type="hidden" name="webHookTag" value={(typeof tag === "string" && tag) || readTag || ""} />
+    </>
+  );
+}
+
 export function WebhookSettings({
   formId,
   initialSettings,
+  webHookTag,
 }: WebhookSettingsProps) {
   const [state, formAction, isPending] = useActionState(
     updateWebhookSettingsAction,
@@ -189,12 +205,7 @@ export function WebhookSettings({
     <form action={formAction} className="mx-auto max-w-2xl space-y-4">
       <SectionTitle title="Webhooks" headingClassName="text-xl mt-4" />
 
-      <input type="hidden" name="formId" value={formId} />
-      <input
-        type="hidden"
-        name="useCustomSettings"
-        value={String(useCustomSettings)}
-      />
+      <OwnerFields formId={formId} useCustomSettings={useCustomSettings} tag={state?.data?.webHookTag} readTag={webHookTag} />
       {events.map((event) => (
         <div key={event.key}>
           <input

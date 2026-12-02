@@ -235,10 +235,7 @@ export function FormDetailsView({
         </div>
       </div>
 
-      <WebhookSettings
-        formId={form.id}
-        initialSettings={form.webHookSettingsJson}
-      />
+      <WebhookSettings formId={form.id} initialSettings={form.webHookSettingsJson} webHookTag={form.webHookTag} />
 
       <AlertDialog
         open={isEnableLimitWarningOpen}

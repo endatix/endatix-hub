@@ -12,6 +12,8 @@ export type Form = {
   submissionsCount?: number;
   themeId?: string;
   webHookSettingsJson?: string;
+  /** The webhook settings version from the read (its `ETag`); a settings write sends it as `If-Match`. */
+  webHookTag?: string;
   activeDefinitionId?: string;
   folderId: string | null;
 };
