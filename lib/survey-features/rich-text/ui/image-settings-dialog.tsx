@@ -85,9 +85,8 @@ function useApplyImage({target, index, close}: EditorProps) {
     const image = draft && applySettings(imageDraft(target, index), draft);
     try {
       if (file && image) await replaceSource(image, store, file);
-      if (!alive.current) return;
-      if (target.commit(index, image)) close();
-      else setError("The content changed. Close and reopen image settings.");
+      if (alive.current && !target.commit(index, image)) setError("The content changed. Close and reopen image settings.");
+      else if (alive.current) close();
     } catch (failure) {
       if (alive.current) setError(storeFailureMessage(failure));
     } finally {
