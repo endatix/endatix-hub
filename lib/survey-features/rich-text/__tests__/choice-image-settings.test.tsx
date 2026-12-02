@@ -248,6 +248,15 @@ it("opens field settings by icon and image, preserving an uncapped image when ch
   expect(store).not.toHaveBeenCalled();
 });
 
+it.each(["50%", "20rem", "160px"])("reopens a saved %s cap as the value the author entered", cap => {
+  const { editor } = setup(null, { choiceLabel: false, readOnly: false });
+  fireEvent.click(editor.root.querySelector("img")!);
+  change("Maximum width", cap);
+  click("Apply");
+  fireEvent.click(editor.root.querySelector("img")!);
+  expect(screen.getByLabelText<HTMLInputElement>("Maximum width").value).toBe(cap);
+});
+
 it("offers no image controls in a read-only rich-text field", () => {
   const { editor } = setup(null, { choiceLabel: false, readOnly: true });
   expect(screen.queryByRole("button", { name: "Image settings" })).toBeNull();
