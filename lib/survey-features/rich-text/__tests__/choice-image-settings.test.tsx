@@ -142,6 +142,17 @@ it("keeps a plain label while adding an inline image when storage is disabled", 
   expect(label).toContain("Plain");
 });
 
+it("accepts only the image types that paste and drop accept", () => {
+  const { openRow } = setup();
+  openRow(1);
+  const input = screen.getByLabelText<HTMLInputElement>(/image file/i);
+  expect(input.accept).toBe("image/png,image/jpeg");
+  upload(new File(["<svg/>"], "Vector.svg", { type: "image/svg+xml" }));
+  expect(screen.getByRole("button", { name: "Apply" }).hasAttribute("disabled")).toBe(true);
+  upload(new File(["pixels"], "Photo.jpg", { type: "image/jpeg" }));
+  expect(screen.getByRole("button", { name: "Apply" }).hasAttribute("disabled")).toBe(false);
+});
+
 it("keeps a cleared alt decorative across replacement and reopening", async () => {
   const store = vi.fn<StoreImage>().mockResolvedValue("https://example.invalid/replacement.jpg");
   const { editor } = setup(store);

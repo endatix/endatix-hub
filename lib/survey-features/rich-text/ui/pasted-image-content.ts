@@ -1,4 +1,5 @@
 import type Quill from "quill";
+import Uploader from "quill/modules/uploader";
 import type { StoreImage } from "./image-upload-context";
 import { fileLabel } from "./image-label";
 
@@ -10,6 +11,9 @@ export const DROPPED_IMAGES_MESSAGE =
 
 /** Quill keeps the uploader's options protected; its own upload() filters by them. */
 type ConfiguredUploader = { options: { mimetypes?: string[] } };
+
+/** The image types Quill's uploader accepts unless an editor configures its own; the image settings file field uses them. */
+export const IMAGE_TYPES: readonly string[] = Uploader.DEFAULTS.mimetypes;
 
 /** The image types the editor's uploader accepts, as Quill's own uploader filters them. */
 export function acceptsImage(editor: Quill, file: File) {

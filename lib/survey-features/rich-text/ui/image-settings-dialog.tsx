@@ -8,6 +8,7 @@ import { ImageThumbnailPicker } from "./image-thumbnail-picker";
 import { fileLabel, imageOption } from "./image-label";
 import { ImageUploadContext, StoreImageError, type StoreImage } from "./image-upload-context";
 import { imageDraft, inlineImage, type ImageTarget } from "./image-settings-target";
+import { IMAGE_TYPES } from "./pasted-image-content";
 
 type Settings = { alt: string | null; width: string; cap: string };
 
@@ -121,7 +122,7 @@ function useImageDraft(target: ImageTarget) {
   const dirty = !!file || settingsChanged(draft, saved);
   const select = (next: number) => { setEdits({}); choose(undefined); setIndex(next); };
   const valid = validSize(draft.width.trim(), saved.width) && validSize(draft.cap.trim(), saved.cap);
-  const validFile = file ? file.type.startsWith("image/") : Boolean(image.getAttribute("src"));
+  const validFile = file ? IMAGE_TYPES.includes(file.type) : Boolean(image.getAttribute("src"));
   return { image: applySettings(image, draft), draft, change, file, choose, valid, canApply: valid && validFile, dirty, index, select };
 }
 
@@ -129,7 +130,7 @@ function ImageFileField({choose, index}: Readonly<{choose(file?: File): void; in
   const id = useId();
   return <div className="grid gap-2">
     <Label htmlFor={id}>{index < 0 ? "New image file" : "Replace image file"}</Label>
-    <Input id={id} type="file" accept="image/*" onChange={e => choose(e.target.files?.[0])} />
+    <Input id={id} type="file" accept={IMAGE_TYPES.join(",")} onChange={e => choose(e.target.files?.[0])} />
   </div>;
 }
 
