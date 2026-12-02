@@ -96,6 +96,24 @@ it("keeps the text and matched images of a mismatched paste and explains only th
   stop();
 });
 
+it("keeps the text and the other images when a pasted data image is malformed", async () => {
+  // Arrange
+  const editor = setupEditor();
+  const store = vi.fn(async (file: File) => `https://storage.test/${file.name}`);
+  const error = vi.spyOn(toast, "error");
+  const stop = bindImageTransfers(editor, store, () => {});
+
+  // Act
+  paste(editor, 'Before<img src="data:image/png;base64,%%%"><img src="cid:one">After', [image]);
+
+  // Assert
+  await vi.waitFor(() => expect(editor.getText()).toBe("Left BeforeAfterRight\n"));
+  expect(Array.from(editor.root.querySelectorAll("img"), img => img.src)).toEqual(["https://storage.test/image.png"]);
+  expect(error).toHaveBeenCalledWith(expect.stringMatching(/images.*left out/i));
+  error.mockRestore();
+  stop();
+});
+
 function paste(editor: Quill, html: string, files: File[]) {
   const event = new Event("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "clipboardData", {
