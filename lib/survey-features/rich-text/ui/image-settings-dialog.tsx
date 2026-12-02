@@ -16,7 +16,7 @@ function settings(image: HTMLImageElement): Settings {
   return {
     alt: image.getAttribute("alt"),
     width: image.style.width || image.getAttribute("width") || "",
-    cap: image.style.maxWidth.replace(/^min\(100%,\s*([^()]+?)\s*\)$/, "$1"),
+    cap: image.style.maxWidth.replace(/^min\(100%,\s*([^()\s]+)\s*\)$/, "$1"),
   };
 }
 
