@@ -7,10 +7,10 @@ import { clientStorageConfig } from "../../__tests__/test-storage-config";
 import { AssetStorageClientProvider } from "../asset-storage.context";
 import { CreatorImageStorage } from "../creator-image-storage";
 
-function renderEditor(itemType: "form" | "template") {
+function renderEditor(itemType: "form" | "template", isEnabled = true) {
   const editorRef = createRef<ReactQuill>();
   render(
-    <AssetStorageClientProvider config={clientStorageConfig()}>
+    <AssetStorageClientProvider config={clientStorageConfig({ isEnabled })}>
       <CreatorImageStorage itemId="123" itemType={itemType}>
         <UploadableQuill editorRef={editorRef} defaultValue="Before After" />
       </CreatorImageStorage>
@@ -75,4 +75,19 @@ it("shows why the image upload failed beside Retry and Cancel", async () => {
   await waitFor(() => expect(status.textContent).toContain("Storage quota exceeded"));
   expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+});
+
+it("keeps Quill's inline image when storage is disabled", async () => {
+  // Arrange
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  const editor = renderEditor("form", false);
+
+  // Act
+  act(() => editor.uploader.upload({ index: 7, length: 0 }, [image]));
+
+  // Assert
+  await waitFor(() => expect(editor.root.querySelector("img")?.src).toMatch(/^data:image\/png;base64,/));
+  expect(request).not.toHaveBeenCalled();
+  expect(screen.queryByRole("status")).toBeNull();
 });

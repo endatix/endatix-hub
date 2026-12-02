@@ -222,14 +222,4 @@ describe("Quill image input", () => {
       unmount();
     },
   );
-
-  it("retains Quill's inline file paste when storage is disabled", async () => {
-    const editor = setupEditor();
-    paste(editor, "", [image]);
-    await vi.waitFor(() =>
-      expect(editor.root.querySelector("img")?.src).toMatch(
-        /^data:image\/png;base64,/,
-      ),
-    );
-  });
 });
