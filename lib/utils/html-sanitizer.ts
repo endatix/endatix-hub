@@ -193,11 +193,37 @@ const moderateSanitizationOptions: IOptions = {
 };
 
 /**
+ * Attributes stored HTML keeps for the editor (the image file name shown in image settings)
+ * but rendered survey markup drops, so respondents never receive them.
+ */
+const EDITOR_ONLY_ATTRIBUTES: readonly string[] = ["data-image-label"];
+
+const RENDERED_ATTRIBUTES: Record<string, AllowedAttribute[]> = Object.fromEntries(
+  Object.entries(ALLOWED_ATTRIBUTES).map(([tag, attributes]) => [
+    tag,
+    attributes.filter(
+      (attribute) =>
+        typeof attribute !== "string" ||
+        !EDITOR_ONLY_ATTRIBUTES.includes(attribute),
+    ),
+  ]),
+);
+
+/**
+ * Rendered sanitization preset - the moderate preset without editor-only attributes.
+ * Use for survey markup shown to respondents and on the designer canvas (markdown output).
+ */
+const renderedSanitizationOptions: IOptions = {
+  ...moderateSanitizationOptions,
+  allowedAttributes: RENDERED_ATTRIBUTES,
+};
+
+/**
  * Survey HTML sanitization preset - for the HTML-bearing survey properties
  * (`html` questions, `completedHtml`, `completedHtmlOnCondition[].html`,
  * `completedBeforeHtml`, `loadingHtml`).
  *
- * Same security posture as the moderate preset (identical schemes, attribute
+ * Same security posture as the rendered preset (identical schemes, attribute
  * allow-list and link hardening), but authors use these properties to lay out
  * whole blocks of content, so it additionally allows structural tags and a
  * deeper nesting limit. The moderate preset's `nestingLimit: 3` is tuned for
@@ -222,7 +248,7 @@ const SURVEY_HTML_EXTRA_TAGS = [
 ] as const;
 
 const surveyHtmlSanitizationOptions: IOptions = {
-  ...moderateSanitizationOptions,
+  ...renderedSanitizationOptions,
   allowedTags: [...ALLOWED_TAGS, ...SURVEY_HTML_EXTRA_TAGS],
   nestingLimit: 12,
 };
@@ -254,13 +280,15 @@ function sanitizeHtmlInline(dirtyHtml: string): string {
  * - `strict`: Minimal tags, maximum security (for untrusted input)
  * - `inline`: Phrasing content only, safe inside &lt;label&gt; (for titles, labels)
  * - `moderate`: Block + inline content (for descriptions, rich text)
- * - `surveyHtml`: Moderate + structural tags, for HTML-bearing survey properties
+ * - `rendered`: Moderate without editor-only attributes, for rendered survey markup
+ * - `surveyHtml`: Rendered + structural tags, for HTML-bearing survey properties
  * - `pdf`: No tags, plain text only (for PDF export and non-DOM contexts)
  */
 export const sanitizationPresets = {
   strict: strictSanitizationOptions,
   inline: inlineSanitizationOptions,
   moderate: moderateSanitizationOptions,
+  rendered: renderedSanitizationOptions,
   surveyHtml: surveyHtmlSanitizationOptions,
   pdf: pdfSanitizationOptions,
 } as const;
