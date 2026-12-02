@@ -117,10 +117,9 @@ function assertReferencedImage(
     : "Image is not in the form definition";
 }
 
-async function loadRichTextSources(access: {
-  formId: string;
-  definitionJson?: string | null;
-}): Promise<DefinitionSources> {
+async function loadRichTextSources(
+  access: Pick<FormStorageAccess, "formId" | "definitionJson">,
+): Promise<DefinitionSources> {
   try {
     const json =
       access.definitionJson === undefined
