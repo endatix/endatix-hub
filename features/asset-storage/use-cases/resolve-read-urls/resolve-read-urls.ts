@@ -125,9 +125,7 @@ async function loadRichTextSources(
       access.definitionJson === undefined
         ? (await getActiveFormDefinition(access.formId, true)).jsonData
         : access.definitionJson;
-    return json
-      ? collectRichTextImageSources(JSON.parse(json))
-      : new Set<string>();
+    return collectRichTextImageSources(json ? JSON.parse(json) : null);
   } catch (error) {
     TelemetryLogger.error(
       "Failed to load the form definition for rich-text images",
