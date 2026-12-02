@@ -1,6 +1,5 @@
 import sanitize from "sanitize-html";
 
-/** Keys whose values are answer data or remote catalogs, never authored display text. */
 const nonAuthoredKeys = new Set([
   "value",
   "defaultValue",

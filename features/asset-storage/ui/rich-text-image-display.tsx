@@ -18,10 +18,11 @@ function isDisplayImage(image: HTMLImageElement) {
   return image.closest(richText) && !image.closest(".ql-editor, [contenteditable=true]:focus");
 }
 
+const noCacheAcrossPages = () => ({});
+
 function readImages(runtime: () => StorageReadRuntime | null): ReadImage {
-  // Deduplicate a render batch, but a later page needs a new grant.
   const queue = new PrivateReadUrlBatchQueue({
-    getCache: () => ({}),
+    getCache: noCacheAcrossPages,
     onBatchResolved() {},
     fetchBatch: (urls, scope) => fetchStorageReadUrls(urls, scope, "rich-text"),
   });

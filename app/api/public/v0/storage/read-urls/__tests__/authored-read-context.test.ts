@@ -108,7 +108,6 @@ const explicitContexts = [
   ],
   ["explicit personalized link", { token: personalizedToken }, "abc123"],
 ] as const;
-// Signed-in readers ignore the cookie on both paths; see "signed-in reader with a stale cookie".
 const anonymousCookieContexts = [
   ["required submission", { submissionId: "19" }, "abc123"],
   ["personalized cookie", {}, personalizedToken],
