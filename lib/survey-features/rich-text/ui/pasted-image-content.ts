@@ -7,9 +7,13 @@ import { clipboardImageFiles, ClipboardImageError } from "./clipboard-image-file
 export const DROPPED_IMAGES_MESSAGE =
   "Some pasted images were left out: they could not be matched or are not a supported type. Paste them separately or choose an image file.";
 
+/** Quill keeps the uploader's options protected; its own upload() filters by them. */
+type ConfiguredUploader = { options: { mimetypes?: string[] } };
+
 /** The image types the editor's uploader accepts, as Quill's own uploader filters them. */
 export function acceptsImage(editor: Quill, file: File) {
-  return editor.uploader.options.mimetypes.includes(file.type);
+  const { mimetypes = [] } = (editor.uploader as unknown as ConfiguredUploader).options;
+  return mimetypes.includes(file.type);
 }
 
 /** Keep the clipboard's formatting and external links; replace only local image sources. */
