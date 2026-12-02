@@ -61,7 +61,9 @@ interface PublicReadBatch {
   clientConfig: ClientStorageConfig;
 }
 
-export async function resolvePublicReadUrls(input: PublicReadBatch): Promise<Result<ReadUrlsResponse>> {
+export async function resolvePublicReadUrls(
+  input: PublicReadBatch,
+): Promise<Result<ReadUrlsResponse>> {
   const accessResult = await authorizeFormStorageAccess(input.gate, {
     hubAccessToken: input.hubAccessToken,
   });
@@ -77,13 +79,18 @@ export async function resolvePublicReadUrls(input: PublicReadBatch): Promise<Res
   return resolveAuthorizedReadBatch(input, access);
 }
 
-async function resolveAuthorizedReadBatch(input: PublicReadBatch, access: FormStorageAccess) {
+async function resolveAuthorizedReadBatch(
+  input: PublicReadBatch,
+  access: FormStorageAccess,
+) {
   const accessForPaths = {
     ...access,
     submissionId: access.submissionId ?? input.gate.submissionId,
   };
 
-  const sources = input.richTextImages ? await loadRichTextSources(access) : undefined;
+  const sources = input.richTextImages
+    ? await loadRichTextSources(access)
+    : undefined;
   return resolvePresignedReadUrls({
     urls: input.urls,
     clientConfig: input.clientConfig,
@@ -93,17 +100,29 @@ async function resolveAuthorizedReadBatch(input: PublicReadBatch, access: FormSt
   });
 }
 
-function assertReferencedImage(sources: Set<string> | undefined, url: string, config: ClientStorageConfig) {
+function assertReferencedImage(
+  sources: Set<string> | undefined,
+  url: string,
+  config: ClientStorageConfig,
+) {
   if (!sources) return null;
-  return canonicalContentImage(url, config) && sources.has(url) ? null : "Image is not in the form definition";
+  return canonicalContentImage(url, config) && sources.has(url)
+    ? null
+    : "Image is not in the form definition";
 }
 
-async function loadRichTextSources(access: { formId: string; definitionJson?: string | null }) {
+async function loadRichTextSources(access: {
+  formId: string;
+  definitionJson?: string | null;
+}) {
   try {
-    const json = access.definitionJson === undefined
-      ? (await getActiveFormDefinition(access.formId, true)).jsonData
-      : access.definitionJson;
-    return json ? collectRichTextImageSources(JSON.parse(json)) : new Set<string>();
+    const json =
+      access.definitionJson === undefined
+        ? (await getActiveFormDefinition(access.formId, true)).jsonData
+        : access.definitionJson;
+    return json
+      ? collectRichTextImageSources(JSON.parse(json))
+      : new Set<string>();
   } catch {
     return new Set<string>();
   }
