@@ -127,6 +127,30 @@ it("edits the second French image from the grid without uploading or rewriting t
   expect(store).not.toHaveBeenCalled();
 });
 
+it("keeps the draft as plain values: no image is built while typing, and a reverted edit is clean", () => {
+  const { creator, openRow } = setup();
+  openRow(0);
+  fireEvent.click(screen.getByRole("radio", {name:"2. Two"}));
+  const clone = vi.spyOn(Node.prototype, "cloneNode");
+  change("Alt text", "Second image");
+  change("Width", "240");
+  expect(screen.getByRole("status").textContent).toContain("Apply or cancel");
+  change("Alt text", "Two");
+  change("Width", "50");
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByRole("radio", {name:"1. One"}).hasAttribute("disabled")).toBe(false);
+  expect(clone.mock.contexts.filter(node => node instanceof HTMLImageElement)).toHaveLength(0);
+  clone.mockRestore();
+  change("Alt text", "Second image");
+  click("Apply");
+  expect(creator.JSON.pages[0].elements[0].choices[0].text.fr).toContain('alt="Second image"');
+  openRow(0);
+  fireEvent.click(screen.getByRole("radio", {name:"2. Second image"}));
+  expect(screen.getByLabelText<HTMLInputElement>("Alt text").value).toBe("Second image");
+  expect(screen.getByLabelText<HTMLInputElement>("Width").value).toBe("50");
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
 it("keeps a plain label while adding an inline image when storage is disabled", async () => {
   const { creator, openRow } = setup();
   openRow(1);

@@ -80,8 +80,9 @@ function useApplyImage({target, index, close}: EditorProps) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const alive = useMounted();
-  async function apply(image: HTMLImageElement | null, file?: File) {
+  async function apply(draft: Settings | null, file?: File) {
     setBusy(true);
+    const image = draft && applySettings(imageDraft(target, index), draft);
     try {
       if (file && image) await replaceSource(image, store, file);
       if (!alive.current) return;
@@ -110,20 +111,26 @@ function useMounted() {
   return alive;
 }
 
-function useImageDraft(target: ImageTarget) {
-  const [index, setIndex] = useState(target.selected);
+interface Baseline { index: number; saved: Settings; hasSource: boolean }
+
+/** Reads the selected image once, outside render, so the draft holds only plain values. */
+function baseline(target: ImageTarget, index: number): Baseline {
   const image = imageDraft(target, index);
-  const saved = settings(image);
+  return { index, saved: settings(image), hasSource: Boolean(image.getAttribute("src")) };
+}
+
+function useImageDraft(target: ImageTarget) {
+  const [{ index, saved, hasSource }, setBaseline] = useState(() => baseline(target, target.selected));
   const [edits, setEdits] = useState<Partial<Settings>>({});
   const change = (edit: Partial<Settings>) => setEdits(previous => ({...previous, ...edit}));
   const [file, choose] = useState<File>();
   const suggestion = file && fileLabel(file.name);
   const draft = { ...saved, ...edits, alt: edits.alt ?? saved.alt ?? (suggestion || null) };
   const dirty = !!file || settingsChanged(draft, saved);
-  const select = (next: number) => { setEdits({}); choose(undefined); setIndex(next); };
+  const select = (next: number) => { setEdits({}); choose(undefined); setBaseline(baseline(target, next)); };
   const valid = validSize(draft.width.trim(), saved.width) && validSize(draft.cap.trim(), saved.cap);
-  const validFile = file ? IMAGE_TYPES.includes(file.type) : Boolean(image.getAttribute("src"));
-  return { image: applySettings(image, draft), draft, change, file, choose, valid, canApply: valid && validFile, dirty, index, select };
+  const validFile = file ? IMAGE_TYPES.includes(file.type) : hasSource;
+  return { draft, change, file, choose, valid, canApply: valid && validFile, dirty, index, select };
 }
 
 function ImageFileField({choose, index}: Readonly<{choose(file?: File): void; index: number}>) {
@@ -150,7 +157,7 @@ function DraftEditor({target, close}: Readonly<Omit<EditorProps, "index">>) {
       {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
     </div>
     <ImageActions close={close} busy={busy} enabled={removing || edit.canApply}
-      apply={() => apply(removing ? null : edit.image, edit.file)} />
+      apply={() => apply(removing ? null : edit.draft, edit.file)} />
   </>;
 }
 
