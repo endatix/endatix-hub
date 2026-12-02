@@ -67,3 +67,27 @@ it("does not mistake an unavailable collection for an empty list", async () => {
   expect(screen.queryByText("No endpoints yet")).toBeNull();
   expect(screen.queryByRole("button", { name: "Add endpoint" })).toBeNull();
 });
+
+it("shows the unavailable notice when only the event catalog is missing", async () => {
+  // Arrange
+  request.mockResolvedValueOnce(ApiResult.success({ items: [] })).mockResolvedValueOnce(ApiResult.httpStatusError(404));
+
+  // Act
+  render(await WebhookEndpointsSection({ formId: null, query: {} }));
+
+  // Assert
+  expect(screen.getByText("Webhook endpoint management is unavailable.")).toBeTruthy();
+});
+
+it("reports an empty event catalog instead of offering an endpoint without events", async () => {
+  // Arrange
+  request.mockResolvedValueOnce(ApiResult.success({ items: [] }))
+    .mockResolvedValueOnce(ApiResult.success({ items: [], page: 1, pageSize: 100, totalPages: 0, totalRecords: 0 }));
+
+  // Act
+  render(await WebhookEndpointsSection({ formId: null, query: {} }));
+
+  // Assert
+  expect(screen.queryByRole("button", { name: "Add endpoint" })).toBeNull();
+  expect(screen.getByText(/no webhook events are available/i)).toBeTruthy();
+});

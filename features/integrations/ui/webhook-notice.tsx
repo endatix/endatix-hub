@@ -29,3 +29,11 @@ export function WebhooksUnavailable() {
     </p>
   );
 }
+
+export function NoWebhookEvents() {
+  return (
+    <p className="text-muted-foreground">
+      No webhook events are available from the API, so endpoints can’t be added.
+    </p>
+  );
+}

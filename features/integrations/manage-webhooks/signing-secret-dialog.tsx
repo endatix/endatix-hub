@@ -7,10 +7,11 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { SecretReceipt } from "./types";
 
-type Props = { secret: string; close: () => void };
+type Props = { receipt: SecretReceipt; close: () => void };
 
-function CopySigningSecret({ secret }: Pick<Props, "secret">) {
+function CopySigningSecret({ secret }: Readonly<{ secret: string }>) {
   return (
     <div className="flex items-center gap-2 rounded-md bg-muted p-3">
       <code className="break-all">{secret}</code>
@@ -19,7 +20,17 @@ function CopySigningSecret({ secret }: Pick<Props, "secret">) {
   );
 }
 
-export function SigningSecretDialog({ secret, close }: Readonly<Props>) {
+function PreviousSecretExpiry({ until }: Readonly<{ until: string | null }>) {
+  if (!until) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      The previous secret stays valid until{" "}
+      <time dateTime={until}>{new Date(until).toLocaleString()}</time>, so your receiver can switch over.
+    </p>
+  );
+}
+
+export function SigningSecretDialog({ receipt, close }: Readonly<Props>) {
   return (
     <Dialog open>
       <DialogContent showCloseButton={false}>
@@ -28,7 +39,8 @@ export function SigningSecretDialog({ secret, close }: Readonly<Props>) {
           Copy it now. You won’t see it again; afterwards only its hint is
           available.
         </DialogDescription>
-        <CopySigningSecret secret={secret} />
+        <CopySigningSecret secret={receipt.secret} />
+        <PreviousSecretExpiry until={receipt.previousValidUntil} />
         <DialogFooter>
           <Button onClick={close}>I have stored it</Button>
         </DialogFooter>

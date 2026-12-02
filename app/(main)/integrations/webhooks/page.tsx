@@ -11,7 +11,7 @@ export default async function TenantWebhooks({ searchParams }: Readonly<{ search
   await requireHubAccess();
   const access = await checkPermission(Permissions.Tenant.ManageSettings);
   return (
-    <WebhookWorkspace scope="tenant">
+    <WebhookWorkspace scope="tenant" managedByAdmins={!access.success}>
       {access.success ? <WebhookEndpointsSection formId={null} query={await searchParams} /> : <TenantManagedWebhooks />}
     </WebhookWorkspace>
   );

@@ -72,3 +72,41 @@ it("preserves a conflict without retrying a stale change", async () => {
   expect(result).toEqual(conflict);
   expect(request).toHaveBeenCalledTimes(1);
 });
+
+it("returns the issued secret with the previous secret's expiry after rotation", async () => {
+  // Arrange
+  const previousValidUntil = "2026-12-03T10:00:00+00:00";
+  const request = vi.fn().mockResolvedValue(ApiResult.success({ signingSecret: "fixture", previousValidUntil, endpoint: {} }));
+  const client = new WebhookEndpoints({ request });
+
+  // Act
+  const result = await client.change(null, { kind: "rotate", id: "123", version: "7" });
+
+  // Assert
+  expect(result).toEqual(ApiResult.success({ secret: "fixture", previousValidUntil }));
+});
+
+it("fails a creation whose receipt carries no signing secret", async () => {
+  // Arrange
+  const request = vi.fn().mockResolvedValue(ApiResult.success({ endpoint: {} }));
+  const client = new WebhookEndpoints({ request });
+
+  // Act
+  const result = await client.change(null, { kind: "create", url: "https://receiver.example/events", name: null, events: ["submission_completed"] });
+
+  // Assert
+  expect(result.success).toBe(false);
+});
+
+it("refuses a version beyond the API's range before sending it", async () => {
+  // Arrange
+  const request = vi.fn();
+  const client = new WebhookEndpoints({ request });
+
+  // Act
+  const result = await client.change(null, { kind: "delete", id: "123", version: "9223372036854775808" });
+
+  // Assert
+  expect(result.success).toBe(false);
+  expect(request).not.toHaveBeenCalled();
+});

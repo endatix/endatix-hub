@@ -9,10 +9,12 @@ const endpoint = {
   version: "1",
   url: "https://receiver.example/events",
   description: "Response receiver",
-  events: ["submission.completed"],
+  events: ["submission_completed"],
   enabled: true,
 };
-const options = ["submission.completed"];
+const options = ["submission_completed", "submission_closed"];
+const receipt = (secret: string, previousValidUntil: string | null = null) => Result.success({ secret, previousValidUntil });
+const noOverlay = () => expect(screen.queryByRole("dialog") ?? screen.queryByRole("alertdialog")).toBeNull();
 
 async function openAction(action: string) {
   fireEvent.keyDown(
@@ -26,7 +28,7 @@ describe("WebhookPanel", () => {
   beforeEach(stubResizeObserver);
   it("reveals a newly issued signing secret until the user acknowledges it", async () => {
     // Arrange
-    const submit = vi.fn().mockResolvedValue(Result.success("test-only-value"));
+    const submit = vi.fn().mockResolvedValue(receipt("test-only-value"));
     render(
       <WebhookPanel
         scope="form"
@@ -41,7 +43,7 @@ describe("WebhookPanel", () => {
     fireEvent.change(screen.getByLabelText("URL (HTTPS)"), {
       target: { value: endpoint.url },
     });
-    fireEvent.click(screen.getByLabelText(options[0]));
+    expect(screen.getByRole("checkbox", { name: "submission_completed" }).getAttribute("aria-checked")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
 
     // Assert
@@ -52,7 +54,7 @@ describe("WebhookPanel", () => {
       kind: "create",
       url: endpoint.url,
       description: "",
-      events: options,
+      events: ["submission_completed"],
     });
   });
 
@@ -81,12 +83,12 @@ describe("WebhookPanel", () => {
     expect(submit).toHaveBeenCalledWith(
       expect.objectContaining({ kind, id: endpoint.id }),
     );
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(noOverlay);
   });
 
   it("never shows an acknowledged rotation secret when the endpoint is reopened", async () => {
     // Arrange
-    const submit = vi.fn().mockResolvedValue(Result.success("rotation-fixture"));
+    const submit = vi.fn().mockResolvedValue(receipt("rotation-fixture"));
     render(<WebhookPanel scope="form" endpoints={[endpoint]} events={options} submit={submit} />);
 
     // Act
@@ -148,6 +150,47 @@ describe("WebhookPanel", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Cancel" }).disabled).toBe(true);
     expect(submit).toHaveBeenCalledTimes(1);
     pending.resolve(Result.success(null));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(noOverlay);
+  });
+
+  it("keeps subscribed events that the catalog no longer offers when saving an edit", async () => {
+    // Arrange
+    const submit = vi.fn().mockResolvedValue(Result.success(null));
+    const legacy = { ...endpoint, events: ["submission_completed", "form_created"] };
+    render(<WebhookPanel scope="form" endpoints={[legacy]} events={options} submit={submit} />);
+    fireEvent.keyDown(screen.getByRole("button", { name: `Actions for ${endpoint.url}` }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Edit" }));
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    // Assert
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "edit", events: ["submission_completed", "form_created"] }),
+    ));
+  });
+
+  it("says until when the previous secret still verifies after rotation", async () => {
+    // Arrange
+    const submit = vi.fn().mockResolvedValue(receipt("rotation-fixture", "2026-12-03T10:00:00Z"));
+    render(<WebhookPanel scope="form" endpoints={[endpoint]} events={options} submit={submit} />);
+    await openAction("Rotate secret");
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: "Rotate secret" }));
+
+    // Assert
+    expect(await screen.findByText(/previous secret stays valid until/i)).toBeTruthy();
+  });
+
+  it("titles the edit dialog for the action, not its button", async () => {
+    // Arrange
+    render(<WebhookPanel scope="form" endpoints={[endpoint]} events={options} submit={vi.fn()} />);
+
+    // Act
+    await openAction("Edit");
+
+    // Assert
+    expect(screen.getByRole("heading", { name: "Edit endpoint" })).toBeTruthy();
   });
 });

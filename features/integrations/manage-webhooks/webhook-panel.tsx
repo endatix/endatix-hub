@@ -11,7 +11,7 @@ import {
 import { ChangeDialog } from "./change-dialog";
 import { EndpointTable } from "./endpoint-table";
 import { SigningSecretDialog } from "./signing-secret-dialog";
-import type { EndpointDialog, EndpointRow, SubmitChange } from "./types";
+import type { EndpointDialog, EndpointRow, SecretReceipt, SubmitChange } from "./types";
 
 type Props = {
   scope: "form" | "tenant";
@@ -45,19 +45,19 @@ function EmptyEndpoints() {
   );
 }
 
-type Overlay = EndpointDialog | { kind: "secret"; value: string } | null;
+type Overlay = EndpointDialog | { kind: "secret"; receipt: SecretReceipt } | null;
 
 export function WebhookPanel({ scope, endpoints, events, submit }: Readonly<Props>) {
   const [overlay, setOverlay] = useState<Overlay>(null);
   const close = () => setOverlay(null);
-  function done(secret: string | null) {
-    setOverlay(secret === null ? null : { kind: "secret", value: secret });
+  function done(receipt: SecretReceipt | null) {
+    setOverlay(receipt === null ? null : { kind: "secret", receipt });
   }
   return (
     <section className="grid gap-4">
       <PanelHeader scope={scope} add={() => setOverlay({ kind: "create" })} />
       {endpoints.length ? <EndpointTable endpoints={endpoints} open={setOverlay} /> : <EmptyEndpoints />}
-      {overlay?.kind === "secret" && <SigningSecretDialog secret={overlay.value} close={close} />}
+      {overlay?.kind === "secret" && <SigningSecretDialog receipt={overlay.receipt} close={close} />}
       {overlay && overlay.kind !== "secret" && (
         <ChangeDialog dialog={overlay} events={events} submit={submit} close={close} done={done} />
       )}

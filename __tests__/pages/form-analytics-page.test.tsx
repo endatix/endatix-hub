@@ -9,7 +9,8 @@ vi.mock("@/auth", () => ({
   auth: vi.fn(),
 }));
 
-vi.mock("@/features/auth/authorization", () => ({
+vi.mock("@/features/auth/authorization", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/auth/authorization")>()),
   authorization: vi.fn(),
 }));
 
@@ -45,7 +46,10 @@ describe("Form Analytics Page", () => {
       user: { id: "u1", name: "Test", email: "test@example.com" },
       accessToken: "token",
     } as any);
-    vi.mocked(authorization).mockResolvedValue({ requireHubAccess } as any);
+    vi.mocked(authorization).mockResolvedValue({
+      requireHubAccess,
+      checkPermission: vi.fn().mockResolvedValue({ success: false }),
+    } as any);
   });
 
   it("calls requireHubAccess for access control", async () => {

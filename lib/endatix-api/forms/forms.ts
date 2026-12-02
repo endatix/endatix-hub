@@ -22,7 +22,7 @@ import {
 import { CreateFormRequest } from "@/lib/form-types";
 import { FormDrafts } from "./drafts";
 import { FormPublications } from "./publications";
-import { ifMatch } from "./versioned-form-request";
+import { ifMatch } from "../shared/if-match";
 
 export class Forms {
   private _drafts?: FormDrafts;

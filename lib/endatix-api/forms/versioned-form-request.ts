@@ -1,10 +1,7 @@
 import { Result } from "@/lib/result";
 import { isFormVersion, validateEndatixId } from "@/lib/utils/type-validators";
 import { ApiResult } from "../shared/api-result";
-
-export function ifMatch(version: string) {
-  return { headers: { "If-Match": `"${version}"` } };
-}
+import { ifMatch } from "../shared/if-match";
 
 export function versionedFormRequest(formId: string, version: string) {
   const id = validateEndatixId(formId, "formId");

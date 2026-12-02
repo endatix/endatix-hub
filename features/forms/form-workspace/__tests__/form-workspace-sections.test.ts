@@ -19,7 +19,7 @@ describe("getFormWorkspaceSections", () => {
   });
   it("lists only the always-on sections when no optional section is enabled", () => {
     // Arrange
-    const flags = { analytics: false, audience: false };
+    const flags = { analytics: false, audience: false, connect: false };
 
     // Act
     const sections = getFormWorkspaceSections("f1", flags);

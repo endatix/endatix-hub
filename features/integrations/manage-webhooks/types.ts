@@ -1,4 +1,7 @@
 import type { Result } from "@/lib/result";
+import type { SecretReceipt } from "@/lib/endatix-api/webhook-endpoints/webhook-endpoints";
+
+export type { SecretReceipt };
 
 export type EndpointFields = {
   url: string;
@@ -21,8 +24,9 @@ export type EndpointChange =
 
 export type EndpointDialog =
   | { kind: "create" }
-  | { kind: Exclude<EndpointChange["kind"], "create">; endpoint: EndpointRow };
+  | { kind: "edit"; endpoint: EndpointRow }
+  | { kind: "rotate" | "disable" | "enable" | "delete"; endpoint: EndpointRow };
 
 export type SubmitChange = (
   change: EndpointChange,
-) => Promise<Result<string | null>>;
+) => Promise<Result<SecretReceipt | null>>;
