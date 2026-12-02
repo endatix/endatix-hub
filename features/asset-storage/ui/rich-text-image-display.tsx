@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import type { ClientStorageConfig } from "@endatix/storage-core";
-import { PrivateReadUrlBatchQueue } from "../application/read-url-queue";
+import {
+  PrivateReadUrlBatchQueue,
+  runtimeBucketKey,
+  SignedReadUrlCache,
+} from "../application/read-url-queue";
 import {
   fetchStorageReadUrls,
   type StorageReadRuntime,
@@ -26,16 +30,22 @@ function isDisplayImage(image: HTMLImageElement) {
   return image.closest(richText) && !image.closest(".ql-editor, [contenteditable=true]:focus");
 }
 
-const noCacheAcrossPages = () => ({});
-
+/** The grant is kept per runtime, so another form, submission or token never reuses it. */
 function readImages(runtime: () => StorageReadRuntime | null): ReadImage {
   const queue = new PrivateReadUrlBatchQueue({
-    getCache: noCacheAcrossPages,
     onBatchResolved() {},
     fetchBatch: (urls, scope) => fetchStorageReadUrls(urls, scope, "rich-text"),
   });
-  return async (src) =>
-    (await queue.enqueue([src], runtime())).get(src) ?? null;
+  const grants = new SignedReadUrlCache();
+  return async (src) => {
+    const scope = runtime();
+    const key = `${runtimeBucketKey(scope)}\n${src}`;
+    const cached = grants.get(key);
+    if (cached) return cached;
+    const signed = (await queue.enqueue([src], scope)).get(src) ?? null;
+    if (signed) grants.set(key, signed);
+    return signed;
+  };
 }
 
 // Not enrich-image-urls.ts: that one rewrites src through the cached `urls` resolver; this one asks for

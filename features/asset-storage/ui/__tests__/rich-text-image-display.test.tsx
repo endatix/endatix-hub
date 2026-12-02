@@ -115,3 +115,31 @@ it.each(["sd-completedpage", "sd-completed-before-page", "sd-body--loading"])(
     await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(signed));
   },
 );
+
+it("reuses a live grant when a string viewer is recreated", async () => {
+  // Arrange
+  const s3Signed = `${src}?X-Amz-Date=20261202T100000Z&X-Amz-Expires=60&X-Amz-Signature=abc`;
+  fetchRead.mockImplementation(() =>
+    Promise.resolve(Response.json({ resolved: { [src]: { url: s3Signed } } })),
+  );
+  const viewer = (key: string) => (
+    <span key={key} className="sv-string-viewer">
+      <img alt="Logo" src={src} />
+    </span>
+  );
+  const { getByRole, rerender } = renderDisplay(viewer("first"));
+  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(s3Signed));
+
+  // Act
+  rerender(
+    <FormRuntimeProvider initialState={{ formId: "1" }}>
+      <AssetStorageClientProvider config={config}>
+        <RichTextImageDisplay>{viewer("second")}</RichTextImageDisplay>
+      </AssetStorageClientProvider>
+    </FormRuntimeProvider>,
+  );
+
+  // Assert
+  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(s3Signed));
+  expect(fetchRead).toHaveBeenCalledTimes(1);
+});
