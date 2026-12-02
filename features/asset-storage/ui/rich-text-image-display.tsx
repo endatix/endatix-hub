@@ -42,7 +42,7 @@ class DisplaySources {
   ) {}
 
   async project(image: HTMLImageElement) {
-    if (!isDisplayImage(image)) return;
+    if (!this.active || !isDisplayImage(image)) return;
     const src = canonicalContentImage(
       image.getAttribute("src") ?? "",
       this.config,
@@ -100,17 +100,40 @@ function observeImages(container: Element, display: DisplaySources) {
   return observer;
 }
 
-function bindRichTextImages(container: Element, display: DisplaySources) {
-  const observer = observeImages(container, display);
+function isInlineEditor(target: EventTarget | null): target is Element {
+  return target instanceof Element && target.matches("[contenteditable=true]");
+}
+
+function hasFocusWithin(editor: Element) {
+  return editor.contains(document.activeElement);
+}
+
+/** Restore on focus so Creator edits canonical markup; project again a task after blur, once Creator has saved it. */
+function bindInlineEditors(container: Element, display: DisplaySources) {
   const onFocus = (event: Event) => {
-    if (event.target instanceof Element && event.target.matches("[contenteditable=true]")) {
-      display.restore(event.target);
-    }
+    if (isInlineEditor(event.target)) display.restore(event.target);
+  };
+  const onFocusOut = (event: Event) => {
+    const editor = event.target;
+    if (!isInlineEditor(editor)) return;
+    setTimeout(() => {
+      if (!hasFocusWithin(editor)) scan(editor, display);
+    }, 0);
   };
   container.addEventListener("focus", onFocus, true);
+  container.addEventListener("focusout", onFocusOut, true);
+  return () => {
+    container.removeEventListener("focus", onFocus, true);
+    container.removeEventListener("focusout", onFocusOut, true);
+  };
+}
+
+function bindRichTextImages(container: Element, display: DisplaySources) {
+  const observer = observeImages(container, display);
+  const unbindEditors = bindInlineEditors(container, display);
   return () => {
     observer.disconnect();
-    container.removeEventListener("focus", onFocus, true);
+    unbindEditors();
     display.stop(container);
   };
 }
