@@ -250,6 +250,14 @@ it("uses only the row action for a choice label, while a click selects the exact
   expect(screen.getByLabelText<HTMLInputElement>("Alt text").value).toBe("Two");
 });
 
+it("reads a fresh baseline when another image opens while the dialog is mounted", () => {
+  const { editor } = setup();
+  fireEvent.click(editor.root.querySelectorAll("img")[1]);
+  expect(screen.getByLabelText<HTMLInputElement>("Alt text").value).toBe("Two");
+  fireEvent.click(editor.root.querySelectorAll("img")[0]);
+  expect(screen.getByLabelText<HTMLInputElement>("Alt text").value).toBe("One");
+});
+
 it("opens field settings by icon and image, preserving an uncapped image when changing its alt", async () => {
   const store = vi.fn<StoreImage>();
   const { editor } = setup(store, { choiceLabel: false, readOnly: false });
