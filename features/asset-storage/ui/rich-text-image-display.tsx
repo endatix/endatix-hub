@@ -50,8 +50,10 @@ function readImages(runtime: () => StorageReadRuntime | null): ReadImage {
 
 // Not enrich-image-urls.ts: that one rewrites src through the cached `urls` resolver; this one asks for
 // `richTextImages` grants (definition-checked) and restores canonical markup before the Creator edits it.
+type Projection = { source: string; display?: string };
+
 class DisplaySources {
-  private readonly projections = new WeakMap<HTMLImageElement, { source: string; display?: string }>();
+  private readonly projections = new WeakMap<HTMLImageElement, Projection>();
   private active = true;
 
   constructor(
@@ -60,21 +62,26 @@ class DisplaySources {
   ) {}
 
   async project(image: HTMLImageElement) {
-    if (!this.active || !isDisplayImage(image)) return;
-    const src = canonicalContentImage(
-      image.getAttribute("src") ?? "",
-      this.config,
-    );
+    const src = this.sourceToProject(image);
     if (!src) return;
-    const previous = this.projections.get(image);
-    if (previous?.source === src && !previous.display) return;
-    const projection: { source: string; display?: string } = { source: src };
+    const projection: Projection = { source: src };
     this.projections.set(image, projection);
     const signed = await this.read(src);
-    if (!this.active || this.projections.get(image) !== projection || image.getAttribute("src") !== src) return;
+    if (!this.isCurrent(image, projection)) return;
     if (!signed) { this.projections.delete(image); return; }
     projection.display = signed;
     image.src = signed;
+  }
+
+  private sourceToProject(image: HTMLImageElement): string | null {
+    if (!this.active || !isDisplayImage(image)) return null;
+    const src = canonicalContentImage(image.getAttribute("src") ?? "", this.config);
+    const previous = this.projections.get(image);
+    return src && !(previous?.source === src && !previous.display) ? src : null;
+  }
+
+  private isCurrent(image: HTMLImageElement, projection: Projection) {
+    return this.active && this.projections.get(image) === projection && image.getAttribute("src") === projection.source;
   }
 
   /** Creator reads innerHTML on focus. Restore its canonical markup first. */

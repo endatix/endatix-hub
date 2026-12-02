@@ -16,12 +16,17 @@ function signedUrlLifetimeMs(url: string, now: number): number | null {
   if (!URL.canParse(url)) return null;
   const params = new URL(url).searchParams;
   const lifetime = s3LifetimeMs(params) ?? sasLifetimeMs(params, now);
-  return lifetime !== null && Number.isFinite(lifetime) && lifetime > 0 ? lifetime : null;
+  return lifetime !== null && Number.isFinite(lifetime) && lifetime > 0
+    ? lifetime
+    : null;
 }
 
 /** Signed read URLs by caller key, each kept until {@link SIGNED_URL_REFRESH_SHARE} of its lifetime is left. */
 export class SignedReadUrlCache {
-  private readonly entries = new Map<string, { url: string; freshUntil: number }>();
+  private readonly entries = new Map<
+    string,
+    { url: string; freshUntil: number }
+  >();
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -36,6 +41,9 @@ export class SignedReadUrlCache {
     const now = this.now();
     const lifetime = signedUrlLifetimeMs(url, now);
     if (lifetime === null) return;
-    this.entries.set(key, { url, freshUntil: now + lifetime * (1 - SIGNED_URL_REFRESH_SHARE) });
+    this.entries.set(key, {
+      url,
+      freshUntil: now + lifetime * (1 - SIGNED_URL_REFRESH_SHARE),
+    });
   }
 }
