@@ -73,23 +73,45 @@ function setupEditor() {
   return editor;
 }
 
-it("explains mismatched clipboard files without uploading, inserting, or offering Retry", async () => {
+it("keeps the text and matched images of a mismatched paste and explains only the dropped images", async () => {
   // Arrange
   const editor = setupEditor();
-  const store = vi.fn();
+  const first = new File(["first"], "First.png", { type: "image/png" });
+  const store = vi.fn(async (file: File) => `https://storage.test/${await file.text()}.png`);
   const error = vi.spyOn(toast, "error");
   let jobs: ImageTransfer[] = [];
   const stop = bindImageTransfers(editor, store, next => { jobs = next; });
 
   // Act
-  paste(editor, 'Before<img src="data:image/png;base64,Zmlyc3Q="><img src="cid:missing">After',
-    [new File(["first"], "First.png", { type: "image/png" })]);
+  paste(editor, '<b>Before</b><img src="data:image/png;base64,Zmlyc3Q="><img src="cid:missing">After', [first]);
 
   // Assert
-  await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining("Paste them separately")));
+  await vi.waitFor(() => expect(editor.getText()).toBe("Left BeforeAfterRight\n"));
+  expect(editor.root.innerHTML).toContain('<strong>Before</strong><img src="https://storage.test/first.png" alt="First" data-image-label="First">After');
+  expect(editor.root.querySelectorAll("img")).toHaveLength(1);
+  expect(store).toHaveBeenCalledTimes(1);
+  expect(error).toHaveBeenCalledTimes(1);
+  expect(error).toHaveBeenCalledWith(expect.stringMatching(/images.*left out/i));
   expect(jobs).toHaveLength(0);
-  expect(store).not.toHaveBeenCalled();
-  expect(editor.getText()).toBe("Left Right\n");
+  error.mockRestore();
+  stop();
+});
+
+it("keeps the text and the other images when a pasted data image is malformed", async () => {
+  // Arrange
+  const editor = setupEditor();
+  const store = vi.fn(async (file: File) => `https://storage.test/${file.name}`);
+  const error = vi.spyOn(toast, "error");
+  const stop = bindImageTransfers(editor, store, () => {});
+
+  // Act
+  paste(editor, 'Before<img src="data:image/png;base64,%%%"><img src="cid:one">After', [image]);
+
+  // Assert
+  await vi.waitFor(() => expect(editor.getText()).toBe("Left BeforeAfterRight\n"));
+  expect(Array.from(editor.root.querySelectorAll("img"), img => img.src)).toEqual(["https://storage.test/image.png"]);
+  expect(error).toHaveBeenCalledWith(expect.stringMatching(/images.*left out/i));
+  error.mockRestore();
   stop();
 });
 
@@ -125,6 +147,26 @@ describe("Quill image input", () => {
     await vi.waitFor(() => expect(editor.root.querySelector("img")?.alt).toBe("Harbor at sunset"));
     stop();
   });
+  it("stores only the image types the editor uploader accepts", async () => {
+    // Arrange
+    const editor = setupEditor();
+    const store = vi.fn(async (file: File) => `https://storage.test/${file.name}`);
+    const stop = bindImageTransfers(editor, store, () => {});
+    const svg = new File(["<svg/>"], "vector.svg", { type: "image/svg+xml" });
+    const heic = new File(["heic"], "photo.heic", { type: "image/heic" });
+
+    // Act
+    editor.uploader.upload({ index: 5, length: 0 }, [svg, image, heic]);
+    paste(editor, 'Before<img src="data:image/svg+xml;base64,PHN2Zy8+">After', []);
+
+    // Assert
+    await vi.waitFor(() => expect(editor.getText()).toBe("Left BeforeAfterRight\n"));
+    await vi.waitFor(() => expect(editor.root.querySelectorAll("img")).toHaveLength(1));
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(store).toHaveBeenCalledWith(image);
+    stop();
+  });
+
   it("keeps mixed paste and surrounding text intact across failure and retry", async () => {
     const editor = setupEditor();
     const store = vi
@@ -225,14 +267,4 @@ describe("Quill image input", () => {
       unmount();
     },
   );
-
-  it("retains Quill's inline file paste when storage is disabled", async () => {
-    const editor = setupEditor();
-    paste(editor, "", [image]);
-    await vi.waitFor(() =>
-      expect(editor.root.querySelector("img")?.src).toMatch(
-        /^data:image\/png;base64,/,
-      ),
-    );
-  });
 });

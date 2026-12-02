@@ -7,15 +7,15 @@ import {
   TokenPermission,
 } from "@/lib/utils";
 import { formAccessForbidden } from "../../http/form-access-result";
-import type {
-  FormStorageAccess,
-  FormStorageGateInput,
-  FormStorageTokenType,
+import {
+  optionalPartialCookie,
+  type FormStorageAccess,
+  type FormStorageGateInput,
+  type FormStorageTokenType,
 } from "../../types";
 import type { FormStorageGateRunContext } from "./gate-context";
 import { formPolicyStrategy } from "./form-policy.strategy";
 import { anonymousPublicFormStrategy } from "./anonymous-public-form.strategy";
-import { optionalPartialCookie } from "../../types";
 
 function resolveTokenType(
   token: string,
@@ -54,7 +54,7 @@ async function authorizeActiveDefinitionRead(context: FormStorageGateRunContext)
   const policy = await formPolicyStrategy(context);
   if (Result.isError(policy)) return policy;
   if (!policy.value.canViewFiles) return formAccessForbidden<FormStorageAccess>("File view is not permitted");
-  const access = context.hubAccessToken ? policy : await anonymousPublicFormStrategy(context);
+  const access = await anonymousPublicFormStrategy(context);
   if (Result.isError(access)) return access;
   return Result.success({ ...access.value, canUploadFiles: false, canDeleteFiles: false });
 }

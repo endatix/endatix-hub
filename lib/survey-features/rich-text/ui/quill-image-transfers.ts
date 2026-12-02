@@ -1,7 +1,7 @@
 import { Delta, type default as Quill, type Range } from "quill";
-import type { StoreImage } from "./image-upload-context";
+import { StoreImageError, type StoreImage } from "./image-upload-context";
 import { insertUploadedContent } from "./insert-uploaded-content";
-import { pastedImageContent } from "./pasted-image-content";
+import { acceptsImage, pastedImageContent } from "./pasted-image-content";
 import { fileLabel } from "./image-label";
 import { ClipboardImageError } from "./clipboard-image-files";
 import { toast } from "sonner";
@@ -10,6 +10,8 @@ export interface ImageTransfer {
   readonly id: string;
   cancel(): void;
   retry?: () => void;
+  /** A known-safe reason the last attempt failed, while Retry is offered. */
+  error?: string;
 }
 
 type LoadContent = (signal: AbortSignal) => Promise<Delta>;
@@ -18,6 +20,7 @@ class Transfer implements ImageTransfer {
   readonly id = crypto.randomUUID();
   private readonly controller = new AbortController();
   retry?: () => void;
+  error?: string;
   constructor(private readonly changed: () => void) {}
 
   cancel = () => {
@@ -47,9 +50,11 @@ class Transfer implements ImageTransfer {
       this.cancel();
       return;
     }
+    this.error = error instanceof StoreImageError ? error.message : undefined;
     return new Promise<void>((resolve) => {
       this.retry = () => {
         this.retry = undefined;
+        this.error = undefined;
         this.changed();
         resolve();
       };
@@ -101,7 +106,7 @@ function sizeNewChoiceImages(delta: Delta) {
 function bindImageInputs(editor: Quill, store: StoreImage, start: Start) {
   const original = editor.uploader.upload;
   editor.uploader.upload = (range, files) => {
-    const images = Array.from(files).filter(file => file.type.startsWith("image/"));
+    const images = Array.from(files).filter(file => acceptsImage(editor, file));
     if (!editor.isEnabled() || !images.length) return;
     start(range, fileContent(images, store));
   };

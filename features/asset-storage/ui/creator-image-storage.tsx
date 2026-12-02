@@ -3,6 +3,7 @@
 import { useMemo, type ReactNode } from "react";
 import {
   ImageUploadContext,
+  StoreImageError,
   type StoreImage,
 } from "@/lib/survey-features/rich-text/ui/image-upload-context";
 import { Result } from "@/lib/result";
@@ -11,15 +12,29 @@ import {
   uploadContentFiles,
   type ContentUploadConfig,
 } from "../use-cases/upload/upload-handler.factory";
+import {
+  BLOCKED_BY_SCAN,
+  SIGN_IN_TO_UPLOAD,
+  UPLOAD_URL_REJECTED,
+} from "../use-cases/upload/upload-errors";
+import { FILE_EXTENSION_REQUIRED } from "../utils";
 import { useAssetStorage } from "./asset-storage.context";
 import { RichTextImageDisplay } from "./rich-text-image-display";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import { ChoiceImageSettings } from "@/lib/survey-features/rich-text/ui/choice-image-settings";
 
+// Other failure messages can carry the storage provider's response body.
+const AUTHOR_REASONS = [SIGN_IN_TO_UPLOAD, UPLOAD_URL_REJECTED, BLOCKED_BY_SCAN, FILE_EXTENSION_REQUIRED];
+
+function storeFailure(message: string) {
+  const reason = AUTHOR_REASONS.find(known => message.includes(known));
+  return reason ? new StoreImageError(reason) : new Error(message);
+}
+
 function storeImage(config: ContentUploadConfig): StoreImage {
   return async (file) => {
     const result = await uploadContentFiles(config, [file]);
-    if (Result.isError(result)) throw new Error(result.message);
+    if (Result.isError(result)) throw storeFailure(result.message);
     return result.value[0].url;
   };
 }
