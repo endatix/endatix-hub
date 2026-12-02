@@ -66,4 +66,48 @@ describe("collectRichTextImageSources", () => {
       "https://store/content/t/17/logo.png",
     ]);
   });
+
+  const image = "https://store/content/f/1/authored.png";
+  const html = `<img src="${image}">`;
+  it.each([
+    [
+      "matrixdropdown column title",
+      { type: "matrixdropdown", columns: [{ name: "c", title: html }] },
+    ],
+    ["rateValues", { type: "rating", rateValues: [{ value: 1, text: html }] }],
+    [
+      "multipletext items",
+      { type: "multipletext", items: [{ name: "a", title: html }] },
+    ],
+    ["labelTrue", { type: "boolean", labelTrue: html }],
+    ["labelFalse", { type: "boolean", labelFalse: { default: html } }],
+    ["templateTitle", { type: "paneldynamic", templateTitle: html }],
+  ])("collects an image authored in %s", (_label, element) => {
+    // Act
+    const sources = collectRichTextImageSources({ elements: [element] });
+
+    // Assert
+    expect([...sources]).toEqual([image]);
+  });
+
+  it("skips answer values of boolean, matrix and trigger properties", () => {
+    // Arrange
+    const definition = {
+      triggers: [{ type: "setvalue", setValue: html }],
+      elements: [
+        {
+          type: "boolean",
+          valueTrue: html,
+          valueFalse: html,
+          correctAnswer: html,
+        },
+        { type: "matrixdynamic", defaultRowValue: { a: html } },
+        { type: "paneldynamic", defaultPanelValue: { a: html } },
+        { type: "radiogroup", choices: [html] },
+      ],
+    };
+
+    // Act & Assert
+    expect([...collectRichTextImageSources(definition)]).toEqual([image]);
+  });
 });

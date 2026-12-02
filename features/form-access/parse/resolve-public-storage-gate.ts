@@ -22,15 +22,16 @@ export async function resolvePublicStorageGate(
   return validateGateInput(resolvedGate);
 }
 
-/** A personal link selects its submission snapshot; an ordinary resume cookie is optional. */
+/**
+ * Same cookie rule as the normal read path (signed-in viewers use form policy, not the cookie).
+ * A personal link selects its submission snapshot; an anonymous resume cookie is optional.
+ */
 export async function resolveAuthoredImageGate(
   gate: FormStorageGateInput,
   session: Session | null,
 ) {
   const { tokenType, ...credentialInput } = gate;
-  const result = await resolvePublicStorageGate(credentialInput, session, {
-    allowCookieFallback: true,
-  });
+  const result = await resolvePublicStorageGate(credentialInput, session);
   if (Result.isError(result)) return result;
   if (gate.token && tokenType && tokenType !== result.value.tokenType) {
     return formAccessForbidden<FormStorageGateInput>("Form access denied");

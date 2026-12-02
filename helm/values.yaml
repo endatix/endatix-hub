@@ -130,8 +130,8 @@ otel:
   protocol: grpc
   serviceName: endatix-hub
 
-# Ephemeral storage covers the /tmp emptyDir (the root filesystem is read-only) and
-# container logs. Past the limit the kubelet evicts the pod instead of filling the node.
+# Ephemeral storage covers the /tmp and .next/cache emptyDirs (the root filesystem is
+# read-only) and container logs. Past the limit the kubelet evicts the pod instead of filling the node.
 resources:
   requests:
     cpu: 100m

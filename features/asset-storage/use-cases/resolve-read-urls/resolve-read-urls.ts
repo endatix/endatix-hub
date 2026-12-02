@@ -21,6 +21,7 @@ import type { ClientStorageConfig } from "@endatix/storage-core";
 import { collectRichTextImageSources } from "./rich-text-image-sources";
 import { canonicalContentImage } from "../view-protected-files/canonical-content-image";
 import { getActiveFormDefinition } from "@/services/api";
+import { TelemetryLogger } from "@/features/telemetry";
 
 export type ReadUrlResolvedEntry = { url: string } | { error: string };
 
@@ -50,9 +51,6 @@ interface PrivateReadUrlParseResult {
   resolved: Record<string, ReadUrlResolvedEntry>;
 }
 
-/**
- * Public form read-urls: OSS gate, per-object path checks, then provider presign.
- */
 interface PublicReadBatch {
   richTextImages?: true;
   gate: FormStorageGateInput;
@@ -61,7 +59,13 @@ interface PublicReadBatch {
   clientConfig: ClientStorageConfig;
 }
 
-export async function resolvePublicReadUrls(input: PublicReadBatch): Promise<Result<ReadUrlsResponse>> {
+/**
+ * Public form read-urls: form-access gate, per-object path checks, then provider presign.
+ * A `richTextImages` batch also requires each image to appear in the form definition.
+ */
+export async function resolvePublicReadUrls(
+  input: PublicReadBatch,
+): Promise<Result<ReadUrlsResponse>> {
   const accessResult = await authorizeFormStorageAccess(input.gate, {
     hubAccessToken: input.hubAccessToken,
   });
@@ -77,13 +81,18 @@ export async function resolvePublicReadUrls(input: PublicReadBatch): Promise<Res
   return resolveAuthorizedReadBatch(input, access);
 }
 
-async function resolveAuthorizedReadBatch(input: PublicReadBatch, access: FormStorageAccess) {
+async function resolveAuthorizedReadBatch(
+  input: PublicReadBatch,
+  access: FormStorageAccess,
+) {
   const accessForPaths = {
     ...access,
     submissionId: access.submissionId ?? input.gate.submissionId,
   };
 
-  const sources = input.richTextImages ? await loadRichTextSources(access) : undefined;
+  const sources = input.richTextImages
+    ? await loadRichTextSources(access)
+    : undefined;
   return resolvePresignedReadUrls({
     urls: input.urls,
     clientConfig: input.clientConfig,
@@ -93,19 +102,38 @@ async function resolveAuthorizedReadBatch(input: PublicReadBatch, access: FormSt
   });
 }
 
-function assertReferencedImage(sources: Set<string> | undefined, url: string, config: ClientStorageConfig) {
+type DefinitionSources = Set<string> | typeof definitionLoadFailed;
+const definitionLoadFailed = "Form definition could not be loaded";
+
+function assertReferencedImage(
+  sources: DefinitionSources | undefined,
+  url: string,
+  config: ClientStorageConfig,
+) {
   if (!sources) return null;
-  return canonicalContentImage(url, config) && sources.has(url) ? null : "Image is not in the form definition";
+  if (sources === definitionLoadFailed) return definitionLoadFailed;
+  return canonicalContentImage(url, config) && sources.has(url)
+    ? null
+    : "Image is not in the form definition";
 }
 
-async function loadRichTextSources(access: { formId: string; definitionJson?: string | null }) {
+async function loadRichTextSources(
+  access: Pick<FormStorageAccess, "formId" | "definitionJson">,
+): Promise<DefinitionSources> {
   try {
-    const json = access.definitionJson === undefined
-      ? (await getActiveFormDefinition(access.formId, true)).jsonData
-      : access.definitionJson;
-    return json ? collectRichTextImageSources(JSON.parse(json)) : new Set<string>();
-  } catch {
-    return new Set<string>();
+    const json =
+      access.definitionJson === undefined
+        ? (await getActiveFormDefinition(access.formId, true)).jsonData
+        : access.definitionJson;
+    return collectRichTextImageSources(json ? JSON.parse(json) : null);
+  } catch (error) {
+    TelemetryLogger.error(
+      "Failed to load the form definition for rich-text images",
+      error,
+      { formId: access.formId },
+      "asset-storage.read-urls",
+    );
+    return definitionLoadFailed;
   }
 }
 

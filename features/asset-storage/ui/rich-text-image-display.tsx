@@ -25,10 +25,11 @@ function displayTarget(image: HTMLImageElement) {
   if (isDisplayImage(image)) return { editable: false, show: (_src: string, signed: string) => { image.src = signed; } };
 }
 
+const noCacheAcrossPages = () => ({});
+
 function readImages(runtime: () => StorageReadRuntime | null): ReadImage {
-  // Deduplicate a render batch, but a later page needs a new grant.
   const queue = new PrivateReadUrlBatchQueue({
-    getCache: () => ({}),
+    getCache: noCacheAcrossPages,
     onBatchResolved() {},
     fetchBatch: (urls, scope) => fetchStorageReadUrls(urls, scope, "rich-text"),
   });
@@ -36,6 +37,8 @@ function readImages(runtime: () => StorageReadRuntime | null): ReadImage {
     (await queue.enqueue([src], runtime())).get(src) ?? null;
 }
 
+// Not enrich-image-urls.ts: that one rewrites src through the cached `urls` resolver; this one asks for
+// `richTextImages` grants (definition-checked) and restores canonical markup before the Creator edits it.
 class DisplaySources {
   private readonly projections = new WeakMap<HTMLImageElement, { source: string; display?: string }>();
   private active = true;
