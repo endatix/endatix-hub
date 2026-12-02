@@ -20,19 +20,26 @@ interface FullRecompileConfirmProps {
 
 /**
  * Puts the confirmation in front of the prepare action whenever Full
- * recompile is ticked; an ordinary prepare runs at once.
+ * recompile is ticked; an ordinary prepare runs at once. Nothing starts while
+ * a prepare runs, or from a click on a confirmation that is already closing.
  */
 export function useFullRecompileConfirm(dialog: {
+  busy: boolean;
   fullRecompile: boolean;
   handlePrepare: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const prepare = () => void dialog.handlePrepare();
   const onConfirm = () => {
+    if (!open || dialog.busy) return;
     setOpen(false);
     prepare();
   };
-  const request = () => (dialog.fullRecompile ? setOpen(true) : prepare());
+  const request = () => {
+    if (dialog.busy) return;
+    if (dialog.fullRecompile) setOpen(true);
+    else prepare();
+  };
   const confirm = { open, onConfirm, onCancel: () => setOpen(false) };
   return { request, confirm };
 }
