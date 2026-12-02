@@ -247,15 +247,22 @@ it("reports a definition load failure instead of a missing image", async () => {
   );
 });
 
+type StaleCookieRead = {
+  label: string;
+  context: Record<string, string>;
+  token: string;
+  partialState: "missing" | "refused" | "invalid" | "no-file-view";
+};
+
 describe("signed-in reader with a stale cookie", () => {
-  it.each([
+  it.each<StaleCookieRead>([
     { label: "missing resume", context: {}, token: "abc123", partialState: "missing" },
     { label: "refused resume", context: {}, token: "abc123", partialState: "refused" },
     { label: "invalid resume", context: {}, token: "abc123", partialState: "invalid" },
     { label: "personalized cookie", context: {}, token: personalizedToken, partialState: "missing" },
     { label: "required submission", context: { submissionId: "19" }, token: "abc123", partialState: "missing" },
     { label: "resume without file-view policy", context: {}, token: "abc123", partialState: "no-file-view" },
-  ] as const)(
+  ])(
     "grants a $label no more than the normal read path, under form policy",
     async ({ context, token, partialState }) => {
       // Arrange
