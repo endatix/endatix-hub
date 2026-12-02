@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { act, render } from "@testing-library/react";
 import { Model } from "survey-core";
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import "../../ui/rich-text-editor.model";
 import { RICH_TEXT_EDITOR_TYPE } from "../../ui/rich-text-editor.model";
 import { RichTextEditorComponent } from "../../ui/rich-text-editor.component";
+
+const boundingClientRect = Range.prototype.getBoundingClientRect;
+afterEach(() => {
+  Range.prototype.getBoundingClientRect = boundingClientRect;
+});
 
 function renderEditor() {
   // jsdom provides DOM ranges but has no layout for Quill's focus scrolling.
