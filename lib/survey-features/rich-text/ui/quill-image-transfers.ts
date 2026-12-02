@@ -1,7 +1,7 @@
 import { Delta, type default as Quill, type Range } from "quill";
 import type { StoreImage } from "./image-upload-context";
 import { insertUploadedContent } from "./insert-uploaded-content";
-import { pastedImageContent } from "./pasted-image-content";
+import { acceptsImage, pastedImageContent } from "./pasted-image-content";
 import { ClipboardImageError } from "./clipboard-image-files";
 import { toast } from "sonner";
 
@@ -88,7 +88,7 @@ type Start = (range: Range, load: LoadContent) => void;
 function bindImageInputs(editor: Quill, store: StoreImage, start: Start) {
   const original = editor.uploader.upload;
   editor.uploader.upload = (range, files) => {
-    const images = Array.from(files).filter(file => file.type.startsWith("image/"));
+    const images = Array.from(files).filter(file => acceptsImage(editor, file));
     if (!editor.isEnabled() || !images.length) return;
     start(range, fileContent(images, store));
   };

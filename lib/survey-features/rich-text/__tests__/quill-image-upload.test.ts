@@ -108,6 +108,26 @@ function paste(editor: Quill, html: string, files: File[]) {
 }
 
 describe("Quill image input", () => {
+  it("stores only the image types the editor uploader accepts", async () => {
+    // Arrange
+    const editor = setupEditor();
+    const store = vi.fn(async (file: File) => `https://storage.test/${file.name}`);
+    const stop = bindImageTransfers(editor, store, () => {});
+    const svg = new File(["<svg/>"], "vector.svg", { type: "image/svg+xml" });
+    const heic = new File(["heic"], "photo.heic", { type: "image/heic" });
+
+    // Act
+    editor.uploader.upload({ index: 5, length: 0 }, [svg, image, heic]);
+    paste(editor, 'Before<img src="data:image/svg+xml;base64,PHN2Zy8+">After', []);
+
+    // Assert
+    await vi.waitFor(() => expect(editor.getText()).toBe("Left BeforeAfterRight\n"));
+    await vi.waitFor(() => expect(editor.root.querySelectorAll("img")).toHaveLength(1));
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(store).toHaveBeenCalledWith(image);
+    stop();
+  });
+
   it("keeps mixed paste and surrounding text intact across failure and retry", async () => {
     const editor = setupEditor();
     const store = vi

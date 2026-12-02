@@ -5,7 +5,12 @@ import { toast } from "sonner";
 import { clipboardImageFiles, ClipboardImageError } from "./clipboard-image-files";
 
 export const DROPPED_IMAGES_MESSAGE =
-  "Some pasted images could not be matched and were left out. Paste them separately or choose an image file.";
+  "Some pasted images were left out: they could not be matched or are not a supported type. Paste them separately or choose an image file.";
+
+/** The image types the editor's uploader accepts, as Quill's own uploader filters them. */
+export function acceptsImage(editor: Quill, file: File) {
+  return editor.uploader.options.mimetypes.includes(file.type);
+}
 
 /** Keep the clipboard's formatting and external links; replace only local image sources. */
 export function pastedImageContent(
@@ -22,7 +27,8 @@ export function pastedImageContent(
   if (!images.length) return;
   const attachments = Array.from(clipboard.files).filter(file => file.type.startsWith("image/"));
   const formats = editor.getFormat();
-  const upload = uploadImages(images, attachments, store);
+  const accepts = (file: File) => acceptsImage(editor, file);
+  const upload = uploadImages(images, attachments, { store, accepts });
   return async (signal: AbortSignal) => {
     await upload(signal);
     return editor.clipboard.convert({ html: template.innerHTML }, formats);
@@ -31,20 +37,27 @@ export function pastedImageContent(
 
 type Placement = { image: HTMLImageElement; file?: File };
 type Matched = Required<Placement>;
+type Accepts = (file: File) => boolean;
 
-/** Drop occurrences without a file from the pasted HTML; the author keeps the rest. */
-async function matchedPlacements(images: HTMLImageElement[], attachments: File[]) {
+/** Drop occurrences without a file, or of a type the uploader refuses; the author keeps the rest. */
+async function matchedPlacements(images: HTMLImageElement[], attachments: File[], accepts: Accepts) {
   const placements = await clipboardImageFiles(images, attachments)
     .catch(() => { throw new ClipboardImageError(); });
-  const matched = placements.filter((placement): placement is Matched => Boolean(placement.file));
+  const isMatched = (placement: Placement): placement is Matched =>
+    Boolean(placement.file && accepts(placement.file));
+  const matched = placements.filter(isMatched);
   if (matched.length === placements.length) return matched;
-  placements.forEach(({ image, file }) => { if (!file) image.remove(); });
+  placements.forEach(placement => { if (!isMatched(placement)) placement.image.remove(); });
   toast.error(DROPPED_IMAGES_MESSAGE);
   return matched;
 }
 
-function uploadImages(images: HTMLImageElement[], attachments: File[], store: StoreImage) {
-  const files = matchedPlacements(images, attachments);
+function uploadImages(
+  images: HTMLImageElement[],
+  attachments: File[],
+  { store, accepts }: { store: StoreImage; accepts: Accepts },
+) {
+  const files = matchedPlacements(images, attachments, accepts);
   let next = 0;
   return async (signal: AbortSignal) => {
     const placements = await files;
