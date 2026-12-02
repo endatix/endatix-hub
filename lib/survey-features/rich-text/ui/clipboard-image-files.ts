@@ -20,7 +20,8 @@ async function takeInlineAttachment(files: File[], bytes: Uint8Array) {
 }
 
 /** Clipboard File has no Content-ID. Match redundant inline bytes first; the
- * remaining file-backed occurrences use the browser's existing file order. */
+ * remaining file-backed occurrences use the browser's existing file order.
+ * When their count differs, file-backed occurrences get no file. */
 export async function clipboardImageFiles(images: HTMLImageElement[], attachments: File[]) {
   const remaining = [...attachments];
   const inline = new Map<HTMLImageElement, File>();
@@ -31,7 +32,10 @@ export async function clipboardImageFiles(images: HTMLImageElement[], attachment
     inline.set(image, new File([bytes], attachment?.name ?? `paste.${type.split("/")[1]}`, { type }));
   }
   const needed = images.length - inline.size;
-  if (needed && remaining.length !== needed) throw new ClipboardImageError();
+  const matched = remaining.length === needed;
   let index = 0;
-  return images.map(image => ({ image, file: inline.get(image) ?? remaining[index++] }));
+  return images.map(image => ({
+    image,
+    file: inline.get(image) ?? (matched ? remaining[index++] : undefined),
+  }));
 }

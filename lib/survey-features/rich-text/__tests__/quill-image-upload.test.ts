@@ -72,23 +72,27 @@ function setupEditor() {
   return editor;
 }
 
-it("explains mismatched clipboard files without uploading, inserting, or offering Retry", async () => {
+it("keeps the text and matched images of a mismatched paste and explains only the dropped images", async () => {
   // Arrange
   const editor = setupEditor();
-  const store = vi.fn();
+  const first = new File(["first"], "First.png", { type: "image/png" });
+  const store = vi.fn(async (file: File) => `https://storage.test/${await file.text()}.png`);
   const error = vi.spyOn(toast, "error");
   let jobs: ImageTransfer[] = [];
   const stop = bindImageTransfers(editor, store, next => { jobs = next; });
 
   // Act
-  paste(editor, 'Before<img src="data:image/png;base64,Zmlyc3Q="><img src="cid:missing">After',
-    [new File(["first"], "First.png", { type: "image/png" })]);
+  paste(editor, '<b>Before</b><img src="data:image/png;base64,Zmlyc3Q="><img src="cid:missing">After', [first]);
 
   // Assert
-  await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining("Paste them separately")));
+  await vi.waitFor(() => expect(editor.getText()).toBe("Left BeforeAfterRight\n"));
+  expect(editor.root.innerHTML).toContain('<strong>Before</strong><img src="https://storage.test/first.png">After');
+  expect(editor.root.querySelectorAll("img")).toHaveLength(1);
+  expect(store).toHaveBeenCalledTimes(1);
+  expect(error).toHaveBeenCalledTimes(1);
+  expect(error).toHaveBeenCalledWith(expect.stringMatching(/images.*left out/i));
   expect(jobs).toHaveLength(0);
-  expect(store).not.toHaveBeenCalled();
-  expect(editor.getText()).toBe("Left Right\n");
+  error.mockRestore();
   stop();
 });
 
