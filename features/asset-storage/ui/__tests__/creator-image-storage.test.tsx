@@ -61,3 +61,18 @@ it("dismisses a failed image without modifying the rich text", async () => {
   await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   expect(editor.getContents()).toEqual(original);
 });
+
+it("shows why the image upload failed beside Retry and Cancel", async () => {
+  // Arrange
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ detail: "Storage quota exceeded" }, { status: 507 })));
+  const editor = renderEditor("form");
+
+  // Act
+  act(() => editor.uploader.upload({ index: 0, length: 0 }, [image]));
+
+  // Assert
+  const status = await screen.findByRole("status");
+  await waitFor(() => expect(status.textContent).toContain("Storage quota exceeded"));
+  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+});

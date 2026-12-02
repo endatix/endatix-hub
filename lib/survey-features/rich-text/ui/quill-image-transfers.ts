@@ -9,6 +9,8 @@ export interface ImageTransfer {
   readonly id: string;
   cancel(): void;
   retry?: () => void;
+  /** Why the last attempt failed, while Retry is offered. */
+  error?: string;
 }
 
 type LoadContent = (signal: AbortSignal) => Promise<Delta>;
@@ -17,6 +19,7 @@ class Transfer implements ImageTransfer {
   readonly id = crypto.randomUUID();
   private readonly controller = new AbortController();
   retry?: () => void;
+  error?: string;
   constructor(private readonly changed: () => void) {}
 
   cancel = () => {
@@ -46,9 +49,11 @@ class Transfer implements ImageTransfer {
       this.cancel();
       return;
     }
+    this.error = error instanceof Error ? error.message : undefined;
     return new Promise<void>((resolve) => {
       this.retry = () => {
         this.retry = undefined;
+        this.error = undefined;
         this.changed();
         resolve();
       };
