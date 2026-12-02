@@ -13,15 +13,21 @@ export type BackfillRunSummary = {
   processed: number;
   skipped: number;
   failed: number;
+  failedSubmissionIds: string[];
   /** False when the batch cap stopped the run with submissions still left. */
   finished: boolean;
 };
+
+/** The counts a reader can act on, as one sentence. */
+export function formatBackfillCounts(summary: BackfillRunSummary) {
+  return `${summary.processed} processed, ${summary.skipped} skipped, ${summary.failed} failed.`;
+}
 
 function interruptedPage(page: ResultError, summary: BackfillRunSummary) {
   if (!summary.batches) return page;
   return {
     ...page,
-    message: `${page.message} Before the interruption: ${summary.processed} processed, ${summary.skipped} skipped, ${summary.failed} failed.`,
+    message: `${page.message} Before the interruption: ${formatBackfillCounts(summary)}`,
   };
 }
 
@@ -42,6 +48,7 @@ export async function backfillReportingSubmissions(
     processed: 0,
     skipped: 0,
     failed: 0,
+    failedSubmissionIds: [],
     finished: false,
   };
   let afterSubmissionId: string | undefined;
@@ -65,6 +72,7 @@ export async function backfillReportingSubmissions(
     summary.processed += page.value.processed;
     summary.skipped += page.value.skipped;
     summary.failed += page.value.failed;
+    summary.failedSubmissionIds.push(...(page.value.failedSubmissionIds ?? []));
 
     // Check for the end before the cap, so a run whose last page is batch
     // 100 counts as finished.

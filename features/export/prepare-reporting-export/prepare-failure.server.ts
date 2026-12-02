@@ -3,15 +3,47 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { TelemetryLogger } from "@/features/telemetry";
 import { ErrorType, Kind, type Error as ResultError } from "@/lib/result";
-import type { BackfillRunSummary } from "../backfill-reporting-submissions.server";
+import {
+  formatBackfillCounts,
+  type BackfillRunSummary,
+} from "../backfill-reporting-submissions.server";
 import type { ApiResult } from "@/lib/endatix-api/shared/api-result";
 
 export type PrepareStep = "compile" | "backfill";
 
+/** How many failed submission IDs a failure keeps; the count says how many there were. */
+export const LISTED_FAILED_SUBMISSIONS = 50;
+
+/** Rows the run could not process. `partial` means every page ran and only these rows failed. */
+export type FailedRows = {
+  partial?: true;
+  failed?: number;
+  failedSubmissionIds?: string[];
+};
+
+function failedRows({
+  finished,
+  failed,
+  failedSubmissionIds,
+}: BackfillRunSummary): FailedRows {
+  return {
+    ...(finished && { partial: true }),
+    ...(failed > 0 && {
+      failed,
+      failedSubmissionIds: failedSubmissionIds.slice(
+        0,
+        LISTED_FAILED_SUBMISSIONS,
+      ),
+    }),
+  };
+}
+
+/** Null when every submission was processed; `report` replaces the overall counts, e.g. with one line per scope. */
 export function incompleteBackfill(
   summary: BackfillRunSummary,
-): ResultError | null {
-  const { finished, failed, processed, skipped } = summary;
+  report = formatBackfillCounts(summary),
+): (ResultError & FailedRows) | null {
+  const { finished, failed } = summary;
   if (finished && failed === 0) return null;
   const reason = finished
     ? "Failed submissions are missing from the export."
@@ -19,7 +51,8 @@ export function incompleteBackfill(
   return {
     kind: Kind.Error,
     errorType: ErrorType.Error,
-    message: `${processed} processed, ${skipped} skipped, ${failed} failed. ${reason}`,
+    message: `${report} ${reason}`,
+    ...failedRows(summary),
   };
 }
 

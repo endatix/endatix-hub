@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Result } from "@/lib/result";
 import { COLLECTION_STATUS_FACET_GROUPS } from "@/features/submissions/ui/describe-collection-status";
@@ -249,6 +255,7 @@ vi.mock("@/components/ui/button", () => ({
     onClick,
     type,
     ref,
+    asChild,
     ...props
   }: {
     children: React.ReactNode;
@@ -256,11 +263,16 @@ vi.mock("@/components/ui/button", () => ({
     onClick?: () => void;
     type?: "button" | "submit";
     ref?: React.Ref<HTMLButtonElement>;
-  }) => (
-    <button type={type} disabled={disabled} onClick={onClick} {...props}>
-      {children}
-    </button>
-  ),
+    asChild?: boolean;
+  }) =>
+    // The child is already the button, as with the real Slot.
+    asChild ? (
+      children
+    ) : (
+      <button type={type} disabled={disabled} onClick={onClick} {...props}>
+        {children}
+      </button>
+    ),
 }));
 
 vi.mock("@/components/ui/label", () => ({
@@ -1039,16 +1051,89 @@ describe("ExportSubmissionsDialog", () => {
     expect(mockPrepareReportingExportAction).toHaveBeenCalledTimes(1);
   });
 
-  it("runs full recompile when rebuild checkbox is checked", async () => {
+  async function confirmInDialog() {
+    const confirm = await screen.findByRole("alertdialog");
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: /run full recompile/i }),
+    );
+  }
+
+  async function requestFullRecompile() {
     render(<ExportSubmissionsDialog {...createProps()} />);
     await waitForReady();
-
+    mockPrepareReportingExportAction.mockClear();
     fireEvent.click(
       screen.getByRole("button", { name: /rebuild reporting data/i }),
     );
     fireEvent.click(screen.getByLabelText(/Full recompile/i));
     fireEvent.click(
       screen.getByRole("button", { name: /prepare for export/i }),
+    );
+    return screen.findByRole("alertdialog");
+  }
+
+  it("explains what a full recompile changes before it starts", async () => {
+    // Act
+    const confirm = await requestFullRecompile();
+
+    // Assert
+    expect(confirm.textContent).toMatch(
+      /historical columns and category IDs may change/i,
+    );
+    expect(confirm.textContent).toMatch(
+      /completed and incomplete submissions/i,
+    );
+    expect(confirm.textContent).toMatch(/original answers are not changed/i);
+    expect(mockPrepareReportingExportAction).not.toHaveBeenCalled();
+  });
+
+  it("does not recompile when the confirmation is cancelled", async () => {
+    // Arrange
+    const confirm = await requestFullRecompile();
+
+    // Act
+    fireEvent.click(within(confirm).getByRole("button", { name: /cancel/i }));
+
+    // Assert
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    expect(mockPrepareReportingExportAction).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/Full recompile/i)).toBeDefined();
+  });
+
+  it("lists failed submissions after a rebuild that finished with failed rows", async () => {
+    // Arrange
+    mockPrepareReportingExportAction.mockResolvedValue({
+      ...Result.error(
+        "Completed submissions: 3 processed, 0 skipped, 1 failed.",
+      ),
+      step: "backfill",
+      partial: true,
+      failed: 1,
+      failedSubmissionIds: ["11"],
+      traceId: "partial-ref",
+    });
+    const confirm = await requestFullRecompile();
+
+    // Act
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: /run full recompile/i }),
+    );
+
+    // Assert
+    expect(
+      await screen.findByText("Rebuild finished with failed submissions"),
+    ).toBeDefined();
+    fireEvent.click(
+      screen.getByRole("button", { name: /failed submissions \(1\)/i }),
+    );
+    expect(screen.getByText("11")).toBeDefined();
+    expect(mockPrepareReportingExportAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs full recompile once the editor confirms", async () => {
+    const confirm = await requestFullRecompile();
+    fireEvent.click(
+      within(confirm).getByRole("button", { name: /run full recompile/i }),
     );
 
     await waitFor(() => {
@@ -1114,6 +1199,7 @@ describe("ExportSubmissionsDialog", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /prepare for export/i }),
     );
+    await confirmInDialog();
     await screen.findByText("Preparation did not start");
 
     // Assert
@@ -1137,6 +1223,7 @@ describe("ExportSubmissionsDialog", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /prepare for export/i }),
     );
+    await confirmInDialog();
     await screen.findByText("Preparation did not start");
 
     // Act

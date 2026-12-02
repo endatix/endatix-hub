@@ -21,6 +21,9 @@ const settledSchema = z.discriminatedUnion("state", [
     step: z.enum(["compile", "backfill"]).optional(),
     previousSchema: z.literal("retained").optional(),
     traceId: z.string().optional(),
+    partial: z.literal(true).optional(),
+    failed: z.number().optional(),
+    failedSubmissionIds: z.array(z.string()).optional(),
   }),
 ]);
 const pendingSchema = z.object({
@@ -91,6 +94,9 @@ function failureOf(record: Prior): PrepareFailure | null {
     message: record.message,
     previousSchema: record.previousSchema,
     traceId: record.traceId,
+    partial: record.partial,
+    failed: record.failed,
+    failedSubmissionIds: record.failedSubmissionIds,
   };
 }
 
@@ -133,6 +139,9 @@ function resolved(
     previousSchema,
     traceId: failure.traceId,
     message: failure.message,
+    partial: failure.partial,
+    failed: failure.failed,
+    failedSubmissionIds: failure.failedSubmissionIds,
   };
 }
 

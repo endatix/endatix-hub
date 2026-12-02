@@ -19,6 +19,7 @@ import { ExportDialogActions } from "./export-dialog-actions";
 import { ExportDialogFiltersForm } from "./export-dialog-filters-form";
 import { ExportDialogPrepareOptions } from "./export-dialog-prepare-options";
 import { ExportDialogStatusPanel } from "./export-dialog-status-panel";
+import { FullRecompileConfirm } from "./full-recompile-confirm";
 
 interface ExportSubmissionsDialogProps {
   open: boolean;
@@ -156,6 +157,11 @@ export function ExportSubmissionsDialog({
           onPrepare={() => void dialog.handlePrepare()}
         />
       </form>
+      <FullRecompileConfirm
+        open={dialog.confirmingFullRecompile}
+        onConfirm={() => void dialog.confirmFullRecompile()}
+        onCancel={dialog.cancelFullRecompile}
+      />
     </ResponsivePanel>
   );
 }

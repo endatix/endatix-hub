@@ -116,6 +116,7 @@ const failureTitles = {
   unconfirmed: "Preparation could not be completed",
 };
 const RETAINED_TITLE = "Rebuild stopped: two questions map to the same column";
+const PARTIAL_TITLE = "Rebuild finished with failed submissions";
 
 const consequences = {
   retained:
@@ -130,9 +131,9 @@ const isRetained = (failure: PrepareFailure) =>
   failure.previousSchema === "retained";
 
 function failureTitle(failure: PrepareFailure) {
-  return isRetained(failure)
-    ? RETAINED_TITLE
-    : failureTitles[failure.step ?? "unconfirmed"];
+  if (isRetained(failure)) return RETAINED_TITLE;
+  if (failure.partial) return PARTIAL_TITLE;
+  return failureTitles[failure.step ?? "unconfirmed"];
 }
 
 /** What the failure means for the reader's data. A refusal changed nothing. */
@@ -174,6 +175,7 @@ function FailureBody({ failure, selection }: FailureCardProps) {
     <>
       {!isRetained(failure) && <p>{failure.message}</p>}
       {consequence && <p className="text-foreground">{consequence}</p>}
+      <FailedSubmissions failure={failure} />
       <SupportReference traceId={failure.traceId} />
       {consequence && (
         <FailureRemedies failure={failure} selection={selection} />
@@ -202,6 +204,29 @@ function RetainedRemedies({ failure, selection = null }: FailureCardProps) {
       <ConflictDetails message={failure.message} />
       <RetainedExportDownload key={selection?.url} selection={selection} />
     </>
+  );
+}
+
+/** The IDs of rows the rebuild could not process, folded; the count says how many were left out. */
+function FailedSubmissions({ failure }: Readonly<{ failure: PrepareFailure }>) {
+  const ids = failure.failedSubmissionIds ?? [];
+  if (!ids.length) return null;
+  const unlisted = (failure.failed ?? ids.length) - ids.length;
+  return (
+    <Collapsible className="grid gap-1">
+      <CollapsibleTrigger className="group inline-flex items-center gap-1 font-medium text-foreground underline-offset-4 hover:underline">
+        Failed submissions ({failure.failed ?? ids.length})
+        <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" />
+      </CollapsibleTrigger>
+      <CollapsibleContent className="grid gap-1">
+        <ul className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs select-all">
+          {ids.map((id) => (
+            <li key={id}>{id}</li>
+          ))}
+        </ul>
+        {unlisted > 0 && <p>and {unlisted} more.</p>}
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
