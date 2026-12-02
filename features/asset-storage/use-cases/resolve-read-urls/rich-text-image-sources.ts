@@ -27,14 +27,11 @@ function collectHtml(value: string, sources: Set<string>) {
 }
 
 function collectAuthored(value: unknown, sources: Set<string>) {
-  if (typeof value === "string") {
-    collectHtml(value, sources);
-  } else if (Array.isArray(value)) {
-    value.forEach((item) => collectAuthored(item, sources));
-  } else if (value && typeof value === "object") {
-    for (const [key, child] of Object.entries(value)) {
-      if (!nonAuthoredKeys.has(key)) collectAuthored(child, sources);
-    }
+  if (typeof value === "string") return collectHtml(value, sources);
+  if (Array.isArray(value)) return value.forEach((item) => collectAuthored(item, sources));
+  if (!value || typeof value !== "object") return;
+  for (const [key, child] of Object.entries(value)) {
+    if (!nonAuthoredKeys.has(key)) collectAuthored(child, sources);
   }
 }
 
