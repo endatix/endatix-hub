@@ -7,15 +7,15 @@ import {
   TokenPermission,
 } from "@/lib/utils";
 import { formAccessForbidden } from "../../http/form-access-result";
-import type {
-  FormStorageAccess,
-  FormStorageGateInput,
-  FormStorageTokenType,
+import {
+  optionalPartialCookie,
+  type FormStorageAccess,
+  type FormStorageGateInput,
+  type FormStorageTokenType,
 } from "../../types";
 import type { FormStorageGateRunContext } from "./gate-context";
 import { formPolicyStrategy } from "./form-policy.strategy";
 import { anonymousPublicFormStrategy } from "./anonymous-public-form.strategy";
-import { optionalPartialCookie } from "../../types";
 
 function resolveTokenType(
   token: string,
