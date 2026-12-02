@@ -48,11 +48,14 @@ vi.mock("@/features/asset-storage/storage-runtime", () => ({
 const formId = "12";
 const src = `https://${clientStorageConfig().hostName}/content/f/12/lake.png`;
 const personalizedToken = "22.1893456000.s.stamp~sig";
-function request(context: Record<string, string> = {}) {
+function request(
+  context: Record<string, string> = {},
+  field: "richTextImages" | "urls" = "richTextImages",
+) {
   return POST(
     new Request("https://hub.test", {
       method: "POST",
-      body: JSON.stringify({ formId, richTextImages: [src], ...context }),
+      body: JSON.stringify({ formId, [field]: [src], ...context }),
     }),
   );
 }
@@ -83,7 +86,7 @@ beforeEach(() => {
   sign.mockResolvedValue("grant");
 });
 
-it("reads the active definition under the signed-in form policy when the optional partial is missing", async () => {
+it("reads the active definition under the signed-in form policy without the resume cookie", async () => {
   // Act
   const response = await request();
 
@@ -92,24 +95,33 @@ it("reads the active definition under the signed-in form policy when the optiona
   expect(await response.json()).toEqual({
     resolved: { [src]: { url: `${src}?grant` } },
   });
+  expect(partial).not.toHaveBeenCalled();
   expect(policy).toHaveBeenCalledOnce();
   expect(definition).toHaveBeenCalledExactlyOnceWith(formId, true);
 });
 
-describe.each(["signed-in", "anonymous"])("%s reader", (viewer) => {
+const explicitContexts = [
+  [
+    "explicit token",
+    { token: "abc123", tokenType: "SubmissionToken" },
+    "abc123",
+  ],
+  ["explicit personalized link", { token: personalizedToken }, "abc123"],
+] as const;
+// Signed-in readers ignore the cookie on both paths; see "signed-in reader with a stale cookie".
+const anonymousCookieContexts = [
+  ["required submission", { submissionId: "19" }, "abc123"],
+  ["personalized cookie", {}, personalizedToken],
+] as const;
+
+describe.each([
+  ["signed-in", explicitContexts],
+  ["anonymous", [...explicitContexts, ...anonymousCookieContexts]],
+] as const)("%s reader", (viewer, contexts) => {
   beforeEach(() => {
     if (viewer === "anonymous") session.mockResolvedValue(null);
   });
-  it.each([
-    [
-      "explicit token",
-      { token: "abc123", tokenType: "SubmissionToken" },
-      "abc123",
-    ],
-    ["required submission", { submissionId: "19" }, "abc123"],
-    ["personalized cookie", {}, personalizedToken],
-    ["explicit personalized link", { token: personalizedToken }, "abc123"],
-  ] as const)(
+  it.each(contexts)(
     "keeps a missing %s context required",
     async (_label, context, token) => {
       // Arrange
@@ -166,11 +178,11 @@ it("only signs images referenced in the active public definition selected for a 
   expect(sign).not.toHaveBeenCalled();
 });
 
-it.each(["anonymous", "signed-in"])(
+it.each(["anonymous"])(
   "requires file-view permission after a missing partial for %s readers",
-  async (viewer) => {
+  async () => {
     // Arrange
-    if (viewer === "anonymous") session.mockResolvedValue(null);
+    session.mockResolvedValue(null);
     policy.mockResolvedValue(
       ApiResult.success({ formPermissions: [], submissionPermissions: [] }),
     );
@@ -183,11 +195,11 @@ it.each(["anonymous", "signed-in"])(
   },
 );
 
-it.each(["anonymous", "signed-in"])(
+it.each(["anonymous"])(
   "does not treat a refused partial read as absent for %s readers",
-  async (viewer) => {
+  async () => {
     // Arrange
-    if (viewer === "anonymous") session.mockResolvedValue(null);
+    session.mockResolvedValue(null);
     partial.mockResolvedValue(
       ApiResult.authError("Forbidden", "forbidden", { statusCode: 403 }),
     );
@@ -200,11 +212,11 @@ it.each(["anonymous", "signed-in"])(
   },
 );
 
-it.each(["anonymous", "signed-in"])(
+it.each(["anonymous"])(
   "requires definitive absence to resume for %s readers",
-  async (viewer) => {
+  async () => {
     // Arrange
-    if (viewer === "anonymous") session.mockResolvedValue(null);
+    session.mockResolvedValue(null);
     partial.mockResolvedValue(ApiResult.validationError("Invalid partial"));
     // Act & Assert
     expect((await request()).status).toBe(403);
@@ -232,5 +244,45 @@ it("reports a definition load failure instead of a missing image", async () => {
     failure,
     { formId },
     "asset-storage.read-urls",
+  );
+});
+
+describe("signed-in reader with a stale cookie", () => {
+  it.each([
+    ["missing resume", {}, "abc123", "missing"],
+    ["refused resume", {}, "abc123", "refused"],
+    ["invalid resume", {}, "abc123", "invalid"],
+    ["personalized cookie", {}, personalizedToken, "missing"],
+    ["required submission", { submissionId: "19" }, "abc123", "missing"],
+    ["resume without file-view policy", {}, "abc123", "no-file-view"],
+  ] as const)(
+    "grants a %s no more than the normal read path, under form policy",
+    async (_label, context, token, partialState) => {
+      // Arrange
+      setCookie(token);
+      if (partialState === "refused") {
+        partial.mockResolvedValue(
+          ApiResult.authError("Forbidden", "forbidden", { statusCode: 403 }),
+        );
+      } else if (partialState === "invalid") {
+        partial.mockResolvedValue(ApiResult.validationError("Invalid"));
+      } else if (partialState === "no-file-view") {
+        policy.mockResolvedValue(
+          ApiResult.success({ formPermissions: [], submissionPermissions: [] }),
+        );
+      }
+      // Act
+      const normal = await request(context, "urls");
+      const authored = await request(context);
+      // Assert
+      expect(normal.status).toBe(200);
+      expect(authored.status).toBe(200);
+      const granted = { resolved: { [src]: { url: `${src}?grant` } } };
+      expect(await normal.json()).toEqual(granted);
+      expect(await authored.json()).toEqual(granted);
+      expect(partial).not.toHaveBeenCalled();
+      expect(personalized).not.toHaveBeenCalled();
+      expect(policy).toHaveBeenCalledTimes(2);
+    },
   );
 });
