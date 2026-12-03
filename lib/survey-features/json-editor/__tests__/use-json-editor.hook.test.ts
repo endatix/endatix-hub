@@ -7,7 +7,7 @@ import {
   NOT_ON_JSON_TAB_STATE,
   createOnJsonTabState,
 } from "../json-editor-state";
-import { useJsonEditor } from "../use-json-editor.hook";
+import { getJsonModel, useJsonEditor } from "../use-json-editor.hook";
 
 vi.mock("survey-core", async (original) => ({
   ...await original<typeof import("survey-core")>(),
@@ -32,10 +32,9 @@ describe("useJsonEditor", () => {
   describe("getJsonModel", () => {
     it("should return error when creator is null", () => {
       // Arrange
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(null);
+      const outcome = getJsonModel(null);
 
       // Assert
       expect(Result.isError(outcome)).toBe(true);
@@ -54,10 +53,9 @@ describe("useJsonEditor", () => {
         JSON: mockJson,
         getPlugin: vi.fn(),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isSuccess(outcome)).toBe(true);
@@ -74,10 +72,9 @@ describe("useJsonEditor", () => {
         JSON: {},
         getPlugin: vi.fn().mockReturnValue(null),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isError(outcome)).toBe(true);
@@ -101,10 +98,9 @@ describe("useJsonEditor", () => {
           },
         }),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isError(outcome)).toBe(true);
@@ -128,10 +124,9 @@ describe("useJsonEditor", () => {
           },
         }),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isError(outcome)).toBe(true);
@@ -162,10 +157,9 @@ describe("useJsonEditor", () => {
           },
         }),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isError(outcome)).toBe(true);
@@ -189,10 +183,9 @@ describe("useJsonEditor", () => {
           },
         }),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isSuccess(outcome)).toBe(true);

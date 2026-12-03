@@ -3,10 +3,10 @@
 import { useMemo, type ReactNode } from "react";
 import {
   ImageUploadContext,
-  OriginalImageUploadContext,
   StoreImageError,
   type StoreImage,
 } from "@/lib/survey-features/rich-text/ui/image-upload-context";
+import { OriginalImageUploadContext } from "@/lib/survey-features/form-diagnostics/original-image-upload-context";
 import { Result } from "@/lib/result";
 import type { ContentItemType } from "../types";
 import {

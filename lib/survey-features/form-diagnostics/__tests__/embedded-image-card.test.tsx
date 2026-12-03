@@ -3,11 +3,8 @@ import { expect, it, vi } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { DesignerRuntimeProvider } from "@/lib/designer-runtime";
 import { DesignSurveyProvider } from "../../designer/design-survey.context";
-import {
-  OriginalImageUploadContext,
-  StoreImageError,
-  type StoreImage,
-} from "../../rich-text/ui/image-upload-context";
+import { StoreImageError, type StoreImage } from "../../rich-text/ui/image-upload-context";
+import { OriginalImageUploadContext } from "../original-image-upload-context";
 import { bindConversionSource } from "../conversion-session";
 import { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
 import { FormDiagnosticsView } from "../ui/form-diagnostics-tab";

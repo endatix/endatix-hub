@@ -54,7 +54,8 @@ function validateBuffer(text: string): Result<object> {
   }
 }
 
-function getJsonModel(creator: SurveyCreatorModel | null): Result<object> {
+/** The definition a Save submits: the canvas, or the validated JSON tab buffer. */
+export function getJsonModel(creator: SurveyCreatorModel | null): Result<object> {
   if (!creator) return Result.error(UNEXPECTED_ERROR_MESSAGE);
   if (creator.activeTab !== JSON_EDITOR_PLUGIN_NAME) return Result.success(creator.JSON);
   const plugin: TabJsonEditorBasePlugin = creator.getPlugin(JSON_EDITOR_PLUGIN_NAME);
@@ -120,7 +121,7 @@ function useJsonSaveBuffer() {
     };
   }, []);
   const prepareSave = usePrepareSave(activeBuffer, captureJsonSave);
-  return { activeBuffer, captureJsonSave, prepareSave };
+  return { activeBuffer, prepareSave };
 }
 
 function usePrepareSave(activeBuffer: React.RefObject<JsonBuffer | null>, captureJsonSave: () => () => boolean) {
@@ -153,7 +154,7 @@ function usePrepareSave(activeBuffer: React.RefObject<JsonBuffer | null>, captur
  */
 export function useJsonEditor(options: UseJsonEditorOptions) {
   const { onJsonStateChange, downloadName = "" } = options;
-  const { activeBuffer, captureJsonSave, prepareSave } = useJsonSaveBuffer();
+  const { activeBuffer, prepareSave } = useJsonSaveBuffer();
   const downloadNameRef = useRef(downloadName);
   useEffect(() => {
     downloadNameRef.current = downloadName;
@@ -258,5 +259,5 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
     [activeBuffer, onJsonStateChange],
   );
 
-  return { registerJsonEditor, getJsonModel, captureJsonSave, prepareSave };
+  return { registerJsonEditor, prepareSave };
 }

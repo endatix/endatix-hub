@@ -8,7 +8,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 import { Result } from "@/lib/result";
-import { useJsonEditor } from "../use-json-editor.hook";
+import { getJsonModel, useJsonEditor } from "../use-json-editor.hook";
 import { bindConversionSource, conversionSession } from "../../form-diagnostics/conversion-session";
 
 beforeEach(stubResizeObserver);
@@ -41,6 +41,12 @@ function openEditor() {
   };
 }
 
+function save({ creator, hook }: ReturnType<typeof openEditor>) {
+  const prepared = hook.prepareSave(creator);
+  if (Result.isError(prepared)) throw new Error(prepared.message);
+  return prepared.value.acknowledge;
+}
+
 let view: ReturnType<typeof openEditor>;
 beforeEach(() => {
   view = openEditor();
@@ -71,12 +77,12 @@ it("opens clean but reports a file import as a change", async () => {
 
 it("recognizes another edit after the submitted text was saved", () => {
   // Arrange
-  const { editor, hook, publish } = view;
+  const { editor, publish } = view;
   editor.setValue('{"title":"First"}');
   expect(publish).toHaveBeenLastCalledWith(
     expect.objectContaining({ isJsonModified: true }),
   );
-  const acknowledge = hook.captureJsonSave();
+  const acknowledge = save(view);
 
   // Act
   expect(acknowledge()).toBe(true);
@@ -91,38 +97,38 @@ it("recognizes another edit after the submitted text was saved", () => {
 
 it("keeps a newer edit pending when the previous save completes", () => {
   // Arrange
-  const { editor, hook } = view;
+  const { editor } = view;
   editor.setValue('{"title":"Submitted"}');
-  const acknowledge = hook.captureJsonSave();
+  const acknowledge = save(view);
 
   // Act
   editor.setValue('{"title":"Edited during save"}');
 
   // Assert
   expect(acknowledge()).toBe(false);
-  expect(hook.getJsonModel(view.creator)).toEqual(
+  expect(getJsonModel(view.creator)).toEqual(
     Result.success({ title: "Edited during save" }),
   );
 });
 
 it("keeps the editor usable for retry after invalid JSON is rejected", () => {
   // Arrange
-  const { creator, editor, hook } = view;
+  const { creator, editor } = view;
   editor.setValue("{");
 
   // Act & Assert
-  expect(Result.isError(hook.getJsonModel(creator))).toBe(true);
+  expect(Result.isError(getJsonModel(creator))).toBe(true);
   editor.setValue('{"title":"Corrected"}');
-  expect(hook.getJsonModel(creator)).toEqual(
+  expect(getJsonModel(creator)).toEqual(
     Result.success({ title: "Corrected" }),
   );
-  expect(hook.captureJsonSave()()).toBe(true);
+  expect(save(view)()).toBe(true);
 });
 
 it("disconnects edits and invalidates outstanding saves when the editor is unregistered", () => {
   // Arrange
-  const { editor, hook, publish, unregister } = view;
-  const acknowledge = hook.captureJsonSave();
+  const { editor, publish, unregister } = view;
+  const acknowledge = save(view);
 
   // Act
   unregister();
@@ -136,15 +142,15 @@ it("disconnects edits and invalidates outstanding saves when the editor is unreg
 
 it("allows a Designer save after leaving the JSON tab", () => {
   // Arrange
-  const { creator, hook } = view;
-  const acknowledgeOldTab = hook.captureJsonSave();
+  const { creator } = view;
+  const acknowledgeOldTab = save(view);
 
   // Act
   creator.activeTab = "designer";
 
   // Assert
   expect(acknowledgeOldTab()).toBe(false);
-  expect(hook.captureJsonSave()()).toBe(true);
+  expect(save(view)()).toBe(true);
 });
 
 it("submits validated Ace edits on top of an exact converted source and rejects an old acknowledgement", () => {

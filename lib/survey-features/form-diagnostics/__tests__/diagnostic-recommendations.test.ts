@@ -1,6 +1,9 @@
 import { expect, it } from "vitest";
 import { choiceListCheck } from "../diagnostic-recommendations";
-import { definitionBytes, ESTIMATED_LINK_BYTES, estimatedImageSavings, sizeChange } from "../definition-size";
+import { getUtf8ByteLength } from "@/lib/utils/string-utils";
+import { ESTIMATED_LINK_BYTES, estimatedImageSavings, sizeChange } from "../definition-size";
+
+const definitionBytes = (value: unknown) => getUtf8ByteLength(JSON.stringify(value));
 import { replaceEmbeddedImages, reviewEmbeddedImages } from "../embedded-images";
 
 const png = "data:image/png;base64,iVBORw0KGgo=";

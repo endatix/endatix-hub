@@ -4,7 +4,8 @@ import { JSON_EDITOR_PLUGIN_NAME } from "../json-editor/json-editor-state";
 import { reviewEmbeddedImages, replaceEmbeddedImages } from "./embedded-images";
 import { equalDefinition, sourceWithEdits } from "./source-definition";
 import { applyImageEdit, matchEditorFields } from "./image-conversion-edit";
-import { definitionBytes, estimatedImageSavings, sizeChange } from "./definition-size";
+import { getUtf8ByteLength } from "@/lib/utils/string-utils";
+import { estimatedImageSavings, sizeChange } from "./definition-size";
 
 export interface ImageSnapshot {
   source: object;
@@ -86,7 +87,7 @@ export class ConversionSession {
       survey: this.creator.survey,
       revision: this.revision,
       inventory,
-      bytes: definitionBytes(source),
+      bytes: getUtf8ByteLength(JSON.stringify(source)),
       estimatedSavings: estimatedImageSavings(inventory),
     };
   }
@@ -135,7 +136,7 @@ export class ConversionSession {
 
   private captureEdit(snapshot: ImageSnapshot, source: object) {
     let convertedBaseline: object;
-    const measurement = sizeChange(snapshot.bytes, definitionBytes(source));
+    const measurement = sizeChange(snapshot.bytes, getUtf8ByteLength(JSON.stringify(source)));
     return (stored: boolean) => {
       this.source = stored ? source : snapshot.source;
       if (stored) convertedBaseline ??= this.creator.JSON;
