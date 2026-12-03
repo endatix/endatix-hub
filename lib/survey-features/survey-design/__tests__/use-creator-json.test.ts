@@ -72,7 +72,7 @@ describe("useCreatorJson", () => {
     // Arrange
     const creator = new SurveyCreatorModel();
     const { rerender } = renderHook(({ source, id }: { source: object; id: string }) => useCreatorJson(creator, source, id),
-      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] }, id: "1" } });
+      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] } as object, id: "1" } });
     creator.survey.title = "Saved edit";
     const saved = conversionSession(creator)!.prepare(creator.JSON);
 
@@ -87,7 +87,7 @@ describe("useCreatorJson", () => {
     // Arrange
     const creator = new SurveyCreatorModel();
     const { rerender } = renderHook(({ source, id }: { source: object; id: string }) => useCreatorJson(creator, source, id),
-      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] }, id: "1" } });
+      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] } as object, id: "1" } });
     creator.survey.title = "Saved edit";
     const session = conversionSession(creator)!;
     const saved = session.prepare(creator.JSON);
