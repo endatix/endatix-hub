@@ -48,6 +48,7 @@ it.each([false, true])("matches mixed clipboard bytes to their original occurren
   const second = new File(["second"], "Second.png", { type: "image/png" });
   const third = new File(["third"], "Third.png", { type: "image/png" });
   const store = vi.fn(async (file: File) => `https://storage.test/${await file.text()}.png`);
+  const error = vi.spyOn(toast, "error");
   const stop = bindImageTransfers(editor, store, { publish: () => {} });
 
   // Act
@@ -60,6 +61,8 @@ it.each([false, true])("matches mixed clipboard bytes to their original occurren
     "https://storage.test/first.png", "https://storage.test/second.png", "https://storage.test/third.png",
   ]);
   expect(editor.getText()).toBe("Left BeforeMiddleAfterRight\n");
+  expect(error).not.toHaveBeenCalled();
+  error.mockRestore();
   stop();
 });
 
@@ -112,6 +115,39 @@ it("keeps the text and the other images when a pasted data image is malformed", 
   expect(Array.from(editor.root.querySelectorAll("img"), img => img.src)).toEqual(["https://storage.test/image.png"]);
   expect(error).toHaveBeenCalledWith(expect.stringMatching(/images.*left out/i));
   error.mockRestore();
+  stop();
+});
+
+it("hands Quill clipboard HTML without script or event handlers and still matches Word and Outlook images", async () => {
+  // Arrange
+  const editor = setupEditor();
+  const word = new File(["word"], "image001.png", { type: "image/png" });
+  const outlook = new File(["outlook"], "image002.png", { type: "image/png" });
+  const store = vi.fn(async (file: File) => `https://storage.test/${await file.text()}.png`);
+  const convert = vi.spyOn(editor.clipboard, "convert");
+  const stop = bindImageTransfers(editor, store, { publish: () => {} });
+  const html = '<p><b>Before</b><img src="x" onerror="window.__pasteRan = 1">'
+    + '<script>window.__pasteRan = 2</script>'
+    + '<img src="file:///C:/Users/a/AppData/Local/Temp/msohtmlclip1/01/clip_image001.png">'
+    + '<a href="javascript:window.__pasteRan = 3">link</a>'
+    + '<img src="cid:image002.png@01DA0000.00000000">After</p>';
+
+  // Act
+  paste(editor, html, [word, outlook]);
+
+  // Assert
+  await vi.waitFor(() => expect(store).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(editor.getText()).toContain("Before"));
+  const handed = convert.mock.calls.map(([content]) => content?.html ?? "").join("");
+  expect(handed).not.toMatch(/<script|onerror|javascript:/i);
+  const images = Array.from(editor.root.querySelectorAll("img"));
+  expect(images.map(img => img.getAttribute("src"))).toEqual([
+    "x", "https://storage.test/word.png", "https://storage.test/outlook.png",
+  ]);
+  expect(images.some(img => img.hasAttribute("onerror"))).toBe(false);
+  expect(editor.getText()).toBe("Left BeforelinkAfterRight\n");
+  expect((window as { __pasteRan?: number }).__pasteRan).toBeUndefined();
+  convert.mockRestore();
   stop();
 });
 
