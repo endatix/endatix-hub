@@ -18,10 +18,18 @@ export interface FormStorageGateInput {
   tokenType?: FormStorageTokenType;
 }
 
+/** The gate could not read the form definition; the cause is kept for logging. */
+export interface FormDefinitionLoadFailure {
+  loadError: unknown;
+}
+
 /** Resolved storage permissions for public-form storage routes. */
 export interface FormStorageAccess {
-  /** Snapshot already loaded by the gate. Null means an expected snapshot was missing. */
-  definitionJson?: string | null;
+  /**
+   * The form definition that authorizes a rich-text read, set by every strategy when the gate
+   * runs `withDefinition`. Null means an expected snapshot was missing.
+   */
+  definitionJson?: string | null | FormDefinitionLoadFailure;
   formId: string;
   submissionId?: string;
   isPublicForm: boolean;

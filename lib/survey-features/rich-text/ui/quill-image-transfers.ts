@@ -1,8 +1,9 @@
 import { Delta, type default as Quill, type Range } from "quill";
-import type { StoreImage } from "./image-upload-context";
+import { StoreImageError, type StoreImage } from "./image-upload-context";
 import { insertUploadedContent } from "./insert-uploaded-content";
-import { pastedImageContent } from "./pasted-image-content";
+import { acceptsImage, pastedImageContent } from "./pasted-image-content";
 import { fileLabel } from "./image-label";
+import { CHOICE_IMAGE_CAP } from "./image-settings-target";
 import { ClipboardImageError } from "./clipboard-image-files";
 import { toast } from "sonner";
 
@@ -10,6 +11,8 @@ export interface ImageTransfer {
   readonly id: string;
   cancel(): void;
   retry?: () => void;
+  /** A known-safe reason the last attempt failed, while Retry is offered. */
+  error?: string;
 }
 
 type LoadContent = (signal: AbortSignal) => Promise<Delta>;
@@ -18,6 +21,7 @@ class Transfer implements ImageTransfer {
   readonly id = crypto.randomUUID();
   private readonly controller = new AbortController();
   retry?: () => void;
+  error?: string;
   constructor(private readonly changed: () => void) {}
 
   cancel = () => {
@@ -47,9 +51,11 @@ class Transfer implements ImageTransfer {
       this.cancel();
       return;
     }
+    this.error = error instanceof StoreImageError ? error.message : undefined;
     return new Promise<void>((resolve) => {
       this.retry = () => {
         this.retry = undefined;
+        this.error = undefined;
         this.changed();
         resolve();
       };
@@ -60,9 +66,9 @@ class Transfer implements ImageTransfer {
 
 type Publish = (jobs: ImageTransfer[]) => void;
 
-export function bindImageTransfers(editor: Quill, store: StoreImage, options: Publish | { publish: Publish; choiceLabel: boolean }) {
-  const publish = typeof options === "function" ? options : options.publish;
-  const choice = typeof options !== "function" && options.choiceLabel;
+interface TransferOptions { publish: Publish; choiceLabel?: boolean }
+
+export function bindImageTransfers(editor: Quill, store: StoreImage, { publish, choiceLabel = false }: TransferOptions) {
   const active = new Set<Transfer>();
   const changed = () => publish([...active]);
   const start: Start = (range, load) => {
@@ -74,7 +80,7 @@ export function bindImageTransfers(editor: Quill, store: StoreImage, options: Pu
       changed();
     });
   };
-  const unbind = bindImageInputs(editor, store, choice ? insertChoiceImages(start) : start);
+  const unbind = bindImageInputs(editor, store, choiceLabel ? insertChoiceImages(start) : start);
   return () => {
     unbind();
     active.forEach((job) => job.cancel());
@@ -92,7 +98,7 @@ function sizeNewChoiceImages(delta: Delta) {
     if (typeof op.insert !== "object" || !op.insert.image) continue;
     const attrs = op.attributes ?? {};
     if (!attrs.width && !attrs.height && !attrs.imageWidth && !attrs.imageCap && !attrs.imageHeight) {
-      op.attributes = { ...attrs, imageCap: "min(100%, 100px)", imageHeight: "auto" };
+      op.attributes = { ...attrs, imageCap: CHOICE_IMAGE_CAP, imageHeight: "auto" };
     }
   }
   return delta;
@@ -101,7 +107,7 @@ function sizeNewChoiceImages(delta: Delta) {
 function bindImageInputs(editor: Quill, store: StoreImage, start: Start) {
   const original = editor.uploader.upload;
   editor.uploader.upload = (range, files) => {
-    const images = Array.from(files).filter(file => file.type.startsWith("image/"));
+    const images = Array.from(files).filter(file => acceptsImage(editor, file));
     if (!editor.isEnabled() || !images.length) return;
     start(range, fileContent(images, store));
   };

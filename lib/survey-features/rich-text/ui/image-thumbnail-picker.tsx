@@ -15,6 +15,7 @@ function Thumbnail({ image, index }: Readonly<{ image: HTMLImageElement; index: 
   const id = useId();
   return <Label htmlFor={id} className="min-w-0 cursor-pointer gap-2 rounded-lg border p-2 has-[[aria-checked=true]]:border-primary has-[[aria-checked=true]]:ring-1 has-[[aria-checked=true]]:ring-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
     <RadioGroupItem id={id} value={String(index)} />
+    {/* eslint-disable-next-line @next/next/no-img-element -- an authored storage URL that the rich-text image display resolves; next/image would bypass it. */}
     <img src={image.getAttribute("src") || undefined} data-image-thumbnail="" alt="" className="size-12 shrink-0 rounded bg-muted object-contain" />
     <span className="min-w-0 break-words">{imageOption(image, index)}</span>
   </Label>;

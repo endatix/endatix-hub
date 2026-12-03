@@ -54,15 +54,23 @@ export function UploadableQuill({ editorRef, choiceLabel, ...props }: Props) {
         <SvgIcon iconName="icon-image" size={20} />
       </button>}
       <ReactQuill {...props} ref={editorRef} />
-      {jobs.map(job => <TransferStatus key={job.id} job={job} />)}
+      {jobs.map(({ id, retry, error, cancel }) => <TransferStatus key={id} retry={retry} error={error} cancel={cancel} />)}
     </>
   );
 }
 
-function TransferStatus({ job }: { job: ImageTransfer }) {
+// Transfers are mutable; the React Compiler memoizes on props, so pass the fields, not the object.
+type TransferStatusProps = Pick<ImageTransfer, "retry" | "error" | "cancel">;
+
+function transferMessage({ retry, error }: Omit<TransferStatusProps, "cancel">) {
+  if (!retry) return "Uploading image…";
+  return error ? `Image upload failed: ${error}` : "Image upload failed.";
+}
+
+function TransferStatus({ retry, error, cancel }: TransferStatusProps) {
   return <div role="status" className="flex flex-wrap items-center gap-x-2 text-sm">
-    <span>{job.retry ? "Image upload failed." : "Uploading image…"}</span>
-    {job.retry && <button className="underline" type="button" onClick={job.retry}>Retry</button>}
-    <button className="underline" type="button" onClick={job.cancel}>Cancel</button>
+    <span>{transferMessage({ retry, error })}</span>
+    {retry && <button className="underline" type="button" onClick={retry}>Retry</button>}
+    <button className="underline" type="button" onClick={cancel}>Cancel</button>
   </div>;
 }

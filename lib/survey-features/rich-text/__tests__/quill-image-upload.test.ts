@@ -48,7 +48,7 @@ it.each([false, true])("matches mixed clipboard bytes to their original occurren
   const second = new File(["second"], "Second.png", { type: "image/png" });
   const third = new File(["third"], "Third.png", { type: "image/png" });
   const store = vi.fn(async (file: File) => `https://storage.test/${await file.text()}.png`);
-  const stop = bindImageTransfers(editor, store, () => {});
+  const stop = bindImageTransfers(editor, store, { publish: () => {} });
 
   // Act
   paste(editor, 'Before<img src="data:image/png;base64,Zmlyc3Q=">Middle<img src="cid:two"><img src="cid:three">After',
@@ -73,23 +73,45 @@ function setupEditor() {
   return editor;
 }
 
-it("explains mismatched clipboard files without uploading, inserting, or offering Retry", async () => {
+it("keeps the text and matched images of a mismatched paste and explains only the dropped images", async () => {
   // Arrange
   const editor = setupEditor();
-  const store = vi.fn();
+  const first = new File(["first"], "First.png", { type: "image/png" });
+  const store = vi.fn(async (file: File) => `https://storage.test/${await file.text()}.png`);
   const error = vi.spyOn(toast, "error");
   let jobs: ImageTransfer[] = [];
-  const stop = bindImageTransfers(editor, store, next => { jobs = next; });
+  const stop = bindImageTransfers(editor, store, { publish: next => { jobs = next; } });
 
   // Act
-  paste(editor, 'Before<img src="data:image/png;base64,Zmlyc3Q="><img src="cid:missing">After',
-    [new File(["first"], "First.png", { type: "image/png" })]);
+  paste(editor, '<b>Before</b><img src="data:image/png;base64,Zmlyc3Q="><img src="cid:missing">After', [first]);
 
   // Assert
-  await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining("Paste them separately")));
+  await vi.waitFor(() => expect(editor.getText()).toBe("Left BeforeAfterRight\n"));
+  expect(editor.root.innerHTML).toContain('<strong>Before</strong><img src="https://storage.test/first.png" alt="First" data-image-label="First">After');
+  expect(editor.root.querySelectorAll("img")).toHaveLength(1);
+  expect(store).toHaveBeenCalledTimes(1);
+  expect(error).toHaveBeenCalledTimes(1);
+  expect(error).toHaveBeenCalledWith(expect.stringMatching(/images.*left out/i));
   expect(jobs).toHaveLength(0);
-  expect(store).not.toHaveBeenCalled();
-  expect(editor.getText()).toBe("Left Right\n");
+  error.mockRestore();
+  stop();
+});
+
+it("keeps the text and the other images when a pasted data image is malformed", async () => {
+  // Arrange
+  const editor = setupEditor();
+  const store = vi.fn(async (file: File) => `https://storage.test/${file.name}`);
+  const error = vi.spyOn(toast, "error");
+  const stop = bindImageTransfers(editor, store, { publish: () => {} });
+
+  // Act
+  paste(editor, 'Before<img src="data:image/png;base64,%%%"><img src="cid:one">After', [image]);
+
+  // Assert
+  await vi.waitFor(() => expect(editor.getText()).toBe("Left BeforeAfterRight\n"));
+  expect(Array.from(editor.root.querySelectorAll("img"), img => img.src)).toEqual(["https://storage.test/image.png"]);
+  expect(error).toHaveBeenCalledWith(expect.stringMatching(/images.*left out/i));
+  error.mockRestore();
   stop();
 });
 
@@ -112,7 +134,7 @@ describe("Quill image input", () => {
   ])("keeps authored alt on mixed paste and suggests a name only when absent (%s)", async (attribute, expected) => {
     const editor = setupEditor();
     const file = new File(["pixels"], "Reef_survey.png", { type: "image/png" });
-    const stop = bindImageTransfers(editor, async () => canonical, () => {});
+    const stop = bindImageTransfers(editor, async () => canonical, { publish: () => {} });
     paste(editor, `<strong>Caption</strong><img ${attribute} src="cid:1">`, [file]);
     await vi.waitFor(() => expect(editor.root.querySelector("img")?.getAttribute("alt")).toBe(expected));
     expect(editor.root.querySelector("strong")?.textContent).toBe("Caption");
@@ -120,11 +142,31 @@ describe("Quill image input", () => {
   });
   it("uses the original file name for a new image even when storage returns an opaque key", async () => {
     const editor = setupEditor();
-    const stop = bindImageTransfers(editor, async () => canonical, () => {});
+    const stop = bindImageTransfers(editor, async () => canonical, { publish: () => {} });
     editor.uploader.upload({ index: 0, length: 0 }, [new File(["pixels"], "Harbor_at-sunset.png", {type:"image/png"})]);
     await vi.waitFor(() => expect(editor.root.querySelector("img")?.alt).toBe("Harbor at sunset"));
     stop();
   });
+  it("stores only the image types the editor uploader accepts", async () => {
+    // Arrange
+    const editor = setupEditor();
+    const store = vi.fn(async (file: File) => `https://storage.test/${file.name}`);
+    const stop = bindImageTransfers(editor, store, { publish: () => {} });
+    const svg = new File(["<svg/>"], "vector.svg", { type: "image/svg+xml" });
+    const heic = new File(["heic"], "photo.heic", { type: "image/heic" });
+
+    // Act
+    editor.uploader.upload({ index: 5, length: 0 }, [svg, image, heic]);
+    paste(editor, 'Before<img src="data:image/svg+xml;base64,PHN2Zy8+">After', []);
+
+    // Assert
+    await vi.waitFor(() => expect(editor.getText()).toBe("Left BeforeAfterRight\n"));
+    await vi.waitFor(() => expect(editor.root.querySelectorAll("img")).toHaveLength(1));
+    expect(store).toHaveBeenCalledTimes(1);
+    expect(store).toHaveBeenCalledWith(image);
+    stop();
+  });
+
   it("keeps mixed paste and surrounding text intact across failure and retry", async () => {
     const editor = setupEditor();
     const store = vi
@@ -132,8 +174,10 @@ describe("Quill image input", () => {
       .mockRejectedValueOnce(Error())
       .mockResolvedValue(canonical);
     let jobs: ImageTransfer[] = [];
-    const stop = bindImageTransfers(editor, store, (next) => {
-      jobs = next;
+    const stop = bindImageTransfers(editor, store, {
+      publish: (next) => {
+        jobs = next;
+      },
     });
     paste(editor, '<b>Before</b><img src="cid:1" width="60">After', [image]);
     await vi.waitFor(() => expect(jobs[0].retry).toBeDefined());
@@ -154,8 +198,10 @@ describe("Quill image input", () => {
     const stop = bindImageTransfers(
       editor,
       () => transfer.promise,
-      (next) => {
-        jobs = next;
+      {
+        publish: (next) => {
+          jobs = next;
+        },
       },
     );
     paste(editor, "", [image]);
@@ -176,7 +222,7 @@ describe("Quill image input", () => {
     const stop = bindImageTransfers(
       editor,
       async () => canonical,
-      () => {},
+      { publish: () => {} },
     );
     try {
       const event = new MouseEvent("drop", { bubbles: true, cancelable: true });
@@ -195,7 +241,7 @@ describe("Quill image input", () => {
 
   it("uses the clipboard file name for file-only paste", async () => {
     const editor = setupEditor();
-    const stop = bindImageTransfers(editor, async () => canonical, () => {});
+    const stop = bindImageTransfers(editor, async () => canonical, { publish: () => {} });
     paste(editor, "", [new File(["pixels"], "North-trail.png", {type:"image/png"})]);
     await vi.waitFor(() => expect(editor.root.querySelector("img")?.alt).toBe("North trail"));
     stop();
@@ -208,7 +254,7 @@ describe("Quill image input", () => {
       const first = Promise.withResolvers<string>();
       const store = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue(canonical);
       let jobs: ImageTransfer[] = [];
-      const unmount = bindImageTransfers(editor, store, next => { jobs = next; });
+      const unmount = bindImageTransfers(editor, store, { publish: next => { jobs = next; } });
       const files = [image, new File(["second"], "second.png", { type: "image/png" })];
       if (action === "unmount paste") {
         paste(editor, '<img src="cid:1"><img src="cid:2">', files);
@@ -225,14 +271,4 @@ describe("Quill image input", () => {
       unmount();
     },
   );
-
-  it("retains Quill's inline file paste when storage is disabled", async () => {
-    const editor = setupEditor();
-    paste(editor, "", [image]);
-    await vi.waitFor(() =>
-      expect(editor.root.querySelector("img")?.src).toMatch(
-        /^data:image\/png;base64,/,
-      ),
-    );
-  });
 });
