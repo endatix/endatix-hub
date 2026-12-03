@@ -149,6 +149,7 @@ export function ExportSubmissionsDialog({
           onCancel={() => dialog.handleOpenChange(false)}
           onBackToExport={dialog.exitRebuildMode}
           onPrepare={recompile.request}
+          prepareButtonRef={recompile.confirm.returnFocusRef}
         />
       </form>
       <FullRecompileConfirm {...recompile.confirm} />

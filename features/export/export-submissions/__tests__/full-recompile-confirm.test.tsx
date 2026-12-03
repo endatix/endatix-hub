@@ -13,7 +13,11 @@ function Harness(dialog: {
   const recompile = useFullRecompileConfirm(dialog);
   return (
     <>
-      <button type="button" onClick={recompile.request}>
+      <button
+        type="button"
+        ref={recompile.confirm.returnFocusRef}
+        onClick={recompile.request}
+      >
         Prepare
       </button>
       <FullRecompileConfirm {...recompile.confirm} />
@@ -52,6 +56,34 @@ function keepClosingDialogsMounted() {
 
 describe("FullRecompileConfirm", () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    [
+      "Cancel",
+      () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })),
+    ],
+    [
+      "Escape",
+      () =>
+        fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" }),
+    ],
+  ])(
+    "returns focus to Prepare when the confirmation closes by %s",
+    async (_, close) => {
+      // Arrange
+      renderHarness(true);
+      await screen.findByRole("alertdialog");
+
+      // Act
+      close();
+
+      // Assert
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Prepare" }),
+      );
+    },
+  );
 
   it("prepares at once when Full recompile is not ticked", () => {
     expect(renderHarness(false)).toHaveBeenCalledOnce();

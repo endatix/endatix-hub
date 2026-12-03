@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,6 +16,8 @@ interface FullRecompileConfirmProps {
   open: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Gets focus back when the confirmation closes; it opens without a Radix trigger. */
+  returnFocusRef: RefObject<HTMLButtonElement | null>;
 }
 
 /**
@@ -29,19 +31,19 @@ export function useFullRecompileConfirm(dialog: {
   handlePrepare: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
-  const prepare = () => void dialog.handlePrepare();
+  const prepareRef = useRef<HTMLButtonElement>(null);
   const onConfirm = () => {
     if (!open || dialog.busy) return;
     setOpen(false);
-    prepare();
+    void dialog.handlePrepare();
   };
   const request = () => {
     if (dialog.busy) return;
     if (dialog.fullRecompile) setOpen(true);
-    else prepare();
+    else void dialog.handlePrepare();
   };
   const confirm = { open, onConfirm, onCancel: () => setOpen(false) };
-  return { request, confirm };
+  return { request, confirm: { ...confirm, returnFocusRef: prepareRef } };
 }
 
 /** Says what a full recompile changes, and what it leaves alone, before it starts. */
@@ -49,10 +51,11 @@ export function FullRecompileConfirm({
   open,
   onConfirm,
   onCancel,
+  returnFocusRef,
 }: Readonly<FullRecompileConfirmProps>) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onCancel()}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={focusOnClose(returnFocusRef)}>
         <AlertDialogHeader>
           <AlertDialogTitle>Run a full recompile?</AlertDialogTitle>
           <RecompileConsequences />
@@ -62,6 +65,13 @@ export function FullRecompileConfirm({
     </AlertDialog>
   );
 }
+
+/** Focuses `ref` instead of the missing trigger when the confirmation closes. */
+const focusOnClose =
+  (ref: RefObject<HTMLButtonElement | null>) => (event: Event) => {
+    event.preventDefault();
+    ref.current?.focus();
+  };
 
 function RecompileActions({ onConfirm }: Readonly<{ onConfirm: () => void }>) {
   return (
