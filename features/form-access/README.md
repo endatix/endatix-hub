@@ -13,6 +13,9 @@ Body: `formId` (required), optional `submissionId`, `token`, `tokenType`, and ex
   questions). Each one must also appear in the form definition the gate selects. An image that does not
   appears as `Image is not in the form definition`, and a definition that fails to load as
   `Form definition could not be loaded`. Nothing is signed in either case.
+  The gate runs `withDefinition`, so every strategy that grants file view puts that definition on its
+  access result (`definitionJson`), and `assert-path/assert-authored-content-image.ts` checks each image
+  against it.
 
 Both lists follow the same cookie rule: an anonymous viewer's resume cookie stands in for a missing
 `token`; a signed-in viewer's cookie is ignored and form policy decides.

@@ -19,6 +19,10 @@ export {
 } from "./authorize/form-storage-gate.factory";
 export { authorizeFormStorageAccess } from "./authorize/authorize-form-storage-access";
 export { assertPublicObjectAccess } from "./assert-path/assert-public-object-access";
+export {
+  assertAuthoredContentImage,
+  loadAuthoredContentImages,
+} from "./assert-path/assert-authored-content-image";
 export { assertHubObjectAccess } from "./assert-path/assert-hub-object-access";
 export {
   parseHubReadUrlsBody,

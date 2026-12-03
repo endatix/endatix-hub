@@ -19,12 +19,9 @@ export type { FormStorageGateRunContext } from "./gate-context";
  */
 export async function runFormStorageGateStrategies(
   gate: FormStorageGateInput,
-  options: { hubAccessToken?: string },
+  options: Omit<FormStorageGateRunContext, "gate">,
 ): Promise<Result<FormStorageAccess>> {
-  const context: FormStorageGateRunContext = {
-    gate,
-    hubAccessToken: options.hubAccessToken,
-  };
+  const context: FormStorageGateRunContext = { gate, ...options };
 
   if (gate.token) {
     return runTokenGate(context);
@@ -58,7 +55,7 @@ async function runTokenGate(
 async function authorizeActiveDefinitionRead(
   context: FormStorageGateRunContext,
 ): Promise<Result<FormStorageAccess>> {
-  const policy = await formPolicyStrategy(context);
+  const policy = await formPolicyStrategy({ ...context, withDefinition: false });
   if (Result.isError(policy)) return policy;
   if (!policy.value.canViewFiles) {
     return formAccessForbidden("File view is not permitted");

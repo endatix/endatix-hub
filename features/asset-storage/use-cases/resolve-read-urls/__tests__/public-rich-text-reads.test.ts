@@ -1,6 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { Result } from "@/lib/result";
-import { getActiveFormDefinition } from "@/services/api";
 import { TelemetryLogger } from "@/features/telemetry";
 import { authorizeFormStorageAccess } from "@/features/form-access/server";
 import { clientStorageConfig } from "../../../__tests__/test-storage-config";
@@ -10,7 +9,6 @@ const expiresOn = new Date("2026-12-02T10:15:00Z");
 const { sign } = vi.hoisted(() => ({
   sign: vi.fn(),
 }));
-vi.mock("@/services/api", () => ({ getActiveFormDefinition: vi.fn() }));
 vi.mock("@/features/form-access/server", async (original) => ({
   ...(await original<typeof import("@/features/form-access/server")>()),
   authorizeFormStorageAccess: vi.fn(),
@@ -85,7 +83,10 @@ it("uses only referenced authored images from the gate's snapshot", async () => 
       },
     }),
   );
-  expect(getActiveFormDefinition).not.toHaveBeenCalled();
+  expect(authorizeFormStorageAccess).toHaveBeenCalledWith(batch.gate, {
+    hubAccessToken: undefined,
+    withDefinition: true,
+  });
   expect(sign).toHaveBeenCalledTimes(1);
 });
 
@@ -108,40 +109,41 @@ it("keeps private images supplied by a native choice catalog on the normal read 
       },
     }),
   );
-  expect(getActiveFormDefinition).not.toHaveBeenCalled();
 });
 
-it("loads the active definition once per batch when the gate has no snapshot", async () => {
+it.each([
+  ["selected no definition", undefined, "The gate selected no form definition"],
+  ["could not read the definition", { loadError: new Error("API down") }, "API down"],
+])("fails closed when the gate %s", async (_label, definitionJson, cause) => {
   // Arrange
+  const logError = vi
+    .spyOn(TelemetryLogger, "error")
+    .mockImplementation(() => undefined);
   vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
-    Result.success(access),
+    Result.success({ ...access, definitionJson }),
   );
-  vi.mocked(getActiveFormDefinition).mockResolvedValue({
-    id: "7",
-    formId: access.formId,
-    isActive: true,
-    isDraft: false,
-    createdAt: new Date(0),
-    modifiedAt: new Date(0),
-    jsonData,
-  });
 
   // Act
   const result = await resolvePublicReadUrls({
     ...batch,
+    urls: [inherited],
     richTextImages: true,
   });
 
   // Assert
-  expect(getActiveFormDefinition).toHaveBeenCalledExactlyOnceWith(
-    access.formId,
-    true,
+  expect(result).toEqual(
+    Result.success({
+      resolved: { [inherited]: { error: "Form definition could not be loaded" } },
+    }),
   );
-  expect(Result.isSuccess(result) && result.value.resolved[inherited]).toEqual({
-    url: `${inherited}?signature`,
-    expiresOn: "2026-12-02T10:15:00.000Z",
-    expiresInSeconds: 900,
-  });
+  expect(sign).not.toHaveBeenCalled();
+  expect(logError).toHaveBeenCalledExactlyOnceWith(
+    "Failed to load the form definition for rich-text images",
+    expect.objectContaining({ message: cause }),
+    { formId: access.formId },
+    "asset-storage.read-urls",
+  );
+  logError.mockRestore();
 });
 
 it.each([
