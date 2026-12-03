@@ -4,12 +4,20 @@ import {
   RICH_TEXT_DISPLAY_SELECTOR,
   RICH_TEXT_EDITING_SELECTOR,
 } from "@/lib/survey-features/rich-text/rich-text-surfaces";
+import { showQuillImage } from "./quill-image-preview";
 
 /** Resolves a canonical content image to a signed display URL, or null when it may not be read. */
 export type ReadImage = (src: string) => Promise<string | null>;
 
 function isDisplayImage(image: HTMLImageElement) {
   return image.closest(RICH_TEXT_DISPLAY_SELECTOR) && !image.closest(RICH_TEXT_EDITING_SELECTOR);
+}
+
+/** A Quill image is shown through a stylesheet outside the editable HTML; any other display image by its src. */
+function displayTarget(image: HTMLImageElement) {
+  const editor = image.closest(".ql-editor")?.closest<HTMLElement>(".rich-text-editor[id]");
+  if (editor) return { editable: true, show: (src: string, signed: string) => showQuillImage(editor, src, signed) };
+  if (isDisplayImage(image)) return { editable: false, show: (_src: string, signed: string) => { image.src = signed; } };
 }
 
 // Not enrich-image-urls.ts: that one rewrites src through the cached `urls` resolver; this one asks for
@@ -26,7 +34,8 @@ class DisplaySources {
   ) {}
 
   async project(image: HTMLImageElement) {
-    const src = this.sourceToProject(image);
+    const target = displayTarget(image);
+    const src = target && this.sourceToProject(image, target.editable);
     if (!src) return;
     const projection: Projection = { source: src };
     this.projections.set(image, projection);
@@ -34,14 +43,15 @@ class DisplaySources {
     if (!this.isCurrent(image, projection)) return;
     if (!signed) { this.projections.delete(image); return; }
     projection.display = signed;
-    image.src = signed;
+    target.show(src, signed);
   }
 
-  private sourceToProject(image: HTMLImageElement): string | null {
-    if (!this.active || !isDisplayImage(image)) return null;
+  /** An editable Quill image keeps its stylesheet preview, so its source is never re-read while unchanged. */
+  private sourceToProject(image: HTMLImageElement, editable: boolean): string | null {
+    if (!this.active) return null;
     const src = canonicalContentImage(image.getAttribute("src") ?? "", this.config);
     const previous = this.projections.get(image);
-    return src && !(previous?.source === src && !previous.display) ? src : null;
+    return src && !(previous?.source === src && (editable || !previous.display)) ? src : null;
   }
 
   private isCurrent(image: HTMLImageElement, projection: Projection) {
@@ -60,6 +70,7 @@ class DisplaySources {
   stop(container: Element) {
     this.active = false;
     this.restore(container);
+    container.querySelectorAll(".rich-text-editor > style[data-image-preview]").forEach(style => style.remove());
   }
 }
 
@@ -90,7 +101,8 @@ function observeImages(container: Element, display: DisplaySources) {
 }
 
 function isInlineEditor(target: EventTarget | null): target is Element {
-  return target instanceof Element && target.matches("[contenteditable=true]");
+  // Quill keeps canonical markup itself (the preview is a stylesheet), so it is neither restored nor rescanned.
+  return target instanceof Element && target.matches("[contenteditable=true]:not(.ql-editor)");
 }
 
 function hasFocusWithin(editor: Element) {

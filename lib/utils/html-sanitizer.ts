@@ -228,6 +228,22 @@ const surveyHtmlSanitizationOptions: IOptions = {
 };
 
 /**
+ * Clipboard sanitization preset - for HTML pasted into a rich-text editor, before Hub parses it.
+ *
+ * Keeps the survey-HTML formatting so the author's text survives the paste, and allows the
+ * local image schemes desktop clipboards use (`file:` from Word, `cid:` from Outlook, `blob:`,
+ * `data:`) on `img src` only: Hub matches those images to clipboard files and uploads them,
+ * and never renders the local source. No nesting limit, so deep Word markup keeps its text.
+ */
+const clipboardSanitizationOptions: IOptions = {
+  ...surveyHtmlSanitizationOptions,
+  allowedSchemesByTag: {
+    img: ["https", "data", "file", "cid", "blob"],
+  },
+  nestingLimit: undefined,
+};
+
+/**
  * Default sanitization options - uses moderate preset.
  * @internal This configuration is security-critical. Changes should be reviewed carefully.
  */
@@ -256,6 +272,7 @@ function sanitizeHtmlInline(dirtyHtml: string): string {
  * - `moderate`: Block + inline content (for descriptions, rich text)
  * - `surveyHtml`: Moderate + structural tags, for HTML-bearing survey properties
  * - `pdf`: No tags, plain text only (for PDF export and non-DOM contexts)
+ * - `clipboard`: Survey-HTML formatting plus local image sources, for pasted HTML before matching
  */
 export const sanitizationPresets = {
   strict: strictSanitizationOptions,
@@ -263,6 +280,7 @@ export const sanitizationPresets = {
   moderate: moderateSanitizationOptions,
   surveyHtml: surveyHtmlSanitizationOptions,
   pdf: pdfSanitizationOptions,
+  clipboard: clipboardSanitizationOptions,
 } as const;
 
 /**

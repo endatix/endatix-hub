@@ -202,3 +202,51 @@ it("asks for a fresh grant when a string viewer is recreated after the grant exp
   // Assert
   await waitFor(() => expect(fetchRead).toHaveBeenCalledTimes(2));
 });
+
+function renderQuillEditor() {
+  return renderDisplay(
+    <>
+      <div id="editor" className="rich-text-editor">
+        <div className="ql-editor" contentEditable suppressContentEditableWarning>
+          <StoredImage alt="Stored image" src={src} />
+        </div>
+      </div>
+      <button type="button">Elsewhere</button>
+    </>,
+  );
+}
+
+const previewStyle = (container: HTMLElement) =>
+  container.querySelector("style[data-image-preview]")?.textContent ?? "";
+
+it("keeps private display credentials outside editable Quill HTML", async () => {
+  // Arrange
+  const { container, getByRole } = renderQuillEditor();
+  const editable = container.querySelector<HTMLElement>(".ql-editor")!;
+  await waitFor(() => expect(previewStyle(container)).toContain("temporary"));
+
+  // Act
+  editable.focus();
+
+  // Assert
+  expect(editable.innerHTML).not.toContain("temporary");
+  expect(getByRole("img").getAttribute("src")).toBe(src);
+});
+
+it("keeps the Quill preview and its canonical source after focus leaves the editor", async () => {
+  // Arrange
+  const { container, getByRole } = renderQuillEditor();
+  const editable = container.querySelector<HTMLElement>(".ql-editor")!;
+  await waitFor(() => expect(previewStyle(container)).toContain("temporary"));
+  editable.focus();
+  await nextTask();
+
+  // Act
+  getByRole("button").focus();
+  await nextTask();
+
+  // Assert
+  expect(getByRole("img").getAttribute("src")).toBe(src);
+  expect(previewStyle(container)).toContain("temporary");
+  expect(fetchRead).toHaveBeenCalledTimes(1);
+});
