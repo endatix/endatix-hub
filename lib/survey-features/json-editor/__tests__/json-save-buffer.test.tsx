@@ -9,7 +9,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 import { Result } from "@/lib/result";
 import { getJsonModel, useJsonEditor } from "../use-json-editor.hook";
-import { bindConversionSource, conversionSession } from "../../form-diagnostics/conversion-session";
+import { conversionSession } from "../../form-diagnostics/conversion-session";
+import { bindDefinitionSource } from "../../survey-design/definition-source";
 
 beforeEach(stubResizeObserver);
 
@@ -160,7 +161,7 @@ it("submits validated Ace edits on top of an exact converted source and rejects 
   const png = "data:image/png;base64,iVBORw0KGgo=";
   const source = { logo: png, title: { default: "Hello" }, pages: [{ name: "p", visible: true }] };
   creator.JSON = source;
-  bindConversionSource(creator, source);
+  bindDefinitionSource(creator, source);
   const session = conversionSession(creator)!;
   const snapshot = session.review();
   const stored = "https://storage.example/content/f/1/a.png";
@@ -189,7 +190,7 @@ it("honors removing an explicit default from a previously saved Ace buffer", () 
   creator.activeTab = "designer";
   const source = { logo: "data:image/png;base64,iVBORw0KGgo=", title: { default: "Hello" } };
   creator.JSON = source;
-  bindConversionSource(creator, source);
+  bindDefinitionSource(creator, source);
   const session = conversionSession(creator)!;
   const snapshot = session.review();
   const logo = "https://storage.example/content/f/1/logo.png";

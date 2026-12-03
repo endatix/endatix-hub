@@ -1,10 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
-import {
-  bindConversionSource,
-  conversionSession,
-  prepareDefinitionSave,
-} from "../conversion-session";
+import { conversionSession } from "../conversion-session";
+import { bindDefinitionSource, prepareDefinitionSave } from "../../survey-design/definition-source";
 import { convertImages } from "../convert-images";
 import { Result } from "@/lib/result";
 
@@ -35,7 +32,7 @@ function source(src: string) {
 function editor() {
   const creator = new SurveyCreatorModel();
   creator.JSON = source(embedded);
-  bindConversionSource(creator, source(embedded));
+  bindDefinitionSource(creator, source(embedded));
   return { creator, session: conversionSession(creator)! };
 }
 function prepare(creator: SurveyCreatorModel) {
@@ -207,7 +204,7 @@ it("keeps the authored elements shorthand when editing a question before convers
   const creator = new SurveyCreatorModel();
   const original = { elements: [{ name: "one", type: "text", visible: true }], logo: embedded };
   creator.JSON = original;
-  bindConversionSource(creator, original);
+  bindDefinitionSource(creator, original);
   const session = conversionSession(creator)!;
   creator.survey.getQuestionByName("one").title = "Edited";
 
@@ -225,7 +222,7 @@ it.each([
   const creator = new SurveyCreatorModel();
   const original = { elements: [{ name: "one", type: "text", visible: true }], logo: embedded };
   creator.JSON = original;
-  bindConversionSource(creator, original);
+  bindDefinitionSource(creator, original);
   const session = conversionSession(creator)!;
   await convertImages(session, session.review(), transfer());
 

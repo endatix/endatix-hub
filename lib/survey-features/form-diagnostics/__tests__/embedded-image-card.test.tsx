@@ -5,7 +5,7 @@ import { DesignerRuntimeProvider } from "@/lib/designer-runtime";
 import { DesignSurveyProvider } from "../../designer/design-survey.context";
 import { StoreImageError, type StoreImage } from "../../rich-text/ui/image-upload-context";
 import { OriginalImageUploadContext } from "../original-image-upload-context";
-import { bindConversionSource } from "../conversion-session";
+import { bindDefinitionSource } from "../../survey-design/definition-source";
 import { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
 import { FormDiagnosticsView } from "../ui/form-diagnostics-tab";
 import { convertChoicesToDataListAction } from "@/features/data-lists/convert-inline-choices/convert-choices-to-data-list.action";
@@ -20,7 +20,7 @@ function open(canEdit: boolean, store: StoreImage | null) {
     elements: [{ type: "text", name: "one" }],
   };
   creator.JSON = source;
-  bindConversionSource(creator, source);
+  bindDefinitionSource(creator, source);
   render(
     <DesignerRuntimeProvider initialState={{ canConvertImages: canEdit }}>
       <DesignSurveyProvider>
@@ -41,7 +41,7 @@ it("opens checks on a no-action form and distinguishes settings from successful 
   const creator = new SurveyCreatorModel();
   const source = { elements: [{ type: "text", name: "comment" }] };
   creator.JSON = source;
-  bindConversionSource(creator, source);
+  bindDefinitionSource(creator, source);
   render(<FormDiagnosticsView model={new FormDiagnosticsPlugin(creator)} />);
   expect(screen.getByRole("heading", { name: "No action needed" })).toBeTruthy();
   const details = screen.getByText("All checks and settings").closest("section")!;
@@ -55,7 +55,7 @@ it("offers a custom threshold for small dropdowns only after inspection, without
   const creator = new SurveyCreatorModel();
   const source = { elements: [{ type: "dropdown", name: "region", choices: ["East", "West"] }] };
   creator.JSON = source;
-  bindConversionSource(creator, source);
+  bindDefinitionSource(creator, source);
   const plugin = new FormDiagnosticsPlugin(creator);
   plugin.formId = "12";
   render(<DesignerRuntimeProvider initialState={{canCreateListCopy:true}}><FormDiagnosticsView model={plugin} /></DesignerRuntimeProvider>);

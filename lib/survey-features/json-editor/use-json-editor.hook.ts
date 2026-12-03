@@ -21,7 +21,7 @@ import {
 } from "./json-editor-state";
 import { addObfuscatedJsonDownload } from "./json-download-menu";
 import { Result } from "@/lib/result";
-import { conversionSession, prepareDefinitionSave } from "../form-diagnostics/conversion-session";
+import { definitionSource, prepareDefinitionSave } from "../survey-design/definition-source";
 
 const INVALID_JSON_ERROR_MESSAGE =
   "Please fix the errors in the JSON schema and try again.";
@@ -173,7 +173,7 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
 
       function leaveJsonTab() {
         const buffer = activeBuffer.current;
-        if (buffer?.modified) conversionSession(creator)?.acceptEditorText(editorText(buffer));
+        if (buffer?.modified) definitionSource(creator)?.acceptEditorText(editorText(buffer));
         removeModelListener?.();
         removeModelListener = undefined;
         activeBuffer.current = null;
