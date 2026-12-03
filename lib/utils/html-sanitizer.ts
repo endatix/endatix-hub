@@ -196,7 +196,7 @@ const moderateSanitizationOptions: IOptions = {
  * Attributes stored HTML keeps for the editor (the image file name shown in image settings)
  * but rendered survey markup drops, so respondents never receive them.
  */
-const EDITOR_ONLY_ATTRIBUTES: readonly string[] = ["data-image-label"];
+const EDITOR_ONLY_ATTRIBUTES: ReadonlySet<string> = new Set(["data-image-label"]);
 
 const RENDERED_ATTRIBUTES: Record<string, AllowedAttribute[]> = Object.fromEntries(
   Object.entries(ALLOWED_ATTRIBUTES).map(([tag, attributes]) => [
@@ -204,7 +204,7 @@ const RENDERED_ATTRIBUTES: Record<string, AllowedAttribute[]> = Object.fromEntri
     attributes.filter(
       (attribute) =>
         typeof attribute !== "string" ||
-        !EDITOR_ONLY_ATTRIBUTES.includes(attribute),
+        !EDITOR_ONLY_ATTRIBUTES.has(attribute),
     ),
   ]),
 );

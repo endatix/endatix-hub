@@ -45,7 +45,7 @@ function useImageSettings({ editorRef, choiceLabel, bounds, readOnly }: Props) {
   };
 }
 
-export function UploadableQuill({ editorRef, choiceLabel, ...props }: Props) {
+export function UploadableQuill({ editorRef, choiceLabel, ...props }: Readonly<Props>) {
   const jobs = useTransfers({ editorRef, choiceLabel, bounds: props.bounds });
   const openSettings = useImageSettings({ editorRef, choiceLabel, bounds: props.bounds, readOnly: props.readOnly });
   return (
