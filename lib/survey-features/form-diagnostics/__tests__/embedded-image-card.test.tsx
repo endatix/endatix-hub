@@ -5,6 +5,7 @@ import { DesignerRuntimeProvider } from "@/lib/designer-runtime";
 import { DesignSurveyProvider } from "../../designer/design-survey.context";
 import {
   OriginalImageUploadContext,
+  StoreImageError,
   type StoreImage,
 } from "../../rich-text/ui/image-upload-context";
 import { bindConversionSource } from "../conversion-session";
@@ -125,6 +126,22 @@ it("identifies the failed placement, retries it, and shows the converted placeme
   expect(view.getByRole("list", { name: "Image placements" }).textContent).toContain("logo · File 1");
   expect(view.queryByRole("button", { name: "Retry conversion" })).toBeNull();
   expect(store).toHaveBeenCalledTimes(2);
+});
+
+it("shows the safe reason of a failed upload and hides any other error text", async () => {
+  // Arrange
+  const store = vi.fn().mockRejectedValueOnce(new StoreImageError("Storage is full."))
+    .mockRejectedValueOnce(new Error("provider body: secret"));
+  const view = open(true, store);
+
+  // Act
+  fireEvent.click(view.getByRole("button", { name: "Convert 1 placement" }));
+  await view.findByText(/Upload failed at Survey · logo\. Storage is full\. No changes applied/);
+  fireEvent.click(view.getByRole("button", { name: "Retry conversion" }));
+
+  // Assert
+  await view.findByText(/Upload failed at Survey · logo\. No changes applied/);
+  expect(view.queryByText(/secret/)).toBeNull();
 });
 
 it("cancels a pending transfer and lets the editor reuse the confirmed upload", async () => {

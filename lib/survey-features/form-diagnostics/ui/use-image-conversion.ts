@@ -23,7 +23,8 @@ function outcomeMessage(
   if (result === "stale")
     return "The definition changed. Review again. No changes applied.";
   if (result === "cancelled") return "Cancelled. No changes applied.";
-  return `Upload failed at ${result.failed}. No changes applied. Retry conversion.`;
+  const reason = result.reason ? ` ${result.reason}` : "";
+  return `Upload failed at ${result.failed}.${reason} No changes applied. Retry conversion.`;
 }
 
 type State = {
