@@ -30,14 +30,13 @@ class Transfer implements ImageTransfer {
   async submit(editor: Quill, range: Range, load: LoadContent) {
     const signal = this.controller.signal;
     const loadWithRetry = async (): Promise<Delta> => {
-      while (!signal.aborted) {
-        try {
-          return await load(signal);
-        } catch (error) {
-          await this.handleFailure(error);
-        }
+      if (signal.aborted) return new Delta();
+      try {
+        return await load(signal);
+      } catch (error) {
+        await this.handleFailure(error);
+        return loadWithRetry();
       }
-      return new Delta();
     };
     await insertUploadedContent(editor, range, { signal, load: loadWithRetry });
   }
@@ -112,7 +111,7 @@ function fileContent(files: File[], store: StoreImage) {
     const content = new Delta();
     for (const file of files) {
       signal.throwIfAborted();
-      const url = uploaded.get(file) ?? (await store(file));
+      const url = uploaded.get(file) ?? (await store(file)); // NOSONAR(typescript:S9382): one upload at a time, so storage is not hit all at once and Retry resumes at the failed file.
       uploaded.set(file, url);
       content.insert({ image: url });
     }

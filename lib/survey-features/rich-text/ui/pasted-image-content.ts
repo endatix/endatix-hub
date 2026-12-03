@@ -48,11 +48,14 @@ async function dropUnmatchedImages(images: HTMLImageElement[], attachments: File
     .catch(() => { throw new ClipboardImageError(); });
   const isMatched = (placement: Placement): placement is Matched =>
     Boolean(placement.file && accepts(placement.file));
-  const matched = placements.filter(isMatched);
-  if (matched.length === placements.length) return matched;
-  placements.forEach(placement => { if (!isMatched(placement)) placement.image.remove(); });
+  const unmatched = placements.filter(placement => !isMatched(placement));
+  if (unmatched.length) dropImages(unmatched);
+  return placements.filter(isMatched);
+}
+
+function dropImages(placements: Placement[]) {
+  placements.forEach(({ image }) => image.remove());
   toast.error(DROPPED_IMAGES_MESSAGE);
-  return matched;
 }
 
 function uploadImages(
@@ -67,7 +70,7 @@ function uploadImages(
     while (next < placements.length) {
       signal.throwIfAborted();
       const { image, file } = placements[next];
-      image.src = await store(file);
+      image.src = await store(file); // NOSONAR(typescript:S9382): one upload at a time, so storage is not hit all at once and Retry resumes at the failed image.
       next++;
     }
   };

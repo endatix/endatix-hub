@@ -47,6 +47,7 @@ it.each([false, true])("matches mixed clipboard bytes to their original occurren
   const second = new File(["second"], "Second.png", { type: "image/png" });
   const third = new File(["third"], "Third.png", { type: "image/png" });
   const store = vi.fn(async (file: File) => `https://storage.test/${await file.text()}.png`);
+  const error = vi.spyOn(toast, "error");
   const stop = bindImageTransfers(editor, store, () => {});
 
   // Act
@@ -59,6 +60,8 @@ it.each([false, true])("matches mixed clipboard bytes to their original occurren
     "https://storage.test/first.png", "https://storage.test/second.png", "https://storage.test/third.png",
   ]);
   expect(editor.getText()).toBe("Left BeforeMiddleAfterRight\n");
+  expect(error).not.toHaveBeenCalled();
+  error.mockRestore();
   stop();
 });
 

@@ -61,7 +61,7 @@ function useStoreImage({ itemId, itemType }: CreatorImageStorageProps) {
   );
 }
 
-export function CreatorImageStorage(props: CreatorImageStorageProps) {
+export function CreatorImageStorage(props: Readonly<CreatorImageStorageProps>) {
   const store = useStoreImage(props);
   return (
     <ImageUploadContext.Provider value={store}>

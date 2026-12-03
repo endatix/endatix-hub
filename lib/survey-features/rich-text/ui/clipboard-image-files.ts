@@ -11,30 +11,36 @@ async function inlineFile(source: string) {
   return { type, bytes };
 }
 
-async function takeInlineAttachment(files: File[], bytes: Uint8Array) {
-  for (const [index, file] of files.entries()) {
-    if (file.size !== bytes.length) continue;
-    const attached = new Uint8Array(await file.arrayBuffer());
-    if (bytes.every((byte, i) => attached[i] === byte)) return files.splice(index, 1)[0];
-  }
+type Loaded = Awaited<ReturnType<typeof inlineFile>>;
+type Attachment = { file: File; bytes: Uint8Array };
+
+/** Reads, concurrently, only the attachments whose size matches some inline image. */
+async function readCandidates(files: File[], loaded: (Loaded | undefined)[]) {
+  const sizes = new Set(loaded.map(image => image?.bytes.length));
+  const candidates = files.filter(file => sizes.has(file.size));
+  return Promise.all(candidates.map(async file => ({ file, bytes: new Uint8Array(await file.arrayBuffer()) })));
+}
+
+function takeInlineAttachment(remaining: File[], candidates: Attachment[], bytes: Uint8Array) {
+  const found = candidates.find(({ file, bytes: attached }) =>
+    remaining.includes(file) && attached.length === bytes.length && bytes.every((byte, i) => attached[i] === byte));
+  if (found) remaining.splice(remaining.indexOf(found.file), 1);
+  return found?.file;
 }
 
 const pastedFileName = (type: string) => `paste.${type.split("/")[1]}`;
 
-async function inlineImageFile(source: string, remaining: File[]) {
-  const loaded = await inlineFile(source).catch(() => undefined);
-  if (!loaded) return undefined;
-  const { bytes, type } = loaded;
-  const attachment = await takeInlineAttachment(remaining, bytes);
-  return new File([bytes], attachment?.name ?? pastedFileName(type), { type });
-}
-
+/** Loads the inline images concurrently, then matches them to attachments in paste order. */
 async function inlineImageFiles(images: HTMLImageElement[], remaining: File[]) {
-  const inline = new Map<HTMLImageElement, File | undefined>();
-  for (const image of images) {
-    if (/^data:image\//i.test(image.src)) inline.set(image, await inlineImageFile(image.src, remaining));
-  }
-  return inline;
+  const inlineImages = images.filter(image => /^data:image\//i.test(image.src));
+  const loaded = await Promise.all(inlineImages.map(image => inlineFile(image.src).catch(() => undefined)));
+  const candidates = await readCandidates(remaining, loaded);
+  return new Map(inlineImages.map((image, index) => {
+    const source = loaded[index];
+    if (!source) return [image, undefined];
+    const attachment = takeInlineAttachment(remaining, candidates, source.bytes);
+    return [image, new File([source.bytes], attachment?.name ?? pastedFileName(source.type), { type: source.type })];
+  }));
 }
 
 /** Clipboard File has no Content-ID. Match redundant inline bytes first; the
