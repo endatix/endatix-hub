@@ -36,10 +36,7 @@ export function createFormStorageGateService(
         return validated;
       }
 
-      return runFormStorageGateStrategies(validated.value, {
-        hubAccessToken: defaultHubAccessToken,
-        withDefinition: context.withDefinition,
-      });
+      return runFormStorageGateStrategies(validated.value, context);
     },
 
     async authorizeRespondent(gate, session, options = {}) {
@@ -49,8 +46,8 @@ export function createFormStorageGateService(
       }
 
       return runFormStorageGateStrategies(validated.value, {
+        ...context,
         hubAccessToken: defaultHubAccessToken ?? session?.accessToken,
-        withDefinition: context.withDefinition,
       });
     },
   };

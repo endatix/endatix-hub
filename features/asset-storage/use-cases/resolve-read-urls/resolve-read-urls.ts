@@ -103,18 +103,25 @@ async function resolveAuthorizedReadBatch(
     submissionId: access.submissionId ?? input.gate.submissionId,
   };
 
-  const images = input.richTextImages
-    ? loadAuthoredContentImages(access)
-    : undefined;
+  const assertImage = authoredImageCheck(input, access);
   return resolvePresignedReadUrls({
     urls: input.urls,
     clientConfig: input.clientConfig,
     assertObject: (parsed, url) =>
       assertPublicObjectAccess(parsed, accessForPaths, input.clientConfig) ??
-      (images
-        ? assertAuthoredContentImage(images, canonicalContentImage(url, input.clientConfig))
-        : null),
+      assertImage(url),
   });
+}
+
+/** A `richTextImages` batch also requires each image to appear in the definition the gate selected. */
+function authoredImageCheck(
+  input: PublicReadBatch,
+  access: FormStorageAccess,
+): (url: string) => string | null {
+  if (!input.richTextImages) return () => null;
+  const images = loadAuthoredContentImages(access);
+  return (url) =>
+    assertAuthoredContentImage(images, canonicalContentImage(url, input.clientConfig));
 }
 
 /**

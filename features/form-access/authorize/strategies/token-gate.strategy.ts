@@ -14,7 +14,7 @@ import {
   type FormStorageTokenType,
 } from "../../types";
 import type { FormStorageGateRunContext } from "./gate-context";
-import { loadActiveDefinitionJson } from "./load-active-definition";
+import { withActiveDefinition } from "./load-active-definition";
 
 /** The optional partial cookie names no submission; the runner decides what reads it falls back to. */
 export const partialSubmissionMissing = Symbol("partialSubmissionMissing");
@@ -117,15 +117,12 @@ export async function tokenGateStrategy(
     return mismatch;
   }
 
-  return Result.success({
-    ...(context.withDefinition && {
-      definitionJson: await loadActiveDefinitionJson(gate.formId),
-    }),
+  return Result.success(await withActiveDefinition(context, {
     formId: gate.formId,
     submissionId,
     isPublicForm: false,
     canViewFiles: true,
     canUploadFiles: true,
     canDeleteFiles: true,
-  });
+  }));
 }
