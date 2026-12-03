@@ -468,6 +468,31 @@ describe("Active storage provider", () => {
       }
     });
 
+    it("returns the expiry it signs a single object's read token with", async () => {
+      // Arrange
+      process.env.STORAGE_IS_PRIVATE = "true";
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-02T10:00:00Z"));
+      vi.resetModules();
+      const runtime = await import("../../storage-runtime");
+
+      // Act
+      const token = await runtime
+        .requireActiveStorageProvider()
+        .generateReadTokenQuery(mockContainerName, "test.jpg", 30);
+      vi.useRealTimers();
+
+      // Assert
+      expect(token).toEqual({
+        query: mockSasToken,
+        expiresOn: new Date("2026-12-02T10:30:00Z"),
+      });
+      expect(generateBlobSASQueryParameters).toHaveBeenCalledWith(
+        expect.objectContaining({ expiresOn: token.expiresOn }),
+        expect.anything(),
+      );
+    });
+
     it("should handle errors gracefully", async () => {
       // Arrange
       process.env.STORAGE_IS_PRIVATE = "true";

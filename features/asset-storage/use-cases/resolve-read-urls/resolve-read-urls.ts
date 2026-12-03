@@ -23,7 +23,16 @@ import { canonicalContentImage } from "../view-protected-files/canonical-content
 import { getActiveFormDefinition } from "@/services/api";
 import { TelemetryLogger } from "@/features/telemetry";
 
-export type ReadUrlResolvedEntry = { url: string } | { error: string };
+/** A provider-signed read URL and when its grant expires (ISO 8601). */
+export type SignedReadUrlEntry = { url: string; expiresOn: string };
+
+/** A public storage URL: unsigned, so it carries no grant to cache. */
+export type UnsignedReadUrlEntry = { url: string };
+
+export type ReadUrlResolvedEntry =
+  | SignedReadUrlEntry
+  | UnsignedReadUrlEntry
+  | { error: string };
 
 export interface ReadUrlsResponse {
   resolved: Record<string, ReadUrlResolvedEntry>;
@@ -267,13 +276,14 @@ async function resolvePrivateReadUrl(
   item: ParsedReadUrl,
 ): Promise<ReadUrlResolvedEntry> {
   try {
-    const query = await provider.generateReadTokenQuery(
+    const { query, expiresOn } = await provider.generateReadTokenQuery(
       item.containerName,
       item.blobName,
     );
 
     return {
       url: appendStorageReadQuery(item.originalUrl, query),
+      expiresOn: expiresOn.toISOString(),
     };
   } catch (error) {
     return {

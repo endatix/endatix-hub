@@ -32,6 +32,7 @@ import type {
   BulkReadUrlsOptions,
   FileOptions,
   FolderOptions,
+  ReadTokenQuery,
   StorageListBlobItem,
   UploadUrlDescriptor,
 } from "../../core/storage-operation-types";
@@ -189,11 +190,12 @@ export class S3StorageProvider implements IStorageProvider {
       const readTokens: Record<string, string> = {};
 
       for (const resourceName of resourceNames!) {
-        readTokens[resourceName] = await this.generateReadTokenQuery(
+        const token = await this.generateReadTokenQuery(
           containerName,
           resourceName,
           expiresInMinutes,
         );
+        readTokens[resourceName] = token.query;
       }
 
       return Result.success({
@@ -211,11 +213,10 @@ export class S3StorageProvider implements IStorageProvider {
     containerName: string,
     objectKey: string,
     expiresInMinutes?: number,
-  ): Promise<string> {
-    const storageConfig = this.getConfig();
+  ): Promise<ReadTokenQuery> {
     const { now, expiresOn } = computeReadTokenExpiry(
       expiresInMinutes,
-      storageConfig.sasReadExpiryMinutes,
+      this.getConfig().sasReadExpiryMinutes,
     );
     const expiresInSec = Math.max(
       1,
@@ -223,16 +224,13 @@ export class S3StorageProvider implements IStorageProvider {
     );
     const url = await getSignedUrl(
       this.getClient(),
-      new GetObjectCommand({
-        Bucket: containerName,
-        Key: objectKey,
-      }),
-      { expiresIn: expiresInSec },
+      new GetObjectCommand({ Bucket: containerName, Key: objectKey }),
+      { expiresIn: expiresInSec, signingDate: now },
     );
-    const parsedUrl = new URL(url);
-    return parsedUrl.search.startsWith("?")
-      ? parsedUrl.search.slice(1)
-      : parsedUrl.search;
+    return {
+      query: new URL(url).search.replace(/^\?/, ""),
+      expiresOn: new Date(now.valueOf() + expiresInSec * 1_000),
+    };
   }
 
   /**

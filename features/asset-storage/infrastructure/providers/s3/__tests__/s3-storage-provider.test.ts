@@ -181,7 +181,7 @@ describe("S3StorageProvider", () => {
     const objectKey = "forms/form-1/submissions/sub-1/files/avatar.png";
     const canonicalUrl = `${clientConfig.protocol}://${clientConfig.hostName}/user-files/${objectKey}`;
 
-    const query = await provider.generateReadTokenQuery(
+    const { query } = await provider.generateReadTokenQuery(
       "user-files",
       objectKey,
     );
@@ -192,6 +192,27 @@ describe("S3StorageProvider", () => {
     expect(resolvedUrl.pathname).toBe(`/user-files/${objectKey}`);
     expect(resolvedUrl.searchParams.get("X-Amz-Signature")).toBeTruthy();
     expect(resolvedUrl.searchParams.get("X-Amz-SignedHeaders")).toBe("host");
+  });
+
+  it("returns the expiry its read query is signed for", async () => {
+    // Arrange
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-02T10:00:00Z"));
+    const provider = new S3StorageProvider();
+
+    // Act
+    const { query, expiresOn } = await provider.generateReadTokenQuery(
+      "user-files",
+      "forms/form-1/a.png",
+      30,
+    );
+    vi.useRealTimers();
+
+    // Assert
+    const params = new URLSearchParams(query);
+    expect(params.get("X-Amz-Date")).toBe("20261202T100000Z");
+    expect(params.get("X-Amz-Expires")).toBe("1800");
+    expect(expiresOn).toEqual(new Date("2026-12-02T10:30:00Z"));
   });
 
   it("returns an empty list when no objects match the submission prefix", async () => {

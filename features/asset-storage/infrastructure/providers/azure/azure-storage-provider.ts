@@ -35,6 +35,7 @@ import {
   BulkReadUrlsOptions,
   FileOptions,
   FolderOptions,
+  ReadTokenQuery,
   StorageListBlobItem,
   UploadUrlDescriptor,
 } from "../../core/storage-operation-types";
@@ -121,11 +122,12 @@ export class AzureBlobStorageProvider implements IStorageProvider {
     try {
       const readTokens: Record<string, string> = {};
       for (const resourceName of resourceNames!) {
-        readTokens[resourceName] = await this.generateReadTokenQuery(
+        const token = await this.generateReadTokenQuery(
           containerName,
           resourceName,
           expiresInMinutes,
         );
+        readTokens[resourceName] = token.query;
       }
 
       return Result.success({
@@ -144,13 +146,13 @@ export class AzureBlobStorageProvider implements IStorageProvider {
    * @param containerName - The name of the container.
    * @param objectKey - The key of the object.
    * @param expiresInMinutes - The number of minutes the token is valid for.
-   * @returns The read token query.
+   * @returns The read token query and its expiry.
    */
   async generateReadTokenQuery(
     containerName: string,
     objectKey: string,
     expiresInMinutes?: number,
-  ): Promise<string> {
+  ): Promise<ReadTokenQuery> {
     const config = this.getConfig();
     const credential = new StorageSharedKeyCredential(
       config.accountName,
@@ -160,13 +162,14 @@ export class AzureBlobStorageProvider implements IStorageProvider {
       expiresInMinutes,
       config.sasReadExpiryMinutes,
     );
-    return generateBlobReadToken(
+    const query = generateBlobReadToken(
       containerName,
       objectKey,
       credential,
       now,
       expiresOn,
     );
+    return { query, expiresOn };
   }
 
   /**

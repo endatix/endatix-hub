@@ -5,8 +5,9 @@ import { authorizeFormStorageAccess } from "@/features/form-access/server";
 import { clientStorageConfig } from "../../../__tests__/test-storage-config";
 import { resolvePublicReadUrls } from "../resolve-read-urls";
 
+const expiresOn = new Date("2026-12-02T10:15:00Z");
 const { sign } = vi.hoisted(() => ({
-  sign: vi.fn(() => Promise.resolve("signature")),
+  sign: vi.fn(),
 }));
 vi.mock("@/services/api", () => ({ getActiveFormDefinition: vi.fn() }));
 vi.mock("@/features/form-access/server", async (original) => ({
@@ -53,6 +54,7 @@ const batch = {
 };
 
 beforeEach(() => {
+  sign.mockResolvedValue({ query: "signature", expiresOn });
   vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
     Result.success({ ...access, definitionJson: jsonData }),
   );
@@ -69,7 +71,10 @@ it("uses only referenced authored images from the gate's snapshot", async () => 
   expect(result).toEqual(
     Result.success({
       resolved: {
-        [inherited]: { url: `${inherited}?signature` },
+        [inherited]: {
+          url: `${inherited}?signature`,
+          expiresOn: "2026-12-02T10:15:00.000Z",
+        },
         [catalogImage]: { error: expect.any(String) },
       },
     }),
@@ -88,7 +93,12 @@ it("keeps private images supplied by a native choice catalog on the normal read 
   // Assert
   expect(result).toEqual(
     Result.success({
-      resolved: { [catalogImage]: { url: `${catalogImage}?signature` } },
+      resolved: {
+        [catalogImage]: {
+          url: `${catalogImage}?signature`,
+          expiresOn: "2026-12-02T10:15:00.000Z",
+        },
+      },
     }),
   );
   expect(getActiveFormDefinition).not.toHaveBeenCalled();
@@ -122,5 +132,6 @@ it("loads the active definition once per batch when the gate has no snapshot", a
   );
   expect(Result.isSuccess(result) && result.value.resolved[inherited]).toEqual({
     url: `${inherited}?signature`,
+    expiresOn: "2026-12-02T10:15:00.000Z",
   });
 });
