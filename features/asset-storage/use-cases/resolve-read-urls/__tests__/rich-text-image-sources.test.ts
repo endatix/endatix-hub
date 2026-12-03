@@ -90,6 +90,22 @@ describe("collectRichTextImageSources", () => {
     expect([...sources]).toEqual([image]);
   });
 
+  it("collects images from the completed, completed-before and loading pages", () => {
+    // Arrange
+    const sources = (name: string) => `<img src="https://store/content/f/1/${name}.png">`;
+    const definition = {
+      completedHtml: sources("done"),
+      completedHtmlOnCondition: [{ expression: "{a} = 1", html: sources("branch") }],
+      completedBeforeHtml: sources("before"),
+      loadingHtml: sources("loading"),
+    };
+
+    // Act & Assert
+    expect([...collectRichTextImageSources(definition)]).toEqual(
+      ["done", "branch", "before", "loading"].map((name) => `https://store/content/f/1/${name}.png`),
+    );
+  });
+
   it("skips answer values of boolean, matrix and trigger properties", () => {
     // Arrange
     const definition = {
