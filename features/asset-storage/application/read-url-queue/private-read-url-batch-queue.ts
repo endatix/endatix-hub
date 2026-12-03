@@ -13,7 +13,8 @@ export type FetchReadUrlBatch = (
 ) => Promise<ReadUrlsResponse | null>;
 
 export interface PrivateReadUrlBatchQueueDeps {
-  getCache: () => Record<string, string>;
+  /** Resolved URLs shared across pages; omit when the caller keeps its own cache. */
+  getCache?: () => Record<string, string>;
   fetchBatch: FetchReadUrlBatch;
   onBatchResolved: (entries: Record<string, string>) => void;
 }
@@ -25,7 +26,7 @@ interface BucketState {
   promiseByUrl: Map<string, Promise<string | null>>;
 }
 
-function runtimeBucketKey(runtime: StorageReadRuntime | null): string {
+export function runtimeBucketKey(runtime: StorageReadRuntime | null): string {
   if (runtime === null) {
     return "__null__";
   }
@@ -86,7 +87,7 @@ export class PrivateReadUrlBatchQueue {
     url: string,
     runtime: StorageReadRuntime | null,
   ): Promise<string | null> {
-    const cached = this.deps.getCache()[url];
+    const cached = this.deps.getCache?.()[url];
     if (cached !== undefined && cached.length > 0) {
       return Promise.resolve(cached);
     }

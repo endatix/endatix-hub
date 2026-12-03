@@ -1,8 +1,12 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ClientStorageConfig } from "@endatix/storage-core";
-import { PrivateReadUrlBatchQueue } from "../application/read-url-queue";
+import {
+  PrivateReadUrlBatchQueue,
+  runtimeBucketKey,
+  SignedReadUrlCache,
+} from "../application/read-url-queue";
 import {
   fetchStorageReadUrls,
   type StorageReadRuntime,
@@ -12,7 +16,15 @@ import { useAssetStorage } from "./asset-storage.context";
 import { useStorageReadRuntime } from "./use-storage-read-runtime";
 import { showQuillImage } from "./quill-image-preview";
 
-const richText = ".sv-string-viewer, .sv-string-editor--html, .sd-html";
+/** String viewers, HTML questions, and the raw-HTML completed, completed-before and loading pages. */
+const richText = [
+  ".sv-string-viewer",
+  ".sv-string-editor--html",
+  ".sd-html",
+  ".sd-completedpage",
+  ".sd-completed-before-page",
+  ".sd-body--loading",
+].join(", ");
 type ReadImage = (src: string) => Promise<string | null>;
 
 function isDisplayImage(image: HTMLImageElement) {
@@ -25,22 +37,32 @@ function displayTarget(image: HTMLImageElement) {
   if (isDisplayImage(image)) return { editable: false, show: (_src: string, signed: string) => { image.src = signed; } };
 }
 
-const noCacheAcrossPages = () => ({});
-
-function readImages(runtime: () => StorageReadRuntime | null): ReadImage {
+/** Grants are keyed by runtime, so another form, submission or token never reuses one. */
+function readImages(
+  runtime: () => StorageReadRuntime | null,
+  grants: SignedReadUrlCache,
+): ReadImage {
   const queue = new PrivateReadUrlBatchQueue({
-    getCache: noCacheAcrossPages,
     onBatchResolved() {},
     fetchBatch: (urls, scope) => fetchStorageReadUrls(urls, scope, "rich-text"),
   });
-  return async (src) =>
-    (await queue.enqueue([src], runtime())).get(src) ?? null;
+  return async (src) => {
+    const scope = runtime();
+    const key = `${runtimeBucketKey(scope)}\n${src}`;
+    const cached = grants.get(key);
+    if (cached) return cached;
+    const signed = (await queue.enqueue([src], scope)).get(src) ?? null;
+    if (signed) grants.set(key, signed);
+    return signed;
+  };
 }
 
 // Not enrich-image-urls.ts: that one rewrites src through the cached `urls` resolver; this one asks for
 // `richTextImages` grants (definition-checked) and restores canonical markup before the Creator edits it.
+type Projection = { source: string; display?: string };
+
 class DisplaySources {
-  private readonly projections = new WeakMap<HTMLImageElement, { source: string; display?: string }>();
+  private readonly projections = new WeakMap<HTMLImageElement, Projection>();
   private active = true;
 
   constructor(
@@ -50,15 +72,9 @@ class DisplaySources {
 
   async project(image: HTMLImageElement) {
     const target = displayTarget(image);
-    if (!target) return;
-    const src = canonicalContentImage(
-      image.getAttribute("src") ?? "",
-      this.config,
-    );
+    const src = target && this.sourceToProject(image, target.editable);
     if (!src) return;
-    const previous = this.projections.get(image);
-    if (previous?.source === src && (target.editable || !previous.display)) return;
-    const projection: { source: string; display?: string } = { source: src };
+    const projection: Projection = { source: src };
     this.projections.set(image, projection);
     const signed = await this.read(src);
     if (!this.isCurrent(image, projection)) return;
@@ -67,9 +83,16 @@ class DisplaySources {
     target.show(src, signed);
   }
 
-  private isCurrent(image: HTMLImageElement, projection: { source: string }) {
-    return this.active && this.projections.get(image) === projection &&
-      image.getAttribute("src") === projection.source;
+  /** An editable Quill image is shown through a stylesheet, so its source is never re-read while unchanged. */
+  private sourceToProject(image: HTMLImageElement, editable: boolean): string | null {
+    if (!this.active) return null;
+    const src = canonicalContentImage(image.getAttribute("src") ?? "", this.config);
+    const previous = this.projections.get(image);
+    return src && !(previous?.source === src && (editable || !previous.display)) ? src : null;
+  }
+
+  private isCurrent(image: HTMLImageElement, projection: Projection) {
+    return this.active && this.projections.get(image) === projection && image.getAttribute("src") === projection.source;
   }
 
   /** Creator reads innerHTML on focus. Restore its canonical markup first. */
@@ -114,17 +137,41 @@ function observeImages(container: Element, display: DisplaySources) {
   return observer;
 }
 
-function bindRichTextImages(container: Element, display: DisplaySources) {
-  const observer = observeImages(container, display);
+function isInlineEditor(target: EventTarget | null): target is Element {
+  // Quill keeps canonical markup itself (the preview is a stylesheet), so it is neither restored nor rescanned.
+  return target instanceof Element && target.matches("[contenteditable=true]:not(.ql-editor)");
+}
+
+function hasFocusWithin(editor: Element) {
+  return editor.contains(document.activeElement);
+}
+
+/** Restore on focus so Creator edits canonical markup; project again a task after blur, once Creator has saved it. */
+function bindInlineEditors(container: Element, display: DisplaySources) {
   const onFocus = (event: Event) => {
-    if (event.target instanceof Element && event.target.matches("[contenteditable=true]:not(.ql-editor)")) {
-      display.restore(event.target);
-    }
+    if (isInlineEditor(event.target)) display.restore(event.target);
+  };
+  const onFocusOut = (event: Event) => {
+    const editor = event.target;
+    if (!isInlineEditor(editor)) return;
+    setTimeout(() => {
+      if (!hasFocusWithin(editor)) scan(editor, display);
+    }, 0);
   };
   container.addEventListener("focus", onFocus, true);
+  container.addEventListener("focusout", onFocusOut, true);
+  return () => {
+    container.removeEventListener("focus", onFocus, true);
+    container.removeEventListener("focusout", onFocusOut, true);
+  };
+}
+
+function bindRichTextImages(container: Element, display: DisplaySources) {
+  const observer = observeImages(container, display);
+  const unbindEditors = bindInlineEditors(container, display);
   return () => {
     observer.disconnect();
-    container.removeEventListener("focus", onFocus, true);
+    unbindEditors();
     display.stop(container);
   };
 }
@@ -135,13 +182,14 @@ export function RichTextImageDisplay({
   const root = useRef<HTMLDivElement>(null);
   const { config } = useAssetStorage();
   const runtime = useStorageReadRuntime();
+  const [grants] = useState(() => new SignedReadUrlCache());
   useEffect(() => {
     if (!root.current || !config?.isPrivate || !config.isEnabled) return;
     return bindRichTextImages(
       root.current,
-      new DisplaySources(config, readImages(runtime)),
+      new DisplaySources(config, readImages(runtime, grants)),
     );
-  }, [config, runtime]);
+  }, [config, runtime, grants]);
   return (
     <div ref={root} style={{ display: "contents" }}>
       {children}
