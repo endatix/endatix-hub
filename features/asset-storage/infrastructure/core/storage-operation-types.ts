@@ -26,6 +26,13 @@ export interface BulkReadUrlsOptions extends Omit<FileOptions, "fileName"> {
 }
 
 /** Presigned upload URL plus headers and object key for client-side `fetch` PUT. */
+/** A signed read query for one object, the moment the provider signed it to expire, and its nominal lifetime. */
+export interface ReadTokenQuery {
+  query: string;
+  expiresOn: Date;
+  expiresInSeconds: number;
+}
+
 export interface UploadUrlDescriptor {
   url: string;
   headers: Record<string, string>;

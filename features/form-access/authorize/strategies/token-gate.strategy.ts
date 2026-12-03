@@ -1,4 +1,5 @@
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
+import { optionalSubmissionAbsence } from "@/lib/endatix-api/submissions/optional-submission-absence";
 import { Result } from "@/lib/result";
 import {
   hasTokenPermission,
@@ -6,12 +7,21 @@ import {
   TokenPermission,
 } from "@/lib/utils";
 import { formAccessForbidden } from "../../http/form-access-result";
-import type {
-  FormStorageAccess,
-  FormStorageGateInput,
-  FormStorageTokenType,
+import {
+  optionalPartialCookie,
+  type FormStorageAccess,
+  type FormStorageGateInput,
+  type FormStorageTokenType,
 } from "../../types";
 import type { FormStorageGateRunContext } from "./gate-context";
+import { withActiveDefinition } from "./load-active-definition";
+
+/** The optional partial cookie names no submission; the runner decides what reads it falls back to. */
+export const partialSubmissionMissing = Symbol("partialSubmissionMissing");
+
+export type TokenGateOutcome =
+  | Result<FormStorageAccess>
+  | typeof partialSubmissionMissing;
 
 function resolveTokenType(
   token: string,
@@ -41,10 +51,18 @@ function assertGateSubmissionMatches(
   return null;
 }
 
-/** Submission or access token (body or cookie). */
+function mayChangeAccessTokenFiles(token: string, isComplete: boolean | undefined) {
+  return hasTokenPermission(token, TokenPermission.Write) ||
+    (hasTokenPermission(token, TokenPermission.Submit) && isComplete === false);
+}
+
+/**
+ * Submission or access token (body or cookie). Returns {@link partialSubmissionMissing}
+ * when an optional partial cookie names no submission.
+ */
 export async function tokenGateStrategy(
   context: FormStorageGateRunContext,
-): Promise<Result<FormStorageAccess>> {
+): Promise<TokenGateOutcome> {
   const { gate } = context;
   const token = gate.token!;
   const tokenType = resolveTokenType(token, gate.tokenType);
@@ -69,13 +87,10 @@ export async function tokenGateStrategy(
       return mismatch;
     }
 
-    const isIncompleteSubmission = submissionResult.data.isComplete === false;
-    const canEdit = hasTokenPermission(token, TokenPermission.Write);
-    const canSubmitIncomplete =
-      hasTokenPermission(token, TokenPermission.Submit) && isIncompleteSubmission;
-    const canMutateFiles = canEdit || canSubmitIncomplete;
+    const canMutateFiles = mayChangeAccessTokenFiles(token, submissionResult.data.isComplete);
 
     return Result.success({
+      definitionJson: submissionResult.data.formDefinition?.jsonData ?? null,
       formId: gate.formId,
       submissionId,
       isPublicForm: false,
@@ -90,6 +105,9 @@ export async function tokenGateStrategy(
     token,
   );
   if (ApiResult.isError(submissionResult)) {
+    if (gate[optionalPartialCookie] && optionalSubmissionAbsence(submissionResult) === "missing") {
+      return partialSubmissionMissing;
+    }
     return formAccessForbidden("Form access denied");
   }
 
@@ -99,12 +117,12 @@ export async function tokenGateStrategy(
     return mismatch;
   }
 
-  return Result.success({
+  return Result.success(await withActiveDefinition(context, {
     formId: gate.formId,
     submissionId,
     isPublicForm: false,
     canViewFiles: true,
     canUploadFiles: true,
     canDeleteFiles: true,
-  });
+  }));
 }

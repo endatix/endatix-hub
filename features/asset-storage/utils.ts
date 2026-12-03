@@ -138,6 +138,17 @@ function parseStorageObjectUrl(
   }
 }
 
+/** Canonical content references use the configured origin and the exact provider object path. */
+function canonicalContentImage(
+  source: string,
+  config: ClientStorageConfig,
+): string | null {
+  const object = parseStorageObjectUrl(source, config);
+  if (object?.containerType !== "CONTENT") return null;
+  const canonical = `${getStorageContainerUrl(object.containerName, config)}/${object.blobName}`;
+  return source === canonical ? canonical : null;
+}
+
 /**
  * Resolves the container information for a given URL.
  * @param url - The URL to resolve
@@ -281,6 +292,7 @@ function extractStorageUrls(
 }
 
 export {
+  canonicalContentImage,
   enhanceUrlWithToken,
   escapeRegex,
   extractStorageUrls,

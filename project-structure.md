@@ -598,6 +598,7 @@ Shared SurveyJS + Creator **types/vocab** only — no behavior, no choice helper
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `lib/survey-js/creator/tabs.ts`    | Creator tab ids — `ENDATIX_CREATOR_TAB` (built-ins + Hub plugin tabs) and `canonicalizeCreatorTabId` |
 | `lib/survey-js/creator/tab-url.ts` | `?tab=` slug ↔ tab id (`design` → `designer`; Design omits the param)                                |
+| `lib/survey-js/value-properties.ts` | `SURVEY_VALUE_PROPERTY_NAMES` — definition properties that hold answers or a remote catalog, not authored text |
 
 Vocab only here. Creator tab/JSON behavior: `lib/survey-features/survey-design/` (`ui/use-creator-tab-url.ts`, `ui/use-creator-json.ts`, `use-cases/`). Do not re-declare vendor types (`Question`, `SurveyCreatorModel`). Rules: `AGENTS.md` (SurveyJS domain).
 

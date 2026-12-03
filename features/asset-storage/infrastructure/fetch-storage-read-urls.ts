@@ -1,6 +1,7 @@
 import {
   buildHubStorageReadUrlsBody,
   buildPublicStorageReadUrlsBody,
+  type StorageReadPurpose,
 } from "./storage-read-request";
 import { pickStorageReadEndpoint } from "./storage-api-policy";
 import type { StorageReadRuntime } from "./storage-read-runtime";
@@ -11,10 +12,15 @@ export type {
   StorageReadRuntime,
 } from "./storage-read-runtime";
 
-const BUILD_READ_URLS_BODY = {
-  public: buildPublicStorageReadUrlsBody,
-  hub: buildHubStorageReadUrlsBody,
-} as const;
+function readRequestBody(
+  urls: string[],
+  runtime: StorageReadRuntime,
+  purpose?: StorageReadPurpose,
+) {
+  return runtime.policyName === "public"
+    ? buildPublicStorageReadUrlsBody(urls, runtime, purpose)
+    : buildHubStorageReadUrlsBody(urls, runtime);
+}
 
 export {
   pickStorageReadEndpoint,
@@ -24,16 +30,16 @@ export {
 export async function fetchStorageReadUrls(
   urls: string[],
   runtime: StorageReadRuntime | null,
+  purpose?: StorageReadPurpose,
 ): Promise<ReadUrlsResponse | null> {
   if (runtime === null) {
     return null;
   }
 
-  const endpoint = pickStorageReadEndpoint(runtime.policyName);
-  const body = BUILD_READ_URLS_BODY[runtime.policyName](urls, runtime);
+  const body = readRequestBody(urls, runtime, purpose);
 
   try {
-    const res = await fetch(endpoint, {
+    const res = await fetch(pickStorageReadEndpoint(runtime.policyName), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
