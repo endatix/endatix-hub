@@ -62,7 +62,7 @@ class DisplaySources {
   restore(root: Element) {
     for (const image of root.querySelectorAll("img")) {
       const projected = this.projections.get(image);
-      if (projected && projected.display === image.getAttribute("src")) image.src = projected.source;
+      if (projected?.display === image.getAttribute("src")) image.src = projected.source;
       this.projections.delete(image);
     }
   }
