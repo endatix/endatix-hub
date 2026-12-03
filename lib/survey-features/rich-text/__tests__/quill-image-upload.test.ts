@@ -114,6 +114,39 @@ it("keeps the text and the other images when a pasted data image is malformed", 
   stop();
 });
 
+it("hands Quill clipboard HTML without script or event handlers and still matches Word and Outlook images", async () => {
+  // Arrange
+  const editor = setupEditor();
+  const word = new File(["word"], "image001.png", { type: "image/png" });
+  const outlook = new File(["outlook"], "image002.png", { type: "image/png" });
+  const store = vi.fn(async (file: File) => `https://storage.test/${await file.text()}.png`);
+  const convert = vi.spyOn(editor.clipboard, "convert");
+  const stop = bindImageTransfers(editor, store, () => {});
+  const html = '<p><b>Before</b><img src="x" onerror="window.__pasteRan = 1">'
+    + '<script>window.__pasteRan = 2</script>'
+    + '<img src="file:///C:/Users/a/AppData/Local/Temp/msohtmlclip1/01/clip_image001.png">'
+    + '<a href="javascript:window.__pasteRan = 3">link</a>'
+    + '<img src="cid:image002.png@01DA0000.00000000">After</p>';
+
+  // Act
+  paste(editor, html, [word, outlook]);
+
+  // Assert
+  await vi.waitFor(() => expect(store).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(editor.getText()).toContain("Before"));
+  const handed = convert.mock.calls.map(([content]) => content?.html ?? "").join("");
+  expect(handed).not.toMatch(/<script|onerror|javascript:/i);
+  const images = Array.from(editor.root.querySelectorAll("img"));
+  expect(images.map(img => img.getAttribute("src"))).toEqual([
+    "x", "https://storage.test/word.png", "https://storage.test/outlook.png",
+  ]);
+  expect(images.some(img => img.hasAttribute("onerror"))).toBe(false);
+  expect(editor.getText()).toBe("Left BeforelinkAfterRight\n");
+  expect((window as { __pasteRan?: number }).__pasteRan).toBeUndefined();
+  convert.mockRestore();
+  stop();
+});
+
 function paste(editor: Quill, html: string, files: File[]) {
   const event = new Event("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "clipboardData", {

@@ -2,6 +2,7 @@ import type Quill from "quill";
 import type { StoreImage } from "./image-upload-context";
 
 import { toast } from "sonner";
+import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 import { clipboardImageFiles, ClipboardImageError } from "./clipboard-image-files";
 
 export const DROPPED_IMAGES_MESSAGE =
@@ -22,9 +23,9 @@ export function pastedImageContent(
   clipboard: DataTransfer,
   store: StoreImage,
 ) {
-  const html = clipboard.getData("text/html");
+  const html = htmlSanitizer.sanitize(clipboard.getData("text/html"), htmlSanitizer.presets.clipboard);
   if (!html) return;
-  // An inert document, as Quill's own clipboard parses it: no script runs and no image loads.
+  // Sanitized, then parsed as an inert document: no script runs and no image loads.
   const pasted = new DOMParser().parseFromString(html, "text/html").body;
   const images = Array.from(pasted.querySelectorAll<HTMLImageElement>("img[src]"))
     .filter(image => /^(data:image\/|cid:|blob:|file:)/i.test(image.src));
