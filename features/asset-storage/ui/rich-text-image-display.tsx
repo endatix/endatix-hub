@@ -14,20 +14,15 @@ import {
 import { canonicalContentImage } from "../utils";
 import { useAssetStorage } from "./asset-storage.context";
 import { useStorageReadRuntime } from "./use-storage-read-runtime";
+import {
+  RICH_TEXT_DISPLAY_SELECTOR,
+  RICH_TEXT_EDITING_SELECTOR,
+} from "@/lib/survey-features/rich-text/rich-text-surfaces";
 
-/** String viewers, HTML questions, and the raw-HTML completed, completed-before and loading pages. */
-const richText = [
-  ".sv-string-viewer",
-  ".sv-string-editor--html",
-  ".sd-html",
-  ".sd-completedpage",
-  ".sd-completed-before-page",
-  ".sd-body--loading",
-].join(", ");
 type ReadImage = (src: string) => Promise<string | null>;
 
 function isDisplayImage(image: HTMLImageElement) {
-  return image.closest(richText) && !image.closest(".ql-editor, [contenteditable=true]:focus");
+  return image.closest(RICH_TEXT_DISPLAY_SELECTOR) && !image.closest(RICH_TEXT_EDITING_SELECTOR);
 }
 
 /** Grants are keyed by runtime, so another form, submission or token never reuses one. */

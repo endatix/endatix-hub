@@ -1,16 +1,5 @@
 import sanitize from "sanitize-html";
-
-const nonAuthoredKeys = new Set([
-  "value",
-  "defaultValue",
-  "correctAnswer",
-  "defaultRowValue",
-  "defaultPanelValue",
-  "valueTrue",
-  "valueFalse",
-  "setValue",
-  "choicesByUrl",
-]);
+import { SURVEY_VALUE_PROPERTY_NAMES } from "@/lib/survey-js";
 
 function collectHtml(value: string, sources: Set<string>) {
   if (!/<img\b/i.test(value)) return;
@@ -30,7 +19,7 @@ function collectAuthored(value: unknown, sources: Set<string>) {
   if (Array.isArray(value)) return value.forEach((item) => collectAuthored(item, sources));
   if (!value || typeof value !== "object") return;
   for (const [key, child] of Object.entries(value)) {
-    if (!nonAuthoredKeys.has(key)) collectAuthored(child, sources);
+    if (!SURVEY_VALUE_PROPERTY_NAMES.has(key)) collectAuthored(child, sources);
   }
 }
 
