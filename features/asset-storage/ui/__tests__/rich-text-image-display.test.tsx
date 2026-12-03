@@ -157,18 +157,19 @@ it("keeps a live grant across Designer state updates", async () => {
   expect(fetchRead).toHaveBeenCalledTimes(1);
 });
 
-it("reuses a live grant when a string viewer is recreated", async () => {
-  // Arrange
-  const granted = grantFor(60_000);
-  const viewer = (key: string) => (
-    <span key={key} className="sv-string-viewer">
-      <StoredImage alt="Logo" src={src} />
-    </span>
-  );
-  const { getByRole, rerender } = renderDisplay(viewer("first"));
-  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(granted));
+const viewer = (key: string) => (
+  <span key={key} className="sv-string-viewer">
+    <StoredImage alt="Logo" src={src} />
+  </span>
+);
 
-  // Act
+async function renderViewerShowing(granted: string) {
+  const view = renderDisplay(viewer("first"));
+  await waitFor(() => expect(view.getByRole("img").getAttribute("src")).toBe(granted));
+  return view;
+}
+
+function recreateViewer(rerender: (ui: ReactNode) => void) {
   rerender(
     <FormRuntimeProvider initialState={{ formId: "1" }}>
       <AssetStorageClientProvider config={config}>
@@ -176,6 +177,15 @@ it("reuses a live grant when a string viewer is recreated", async () => {
       </AssetStorageClientProvider>
     </FormRuntimeProvider>,
   );
+}
+
+it("reuses a live grant when a string viewer is recreated", async () => {
+  // Arrange
+  const granted = grantFor(60_000);
+  const { getByRole, rerender } = await renderViewerShowing(granted);
+
+  // Act
+  recreateViewer(rerender);
 
   // Assert
   await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(granted));
@@ -184,23 +194,10 @@ it("reuses a live grant when a string viewer is recreated", async () => {
 
 it("asks for a fresh grant when a string viewer is recreated after the grant expired", async () => {
   // Arrange
-  const granted = grantFor(-1_000);
-  const viewer = (key: string) => (
-    <span key={key} className="sv-string-viewer">
-      <StoredImage alt="Logo" src={src} />
-    </span>
-  );
-  const { getByRole, rerender } = renderDisplay(viewer("first"));
-  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(granted));
+  const { rerender } = await renderViewerShowing(grantFor(-1_000));
 
   // Act
-  rerender(
-    <FormRuntimeProvider initialState={{ formId: "1" }}>
-      <AssetStorageClientProvider config={config}>
-        <RichTextImageDisplay>{viewer("second")}</RichTextImageDisplay>
-      </AssetStorageClientProvider>
-    </FormRuntimeProvider>,
-  );
+  recreateViewer(rerender);
 
   // Assert
   await waitFor(() => expect(fetchRead).toHaveBeenCalledTimes(2));
