@@ -22,6 +22,7 @@ import {
   validateBulkReadUrlsOptions,
 } from "../shared/bulk-read-validation";
 import { isListableStorageObject } from "../shared/list-blob-filter";
+import { collectReadQueries } from "../shared/collect-read-queries";
 import {
   assertDeleteBlobInputs,
   assertGenerateUploadUrlInputs,
@@ -187,16 +188,9 @@ export class S3StorageProvider implements IStorageProvider {
     );
 
     try {
-      const readTokens: Record<string, string> = {};
-
-      for (const resourceName of resourceNames!) {
-        const token = await this.generateReadTokenQuery(
-          containerName,
-          resourceName,
-          expiresInMinutes,
-        );
-        readTokens[resourceName] = token.query;
-      }
+      const readTokens = await collectReadQueries(resourceNames!, (name) =>
+        this.generateReadTokenQuery(containerName, name, expiresInMinutes),
+      );
 
       return Result.success({
         readTokens,

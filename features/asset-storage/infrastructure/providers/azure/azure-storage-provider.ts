@@ -12,9 +12,11 @@ import { buildStorageObjectKey } from "../shared/storage-object-key";
 import { buildUserFileFolderPath } from "../../storage-utils";
 import {
   computeReadTokenExpiry,
+  type ReadTokenExpiry,
   validateBulkReadUrlsOptions,
 } from "../shared/bulk-read-validation";
 import { isListableStorageObject } from "../shared/list-blob-filter";
+import { collectReadQueries } from "../shared/collect-read-queries";
 import {
   assertDeleteBlobInputs,
   assertGenerateUploadUrlInputs,
@@ -120,15 +122,9 @@ export class AzureBlobStorageProvider implements IStorageProvider {
     );
 
     try {
-      const readTokens: Record<string, string> = {};
-      for (const resourceName of resourceNames!) {
-        const token = await this.generateReadTokenQuery(
-          containerName,
-          resourceName,
-          expiresInMinutes,
-        );
-        readTokens[resourceName] = token.query;
-      }
+      const readTokens = await collectReadQueries(resourceNames!, (name) =>
+        this.generateReadTokenQuery(containerName, name, expiresInMinutes),
+      );
 
       return Result.success({
         readTokens,
@@ -158,18 +154,11 @@ export class AzureBlobStorageProvider implements IStorageProvider {
       config.accountName,
       config.accountKey,
     );
-    const { now, expiresOn } = computeReadTokenExpiry(
+    const expiry = computeReadTokenExpiry(
       expiresInMinutes,
       config.sasReadExpiryMinutes,
     );
-    const query = generateBlobReadToken(
-      containerName,
-      objectKey,
-      credential,
-      now,
-      expiresOn,
-    );
-    return { query, expiresOn };
+    return generateBlobReadToken(containerName, objectKey, credential, expiry);
   }
 
   /**
@@ -321,26 +310,25 @@ export class AzureBlobStorageProvider implements IStorageProvider {
  * @param containerName - The name of the container.
  * @param blobName - The key of the object.
  * @param credential - The credential for the Azure storage.
- * @param startsOn - The start time of the token.
- * @param expiresOn - The expiration time of the token.
- * @returns The read token.
+ * @param expiry - When the token starts and expires.
+ * @returns The read token query and its expiry.
  */
 function generateBlobReadToken(
   containerName: string,
   blobName: string,
   credential: StorageSharedKeyCredential,
-  startsOn: Date,
-  expiresOn: Date,
-): string {
-  return generateBlobSASQueryParameters(
+  { now, expiresOn }: ReadTokenExpiry,
+): ReadTokenQuery {
+  const query = generateBlobSASQueryParameters(
     {
       containerName,
       blobName,
       permissions: READ_ONLY_PERMISSIONS,
-      startsOn,
+      startsOn: now,
       expiresOn,
       protocol: SASProtocol.Https,
     },
     credential,
   ).toString();
+  return { query, expiresOn };
 }
