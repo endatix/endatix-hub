@@ -5,8 +5,7 @@ import { getClientStorageConfig } from "@/features/asset-storage/storage-runtime
 import {
   mapGateResultToResponse,
   parsePublicReadUrlsBody,
-  resolveAuthoredImageGate,
-  resolvePublicStorageGate,
+  resolvePublicReadGate,
 } from "@/features/form-access/server";
 import { resolvePublicReadUrls } from "@/features/asset-storage/use-cases/resolve-read-urls/resolve-read-urls";
 
@@ -32,8 +31,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const session = await auth();
-  const resolveGate = parsed.value.richTextImages ? resolveAuthoredImageGate : resolvePublicStorageGate;
-  const gateResult = await resolveGate(parsed.value.gate, session);
+  const gateResult = await resolvePublicReadGate(parsed.value, session);
   if (Result.isError(gateResult)) {
     return mapGateResultToResponse(gateResult)!;
   }
