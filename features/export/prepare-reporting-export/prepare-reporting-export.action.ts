@@ -17,13 +17,18 @@ import {
   type Success,
 } from "@/lib/result";
 import { toResult } from "@/lib/result/map-api-result-to-result";
-import { backfillReportingSubmissions } from "../backfill-reporting-submissions.server";
+import {
+  backfillReportingSubmissions,
+  type BackfillRunSummary,
+} from "../backfill-reporting-submissions.server";
 import {
   previousSchema,
   recordPrepareFailure,
   incompleteBackfill,
+  type FailedRows,
   type PrepareStep,
 } from "./prepare-failure.server";
+import { rebuildEveryScope } from "./rebuild-every-scope.server";
 
 export type PrepareReportingExportOptions = {
   fullRecompile?: boolean;
@@ -31,10 +36,11 @@ export type PrepareReportingExportOptions = {
 
 export type PrepareReportingExportResult =
   | Success<PrepareReportingExportSummary>
-  | (ResultError & {
-      step?: PrepareStep | "refused";
-      previousSchema?: ReturnType<typeof previousSchema>;
-    });
+  | (ResultError &
+      FailedRows & {
+        step?: PrepareStep | "refused";
+        previousSchema?: ReturnType<typeof previousSchema>;
+      });
 
 type CheckPermission = Awaited<
   ReturnType<typeof authorization>
@@ -65,7 +71,18 @@ async function refuseFullRecompile(
   );
 }
 
-/** Compiles the form's export schema and backfills its submissions; a full recompile (replace and force) needs `forms.edit`. */
+/** An ordinary prepare backfills what is missing; a full recompile force-reprocesses both completion scopes. */
+async function backfill(
+  api: EndatixApi,
+  formId: string,
+  fullRecompile: boolean,
+): Promise<Result<{ summary: BackfillRunSummary; report?: string }>> {
+  if (fullRecompile) return rebuildEveryScope(api, formId);
+  const run = await backfillReportingSubmissions(api, formId, { force: false });
+  return Result.isError(run) ? run : Result.success({ summary: run.value });
+}
+
+/** Compiles the form's export schema and backfills its submissions; a full recompile (replace, then force on completed and incomplete) needs `forms.edit`. */
 export async function prepareReportingExportAction(
   formId: string,
   options: PrepareReportingExportOptions = {},
@@ -102,16 +119,15 @@ export async function prepareReportingExportAction(
     };
   }
 
-  const backfill = await backfillReportingSubmissions(api, formId, {
-    force: fullRecompile,
-  });
-  if (Result.isError(backfill)) {
-    return recordPrepareFailure(formId, "backfill", backfill);
+  const run = await backfill(api, formId, fullRecompile);
+  if (Result.isError(run)) {
+    return recordPrepareFailure(formId, "backfill", run);
   }
 
-  const failure = incompleteBackfill(backfill.value);
+  const { summary, report } = run.value;
+  const failure = incompleteBackfill(summary, report);
   if (failure) return recordPrepareFailure(formId, "backfill", failure);
-  const { batches, processed, skipped, failed } = backfill.value;
+  const { batches, processed, skipped, failed } = summary;
 
   return Result.success({
     formDefinitionId: compileResult.value.formDefinitionId,
