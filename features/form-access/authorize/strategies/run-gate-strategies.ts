@@ -4,13 +4,18 @@ import type { FormStorageAccess, FormStorageGateInput } from "../../types";
 import { anonymousPublicFormStrategy } from "./anonymous-public-form.strategy";
 import type { FormStorageGateRunContext } from "./gate-context";
 import { formPolicyStrategy } from "./form-policy.strategy";
-import { tokenGateStrategy } from "./token-gate.strategy";
+import {
+  partialSubmissionMissing,
+  tokenGateStrategy,
+} from "./token-gate.strategy";
 
 export type { FormStorageGateRunContext } from "./gate-context";
 
 /**
  * Runs gate strategies in h415 order (fail closed):
- * token → form policy (signed-in, success only) → anonymous public definition → forbidden.
+ * - with a token: the token strategy. When an optional partial cookie names no submission,
+ *   form policy must allow file view, then the anonymous public definition grants a read-only result.
+ * - without one: form policy (signed-in, success only) → anonymous public definition → forbidden.
  */
 export async function runFormStorageGateStrategies(
   gate: FormStorageGateInput,
@@ -22,7 +27,7 @@ export async function runFormStorageGateStrategies(
   };
 
   if (gate.token) {
-    return tokenGateStrategy(context);
+    return runTokenGate(context);
   }
 
   if (options.hubAccessToken) {
@@ -38,4 +43,31 @@ export async function runFormStorageGateStrategies(
   }
 
   return formAccessForbidden("Form access denied");
+}
+
+async function runTokenGate(
+  context: FormStorageGateRunContext,
+): Promise<Result<FormStorageAccess>> {
+  const tokenResult = await tokenGateStrategy(context);
+  return tokenResult === partialSubmissionMissing
+    ? authorizeActiveDefinitionRead(context)
+    : tokenResult;
+}
+
+/** Read-only access to the active definition, for a reader whose optional partial cookie is stale. */
+async function authorizeActiveDefinitionRead(
+  context: FormStorageGateRunContext,
+): Promise<Result<FormStorageAccess>> {
+  const policy = await formPolicyStrategy(context);
+  if (Result.isError(policy)) return policy;
+  if (!policy.value.canViewFiles) {
+    return formAccessForbidden("File view is not permitted");
+  }
+  const access = await anonymousPublicFormStrategy(context);
+  if (Result.isError(access)) return access;
+  return Result.success({
+    ...access.value,
+    canUploadFiles: false,
+    canDeleteFiles: false,
+  });
 }
