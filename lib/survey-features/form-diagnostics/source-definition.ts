@@ -101,18 +101,39 @@ export function sourceWithEdits(
   edited: object,
 ): object {
   if (equalDefinition(baseline, edited)) return source;
-  if (record(source) && Array.isArray(source.elements) && !Object.hasOwn(source, "pages")
-    && record(baseline) && Array.isArray(baseline.pages) && record(edited)) {
-    return sourceWithEdits(source, singlePageElements(baseline), singlePageElements(edited));
-  }
+  if (shorthand(source) && record(baseline) && Array.isArray(baseline.pages) && record(edited))
+    return shorthandWithEdits(source, baseline, edited);
   const result = mergeValue(source, baseline, edited);
   return record(result) ? result : ambiguous();
 }
 
+function shorthand(source: object): source is RecordValue {
+  return record(source) && Array.isArray(source.elements) && !Object.hasOwn(source, "pages");
+}
+
+/** Keeps `elements` while the canvas is one default page; expands to `pages` once it is not. */
+function shorthandWithEdits(source: RecordValue, baseline: RecordValue, edited: RecordValue) {
+  const flat = singlePageElements(baseline);
+  if (singleDefaultPage(edited)) return sourceWithEdits(source, flat, singlePageElements(edited));
+  // One page on both sides is the same page, so a rename keeps the source's hidden values.
+  const name = onlyPageName(edited) ?? "page1";
+  const { elements, ...survey } = source;
+  const pages = (baseline.pages as RecordValue[]).map(page => ({ ...page, name }));
+  return sourceWithEdits({ ...survey, pages: [{ name, elements }] }, { ...baseline, pages }, edited);
+}
+
+function onlyPageName({ pages }: RecordValue) {
+  return Array.isArray(pages) && pages.length === 1 && record(pages[0]) ? pages[0].name : undefined;
+}
+
+function singleDefaultPage({ pages }: RecordValue) {
+  if (!Array.isArray(pages) || pages.length !== 1 || !record(pages[0])) return false;
+  const { elements: _elements, name, ...other } = pages[0];
+  return name === "page1" && !Object.keys(other).length;
+}
+
 function singlePageElements(definition: RecordValue) {
+  if (!singleDefaultPage(definition)) return ambiguous();
   const { pages, ...survey } = definition;
-  if (!Array.isArray(pages) || pages.length !== 1 || !record(pages[0])) return ambiguous();
-  const { elements, name, ...other } = pages[0];
-  if (name !== "page1" || Object.keys(other).length) return ambiguous();
-  return { ...survey, elements };
+  return { ...survey, elements: (pages as RecordValue[])[0].elements };
 }

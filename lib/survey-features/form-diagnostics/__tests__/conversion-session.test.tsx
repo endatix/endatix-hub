@@ -217,3 +217,24 @@ it("keeps the authored elements shorthand when editing a question before convers
   // Assert
   expect(prepare(creator).payload).toEqual({ elements: [{ ...original.elements[0], title: "Edited" }], logo: url });
 });
+it.each([
+  ["gains a page", (creator: SurveyCreatorModel) => { creator.survey.addNewPage("page2"); }, ["page1", "page2"]],
+  ["renames page1", (creator: SurveyCreatorModel) => { creator.survey.pages[0].name = "intro"; }, ["intro"]],
+])("saves an elements shorthand definition after conversion when the canvas %s", async (_, edit, pages) => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  const original = { elements: [{ name: "one", type: "text", visible: true }], logo: embedded };
+  creator.JSON = original;
+  bindConversionSource(creator, original);
+  const session = conversionSession(creator)!;
+  await convertImages(session, session.review(), transfer());
+
+  // Act
+  edit(creator);
+  const payload = prepare(creator).payload as { pages: { name: string; elements?: object[] }[]; logo: string };
+
+  // Assert
+  expect(payload.pages.map(page => page.name)).toEqual(pages);
+  expect(payload.pages[0].elements).toEqual(original.elements);
+  expect(payload.logo).toBe(url);
+});
