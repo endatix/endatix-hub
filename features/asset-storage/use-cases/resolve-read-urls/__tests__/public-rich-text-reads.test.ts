@@ -1,14 +1,14 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { Result } from "@/lib/result";
-import { getActiveFormDefinition } from "@/services/api";
+import { TelemetryLogger } from "@/features/telemetry";
 import { authorizeFormStorageAccess } from "@/features/form-access/server";
 import { clientStorageConfig } from "../../../__tests__/test-storage-config";
 import { resolvePublicReadUrls } from "../resolve-read-urls";
 
+const expiresOn = new Date("2026-12-02T10:15:00Z");
 const { sign } = vi.hoisted(() => ({
-  sign: vi.fn(() => Promise.resolve("signature")),
+  sign: vi.fn(),
 }));
-vi.mock("@/services/api", () => ({ getActiveFormDefinition: vi.fn() }));
 vi.mock("@/features/form-access/server", async (original) => ({
   ...(await original<typeof import("@/features/form-access/server")>()),
   authorizeFormStorageAccess: vi.fn(),
@@ -53,6 +53,11 @@ const batch = {
 };
 
 beforeEach(() => {
+  sign.mockResolvedValue({
+    query: "signature",
+    expiresOn,
+    expiresInSeconds: 900,
+  });
   vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
     Result.success({ ...access, definitionJson: jsonData }),
   );
@@ -69,12 +74,19 @@ it("uses only referenced authored images from the gate's snapshot", async () => 
   expect(result).toEqual(
     Result.success({
       resolved: {
-        [inherited]: { url: `${inherited}?signature` },
+        [inherited]: {
+          url: `${inherited}?signature`,
+          expiresOn: "2026-12-02T10:15:00.000Z",
+          expiresInSeconds: 900,
+        },
         [catalogImage]: { error: expect.any(String) },
       },
     }),
   );
-  expect(getActiveFormDefinition).not.toHaveBeenCalled();
+  expect(authorizeFormStorageAccess).toHaveBeenCalledWith(batch.gate, {
+    hubAccessToken: undefined,
+    withDefinition: true,
+  });
   expect(sign).toHaveBeenCalledTimes(1);
 });
 
@@ -88,39 +100,104 @@ it("keeps private images supplied by a native choice catalog on the normal read 
   // Assert
   expect(result).toEqual(
     Result.success({
-      resolved: { [catalogImage]: { url: `${catalogImage}?signature` } },
+      resolved: {
+        [catalogImage]: {
+          url: `${catalogImage}?signature`,
+          expiresOn: "2026-12-02T10:15:00.000Z",
+          expiresInSeconds: 900,
+        },
+      },
     }),
   );
-  expect(getActiveFormDefinition).not.toHaveBeenCalled();
 });
 
-it("loads the active definition once per batch when the gate has no snapshot", async () => {
+it.each([
+  ["selected no definition", undefined, "The gate selected no form definition"],
+  ["could not read the definition", { loadError: new Error("API down") }, "API down"],
+])("fails closed when the gate %s", async (_label, definitionJson, cause) => {
   // Arrange
+  const logError = vi
+    .spyOn(TelemetryLogger, "error")
+    .mockImplementation(() => undefined);
   vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
-    Result.success(access),
+    Result.success({ ...access, definitionJson }),
   );
-  vi.mocked(getActiveFormDefinition).mockResolvedValue({
-    id: "7",
-    formId: access.formId,
-    isActive: true,
-    isDraft: false,
-    createdAt: new Date(0),
-    modifiedAt: new Date(0),
-    jsonData,
-  });
 
   // Act
   const result = await resolvePublicReadUrls({
     ...batch,
+    urls: [inherited],
     richTextImages: true,
   });
 
   // Assert
-  expect(getActiveFormDefinition).toHaveBeenCalledExactlyOnceWith(
-    access.formId,
-    true,
+  expect(result).toEqual(
+    Result.success({
+      resolved: { [inherited]: { error: "Form definition could not be loaded" } },
+    }),
   );
-  expect(Result.isSuccess(result) && result.value.resolved[inherited]).toEqual({
-    url: `${inherited}?signature`,
+  expect(sign).not.toHaveBeenCalled();
+  expect(logError).toHaveBeenCalledExactlyOnceWith(
+    "Failed to load the form definition for rich-text images",
+    expect.objectContaining({ message: cause }),
+    { formId: access.formId },
+    "asset-storage.read-urls",
+  );
+  logError.mockRestore();
+});
+
+it.each([
+  ["malformed JSON", "{not json"],
+  ["JSON that is not an object", "[1, 2]"],
+])("reports a snapshot with %s as a definition load failure", async (_label, definitionJson) => {
+  // Arrange
+  const logError = vi
+    .spyOn(TelemetryLogger, "error")
+    .mockImplementation(() => undefined);
+  vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
+    Result.success({ ...access, definitionJson }),
+  );
+
+  // Act
+  const result = await resolvePublicReadUrls({
+    ...batch,
+    urls: [inherited],
+    richTextImages: true,
   });
+
+  // Assert
+  expect(result).toEqual(
+    Result.success({
+      resolved: { [inherited]: { error: "Form definition could not be loaded" } },
+    }),
+  );
+  expect(sign).not.toHaveBeenCalled();
+  expect(logError).toHaveBeenCalledExactlyOnceWith(
+    "Failed to load the form definition for rich-text images",
+    expect.any(Error),
+    { formId: access.formId },
+    "asset-storage.read-urls",
+  );
+  logError.mockRestore();
+});
+
+it("treats an empty snapshot as a definition with no images", async () => {
+  // Arrange
+  vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
+    Result.success({ ...access, definitionJson: "" }),
+  );
+
+  // Act
+  const result = await resolvePublicReadUrls({
+    ...batch,
+    urls: [inherited],
+    richTextImages: true,
+  });
+
+  // Assert
+  expect(result).toEqual(
+    Result.success({
+      resolved: { [inherited]: { error: "Image is not in the form definition" } },
+    }),
+  );
 });

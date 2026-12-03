@@ -1,5 +1,8 @@
 import type { StorageReadRuntime } from "../../infrastructure/fetch-storage-read-urls";
-import type { ReadUrlsResponse } from "../../use-cases/resolve-read-urls/resolve-read-urls";
+import type {
+  ReadUrlResolvedEntry,
+  ReadUrlsResponse,
+} from "../../use-cases/resolve-read-urls/resolve-read-urls";
 
 /** Matches Hub gate limit in form-access/parse/parse-read-urls-body.ts */
 export const MAX_READ_URL_BATCH_SIZE = 50;
@@ -19,11 +22,34 @@ export interface PrivateReadUrlBatchQueueDeps {
   onBatchResolved: (entries: Record<string, string>) => void;
 }
 
+/**
+ * A resolved read URL. A signed grant carries `expiresOn` (ISO 8601) and `expiresInSeconds`,
+ * the lifetime the provider signed it with; an unsigned URL carries neither.
+ */
+export interface ReadUrlGrant {
+  url: string;
+  expiresOn?: string;
+  expiresInSeconds?: number;
+}
+
 interface BucketState {
   runtime: StorageReadRuntime | null;
   pending: Set<string>;
-  resolversByUrl: Map<string, (value: string | null) => void>;
-  promiseByUrl: Map<string, Promise<string | null>>;
+  resolversByUrl: Map<string, (value: ReadUrlGrant | null) => void>;
+  promiseByUrl: Map<string, Promise<ReadUrlGrant | null>>;
+}
+
+function toGrant(entry: ReadUrlResolvedEntry | undefined): ReadUrlGrant | null {
+  if (entry === undefined || !("url" in entry) || entry.url.length === 0) {
+    return null;
+  }
+  return "expiresOn" in entry
+    ? {
+        url: entry.url,
+        expiresOn: entry.expiresOn,
+        expiresInSeconds: entry.expiresInSeconds,
+      }
+    : { url: entry.url };
 }
 
 export function runtimeBucketKey(runtime: StorageReadRuntime | null): string {
@@ -67,8 +93,19 @@ export class PrivateReadUrlBatchQueue {
     urls: string[],
     runtime: StorageReadRuntime | null,
   ): Promise<Map<string, string | null>> {
+    const grants = await this.enqueueGrants(urls, runtime);
+    return new Map(
+      [...grants].map(([url, grant]) => [url, grant?.url ?? null] as const),
+    );
+  }
+
+  /** Like {@link enqueue}, but keeps each grant's expiry for callers that cache by it. */
+  async enqueueGrants(
+    urls: string[],
+    runtime: StorageReadRuntime | null,
+  ): Promise<Map<string, ReadUrlGrant | null>> {
     const unique = [...new Set(urls.filter((u) => u.length > 0))];
-    const results = new Map<string, Promise<string | null>>();
+    const results = new Map<string, Promise<ReadUrlGrant | null>>();
 
     for (const url of unique) {
       results.set(url, this.resolveOne(url, runtime));
@@ -86,10 +123,10 @@ export class PrivateReadUrlBatchQueue {
   private resolveOne(
     url: string,
     runtime: StorageReadRuntime | null,
-  ): Promise<string | null> {
+  ): Promise<ReadUrlGrant | null> {
     const cached = this.deps.getCache?.()[url];
     if (cached !== undefined && cached.length > 0) {
-      return Promise.resolve(cached);
+      return Promise.resolve({ url: cached });
     }
 
     const bucketKey = runtimeBucketKey(runtime);
@@ -109,7 +146,7 @@ export class PrivateReadUrlBatchQueue {
       return existing;
     }
 
-    const promise = new Promise<string | null>((resolve) => {
+    const promise = new Promise<ReadUrlGrant | null>((resolve) => {
       bucket.resolversByUrl.set(url, resolve);
     });
     bucket.promiseByUrl.set(url, promise);
@@ -204,20 +241,16 @@ export class PrivateReadUrlBatchQueue {
     const entries: Record<string, string> = {};
 
     for (const url of batch) {
-      const entry = data?.resolved[url];
-      const presigned =
-        entry !== undefined && "url" in entry && entry.url.length > 0
-          ? entry.url
-          : null;
+      const grant = toGrant(data?.resolved[url]);
 
       const resolve = bucket.resolversByUrl.get(url);
       bucket.resolversByUrl.delete(url);
       bucket.promiseByUrl.delete(url);
 
-      if (presigned !== null) {
-        entries[url] = presigned;
+      if (grant !== null) {
+        entries[url] = grant.url;
       }
-      resolve?.(presigned);
+      resolve?.(grant);
     }
 
     if (Object.keys(entries).length > 0) {

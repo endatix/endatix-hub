@@ -14,8 +14,14 @@ import {
   type FormStorageTokenType,
 } from "../../types";
 import type { FormStorageGateRunContext } from "./gate-context";
-import { formPolicyStrategy } from "./form-policy.strategy";
-import { anonymousPublicFormStrategy } from "./anonymous-public-form.strategy";
+import { withActiveDefinition } from "./load-active-definition";
+
+/** The optional partial cookie names no submission; the runner decides what reads it falls back to. */
+export const partialSubmissionMissing = Symbol("partialSubmissionMissing");
+
+export type TokenGateOutcome =
+  | Result<FormStorageAccess>
+  | typeof partialSubmissionMissing;
 
 function resolveTokenType(
   token: string,
@@ -50,19 +56,13 @@ function mayChangeAccessTokenFiles(token: string, isComplete: boolean | undefine
     (hasTokenPermission(token, TokenPermission.Submit) && isComplete === false);
 }
 
-async function authorizeActiveDefinitionRead(context: FormStorageGateRunContext) {
-  const policy = await formPolicyStrategy(context);
-  if (Result.isError(policy)) return policy;
-  if (!policy.value.canViewFiles) return formAccessForbidden<FormStorageAccess>("File view is not permitted");
-  const access = await anonymousPublicFormStrategy(context);
-  if (Result.isError(access)) return access;
-  return Result.success({ ...access.value, canUploadFiles: false, canDeleteFiles: false });
-}
-
-/** Submission or access token (body or cookie). */
+/**
+ * Submission or access token (body or cookie). Returns {@link partialSubmissionMissing}
+ * when an optional partial cookie names no submission.
+ */
 export async function tokenGateStrategy(
   context: FormStorageGateRunContext,
-): Promise<Result<FormStorageAccess>> {
+): Promise<TokenGateOutcome> {
   const { gate } = context;
   const token = gate.token!;
   const tokenType = resolveTokenType(token, gate.tokenType);
@@ -106,7 +106,7 @@ export async function tokenGateStrategy(
   );
   if (ApiResult.isError(submissionResult)) {
     if (gate[optionalPartialCookie] && optionalSubmissionAbsence(submissionResult) === "missing") {
-      return authorizeActiveDefinitionRead(context);
+      return partialSubmissionMissing;
     }
     return formAccessForbidden("Form access denied");
   }
@@ -117,12 +117,12 @@ export async function tokenGateStrategy(
     return mismatch;
   }
 
-  return Result.success({
+  return Result.success(await withActiveDefinition(context, {
     formId: gate.formId,
     submissionId,
     isPublicForm: false,
     canViewFiles: true,
     canUploadFiles: true,
     canDeleteFiles: true,
-  });
+  }));
 }
