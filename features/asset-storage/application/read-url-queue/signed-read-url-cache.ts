@@ -1,41 +1,19 @@
 /** A grant is renewed once less than this share of its lifetime is left, so a page never shows an expired one. */
 export const SIGNED_URL_REFRESH_SHARE = 0.25;
 
-/** `20261202T100000Z` (SigV4 basic format) to epoch ms. */
-function parseAmzDate(value: string | null): number {
-  const parts = value?.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
-  if (!parts) return Number.NaN;
-  const [, year, month, day, hour, minute, second] = parts;
-  return Date.parse(`${year}-${month}-${day}T${hour}:${minute}:${second}Z`);
+/** Time from receipt to the grant's expiry, or null when it carries no usable expiry. */
+function lifetimeFromReceipt(
+  expiresOn: string | undefined,
+  receivedAt: number,
+): number | null {
+  const lifetime = Date.parse(expiresOn ?? "") - receivedAt;
+  return Number.isFinite(lifetime) && lifetime > 0 ? lifetime : null;
 }
 
-/** The shorter of the lifetime counted from receipt and from the signing date: skew never extends it, an older grant keeps its age. */
-function s3LifetimeMs(params: URLSearchParams, now: number): number | null {
-  const seconds = params.get("X-Amz-Expires");
-  if (!seconds) return null;
-  const lifetime = Number(seconds) * 1000;
-  return Math.min(
-    lifetime,
-    parseAmzDate(params.get("X-Amz-Date")) + lifetime - now,
-  );
-}
-
-function sasLifetimeMs(params: URLSearchParams, now: number): number | null {
-  const expiry = params.get("se");
-  return expiry ? Date.parse(expiry) - now : null;
-}
-
-/** Time left on a signed read URL, or null when it carries no usable expiry. */
-function signedUrlLifetimeMs(url: string, now: number): number | null {
-  if (!URL.canParse(url)) return null;
-  const params = new URL(url).searchParams;
-  const lifetime = s3LifetimeMs(params, now) ?? sasLifetimeMs(params, now);
-  return lifetime !== null && Number.isFinite(lifetime) && lifetime > 0
-    ? lifetime
-    : null;
-}
-
-/** Signed read URLs by caller key, each kept until {@link SIGNED_URL_REFRESH_SHARE} of its lifetime is left. */
+/**
+ * Signed read URLs by caller key, each kept until {@link SIGNED_URL_REFRESH_SHARE} of its lifetime is left.
+ * The expiry comes from the read-urls response; the lifetime is counted from receipt, so an older grant keeps its age.
+ */
 export class SignedReadUrlCache {
   private readonly entries = new Map<
     string,
@@ -51,9 +29,10 @@ export class SignedReadUrlCache {
     return undefined;
   }
 
-  set(key: string, url: string): void {
+  /** Caches a grant whose `expiresOn` (ISO 8601) is still ahead; an unsigned URL (no expiry) is never cached. */
+  set(key: string, url: string, expiresOn: string | undefined): void {
     const now = this.now();
-    const lifetime = signedUrlLifetimeMs(url, now);
+    const lifetime = lifetimeFromReceipt(expiresOn, now);
     if (lifetime === null) return;
     this.entries.set(key, {
       url,

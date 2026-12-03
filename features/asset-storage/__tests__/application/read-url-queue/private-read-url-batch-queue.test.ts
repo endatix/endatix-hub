@@ -111,6 +111,34 @@ describe("PrivateReadUrlBatchQueue", () => {
     expect(result.get(raw)).toBe(cache[raw]);
   });
 
+  it("resolves grants with the expiry the response carries", async () => {
+    // Arrange
+    const signed = "http://localhost:9000/content-vault/f/1/signed.png";
+    const unsigned = "http://localhost:9000/content-vault/f/1/unsigned.png";
+    const expiresOn = "2026-12-02T10:15:00.000Z";
+    fetchBatch.mockResolvedValue({
+      resolved: {
+        [signed]: { url: `${signed}?sig=1`, expiresOn },
+        [unsigned]: { url: unsigned },
+      },
+    });
+
+    // Act
+    const pending = queue.enqueueGrants([signed, unsigned], runtime);
+    await flushDebounce();
+    const grants = await pending;
+
+    // Assert
+    expect(Object.fromEntries(grants)).toEqual({
+      [signed]: { url: `${signed}?sig=1`, expiresOn },
+      [unsigned]: { url: unsigned },
+    });
+    expect(cache).toEqual({
+      [signed]: `${signed}?sig=1`,
+      [unsigned]: unsigned,
+    });
+  });
+
   it("flushes immediately when pending reaches batch size limit", async () => {
     const urls = Array.from(
       { length: 50 },

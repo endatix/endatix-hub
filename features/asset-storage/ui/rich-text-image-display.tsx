@@ -44,9 +44,9 @@ function readImages(
     const key = `${runtimeBucketKey(scope)}\n${src}`;
     const cached = grants.get(key);
     if (cached) return cached;
-    const signed = (await queue.enqueue([src], scope)).get(src) ?? null;
-    if (signed) grants.set(key, signed);
-    return signed;
+    const grant = (await queue.enqueueGrants([src], scope)).get(src) ?? null;
+    if (grant) grants.set(key, grant.url, grant.expiresOn);
+    return grant?.url ?? null;
   };
 }
 
