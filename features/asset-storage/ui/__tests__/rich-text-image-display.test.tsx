@@ -118,13 +118,23 @@ it.each(["sd-completedpage", "sd-completed-before-page", "sd-body--loading"])(
   },
 );
 
-function s3SignedNow() {
-  const amzDate = new Date().toISOString().replaceAll(/[-:]|\.\d+/g, "");
-  const s3Signed = `${src}?X-Amz-Date=${amzDate}&X-Amz-Expires=60&X-Amz-Signature=abc`;
-  fetchRead.mockImplementation(() =>
-    Promise.resolve(Response.json({ resolved: { [src]: { url: s3Signed } } })),
+it("shows a private image in an image settings thumbnail outside rich text", async () => {
+  // Arrange & Act
+  const { getByRole } = renderDisplay(
+    <div role="dialog">{createElement("img", { alt: "Harbor", src, "data-image-thumbnail": "" })}</div>,
   );
-  return s3Signed;
+
+  // Assert
+  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(signed));
+});
+
+function grantFor(lifetimeMs: number) {
+  const granted = `${src}?grant=live`;
+  const expiresOn = new Date(Date.now() + lifetimeMs).toISOString();
+  fetchRead.mockImplementation(() =>
+    Promise.resolve(Response.json({ resolved: { [src]: { url: granted, expiresOn, expiresInSeconds: lifetimeMs / 1_000 } } })),
+  );
+  return granted;
 }
 
 function RenameForm() {
@@ -134,7 +144,7 @@ function RenameForm() {
 
 it("keeps a live grant across Designer state updates", async () => {
   // Arrange
-  const s3Signed = s3SignedNow();
+  const granted = grantFor(60_000);
   const { getByRole } = render(
     <DesignerRuntimeProvider initialState={{ formId: "1" }}>
       <AssetStorageClientProvider config={config}>
@@ -146,29 +156,30 @@ it("keeps a live grant across Designer state updates", async () => {
     </DesignerRuntimeProvider>,
   );
   const image = getByRole("img");
-  await waitFor(() => expect(image.getAttribute("src")).toBe(s3Signed));
+  await waitFor(() => expect(image.getAttribute("src")).toBe(granted));
 
   // Act
   fireEvent.click(getByRole("button"));
   await nextTask();
 
   // Assert
-  expect(image.getAttribute("src")).toBe(s3Signed);
+  expect(image.getAttribute("src")).toBe(granted);
   expect(fetchRead).toHaveBeenCalledTimes(1);
 });
 
-it("reuses a live grant when a string viewer is recreated", async () => {
-  // Arrange
-  const s3Signed = s3SignedNow();
-  const viewer = (key: string) => (
-    <span key={key} className="sv-string-viewer">
-      <StoredImage alt="Logo" src={src} />
-    </span>
-  );
-  const { getByRole, rerender } = renderDisplay(viewer("first"));
-  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(s3Signed));
+const viewer = (key: string) => (
+  <span key={key} className="sv-string-viewer">
+    <StoredImage alt="Logo" src={src} />
+  </span>
+);
 
-  // Act
+async function renderViewerShowing(granted: string) {
+  const view = renderDisplay(viewer("first"));
+  await waitFor(() => expect(view.getByRole("img").getAttribute("src")).toBe(granted));
+  return view;
+}
+
+function recreateViewer(rerender: (ui: ReactNode) => void) {
   rerender(
     <FormRuntimeProvider initialState={{ formId: "1" }}>
       <AssetStorageClientProvider config={config}>
@@ -176,10 +187,30 @@ it("reuses a live grant when a string viewer is recreated", async () => {
       </AssetStorageClientProvider>
     </FormRuntimeProvider>,
   );
+}
+
+it("reuses a live grant when a string viewer is recreated", async () => {
+  // Arrange
+  const granted = grantFor(60_000);
+  const { getByRole, rerender } = await renderViewerShowing(granted);
+
+  // Act
+  recreateViewer(rerender);
 
   // Assert
-  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(s3Signed));
+  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(granted));
   expect(fetchRead).toHaveBeenCalledTimes(1);
+});
+
+it("asks for a fresh grant when a string viewer is recreated after the grant expired", async () => {
+  // Arrange
+  const { rerender } = await renderViewerShowing(grantFor(-1_000));
+
+  // Act
+  recreateViewer(rerender);
+
+  // Assert
+  await waitFor(() => expect(fetchRead).toHaveBeenCalledTimes(2));
 });
 
 function renderQuillEditor() {
