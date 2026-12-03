@@ -122,7 +122,7 @@ function grantFor(lifetimeMs: number) {
   const granted = `${src}?grant=live`;
   const expiresOn = new Date(Date.now() + lifetimeMs).toISOString();
   fetchRead.mockImplementation(() =>
-    Promise.resolve(Response.json({ resolved: { [src]: { url: granted, expiresOn } } })),
+    Promise.resolve(Response.json({ resolved: { [src]: { url: granted, expiresOn, expiresInSeconds: lifetimeMs / 1_000 } } })),
   );
   return granted;
 }

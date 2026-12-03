@@ -1,12 +1,19 @@
+import type { ReadUrlGrant } from "./private-read-url-batch-queue";
+
 /** A grant is renewed once less than this share of its lifetime is left, so a page never shows an expired one. */
 export const SIGNED_URL_REFRESH_SHARE = 0.25;
 
-/** Time from receipt to the grant's expiry, or null when it carries no usable expiry. */
+/**
+ * Time from receipt to the grant's expiry, capped at the lifetime the provider signed it with,
+ * so a server clock running ahead never extends it. Null when either is missing or not positive.
+ */
 function lifetimeFromReceipt(
-  expiresOn: string | undefined,
+  { expiresOn, expiresInSeconds }: ReadUrlGrant,
   receivedAt: number,
 ): number | null {
-  const lifetime = Date.parse(expiresOn ?? "") - receivedAt;
+  const untilExpiry = Date.parse(expiresOn ?? "") - receivedAt;
+  const signed = (expiresInSeconds ?? Number.NaN) * 1_000;
+  const lifetime = Math.min(untilExpiry, signed);
   return Number.isFinite(lifetime) && lifetime > 0 ? lifetime : null;
 }
 
@@ -30,12 +37,12 @@ export class SignedReadUrlCache {
   }
 
   /** Caches a grant whose `expiresOn` (ISO 8601) is still ahead; an unsigned URL (no expiry) is never cached. */
-  set(key: string, url: string, expiresOn: string | undefined): void {
+  set(key: string, grant: ReadUrlGrant): void {
     const now = this.now();
-    const lifetime = lifetimeFromReceipt(expiresOn, now);
+    const lifetime = lifetimeFromReceipt(grant, now);
     if (lifetime === null) return;
     this.entries.set(key, {
-      url,
+      url: grant.url,
       freshUntil: now + lifetime * (1 - SIGNED_URL_REFRESH_SHARE),
     });
   }

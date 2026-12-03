@@ -22,10 +22,14 @@ export interface PrivateReadUrlBatchQueueDeps {
   onBatchResolved: (entries: Record<string, string>) => void;
 }
 
-/** A resolved read URL; `expiresOn` (ISO 8601) is present only on a signed grant. */
+/**
+ * A resolved read URL. A signed grant carries `expiresOn` (ISO 8601) and `expiresInSeconds`,
+ * the lifetime the provider signed it with; an unsigned URL carries neither.
+ */
 export interface ReadUrlGrant {
   url: string;
   expiresOn?: string;
+  expiresInSeconds?: number;
 }
 
 interface BucketState {
@@ -40,7 +44,11 @@ function toGrant(entry: ReadUrlResolvedEntry | undefined): ReadUrlGrant | null {
     return null;
   }
   return "expiresOn" in entry
-    ? { url: entry.url, expiresOn: entry.expiresOn }
+    ? {
+        url: entry.url,
+        expiresOn: entry.expiresOn,
+        expiresInSeconds: entry.expiresInSeconds,
+      }
     : { url: entry.url };
 }
 

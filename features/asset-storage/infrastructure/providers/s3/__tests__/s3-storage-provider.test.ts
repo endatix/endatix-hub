@@ -201,11 +201,12 @@ describe("S3StorageProvider", () => {
     const provider = new S3StorageProvider();
 
     // Act
-    const { query, expiresOn } = await provider.generateReadTokenQuery(
-      "user-files",
-      "forms/form-1/a.png",
-      30,
-    );
+    const { query, expiresOn, expiresInSeconds } =
+      await provider.generateReadTokenQuery(
+        "user-files",
+        "forms/form-1/a.png",
+        30,
+      );
     vi.useRealTimers();
 
     // Assert
@@ -213,6 +214,7 @@ describe("S3StorageProvider", () => {
     expect(params.get("X-Amz-Date")).toBe("20261202T100000Z");
     expect(params.get("X-Amz-Expires")).toBe("1800");
     expect(expiresOn).toEqual(new Date("2026-12-02T10:30:00Z"));
+    expect(expiresInSeconds).toBe(1800);
   });
 
   it("returns an empty list when no objects match the submission prefix", async () => {

@@ -84,7 +84,7 @@ beforeEach(() => {
       jsonData: JSON.stringify({ title: `<img src="${src}">` }),
     }),
   );
-  sign.mockResolvedValue({ query: "grant", expiresOn: new Date(expiresOn) });
+  sign.mockResolvedValue({ query: "grant", expiresOn: new Date(expiresOn), expiresInSeconds: 900 });
 });
 
 it("reads the active definition under the signed-in form policy without the resume cookie", async () => {
@@ -94,7 +94,7 @@ it("reads the active definition under the signed-in form policy without the resu
   // Assert
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({
-    resolved: { [src]: { url: `${src}?grant`, expiresOn } },
+    resolved: { [src]: { url: `${src}?grant`, expiresOn, expiresInSeconds: 900 } },
   });
   expect(partial).not.toHaveBeenCalled();
   expect(policy).toHaveBeenCalledOnce();
@@ -144,7 +144,7 @@ it("reads an anonymous active public definition only after file-view permission"
   const response = await request();
   // Assert
   expect(await response.json()).toEqual({
-    resolved: { [src]: { url: `${src}?grant`, expiresOn } },
+    resolved: { [src]: { url: `${src}?grant`, expiresOn, expiresInSeconds: 900 } },
   });
   expect(policy).toHaveBeenCalledOnce();
   expect(publicDefinition).toHaveBeenCalledExactlyOnceWith(
@@ -284,7 +284,7 @@ describe("signed-in reader with a stale cookie", () => {
       // Assert
       expect(normal.status).toBe(200);
       expect(authored.status).toBe(200);
-      const granted = { resolved: { [src]: { url: `${src}?grant`, expiresOn } } };
+      const granted = { resolved: { [src]: { url: `${src}?grant`, expiresOn, expiresInSeconds: 900 } } };
       expect(await normal.json()).toEqual(granted);
       expect(await authored.json()).toEqual(granted);
       expect(partial).not.toHaveBeenCalled();

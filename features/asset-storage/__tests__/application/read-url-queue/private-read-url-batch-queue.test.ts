@@ -118,7 +118,7 @@ describe("PrivateReadUrlBatchQueue", () => {
     const expiresOn = "2026-12-02T10:15:00.000Z";
     fetchBatch.mockResolvedValue({
       resolved: {
-        [signed]: { url: `${signed}?sig=1`, expiresOn },
+        [signed]: { url: `${signed}?sig=1`, expiresOn, expiresInSeconds: 900 },
         [unsigned]: { url: unsigned },
       },
     });
@@ -130,7 +130,7 @@ describe("PrivateReadUrlBatchQueue", () => {
 
     // Assert
     expect(Object.fromEntries(grants)).toEqual({
-      [signed]: { url: `${signed}?sig=1`, expiresOn },
+      [signed]: { url: `${signed}?sig=1`, expiresOn, expiresInSeconds: 900 },
       [unsigned]: { url: unsigned },
     });
     expect(cache).toEqual({

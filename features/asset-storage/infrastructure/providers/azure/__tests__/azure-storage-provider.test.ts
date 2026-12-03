@@ -20,13 +20,11 @@ it("returns the expiry its read query is signed for", async () => {
   const provider = new AzureBlobStorageProvider();
 
   // Act
-  const { query, expiresOn } = await provider.generateReadTokenQuery(
-    "content",
-    "f/1/a.png",
-    30,
-  );
+  const { query, expiresOn, expiresInSeconds } =
+    await provider.generateReadTokenQuery("content", "f/1/a.png", 30);
 
   // Assert
   expect(new URLSearchParams(query).get("se")).toBe("2026-12-02T10:30:00Z");
   expect(expiresOn).toEqual(new Date("2026-12-02T10:30:00Z"));
+  expect(expiresInSeconds).toBe(1800);
 });

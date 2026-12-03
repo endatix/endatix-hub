@@ -45,7 +45,7 @@ function readImages(
     const cached = grants.get(key);
     if (cached) return cached;
     const grant = (await queue.enqueueGrants([src], scope)).get(src) ?? null;
-    if (grant) grants.set(key, grant.url, grant.expiresOn);
+    if (grant) grants.set(key, grant);
     return grant?.url ?? null;
   };
 }

@@ -317,7 +317,7 @@ function generateBlobReadToken(
   containerName: string,
   blobName: string,
   credential: StorageSharedKeyCredential,
-  { now, expiresOn }: ReadTokenExpiry,
+  { now, expiresOn, expiresInSeconds }: ReadTokenExpiry,
 ): ReadTokenQuery {
   const query = generateBlobSASQueryParameters(
     {
@@ -330,5 +330,5 @@ function generateBlobReadToken(
     },
     credential,
   ).toString();
-  return { query, expiresOn };
+  return { query, expiresOn, expiresInSeconds };
 }

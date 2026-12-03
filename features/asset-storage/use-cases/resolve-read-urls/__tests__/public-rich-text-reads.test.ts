@@ -54,7 +54,11 @@ const batch = {
 };
 
 beforeEach(() => {
-  sign.mockResolvedValue({ query: "signature", expiresOn });
+  sign.mockResolvedValue({
+    query: "signature",
+    expiresOn,
+    expiresInSeconds: 900,
+  });
   vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
     Result.success({ ...access, definitionJson: jsonData }),
   );
@@ -74,6 +78,7 @@ it("uses only referenced authored images from the gate's snapshot", async () => 
         [inherited]: {
           url: `${inherited}?signature`,
           expiresOn: "2026-12-02T10:15:00.000Z",
+          expiresInSeconds: 900,
         },
         [catalogImage]: { error: expect.any(String) },
       },
@@ -97,6 +102,7 @@ it("keeps private images supplied by a native choice catalog on the normal read 
         [catalogImage]: {
           url: `${catalogImage}?signature`,
           expiresOn: "2026-12-02T10:15:00.000Z",
+          expiresInSeconds: 900,
         },
       },
     }),
@@ -133,5 +139,6 @@ it("loads the active definition once per batch when the gate has no snapshot", a
   expect(Result.isSuccess(result) && result.value.resolved[inherited]).toEqual({
     url: `${inherited}?signature`,
     expiresOn: "2026-12-02T10:15:00.000Z",
+    expiresInSeconds: 900,
   });
 });

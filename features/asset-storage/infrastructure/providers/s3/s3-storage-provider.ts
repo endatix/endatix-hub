@@ -224,6 +224,7 @@ export class S3StorageProvider implements IStorageProvider {
     return {
       query: new URL(url).search.replace(/^\?/, ""),
       expiresOn: new Date(now.valueOf() + expiresInSec * 1_000),
+      expiresInSeconds: expiresInSec,
     };
   }
 
