@@ -68,6 +68,42 @@ describe("useCreatorJson", () => {
     expect(creator.survey.title).not.toBe("Edited during Save");
     creator.dispose();
   });
+  it("keeps undo history when an unconverted Save echoes back under a new definition id", () => {
+    // Arrange
+    const creator = new SurveyCreatorModel();
+    const { rerender } = renderHook(({ source, id }: { source: object; id: string }) => useCreatorJson(creator, source, id),
+      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] }, id: "1" } });
+    creator.survey.title = "Saved edit";
+    const saved = conversionSession(creator)!.prepare(creator.JSON);
+
+    // Act
+    rerender({ source: structuredClone(saved.payload), id: "2" });
+
+    // Assert
+    expect(creator.undoRedoManager.canUndo()).toBe(true);
+    creator.dispose();
+  });
+  it("keeps an edit made while an unconverted Save is in flight", () => {
+    // Arrange
+    const creator = new SurveyCreatorModel();
+    const { rerender } = renderHook(({ source, id }: { source: object; id: string }) => useCreatorJson(creator, source, id),
+      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] }, id: "1" } });
+    creator.survey.title = "Saved edit";
+    const session = conversionSession(creator)!;
+    const saved = session.prepare(creator.JSON);
+    creator.survey.description = "Edited during Save";
+
+    // Act
+    rerender({ source: saved.payload, id: "2" });
+
+    // Assert
+    expect(creator.survey.description).toBe("Edited during Save");
+    expect(conversionSession(creator)).toBe(session);
+    expect(session.review().source).toEqual({ ...saved.payload, description: "Edited during Save" });
+    rerender({ source: { pages: [{ name: "page1", elements: [{ type: "text", name: "other" }] }] }, id: "3" });
+    expect(creator.survey.getQuestionByName("other")).toBeTruthy();
+    creator.dispose();
+  });
   it("does not overwrite live edits when the same snapshot is refetched", () => {
     // Arrange
     const creator = createCreator();

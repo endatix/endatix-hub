@@ -26,6 +26,8 @@ interface EditorText {
 
 interface SaveEcho {
   payload: object;
+  projection: object;
+  generation: number;
   echoed: boolean;
 }
 
@@ -160,32 +162,36 @@ export class ConversionSession {
     );
     if (!echo) return false;
     echo.echoed = true;
+    if (echo.generation === 0 && this.generation === 0) this.moveSource(echo);
     return true;
   }
 
-  prepare(projection: object, buffer?: EditorText) {
-    const converted = this.generation > 0;
-    let payload = projection;
-    if (converted) {
-      if (this.ambiguousBuffer || (!buffer && this.creator.activeTab === JSON_EDITOR_PLUGIN_NAME))
-        throw new Error(REVIEW_AGAIN);
-      payload = buffer ? this.sourceWithBuffer(buffer) : sourceWithEdits(this.source, this.baseline, projection);
-      this.submitted = { payload, echoed: false };
-    }
-    const request = { generation: this.generation, submitted: this.submitted, payload, projection };
-    return {
-      payload,
-      acknowledge: () => this.acknowledge(request),
-    };
-  }
-
-  private acknowledge(request: { generation: number; submitted?: SaveEcho; payload: object; projection: object }) {
-    if (sessions.get(this.creator) !== this || request.generation !== this.generation) return false;
-    if (this.submitted !== request.submitted) return false;
-    this.lastSaved = request.submitted;
+  private moveSource(request: SaveEcho) {
     this.source = request.payload;
     this.baseline = request.projection;
-    const unchanged = !request.submitted || this.creator.activeTab === JSON_EDITOR_PLUGIN_NAME ||
+  }
+
+  /** Records every Save, so its revalidated echo never reloads the Creator. */
+  prepare(projection: object, buffer?: EditorText) {
+    const payload = this.generation > 0 ? this.convertedPayload(projection, buffer) : projection;
+    const request: SaveEcho = { payload, projection, generation: this.generation, echoed: false };
+    this.submitted = request;
+    return { payload, acknowledge: () => this.acknowledge(request) };
+  }
+
+  private convertedPayload(projection: object, buffer?: EditorText) {
+    if (this.ambiguousBuffer || (!buffer && this.creator.activeTab === JSON_EDITOR_PLUGIN_NAME))
+      throw new Error(REVIEW_AGAIN);
+    return buffer ? this.sourceWithBuffer(buffer) : sourceWithEdits(this.source, this.baseline, projection);
+  }
+
+  private acknowledge(request: SaveEcho) {
+    if (sessions.get(this.creator) !== this || request.generation !== this.generation) return false;
+    const converted = request.generation > 0;
+    if (converted && this.submitted !== request) return false;
+    this.lastSaved = request;
+    this.moveSource(request);
+    const unchanged = !converted || this.creator.activeTab === JSON_EDITOR_PLUGIN_NAME ||
       equalDefinition(this.creator.JSON, request.projection);
     if (unchanged) {
       this.undoPoint = undefined;
@@ -193,7 +199,6 @@ export class ConversionSession {
     }
     return unchanged;
   }
-
 }
 
 export function bindConversionSource(
