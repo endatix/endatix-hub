@@ -14,12 +14,12 @@ import { appendStorageReadQuery } from "@/features/asset-storage/infrastructure/
 import { getActiveStorageProvider } from "@/features/asset-storage/storage-runtime";
 import type { IStorageProvider } from "@/features/asset-storage/infrastructure/core/storage-provider.interface";
 import {
+  canonicalContentImage,
   parseStorageObjectUrl,
   type ParsedStorageObjectUrl,
 } from "@/features/asset-storage/utils";
 import type { ClientStorageConfig } from "@endatix/storage-core";
 import { collectRichTextImageSources } from "./rich-text-image-sources";
-import { canonicalContentImage } from "../view-protected-files/canonical-content-image";
 import { getActiveFormDefinition } from "@/services/api";
 import { TelemetryLogger } from "@/features/telemetry";
 

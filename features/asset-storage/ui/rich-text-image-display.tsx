@@ -11,7 +11,7 @@ import {
   fetchStorageReadUrls,
   type StorageReadRuntime,
 } from "../infrastructure/fetch-storage-read-urls";
-import { canonicalContentImage } from "../use-cases/view-protected-files/canonical-content-image";
+import { canonicalContentImage } from "../utils";
 import { useAssetStorage } from "./asset-storage.context";
 import { useStorageReadRuntime } from "./use-storage-read-runtime";
 
