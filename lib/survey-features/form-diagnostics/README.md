@@ -1,6 +1,6 @@
 # Form diagnostics
 
-The Diagnostics tab in the form designer. It reads the definition on the
+The Diagnostics tab in the form and template designers. It reads the definition on the
 canvas and lists what is worth reviewing. It does not certify performance or
 security.
 
@@ -52,4 +52,5 @@ next review. Undo works only while the conversion is the latest edit.
 - `form-diagnostics/image-review-view.ts` and `ui/`: the review card's state and
   rendering.
 
-`survey-design` and `json-editor` do not import from `form-diagnostics`.
+Production code in `survey-design` and `json-editor` does not import from
+`form-diagnostics`. Two of their tests do, to set up a conversion.
