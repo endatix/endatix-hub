@@ -24,9 +24,9 @@ export function pastedImageContent(
 ) {
   const html = clipboard.getData("text/html");
   if (!html) return;
-  const template = document.createElement("template");
-  template.innerHTML = html;
-  const images = Array.from(template.content.querySelectorAll<HTMLImageElement>("img[src]"))
+  // An inert document, as Quill's own clipboard parses it: no script runs and no image loads.
+  const pasted = new DOMParser().parseFromString(html, "text/html").body;
+  const images = Array.from(pasted.querySelectorAll<HTMLImageElement>("img[src]"))
     .filter(image => /^(data:image\/|cid:|blob:|file:)/i.test(image.src));
   if (!images.length) return;
   const attachments = Array.from(clipboard.files).filter(file => file.type.startsWith("image/"));
@@ -34,7 +34,7 @@ export function pastedImageContent(
   const upload = uploadImages(images, attachments, { store, accepts: file => acceptsImage(editor, file) });
   return async (signal: AbortSignal) => {
     await upload(signal);
-    return editor.clipboard.convert({ html: template.innerHTML }, formats);
+    return editor.clipboard.convert({ html: pasted.innerHTML }, formats);
   };
 }
 
