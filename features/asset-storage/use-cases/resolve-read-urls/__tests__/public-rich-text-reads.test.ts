@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { Result } from "@/lib/result";
 import { getActiveFormDefinition } from "@/services/api";
+import { TelemetryLogger } from "@/features/telemetry";
 import { authorizeFormStorageAccess } from "@/features/form-access/server";
 import { clientStorageConfig } from "../../../__tests__/test-storage-config";
 import { resolvePublicReadUrls } from "../resolve-read-urls";
@@ -141,4 +142,60 @@ it("loads the active definition once per batch when the gate has no snapshot", a
     expiresOn: "2026-12-02T10:15:00.000Z",
     expiresInSeconds: 900,
   });
+});
+
+it.each([
+  ["malformed JSON", "{not json"],
+  ["JSON that is not an object", "[1, 2]"],
+])("reports a snapshot with %s as a definition load failure", async (_label, definitionJson) => {
+  // Arrange
+  const logError = vi
+    .spyOn(TelemetryLogger, "error")
+    .mockImplementation(() => undefined);
+  vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
+    Result.success({ ...access, definitionJson }),
+  );
+
+  // Act
+  const result = await resolvePublicReadUrls({
+    ...batch,
+    urls: [inherited],
+    richTextImages: true,
+  });
+
+  // Assert
+  expect(result).toEqual(
+    Result.success({
+      resolved: { [inherited]: { error: "Form definition could not be loaded" } },
+    }),
+  );
+  expect(sign).not.toHaveBeenCalled();
+  expect(logError).toHaveBeenCalledExactlyOnceWith(
+    "Failed to load the form definition for rich-text images",
+    expect.any(Error),
+    { formId: access.formId },
+    "asset-storage.read-urls",
+  );
+  logError.mockRestore();
+});
+
+it("treats an empty snapshot as a definition with no images", async () => {
+  // Arrange
+  vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
+    Result.success({ ...access, definitionJson: "" }),
+  );
+
+  // Act
+  const result = await resolvePublicReadUrls({
+    ...batch,
+    urls: [inherited],
+    richTextImages: true,
+  });
+
+  // Assert
+  expect(result).toEqual(
+    Result.success({
+      resolved: { [inherited]: { error: "Image is not in the form definition" } },
+    }),
+  );
 });

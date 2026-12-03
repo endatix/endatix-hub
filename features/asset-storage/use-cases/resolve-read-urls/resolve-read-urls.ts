@@ -21,6 +21,7 @@ import {
 import type { ClientStorageConfig } from "@endatix/storage-core";
 import { collectRichTextImageSources } from "./rich-text-image-sources";
 import { getActiveFormDefinition } from "@/services/api";
+import { parseSurveyJson } from "@/lib/survey-js";
 import { TelemetryLogger } from "@/features/telemetry";
 
 /** A provider-signed read URL, when its grant expires (ISO 8601), and the lifetime it was signed with. */
@@ -130,15 +131,25 @@ function assertReferencedImage(
     : "Image is not in the form definition";
 }
 
+type DefinitionAccess = Pick<FormStorageAccess, "formId" | "definitionJson">;
+
+/** The gate's definition snapshot, or the active one; `null` when it is empty. Throws when it is not a JSON object. */
+async function loadDefinition(access: DefinitionAccess): Promise<object | null> {
+  const json =
+    access.definitionJson === undefined
+      ? (await getActiveFormDefinition(access.formId, true)).jsonData
+      : access.definitionJson;
+  if (!json) return null;
+  const definition = parseSurveyJson(json);
+  if (definition === null) throw new Error("Form definition is not a JSON object");
+  return definition;
+}
+
 async function loadRichTextSources(
-  access: Pick<FormStorageAccess, "formId" | "definitionJson">,
+  access: DefinitionAccess,
 ): Promise<DefinitionSources> {
   try {
-    const json =
-      access.definitionJson === undefined
-        ? (await getActiveFormDefinition(access.formId, true)).jsonData
-        : access.definitionJson;
-    return collectRichTextImageSources(json ? JSON.parse(json) : null);
+    return collectRichTextImageSources(await loadDefinition(access));
   } catch (error) {
     TelemetryLogger.error(
       "Failed to load the form definition for rich-text images",
