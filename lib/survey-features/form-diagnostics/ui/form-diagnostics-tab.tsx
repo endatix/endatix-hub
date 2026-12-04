@@ -99,7 +99,7 @@ function useDiagnosticsOverview(model: FormDiagnosticsPlugin) {
   const { session, images, remaining } = overview;
   const findings = useAudienceFindings(model);
   const audience = useAudienceCheck(model);
-  const runtime = useOptionalDesignerRuntime()?.stateRef.current;
+  const runtime = useOptionalDesignerRuntime();
   const canCopy = runtime?.canCreateListCopy === true;
   const pages = model.creator.survey?.pages.length ?? 0;
   const manual = manualFindings(model.stats, {remainingBytes:remaining, pages, audience:findings.length});

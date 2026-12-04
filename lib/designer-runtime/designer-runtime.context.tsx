@@ -38,8 +38,8 @@ export interface DesignerRuntimeState extends DesignerScope {
 /**
  * The context value of the designer runtime.
  */
-export interface DesignerRuntimeContextValue {
-  definitionId?: string;
+export interface DesignerRuntimeContextValue
+  extends Pick<DesignerRuntimeState, "definitionId" | "templateId" | "canConvertImages" | "canCreateListCopy"> {
   stateRef: React.RefObject<DesignerRuntimeState>;
   /** Bumped on each updateState call so consumers can react to ref changes. */
   revision: number;
@@ -78,9 +78,11 @@ export function DesignerRuntimeProvider({
     setRevision((current) => current + 1);
   }, []);
 
+  // Read during render, so they come from props, not the ref.
+  const { definitionId, templateId, canConvertImages, canCreateListCopy } = initialState;
   const contextValue = useMemo(
-    () => ({ stateRef, revision, updateState, definitionId: initialState.definitionId }),
-    [initialState.definitionId, revision, updateState],
+    () => ({ stateRef, revision, updateState, definitionId, templateId, canConvertImages, canCreateListCopy }),
+    [definitionId, templateId, canConvertImages, canCreateListCopy, revision, updateState],
   );
 
   return (

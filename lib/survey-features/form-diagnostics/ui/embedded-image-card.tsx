@@ -52,7 +52,7 @@ function groupedPlacements(review: ImageReview) {
 }
 
 function PlacementList({ review, done, blocked }: Readonly<{ review: ImageReview; done: boolean; blocked: boolean }>) {
-  const template = Boolean(useOptionalDesignerRuntime()?.stateRef.current.templateId);
+  const template = Boolean(useOptionalDesignerRuntime()?.templateId);
   return <>
       <ReviewHeading>{placementHeading(done, blocked)}</ReviewHeading>
       {!done && !blocked && <ReviewDescription template={template} />}
@@ -80,7 +80,7 @@ function reviewButtonLabel(controls: Controls) {
   return controls.stale ? "Review again" : "Review images";
 }
 function ReviewActions({ controls, placements, detailsId }: Readonly<ActionProps>) {
-  const canEdit = useOptionalDesignerRuntime()?.stateRef.current.canConvertImages;
+  const canEdit = useOptionalDesignerRuntime()?.canConvertImages;
   const canConvert = canEdit && !controls.done && controls.enabled && placements > 0;
   return <>
     <Button variant={!controls.expanded && canConvert ? "default" : "outline"} aria-expanded={controls.expanded} aria-controls={detailsId}
@@ -91,7 +91,7 @@ function ReviewActions({ controls, placements, detailsId }: Readonly<ActionProps
 
 function Actions({ controls, placements, session, detailsId }: Readonly<ActionProps & { session: ConversionSession }>) {
   const { hasUnsavedChanges } = useSurveyDesigner();
-  const runtime = useOptionalDesignerRuntime()?.stateRef.current;
+  const runtime = useOptionalDesignerRuntime();
   const unsaved = controls.done && hasUnsavedChanges && Boolean(session.lastConversion);
   return <>
       {unsaved && <Badge variant="warning">Not saved</Badge>}
@@ -128,7 +128,7 @@ function ImageEvidence({ session, controls }: Readonly<{ session: ConversionSess
 }
 
 function useImageEffect(controls: Controls) {
-  const runtime = useOptionalDesignerRuntime()?.stateRef.current;
+  const runtime = useOptionalDesignerRuntime();
   const blocked = !controls.enabled || !runtime?.canConvertImages;
   return { blocked, label: imageEffect(controls, runtime) };
 }
@@ -164,7 +164,7 @@ export function EmbeddedImageCard({ session, controls, lead }: ImageCardProps) {
   );
 }
 
-function imageEffect(controls: Controls, runtime?: {canConvertImages?: boolean; templateId?: string}) {
+function imageEffect(controls: Controls, runtime: {canConvertImages?: boolean; templateId?: string} | null) {
   if (controls.done) return "Conversion applied";
   if (!controls.review?.eligible.length) return "Review by hand";
   if (!controls.enabled) return "Unavailable · storage off";
