@@ -23,13 +23,13 @@ export default async function FormTemplateEditPage({ params }: Params) {
   await requireHubAccess();
 
   const { templateId } = await params;
-  const canConvertImages = (await checkPermission(Permissions.Templates.Edit)).success;
-  let template: FormTemplate | null = null;
-  try {
-    template = await getFormTemplate(templateId);
-  } catch (error) {
-    console.error("Error fetching template:", error);
-  }
+  const [canConvertImages, template] = await Promise.all([
+    checkPermission(Permissions.Templates.Edit).then((result) => result.success),
+    getFormTemplate(templateId).catch((error: unknown): FormTemplate | null => {
+      console.error("Error fetching template:", error);
+      return null;
+    }),
+  ]);
 
   if (!template) {
     return (
