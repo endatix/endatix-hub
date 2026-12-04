@@ -121,30 +121,43 @@ function DraftBody({ edit, target, busy, removing, toggleRemove, files }: Readon
 
 interface EditorShellProps extends Omit<EditorProps, "index"> { PreviewDisplay: ComponentType<{children: ReactNode}> }
 
+/** Returns focus to what opened the dialog, if it is still on the page. */
+function useRestoreFocus() {
+  const [opener] = useState(() => document.activeElement);
+  return (event: Event) => {
+    event.preventDefault();
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({preventScroll:true});
+  };
+}
+
+function Alerts({ messages }: Readonly<{ messages: string[] }>) {
+  return messages.filter(Boolean).map(message => <p key={message} className="text-sm text-destructive" role="alert">{message}</p>);
+}
+
+function Heading({ scope }: Readonly<{ scope: ImageTarget["scope"] }>) {
+  return <DialogHeader>
+    <DialogTitle>{scope === "choice" ? "Choice image settings" : "Image settings"}</DialogTitle>
+    <DialogDescription>Changes show in the field when you apply them.</DialogDescription>
+  </DialogHeader>;
+}
+
 // The whole dialog content is the drop zone, so a file dropped on the header or footer is taken too.
 function DraftEditor({target, close, PreviewDisplay}: Readonly<EditorShellProps>) {
-  const [opener] = useState(() => document.activeElement);
+  const restoreFocus = useRestoreFocus();
   const edit = useImageDraft(target);
   const { apply, busy, error } = useApplyImage({target, index: edit.index, close});
   const [removing, setRemoving] = useState(false);
   const files = useDraftFile(edit, removing, busy);
   return <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-lg" {...files.zone}
-    onOpenAutoFocus={focusApply} onCloseAutoFocus={event => {
-      event.preventDefault();
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({preventScroll:true});
-    }}>
-    <DialogHeader>
-      <DialogTitle>{target.scope === "choice" ? "Choice image settings" : "Image settings"}</DialogTitle>
-      <DialogDescription>Changes show in the field when you apply them.</DialogDescription>
-    </DialogHeader>
+    onOpenAutoFocus={focusApply} onCloseAutoFocus={restoreFocus}>
+    <Heading scope={target.scope} />
     <PreviewDisplay>
       <div className="grid min-h-0 gap-4 overflow-y-auto p-1">
         <DraftBody edit={edit} target={target} busy={busy} removing={removing} toggleRemove={() => setRemoving(!removing)} files={files} />
         {files.picker.input}
-        {[files.refused, edit.problem, error].filter(Boolean).map(message => <p key={message} className="text-sm text-destructive" role="alert">{message}</p>)}
+        <Alerts messages={[files.refused, edit.problem, error]} />
       </div>
-      <ImageActions close={close} busy={busy} enabled={removing || edit.canApply}
-        apply={() => apply(removing ? null : edit.draft, edit.file)} />
+      <ImageActions close={close} busy={busy} enabled={removing || edit.canApply} apply={() => apply(removing ? null : edit.draft, edit.file)} />
     </PreviewDisplay>
     {files.over && <DropOverlay adding={files.adding} />}
   </DialogContent>;

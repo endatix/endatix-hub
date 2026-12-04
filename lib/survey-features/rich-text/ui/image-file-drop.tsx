@@ -45,8 +45,17 @@ export function useFilePicker(choose: (file?: File) => void, adding: boolean) {
 /** "PNG or JPEG": the image types the dialog takes, for messages. */
 export const imageTypeNames = IMAGE_TYPES.map(type => type.replace("image/", "").toUpperCase()).join(" or ");
 
-function carriesFiles(data: DataTransfer) {
-  return Array.from(data.types ?? []).includes("Files") || data.files?.length > 0;
+/** Claims a drag that carries files, so the browser does not open them; other drags pass. */
+function claimFiles(event: DragEvent) {
+  const data = event.dataTransfer;
+  if (!Array.from(data.types ?? []).includes("Files") && !(data.files?.length > 0)) return false;
+  event.preventDefault();
+  return true;
+}
+
+/** The first image of a usable type, else the first file, so a refused one can be explained. */
+function droppedFile(files: FileList) {
+  return Array.from(files).find(f => IMAGE_TYPES.includes(f.type)) ?? files[0];
 }
 
 /**
@@ -58,18 +67,12 @@ export function useDropZone(offer: (file: File) => void, accepting: boolean) {
   return {
     over: over && accepting,
     zone: {
-      onDragOver(event: DragEvent) {
-        if (!carriesFiles(event.dataTransfer)) return;
-        event.preventDefault();
-        setOver(accepting);
-      },
+      onDragOver(event: DragEvent) { if (claimFiles(event)) setOver(accepting); },
       onDragLeave(event: DragEvent) { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); },
       onDrop(event: DragEvent) {
-        if (!carriesFiles(event.dataTransfer)) return;
-        event.preventDefault();
+        if (!claimFiles(event)) return;
         setOver(false);
-        const files = Array.from(event.dataTransfer.files);
-        const dropped = files.find(f => IMAGE_TYPES.includes(f.type)) ?? files[0];
+        const dropped = droppedFile(event.dataTransfer.files);
         if (accepting && dropped) offer(dropped);
       },
     },
