@@ -216,7 +216,51 @@ it("closes formatting when the author clicks page space that takes no focus", ()
 
   // Act
   fireEvent.pointerDown(document.body);
+  fireEvent.click(document.body);
 
   // Assert
   expect(screen.queryByRole("group", { name: "Text formatting" })).toBeNull();
+});
+
+it("keeps formatting open until a press on an outside label completes, so the label does not move under it", () => {
+  // Arrange
+  stubRangeRect();
+  render(<><UploadableQuill editorRef={createRef<ReactQuill>()} /><label>Required</label></>);
+  fireEvent.click(screen.getByRole("button", { name: "Formatting options" }));
+  const label = screen.getByText("Required");
+
+  // Act
+  fireEvent.pointerDown(label);
+  const openDuringPress = screen.queryByRole("group", { name: "Text formatting" });
+  fireEvent.click(label);
+
+  // Assert
+  expect(openDuringPress).not.toBeNull();
+  expect(screen.queryByRole("group", { name: "Text formatting" })).toBeNull();
+});
+
+it("writes nothing when a colour pick returns to the current colour before focus leaves", () => {
+  // Arrange
+  stubRangeRect();
+  const ref = createRef<ReactQuill>();
+  const other = createRef<ReactQuill>();
+  const writes: string[] = [];
+  render(<>
+    <UploadableQuill editorRef={ref} onChange={(html, _, source) => { if (source === "user") writes.push(html); }} />
+    <UploadableQuill editorRef={other} />
+  </>);
+  const editor = ref.current!.getEditor();
+  act(() => editor.insertText(0, "Field notes", "user"));
+  act(() => editor.setSelection(0, 5, "silent"));
+  fireEvent.click(screen.getAllByRole("button", { name: "Formatting options" })[0]);
+  const color = screen.getByLabelText("Text color", { selector: "input" });
+  writes.length = 0;
+
+  // Act
+  fireEvent.input(color, { target: { value: "#00ff00" } });
+  fireEvent.input(color, { target: { value: "#000000" } });
+  act(() => other.current!.getEditor().root.focus());
+
+  // Assert
+  expect(writes).toEqual([]);
 });

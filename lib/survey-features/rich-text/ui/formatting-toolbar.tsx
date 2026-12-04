@@ -54,7 +54,9 @@ type ColorInputProps = {
 function ColorInput({ label, value, commit, commitInPlace }: ColorInputProps) {
   const input = useRef<HTMLInputElement>(null);
   const picked = useEffectEvent(commit);
-  const left = useEffectEvent(commitInPlace);
+  const left = useEffectEvent((color: string) => {
+    if (color !== value) commitInPlace(color);
+  });
   useEffect(() => {
     if (input.current) input.current.value = value;
   }, [value]);

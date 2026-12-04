@@ -64,11 +64,9 @@ function leaveTabToBrowser(event: KeyboardEvent<HTMLDivElement>) {
 
 type Controls = RefObject<HTMLDivElement | null>;
 
-const FOCUSABLE = "button, input, select, textarea, a[href], [contenteditable=true], [tabindex]";
-
 /**
- * While open: Escape returns to the editor, and focus landing on, or a press on, anything outside
- * the controls closes. A blur to nowhere (a native picker, another window, a Safari button press)
+ * While open: Escape returns to the editor, and focus landing on, or a click on, anything outside
+ * the controls closes. Closing on click, not press, keeps the row from collapsing under the pointer. A blur to nowhere (a native picker, another window, a Safari button press)
  * moves focus to no element, so the toolbar stays open.
  */
 function useDismiss(expanded: boolean, close: () => void, { editor, controls }: { editor: Editor | null; controls: Controls }) {
@@ -78,10 +76,6 @@ function useDismiss(expanded: boolean, close: () => void, { editor, controls }: 
     const outside = ({ target }: Event) => {
       if (target instanceof Node && !root.contains(target)) close();
     };
-    // A press on a control is left to its focusin; closing on its pointerdown would shift it away before the click.
-    const pressedSpace = (event: Event) => {
-      if (event.target instanceof Element && !event.target.closest(FOCUSABLE)) outside(event);
-    };
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
@@ -89,11 +83,11 @@ function useDismiss(expanded: boolean, close: () => void, { editor, controls }: 
       editor?.focus({ preventScroll: true });
     };
     document.addEventListener("focusin", outside);
-    document.addEventListener("pointerdown", pressedSpace);
+    document.addEventListener("click", outside);
     root.addEventListener("keydown", escape, true);
     return () => {
       document.removeEventListener("focusin", outside);
-      document.removeEventListener("pointerdown", pressedSpace);
+      document.removeEventListener("click", outside);
       root.removeEventListener("keydown", escape, true);
     };
   }, [expanded, close, editor, controls]);
