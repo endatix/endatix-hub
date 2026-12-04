@@ -35,7 +35,7 @@ export type ImageReviewState = {
 /** The image review state machine: scan, convert, cancel, undo. No React. */
 export class ImageReviewView {
   private request?: AbortController;
-  private notify?: () => void;
+  private readonly listeners = new Set<() => void>();
   private state: ImageReviewState = {
     expanded: false,
     busy: false,
@@ -50,15 +50,16 @@ export class ImageReviewView {
   ) {}
 
   subscribe = (notify: () => void) => {
-    this.notify = notify;
+    const listener = () => notify();
+    this.listeners.add(listener);
     return () => {
-      this.notify = undefined;
+      this.listeners.delete(listener);
     };
   };
   read = () => this.state;
   private update(change: Partial<ImageReviewState>) {
     this.state = { ...this.state, ...change };
-    this.notify?.();
+    this.listeners.forEach((listener) => listener());
   }
   scan = () => {
     try {
