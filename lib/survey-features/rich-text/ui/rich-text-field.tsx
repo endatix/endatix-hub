@@ -8,8 +8,7 @@ import { fieldImageTarget } from "./field-image-target";
 import { FormattingToolbar, keepFocus } from "./formatting-toolbar";
 import { bindImageTransfers, type ImageTransfer } from "./image-transfers";
 import { createFieldEditor } from "./field-editor";
-import { FieldSource } from "./field-source";
-import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
+import { FieldSource, editableHtml } from "./field-source";
 
 interface Props {
   value?: string;
@@ -26,7 +25,7 @@ function useFieldEditor({ value = "", readOnly, onChange }: Props) {
   useLayoutEffect(() => {
     if (!host.current) return;
     const field = createFieldEditor({
-      element: host.current, editable: !readOnly, content: htmlSanitizer.sanitize(source.current.value, htmlSanitizer.presets.editor),
+      element: host.current, editable: !readOnly, content: editableHtml(source.current.value),
       onUpdate: ({ editor, transaction }) => changed(source.current.update(editor, transaction)),
     });
     setEditor(field);
@@ -40,7 +39,7 @@ function useExternalValue(editor: Editor | undefined, source: RefObject<FieldSou
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed || value === source.current.value) return;
     source.current = new FieldSource(value);
-    editor.commands.setContent(htmlSanitizer.sanitize(value, htmlSanitizer.presets.editor), { emitUpdate: false });
+    editor.commands.setContent(editableHtml(value), { emitUpdate: false });
   }, [value, editor, source]);
 }
 

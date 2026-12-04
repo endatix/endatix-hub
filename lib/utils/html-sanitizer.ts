@@ -8,6 +8,7 @@ const ALLOWED_TAGS = [
   "a",
   "p",
   "blockquote",
+  "br",
   "code",
   "del",
   "em",
@@ -232,7 +233,6 @@ const renderedSanitizationOptions: IOptions = {
  */
 const SURVEY_HTML_EXTRA_TAGS = [
   "b",
-  "br",
   "caption",
   "col",
   "colgroup",

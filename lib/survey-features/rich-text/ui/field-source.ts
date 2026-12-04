@@ -6,8 +6,23 @@ import { Parser } from "htmlparser2";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 import { normalizeWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
 
+const EMPTY_PARAGRAPH = "<p></p>";
+const STORED_BLANK_LINE = "<p><br /></p>";
+const LONE_BREAK_PARAGRAPH = /<p>\s*<br\s*\/?>\s*<\/p>/gi;
+
+/**
+ * The stored value for the editor's HTML. A single line unwraps to inline HTML (hub#501). A blank
+ * line is stored as a paragraph holding a line break, as Quill stored it: an empty paragraph has
+ * no height where the survey renders the value.
+ */
 export function normalizeAndSanitize(value: string) {
-  return unwrapSingleParagraph(htmlSanitizer.sanitize(normalizeWhitespace(value)));
+  return unwrapSingleParagraph(htmlSanitizer.sanitize(normalizeWhitespace(value)))
+    .replaceAll(EMPTY_PARAGRAPH, STORED_BLANK_LINE);
+}
+
+/** The editor's HTML for a stored value: a blank line is an empty paragraph, not one holding a line break. */
+export function editableHtml(value: string) {
+  return htmlSanitizer.sanitize(value, htmlSanitizer.presets.editor).replaceAll(LONE_BREAK_PARAGRAPH, EMPTY_PARAGRAPH);
 }
 
 type ImageTag = { start: number; end: number; src?: string };
