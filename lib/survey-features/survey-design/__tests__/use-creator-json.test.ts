@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { useCreatorJson } from "../ui/use-creator-json";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { conversionSession } from "../../form-diagnostics/conversion-session";
+import { definitionSource } from "../definition-source";
 
 type FakeCreator = { JSON: object | null };
 type CreatorJsonProps = { creator: FakeCreator; json: object | null };
@@ -30,7 +31,7 @@ describe("useCreatorJson", () => {
 
     // Assert
     expect(description.default).toBe(map);
-    expect(conversionSession(creator)?.prepare(creator.JSON).payload).toEqual({
+    expect(definitionSource(creator)?.prepare(creator.JSON).payload).toEqual({
       elements: [{ name: "map", type: "text", description: { default: "Updated", fr: "Carte" } }],
     });
     creator.dispose();
@@ -46,17 +47,17 @@ describe("useCreatorJson", () => {
     const logo = "https://storage.example/content/image.png";
     session.uploads.set(review.inventory.files[0].key, logo);
     session.apply(review);
-    const saved = session.prepare(creator.JSON);
+    const saved = definitionSource(creator)!.prepare(creator.JSON);
     expect(saved.acknowledge()).toBe(true);
 
     // Act: the later request fails, then the successful request's readback arrives.
     creator.survey.title = "Keep this edit";
-    session.prepare(creator.JSON);
+    definitionSource(creator)!.prepare(creator.JSON);
     rerender({ source: saved.payload, version: owner === "form" ? "2" : undefined });
 
     // Assert
     expect(creator.survey.title).toBe("Keep this edit");
-    expect(conversionSession(creator)?.prepare(creator.JSON).payload).toEqual({
+    expect(definitionSource(creator)?.prepare(creator.JSON).payload).toEqual({
       ...original, logo, title: "Keep this edit",
     });
     creator.dispose();
@@ -71,7 +72,7 @@ describe("useCreatorJson", () => {
     const review = session.review();
     session.uploads.set(review.inventory.files[0].key, "https://storage.example/content/f/1/a.png");
     session.apply(review);
-    const submitted = session.prepare(creator.JSON);
+    const submitted = definitionSource(creator)!.prepare(creator.JSON);
     creator.survey.title = "Edited during Save";
 
     // Act
@@ -84,6 +85,42 @@ describe("useCreatorJson", () => {
     rerender({ source: submitted.payload, id: "3" });
     expect(conversionSession(creator)).not.toBe(session);
     expect(creator.survey.title).not.toBe("Edited during Save");
+    creator.dispose();
+  });
+  it("keeps undo history when an unconverted Save echoes back under a new definition id", () => {
+    // Arrange
+    const creator = new SurveyCreatorModel();
+    const { rerender } = renderHook(({ source, id }: { source: object; id: string }) => useCreatorJson(creator, source, id),
+      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] } as object, id: "1" } });
+    creator.survey.title = "Saved edit";
+    const saved = definitionSource(creator)!.prepare(creator.JSON);
+
+    // Act
+    rerender({ source: structuredClone(saved.payload), id: "2" });
+
+    // Assert
+    expect(creator.undoRedoManager.canUndo()).toBe(true);
+    creator.dispose();
+  });
+  it("keeps an edit made while an unconverted Save is in flight", () => {
+    // Arrange
+    const creator = new SurveyCreatorModel();
+    const { rerender } = renderHook(({ source, id }: { source: object; id: string }) => useCreatorJson(creator, source, id),
+      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] } as object, id: "1" } });
+    creator.survey.title = "Saved edit";
+    const session = conversionSession(creator)!;
+    const saved = definitionSource(creator)!.prepare(creator.JSON);
+    creator.survey.description = "Edited during Save";
+
+    // Act
+    rerender({ source: saved.payload, id: "2" });
+
+    // Assert
+    expect(creator.survey.description).toBe("Edited during Save");
+    expect(conversionSession(creator)).toBe(session);
+    expect(session.review().source).toEqual({ ...saved.payload, description: "Edited during Save" });
+    rerender({ source: { pages: [{ name: "page1", elements: [{ type: "text", name: "other" }] }] }, id: "3" });
+    expect(creator.survey.getQuestionByName("other")).toBeTruthy();
     creator.dispose();
   });
   it("does not overwrite live edits when the same snapshot is refetched", () => {

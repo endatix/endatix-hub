@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { Editor } from "@tiptap/core";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type SyntheticEvent } from "react";
+import type { ChainedCommands, Editor } from "@tiptap/core";
 import { Bold, Italic, Underline, Strikethrough, ImagePlus, RotateCcw, Palette, Highlighter, RemoveFormatting } from "lucide-react";
 
 const marks = [
@@ -9,7 +9,7 @@ const marks = [
   { name: "strike", label: "Strikethrough", Icon: Strikethrough, keys: ["Shift", "S"] },
 ];
 
-const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 // Tiptap binds these as Mod-…: the tooltip shows them, aria-keyshortcuts announces them.
 function shortcut(keys: string[]) {
@@ -20,12 +20,21 @@ function shortcut(keys: string[]) {
   };
 }
 
+type FormatName = "bold" | "italic" | "underline" | "strike" | "color" | "background" | "clear";
+
 function selectedFormats(editor: Editor): Record<string, string | boolean> {
   return {
-    ...Object.fromEntries(marks.map(({name}) => [name, editor.isActive(name)])),
+    ...Object.fromEntries(marks.map(({ name }) => [name, editor.isActive(name)])),
     color: editor.getAttributes("textStyle").color,
     background: editor.getAttributes("textStyle").backgroundColor,
   };
+}
+
+function format(chain: ChainedCommands, name: FormatName, value: string | boolean) {
+  if (name === "color") return typeof value === "string" ? chain.setColor(value) : chain.unsetColor();
+  if (name === "background") return typeof value === "string" ? chain.setBackgroundColor(value) : chain.unsetBackgroundColor();
+  if (name === "clear") return chain.unsetAllMarks();
+  return chain.toggleMark(name);
 }
 
 function useFormatting(editor: Editor) {
@@ -36,88 +45,111 @@ function useFormatting(editor: Editor) {
     editor.on("transaction", update);
     return () => { editor.off("transaction", update); };
   }, [editor, read]);
-  function apply(name: string, value: string | boolean) {
-    const chain = editor.chain();
-    if (name === "color") (typeof value === "string" ? chain.setColor(value) : chain.unsetColor()).run();
-    else if (name === "background") (typeof value === "string" ? chain.setBackgroundColor(value) : chain.unsetBackgroundColor()).run();
-    else if (name === "clear") chain.unsetAllMarks().run();
-    else chain.toggleMark(name).run();
-    editor.view.focus();
-    setFormats(read());
+  function apply(name: FormatName, value: string | boolean) {
+    format(editor.chain().focus(undefined, { scrollIntoView: false }), name, value).run();
   }
-  return { formats, apply };
+  function applyInPlace(name: FormatName, value: string | boolean) {
+    formatInPlace(editor, name, value);
+  }
+  return { formats, apply, applyInPlace };
+}
+
+/** Formats the editor's selection without taking focus back from wherever it went. */
+function formatInPlace(editor: Editor, name: FormatName, value: string | boolean) {
+  if (editor.isDestroyed || !editor.isEditable || editor.state.selection.empty) return;
+  const away = document.activeElement;
+  format(editor.chain(), name, value).run();
+  if (away instanceof HTMLElement && away !== document.activeElement) away.focus({ preventScroll: true });
 }
 
 type Formatting = ReturnType<typeof useFormatting>;
 
-function MarkButtons({ formats, apply }: Formatting) {
-  return <span role="group" aria-label="Text style">{marks.map(({ name, label, Icon, keys }) => {
+function MarkButtons({ formats, apply }: Readonly<Formatting>) {
+  return <fieldset aria-label="Text style">{marks.map(({ name, label, Icon, keys }) => {
     const { hint, aria } = shortcut(keys);
     return <button key={name} type="button" aria-label={label} title={`${label} (${hint})`} aria-keyshortcuts={aria}
-      aria-pressed={Boolean(formats[name])} onClick={() => apply(name, !formats[name])}><Icon size={16} /></button>;
+      onMouseDown={keepFocus} aria-pressed={Boolean(formats[name])}
+      onClick={() => apply(name as FormatName, !formats[name])}><Icon size={16} /></button>;
   })}
-    <button type="button" aria-label="Clear formatting" title="Clear formatting" onClick={() => apply("clear", true)}>
-      <RemoveFormatting size={16} />
-    </button>
-  </span>;
+    <button type="button" aria-label="Clear formatting" title="Clear formatting" onMouseDown={keepFocus}
+      onClick={() => apply("clear", true)}><RemoveFormatting size={16} /></button>
+  </fieldset>;
 }
 
-function ColorControl({ formats, apply, name }: Formatting & { name: "color" | "background" }) {
+type ColorInputProps = {
+  label: string;
+  value: string;
+  commit: (color: string) => void;
+  commitInPlace: (color: string) => void;
+};
+
+/**
+ * React's onChange on a colour input follows every drag tick (the native `input` event); one pick
+ * should be one write, so commit on the native `change` the picker sends when it closes. A pick still
+ * open when the toolbar closes (focus left for another field) is committed without refocusing.
+ */
+function ColorInput({ label, value, commit, commitInPlace }: Readonly<ColorInputProps>) {
+  const input = useRef<HTMLInputElement>(null);
+  const picked = useEffectEvent(commit);
+  const left = useEffectEvent((color: string) => {
+    if (color !== value) commitInPlace(color);
+  });
+  useEffect(() => {
+    if (input.current) input.current.value = value;
+  }, [value]);
+  useEffect(() => input.current ? listenForPick(input.current, picked, left) : undefined, []);
+  return <input ref={input} type="color" aria-label={label} defaultValue={value} />;
+}
+
+/** Commits on `change`; on teardown, hands a pick that saw `input` but no `change` to `left`. */
+function listenForPick(element: HTMLInputElement, picked: (color: string) => void, left: (color: string) => void) {
+  let pending = false;
+  const tick = () => { pending = true; };
+  const done = () => {
+    pending = false;
+    picked(element.value);
+  };
+  element.addEventListener("input", tick);
+  element.addEventListener("change", done);
+  return () => {
+    element.removeEventListener("input", tick);
+    element.removeEventListener("change", done);
+    if (pending) left(element.value);
+  };
+}
+
+function ColorControl({ formats, apply, applyInPlace, name }: Readonly<Formatting & { name: "color" | "background" }>) {
   const label = name === "color" ? "Text color" : "Highlight";
   const defaultColor = name === "color" ? "#000000" : "#ffffff";
   const value = formats[name];
   const Icon = name === "color" ? Palette : Highlighter;
-  return <span role="group" aria-label={label}>
+  return <fieldset aria-label={label}>
     <label className="rich-text-color" title={label}><Icon size={15} aria-hidden />
       {typeof value === "string" && <span className="rich-text-swatch" style={{ background: value }} aria-hidden />}
-      <input type="color" aria-label={label}
-      value={typeof value === "string" ? value : defaultColor}
-      onChange={event => apply(name, event.target.value)} /></label>
+      <ColorInput label={label} value={typeof value === "string" ? value : defaultColor}
+        commit={picked => apply(name, picked)} commitInPlace={picked => applyInPlace(name, picked)} /></label>
     {Boolean(value) && <button type="button" aria-label={`Reset ${label.toLowerCase()}`} title={`Reset ${label.toLowerCase()}`}
-      onClick={() => apply(name, false)}><RotateCcw size={14} /></button>}
-  </span>;
+      onMouseDown={keepFocus} onClick={() => apply(name, false)}><RotateCcw size={14} /></button>}
+  </fieldset>;
 }
 
-type Upload = (files: FileList) => void;
-
-function InsertImage({ upload }: Readonly<{ upload: Upload }>) {
-  const input = useRef<HTMLInputElement>(null);
-  return <span role="group" aria-label="Media">
-    <button type="button" aria-label="Insert image" title="Insert image" onClick={() => input.current?.click()}>
-      <ImagePlus size={16} />
-    </button>
-    <input ref={input} type="file" accept="image/*" hidden onChange={event => {
-      const files = event.target.files;
-      if (files?.length) upload(files);
-      event.target.value = "";
-    }} />
-  </span>;
-}
-
-// Arrow keys, Home and End move between commands (WAI-ARIA toolbar pattern);
-// Tab still reaches each command, so h1522's Tab flow keeps working.
-function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
-  const step = { ArrowRight: 1, ArrowLeft: -1, Home: -Infinity, End: Infinity }[event.key];
-  if (step === undefined || event.target instanceof HTMLInputElement && event.target.type !== "color") return;
-  const items = [...event.currentTarget.querySelectorAll<HTMLElement>("button:enabled, input[type=color]")];
-  const current = items.findIndex(item => item === event.target);
-  if (current < 0) return;
-  const rtl = getComputedStyle(event.currentTarget).direction === "rtl" && Math.abs(step) === 1 ? -1 : 1;
-  const next = Number.isFinite(step) ? (current + step * rtl + items.length) % items.length : step < 0 ? 0 : items.length - 1;
+/**
+ * A press on a formatting button keeps focus where it is: the editor keeps its selection, Safari does
+ * not blur to nowhere, and another field's open toolbar does not close and shift the button away.
+ */
+export function keepFocus(event: SyntheticEvent) {
   event.preventDefault();
-  items[next].focus();
 }
 
-type ToolbarProps = { editor: Editor; id: string; upload: Upload; openSettings?: () => void };
+type ToolbarProps = { editor: Editor; id: string; openSettings?: () => void };
 
-export function FormattingToolbar({ editor, id, upload, openSettings }: Readonly<ToolbarProps>) {
+export function FormattingToolbar({ editor, id, openSettings }: Readonly<ToolbarProps>) {
   const formatting = useFormatting(editor);
-  return <div id={id} role="toolbar" aria-label="Text formatting" className="rich-text-formatting" onKeyDown={moveFocus}>
+  return <fieldset id={id} aria-label="Text formatting" className="rich-text-formatting">
     <MarkButtons {...formatting} />
     <ColorControl {...formatting} name="color" />
     <ColorControl {...formatting} name="background" />
-    {openSettings
-      ? <button type="button" aria-label="Image settings" title="Image settings" onClick={openSettings}><ImagePlus size={16} /></button>
-      : <InsertImage upload={upload} />}
-  </div>;
+    {openSettings && <button type="button" aria-label="Image settings" title="Image settings" onMouseDown={keepFocus}
+      onClick={openSettings}><ImagePlus size={16} /></button>}
+  </fieldset>;
 }

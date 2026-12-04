@@ -10,7 +10,8 @@ import type { ConversionSession } from "../conversion-session";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 import { ESTIMATED_LINK_BYTES } from "../definition-size";
 import type { ImageReview } from "../embedded-images";
-import { count, useImageConversion } from "./use-image-conversion";
+import { count } from "../image-review-view";
+import { useImageConversion } from "./use-image-conversion";
 import { Badge } from "@/components/ui/badge";
 import { imageBenefit } from "../diagnostic-findings";
 import { BenefitSummary, ReviewHeading } from "./finding-panel";
@@ -51,9 +52,9 @@ function groupedPlacements(review: ImageReview) {
 }
 
 function PlacementList({ review, done, blocked }: Readonly<{ review: ImageReview; done: boolean; blocked: boolean }>) {
-  const template = Boolean(useOptionalDesignerRuntime()?.stateRef.current.templateId);
+  const template = Boolean(useOptionalDesignerRuntime()?.templateId);
   return <>
-      <ReviewHeading>{done ? "Converted placements" : blocked ? "Placement details" : "What will change"}</ReviewHeading>
+      <ReviewHeading>{placementHeading(done, blocked)}</ReviewHeading>
       {!done && !blocked && <ReviewDescription template={template} />}
       {!done && review.eligible.length > 0 && <details><summary className="cursor-pointer text-sm">Estimate assumptions</summary>
         <p className="text-sm">Compact UTF-8 definition JSON, assuming a {ESTIMATED_LINK_BYTES}-byte stored link per placement. Actual links vary; upload bytes are separate.</p></details>}
@@ -79,7 +80,7 @@ function reviewButtonLabel(controls: Controls) {
   return controls.stale ? "Review again" : "Review images";
 }
 function ReviewActions({ controls, placements, detailsId }: Readonly<ActionProps>) {
-  const canEdit = useOptionalDesignerRuntime()?.stateRef.current.canConvertImages;
+  const canEdit = useOptionalDesignerRuntime()?.canConvertImages;
   const canConvert = canEdit && !controls.done && controls.enabled && placements > 0;
   return <>
     <Button variant={!controls.expanded && canConvert ? "default" : "outline"} aria-expanded={controls.expanded} aria-controls={detailsId}
@@ -90,7 +91,7 @@ function ReviewActions({ controls, placements, detailsId }: Readonly<ActionProps
 
 function Actions({ controls, placements, session, detailsId }: Readonly<ActionProps & { session: ConversionSession }>) {
   const { hasUnsavedChanges } = useSurveyDesigner();
-  const runtime = useOptionalDesignerRuntime()?.stateRef.current;
+  const runtime = useOptionalDesignerRuntime();
   const unsaved = controls.done && hasUnsavedChanges && Boolean(session.lastConversion);
   return <>
       {unsaved && <Badge variant="warning">Not saved</Badge>}
@@ -127,7 +128,7 @@ function ImageEvidence({ session, controls }: Readonly<{ session: ConversionSess
 }
 
 function useImageEffect(controls: Controls) {
-  const runtime = useOptionalDesignerRuntime()?.stateRef.current;
+  const runtime = useOptionalDesignerRuntime();
   const blocked = !controls.enabled || !runtime?.canConvertImages;
   return { blocked, label: imageEffect(controls, runtime) };
 }
@@ -135,7 +136,7 @@ function useImageEffect(controls: Controls) {
 type ImageCardProps = Readonly<{session: ConversionSession; controls: Controls; lead: boolean}>;
 function ImageLeadSummary({ session, controls, lead }: ImageCardProps) {
   const {blocked,label} = useImageEffect(controls);
-  const heading = controls.done ? "Conversion result" : blocked ? "Review first" : "Recommended first";
+  const heading = leadHeading(controls.done, blocked);
   return <>
     <p className="flex flex-wrap items-center gap-2 text-xs font-medium">{lead && heading}
       <Badge variant={blocked ? "secondary" : "info"}>{label}</Badge></p>
@@ -163,7 +164,7 @@ export function EmbeddedImageCard({ session, controls, lead }: ImageCardProps) {
   );
 }
 
-function imageEffect(controls: Controls, runtime?: {canConvertImages?: boolean; templateId?: string}) {
+function imageEffect(controls: Controls, runtime: {canConvertImages?: boolean; templateId?: string} | null) {
   if (controls.done) return "Conversion applied";
   if (!controls.review?.eligible.length) return "Review by hand";
   if (!controls.enabled) return "Unavailable · storage off";
@@ -189,4 +190,14 @@ function MeasuredSize({ change }: Readonly<{ change: NonNullable<ConversionSessi
     Definition: {change.before.toLocaleString()} → {change.after.toLocaleString()} bytes
     {" "}({difference}).
   </p>;
+}
+
+function leadHeading(done: boolean, blocked: boolean) {
+  if (done) return "Conversion result";
+  return blocked ? "Review first" : "Recommended first";
+}
+
+function placementHeading(done: boolean, blocked: boolean) {
+  if (done) return "Converted placements";
+  return blocked ? "Placement details" : "What will change";
 }

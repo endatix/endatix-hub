@@ -50,7 +50,7 @@ export function createFieldEditor(options: Partial<EditorOptions>) {
       } }),
     ],
     parseOptions: { preserveWhitespace: "full" },
-    editorProps: { transformPastedHTML: html => htmlSanitizer.sanitize(html, htmlSanitizer.presets.surveyHtml) },
+    editorProps: { transformPastedHTML: html => htmlSanitizer.sanitize(html, htmlSanitizer.presets.editor) },
     ...options,
   });
 }

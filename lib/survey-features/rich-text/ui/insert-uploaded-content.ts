@@ -48,7 +48,7 @@ export async function insertUploadedContent(editor: Editor, range: Range, transf
     const fragment = await transfer.load();
     const { anchor, selected, stale } = pending.placement;
     if (stale || transfer.signal.aborted || editor.isDestroyed || !editor.isEditable) return;
-    fragment.innerHTML = htmlSanitizer.sanitize(fragment.innerHTML, htmlSanitizer.presets.surveyHtml);
+    fragment.innerHTML = htmlSanitizer.sanitize(fragment.innerHTML, htmlSanitizer.presets.editor);
     const slice = DOMParser.fromSchema(editor.schema).parseSlice(fragment.content, { preserveWhitespace: true });
     const tr = closeHistory(editor.state.tr);
     for (const part of selected.toReversed()) tr.delete(part.from, part.to);

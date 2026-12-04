@@ -919,6 +919,33 @@ describe("htmlSanitizer", () => {
       });
     });
 
+    describe("editor preset", () => {
+      it("keeps the editor-only image label that the survey-HTML preset drops", () => {
+        // Arrange
+        const input = '<div><img src="https://example.com/a.png" alt="A" data-image-label="Reef"></div>';
+
+        // Act
+        const editor = htmlSanitizer.sanitize(input, htmlSanitizer.presets.editor);
+        const rendered = htmlSanitizer.sanitize(input, htmlSanitizer.presets.surveyHtml);
+
+        // Assert
+        expect(editor).toContain('data-image-label="Reef"');
+        expect(editor).toContain("<div>");
+        expect(rendered).not.toContain("data-image-label");
+      });
+
+      it("drops scripts and event handlers like the survey-HTML preset", () => {
+        // Arrange
+        const input = '<p onclick="x()">Text<script>x()</script><img src="javascript:x()" data-image-label="Reef"></p>';
+
+        // Act
+        const result = htmlSanitizer.sanitize(input, htmlSanitizer.presets.editor);
+
+        // Assert
+        expect(result).not.toMatch(/script|onclick|javascript:/);
+      });
+    });
+
     describe("pdf preset and toPlainText", () => {
       it("should strip all HTML and return plain text", () => {
         // Arrange

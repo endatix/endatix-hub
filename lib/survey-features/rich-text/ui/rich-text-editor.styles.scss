@@ -100,9 +100,13 @@
   padding-inline: calc(var(--sjs2-layout-component-input-medium-content-padding-horizontal) - .375rem);
   padding-block: var(--sjs2-layout-component-formbox-medium-gap) .25rem;
   margin-block-end: .125rem;
-  border-block-end: 1px solid var(--sjs2-color-border-basic-secondary);
   overflow: clip;
-  [role=group] { display: contents; }
+  /* Native fieldsets name the groups; they add no box of their own. */
+  margin-inline: 0;
+  min-inline-size: 0;
+  border: 0;
+  border-block-end: 1px solid var(--sjs2-color-border-basic-secondary);
+  fieldset { display: contents; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
   @media (prefers-reduced-motion: no-preference) {
     animation: rich-text-toolbar-in 180ms ease-out;
   }

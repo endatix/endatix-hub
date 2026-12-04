@@ -5,6 +5,7 @@ import "../ui/rich-text-editor.component";
 import { fieldImageTarget } from "../ui/field-image-target";
 import { imageDraft } from "../ui/image-settings-target";
 import { bindImageTransfers } from "../ui/image-transfers";
+import { paste } from "./field-fixture";
 
 it("preserves responsive dimensions and bold text when editing only the caption", () => {
   const html = '<img src="https://example.invalid/a.png" style="max-width:100px;width:100%;height:auto"><br><strong>Caption</strong>';
@@ -53,12 +54,13 @@ it("caps a newly uploaded choice image without touching existing unsized or cust
   const editor = editorWithTwoImages();
   const store = vi.fn().mockResolvedValue("https://example.invalid/b.png");
   const stop = bindImageTransfers(editor, store, { publish: vi.fn(), choiceLabel: true });
-  stop.upload({ from: 1, to: 1 }, [new File(["pixels"], "b.png", { type: "image/png" })]);
+  editor.commands.setTextSelection(1);
+  paste(editor, "", [new File(["pixels"], "b.png", { type: "image/png" })]);
   await vi.waitFor(() => expect(editor.view.dom.querySelectorAll<HTMLImageElement>("img[src]")).toHaveLength(3));
   const [added, unsized, custom] = fieldImageTarget(editor, "field").images;
   expect(added.style.maxWidth).toContain("100px");
   expect(added.style.height).toBe("auto");
   expect(unsized.style.maxWidth).toBe("");
   expect(custom.getAttribute("width")).toBe("81");
-  stop.dispose();
+  stop();
 });

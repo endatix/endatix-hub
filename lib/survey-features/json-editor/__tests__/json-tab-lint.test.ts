@@ -7,7 +7,7 @@ import { SurveyCreatorModel, TabJsonEditorAcePlugin } from "survey-creator-core"
 import type { LintSeverity } from "survey-core/linter";
 import { Result } from "@/lib/result";
 import { LINT_RULE } from "@/lib/survey-features/survey-lint";
-import { useJsonEditor } from "../use-json-editor.hook";
+import { getJsonModel, useJsonEditor } from "../use-json-editor.hook";
 
 const CEDAR_GROVE = readFileSync(
   path.join(
@@ -165,13 +165,13 @@ describe("registerJsonEditor", () => {
 describe("getJsonModel", () => {
   it("accepts unknown references and still rejects text that does not parse", () => {
     // Arrange
-    const { creator, model, result } = openJsonTab();
+    const { creator, model } = openJsonTab();
     act(() => {
       model.text = CEDAR_GROVE;
     });
 
     // Act
-    const unknown = result.current.getJsonModel(creator);
+    const unknown = getJsonModel(creator);
 
     // Assert
     expect(Result.isSuccess(unknown)).toBe(true);
@@ -180,7 +180,7 @@ describe("getJsonModel", () => {
     act(() => {
       model.text = "{";
     });
-    const broken = result.current.getJsonModel(creator);
+    const broken = getJsonModel(creator);
 
     // Assert
     expect(Result.isError(broken)).toBe(true);
@@ -196,7 +196,7 @@ describe("getJsonModel", () => {
         ],
       });
     });
-    const syntax = result.current.getJsonModel(creator);
+    const syntax = getJsonModel(creator);
 
     // Assert
     expect(Result.isError(syntax)).toBe(true);

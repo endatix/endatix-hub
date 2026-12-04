@@ -1,0 +1,183 @@
+import type { ModifiedEvent, SurveyCreatorModel } from "survey-creator-core";
+import { Result } from "@/lib/result";
+import { JSON_EDITOR_PLUGIN_NAME } from "../json-editor/json-editor-state";
+import { equalDefinition, sourceWithEdits } from "./source-definition";
+
+const REVIEW_AGAIN = "The definition changed. Review images again.";
+const sources = new WeakMap<SurveyCreatorModel, DefinitionSource>();
+const richTextProperties = new Set(["title", "description", "text"]);
+
+function containsInlineImage(value: unknown) {
+  const hasImage = (text: unknown) => typeof text === "string" && /<img[\s/>]/i.test(text);
+  if (!value || typeof value !== "object") return hasImage(value);
+  return Object.values(value).some(text => hasImage(text));
+}
+
+/** The rich-text editor rewrites an image tag it edits; Creator would drop source values it does not project. */
+function editsInlineImage(event: ModifiedEvent) {
+  return event.type === "PROPERTY_CHANGED" && richTextProperties.has(event.name ?? "") &&
+    (containsInlineImage(event.newValue) || containsInlineImage(event.oldValue));
+}
+
+export interface EditorText {
+  savedText: string;
+  text: string;
+}
+
+interface SaveEcho {
+  payload: object;
+  projection: object;
+  generation: number;
+  /** The payload replays edits onto the stored source instead of Creator's serialization. */
+  sourced: boolean;
+  echoed: boolean;
+}
+
+/**
+ * The stored definition behind one Creator load: the authored source, the canvas
+ * projection it was matched against, and every Save's echo.
+ */
+export class DefinitionSource {
+  private submitted?: SaveEcho;
+  private lastSaved?: SaveEcho;
+  private generation = 0;
+  private modifications = 0;
+  private ambiguousBuffer = false;
+  private editedInlineImage = false;
+  private readonly settledUnchanged: (() => void)[] = [];
+  private readonly onModified = (_: SurveyCreatorModel, event: ModifiedEvent) => {
+    this.modifications++;
+    if (editsInlineImage(event)) this.editedInlineImage = true;
+  };
+
+  constructor(
+    readonly creator: SurveyCreatorModel,
+    private source: object,
+    private baseline: object,
+  ) {
+    creator.onModified?.add(this.onModified);
+  }
+
+  get revision() {
+    return this.modifications;
+  }
+
+  dispose() {
+    this.creator.onModified?.remove(this.onModified);
+  }
+
+  /** The canvas projection and the source with its edits replayed. */
+  projectedSource() {
+    if (this.ambiguousBuffer) throw new Error(REVIEW_AGAIN);
+    const projection: object = this.creator.JSON;
+    return { projection, source: sourceWithEdits(this.source, this.baseline, projection) };
+  }
+
+  /** A conversion (or its undo/redo) replaced the source the canvas projects. */
+  recordConversion(source: object, baseline: object) {
+    this.source = source;
+    this.baseline = baseline;
+    this.generation++;
+  }
+
+  /** Called when a Save settles with the canvas unchanged since it was submitted. */
+  onSettledUnchanged(listener: () => void) {
+    this.settledUnchanged.push(listener);
+  }
+
+  private sourceWithBuffer(buffer: EditorText) {
+    const before = JSON.parse(buffer.savedText);
+    const source = sourceWithEdits(this.source, this.baseline, before);
+    return sourceWithEdits(source, before, JSON.parse(buffer.text));
+  }
+
+  acceptEditorText(buffer: EditorText) {
+    try {
+      const source = this.sourceWithBuffer(buffer);
+      this.baseline = this.creator.JSON;
+      this.source = source;
+      this.ambiguousBuffer = false;
+    } catch {
+      this.ambiguousBuffer = true;
+    }
+  }
+
+  consumeSaveEcho(source: object) {
+    // Revalidation of a successful write can arrive after a later Save has started or failed.
+    const echo = [this.lastSaved, this.submitted].find(
+      request => request && !request.echoed && equalDefinition(request.payload, source),
+    );
+    if (!echo) return false;
+    echo.echoed = true;
+    if (echo.generation === 0 && this.generation === 0) this.moveSource(echo);
+    return true;
+  }
+
+  private moveSource(request: SaveEcho) {
+    this.source = request.payload;
+    this.baseline = request.projection;
+  }
+
+  /** Records every Save, so its revalidated echo never reloads the Creator. */
+  prepare(projection: object, buffer?: EditorText) {
+    const sourced = this.generation > 0 || this.editedInlineImage;
+    const payload = sourced ? this.sourcedPayload(projection, buffer) : projection;
+    const request: SaveEcho = { payload, projection, generation: this.generation, sourced, echoed: false };
+    this.submitted = request;
+    return { payload, acknowledge: () => this.acknowledge(request) };
+  }
+
+  private sourcedPayload(projection: object, buffer?: EditorText) {
+    if (this.ambiguousBuffer || (!buffer && this.creator.activeTab === JSON_EDITOR_PLUGIN_NAME))
+      throw new Error(REVIEW_AGAIN);
+    return buffer ? this.sourceWithBuffer(buffer) : sourceWithEdits(this.source, this.baseline, projection);
+  }
+
+  private acknowledge(request: SaveEcho) {
+    if (sources.get(this.creator) !== this || request.generation !== this.generation) return false;
+    const converted = request.sourced;
+    if (converted && this.submitted !== request) return false;
+    this.lastSaved = request;
+    this.moveSource(request);
+    const unchanged = !converted || this.creator.activeTab === JSON_EDITOR_PLUGIN_NAME ||
+      equalDefinition(this.creator.JSON, request.projection);
+    if (unchanged) this.settledUnchanged.forEach(listener => listener());
+    return unchanged;
+  }
+}
+
+export function bindDefinitionSource(
+  creator: SurveyCreatorModel,
+  source: object,
+) {
+  sources.get(creator)?.dispose();
+  sources.set(creator, new DefinitionSource(creator, source, creator.JSON));
+}
+
+export function unbindDefinitionSource(creator: SurveyCreatorModel) {
+  sources.get(creator)?.dispose();
+  sources.delete(creator);
+}
+
+export function definitionSource(creator: SurveyCreatorModel | null) {
+  return creator ? sources.get(creator) : undefined;
+}
+
+export function prepareDefinitionSave(
+  creator: SurveyCreatorModel | null,
+  validated: object,
+  buffer?: EditorText,
+): Result<ReturnType<DefinitionSource["prepare"]>> {
+  try {
+    return Result.success(
+      definitionSource(creator)?.prepare(validated, buffer) ?? {
+        payload: validated,
+        acknowledge: () => true,
+      },
+    );
+  } catch {
+    return Result.validationError(
+      "Cannot safely match this edit to the converted definition. Review changes before saving.",
+    );
+  }
+}

@@ -3,6 +3,12 @@ import { RestError } from "@azure/storage-blob";
 const AUTHENTICATION_FAILED_CODE = "AuthenticationFailed";
 const UNKNOWN_ERROR_MESSAGE = "Unknown error occurred while uploading the file";
 const HTTP_STATUS_PATTERN = /HTTP (\d{3})/;
+const SIGN_IN_TO_UPLOAD =
+  "You must be authenticated to upload files. Please sign in and try again.";
+const UPLOAD_URL_REJECTED =
+  "Upload was rejected. The presigned URL may have expired or is invalid.";
+const BLOCKED_BY_SCAN =
+  "File was rejected by security scan. Please check the file and try again.";
 
 enum UploadCode {
   MissingSASUrl = "MissingSASUrl",
@@ -62,8 +68,7 @@ function throwFromHttpStatus(
       fileUrl,
       cause,
       statusCode,
-      description:
-        "You must be authenticated to upload files. Please sign in and try again.",
+      description: SIGN_IN_TO_UPLOAD,
     });
   }
   if (statusCode === 401) {
@@ -71,8 +76,7 @@ function throwFromHttpStatus(
       fileUrl,
       cause,
       statusCode,
-      description:
-        "Upload was rejected. The presigned URL may have expired or is invalid.",
+      description: UPLOAD_URL_REJECTED,
     });
   }
   throw new UploadError(message, {
@@ -105,8 +109,7 @@ function throwUploadError(err: unknown, fileUrl: string): never {
           fileUrl,
           cause: err,
           code: UploadCode.Unauthorized,
-          description:
-            "You must be authenticated to upload files. Please sign in and try again.",
+          description: SIGN_IN_TO_UPLOAD,
         });
       }
 
@@ -114,8 +117,7 @@ function throwUploadError(err: unknown, fileUrl: string): never {
         fileUrl,
         cause: err,
         code: UploadCode.BlockedByWAF,
-        description:
-          "File was rejected by security scan. Please check the file and try again.",
+        description: BLOCKED_BY_SCAN,
       });
     }
   }
@@ -157,6 +159,9 @@ function processUploadError(err: unknown, fileName?: string): string {
 }
 
 export {
+  SIGN_IN_TO_UPLOAD,
+  UPLOAD_URL_REJECTED,
+  BLOCKED_BY_SCAN,
   UploadCode,
   type UploadErrorOptions,
   UploadError,

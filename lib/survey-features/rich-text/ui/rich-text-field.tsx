@@ -1,11 +1,11 @@
-import { useContext, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import type { Editor } from "@tiptap/core";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { Baseline } from "lucide-react";
 import { ImageUploadContext } from "./image-upload-context";
 import { OpenImageSettings, inlineImage } from "./image-settings-target";
 import { fieldImageTarget } from "./field-image-target";
-import { FormattingToolbar } from "./formatting-toolbar";
+import { FormattingToolbar, keepFocus } from "./formatting-toolbar";
 import { bindImageTransfers, type ImageTransfer } from "./image-transfers";
 import { createFieldEditor } from "./field-editor";
 import { FieldSource } from "./field-source";
@@ -21,18 +21,17 @@ interface Props {
 function useFieldEditor({ value = "", readOnly, onChange }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const source = useRef(new FieldSource(value));
-  const latest = useRef(onChange);
-  latest.current = onChange;
+  const changed = useEffectEvent((html: string) => onChange?.(html));
   const [editor, setEditor] = useState<Editor>();
   useLayoutEffect(() => {
     if (!host.current) return;
     const field = createFieldEditor({
-      element: host.current, editable: !readOnly, content: htmlSanitizer.sanitize(source.current.value, htmlSanitizer.presets.surveyHtml),
-      onUpdate: ({ editor, transaction }) => latest.current?.(source.current.update(editor, transaction)),
+      element: host.current, editable: !readOnly, content: htmlSanitizer.sanitize(source.current.value, htmlSanitizer.presets.editor),
+      onUpdate: ({ editor, transaction }) => changed(source.current.update(editor, transaction)),
     });
     setEditor(field);
     return () => { field.destroy(); };
-  }, [readOnly]);
+  }, [readOnly, source]);
   useExternalValue(editor, source, value);
   return { host, editor };
 }
@@ -41,21 +40,18 @@ function useExternalValue(editor: Editor | undefined, source: RefObject<FieldSou
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed || value === source.current.value) return;
     source.current = new FieldSource(value);
-    editor.commands.setContent(htmlSanitizer.sanitize(value, htmlSanitizer.presets.surveyHtml), { emitUpdate: false });
+    editor.commands.setContent(htmlSanitizer.sanitize(value, htmlSanitizer.presets.editor), { emitUpdate: false });
   }, [value, editor, source]);
 }
 
 function useImageTransfers(editor?: Editor, choiceLabel = false) {
   const store = useContext(ImageUploadContext);
   const [jobs, setJobs] = useState<ImageTransfer[]>([]);
-  const transfers = useRef<ReturnType<typeof bindImageTransfers>>(null);
   useLayoutEffect(() => {
     if (!editor) return;
-    const inputs = bindImageTransfers(editor, store ?? inlineImage, { publish: setJobs, choiceLabel });
-    transfers.current = inputs;
-    return () => { inputs.dispose(); transfers.current = null; };
+    return bindImageTransfers(editor, store ?? inlineImage, { publish: setJobs, choiceLabel });
   }, [editor, store, choiceLabel]);
-  return { jobs, upload: (files: FileList) => editor && transfers.current?.upload(editor.state.selection, files) };
+  return jobs;
 }
 
 // A final Shift+Arrow selectionchange can arrive after Tab or pointer focus
@@ -72,21 +68,52 @@ function rememberSelection(editor?: Editor) {
   if (!range.eq(editor.state.selection)) editor.view.dispatch(editor.state.tr.setSelection(range));
 }
 
-function useFormattingOptions(editor?: Editor) {
-  const [expanded, setExpanded] = useState(false);
-  const id = useId();
-  function navigate(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Tab") {
-      rememberSelection(editor);
-      event.stopPropagation();
-    }
-    if (expanded && event.key === "Escape") {
-      event.stopPropagation();
-      setExpanded(false);
-      editor?.view.focus();
-    }
-  }
-  return { expanded, setExpanded, id, navigate };
+/** Tab leaves the field: the browser moves focus, and the selection is kept first. */
+function leaveTabToBrowser(event: KeyboardEvent<HTMLDivElement>, editor?: Editor) {
+  if (event.key !== "Tab") return;
+  rememberSelection(editor);
+  event.stopPropagation();
+}
+
+type Controls = RefObject<HTMLDivElement | null>;
+
+/**
+ * While open: Escape returns to the editor, and focus landing on, or a click on, anything outside
+ * the controls closes. Closing on click, not press, keeps the row from collapsing under the pointer.
+ * A blur to nowhere (a native picker, another window, a Safari button press) moves focus to no
+ * element, so the toolbar stays open.
+ */
+function useDismiss(expanded: boolean, close: () => void, { editor, controls }: { editor?: Editor; controls: Controls }) {
+  useEffect(() => {
+    const root = controls.current;
+    if (!expanded || !root) return;
+    return listenForDismiss(root, {
+      outside: () => close(),
+      escape: () => {
+        close();
+        editor?.view.focus();
+      },
+    });
+  }, [expanded, close, editor, controls]);
+}
+
+function listenForDismiss(root: HTMLElement, on: { outside: () => void; escape: () => void }) {
+  const outside = ({ target }: Event) => {
+    if (target instanceof Node && !root.contains(target)) on.outside();
+  };
+  const escape = (event: globalThis.KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    on.escape();
+  };
+  document.addEventListener("focusin", outside);
+  document.addEventListener("click", outside, true);
+  root.addEventListener("keydown", escape, true);
+  return () => {
+    document.removeEventListener("focusin", outside);
+    document.removeEventListener("click", outside, true);
+    root.removeEventListener("keydown", escape, true);
+  };
 }
 
 function bindSettings(editor: Editor, scope: "choice" | "field", open: NonNullable<React.ContextType<typeof OpenImageSettings>>) {
@@ -128,47 +155,56 @@ function useSettings(editor: Editor | undefined, props: Readonly<Props>) {
 }
 
 type OptionsProps = {
-  options: ReturnType<typeof useFormattingOptions>;
   editor?: Editor;
-  upload: (files: FileList) => void;
+  controls: Controls;
   openSettings?: () => void;
 };
 
 // Disclosure, after Google Chat's composer: the toggle keeps its place, name and
 // icon and shows a pressed state; the toolbar opens above the text. DOM order
 // (surface → toggle → toolbar) keeps Tab → toggle → Enter → Tab → first command.
-function FormattingOptions({ options, editor, upload, openSettings }: Readonly<OptionsProps>) {
-  const { expanded, setExpanded, id } = options;
+// The open state lives here, so opening and closing re-render only these controls.
+function FormattingOptions({ editor, controls, openSettings }: Readonly<OptionsProps>) {
+  const [expanded, setExpanded] = useState(false);
+  useDismiss(expanded, () => setExpanded(false), { editor, controls });
+  const id = useId();
   return <>
     <button type="button" className="rich-text-format-toggle" title="Formatting options"
       aria-label="Formatting options" aria-expanded={expanded} aria-controls={expanded ? id : undefined}
-      onPointerDown={() => rememberSelection(editor)}
+      onPointerDown={() => rememberSelection(editor)} onMouseDown={keepFocus}
       onClick={event => {
         if (expanded) editor?.view.focus();
         else event.currentTarget.focus({ preventScroll: true });
         setExpanded(!expanded);
       }}><Baseline size={18} aria-hidden /></button>
-    {expanded && editor && <FormattingToolbar id={id} editor={editor} upload={upload} openSettings={openSettings} />}
+    {expanded && editor && <FormattingToolbar id={id} editor={editor} openSettings={openSettings} />}
   </>;
 }
 
 export function RichTextField(props: Readonly<Props>) {
   const { editor, host } = useFieldEditor(props);
-  const { jobs, upload } = useImageTransfers(editor, props.choiceLabel);
+  const jobs = useImageTransfers(editor, props.choiceLabel);
   const settings = useSettings(editor, props);
-  const options = useFormattingOptions(editor);
-  return <div className="rich-text-controls" onKeyDownCapture={options.navigate}
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) options.setExpanded(false); }}>
+  const controls = useRef<HTMLDivElement>(null);
+  return <div ref={controls} className="rich-text-controls" onKeyDownCapture={event => leaveTabToBrowser(event, editor)}>
     <div ref={host} className="rich-text-surface" />
-    {!props.readOnly && <FormattingOptions editor={editor} options={options} upload={upload} openSettings={settings} />}
-    {jobs.map(job => <TransferStatus key={job.id} job={job} />)}
+    {!props.readOnly && <FormattingOptions editor={editor} controls={controls} openSettings={settings} />}
+    {jobs.map(({ id, retry, error, cancel }) => <TransferStatus key={id} retry={retry} error={error} cancel={cancel} />)}
   </div>;
 }
 
-function TransferStatus({ job }: Readonly<{ job: ImageTransfer }>) {
+// Transfers are mutable; the React Compiler memoizes on props, so pass the fields, not the object.
+type TransferStatusProps = Pick<ImageTransfer, "retry" | "error" | "cancel">;
+
+function transferMessage({ retry, error }: Omit<TransferStatusProps, "cancel">) {
+  if (!retry) return "Uploading image…";
+  return error ? `Image upload failed: ${error}` : "Image upload failed.";
+}
+
+function TransferStatus({ retry, error, cancel }: Readonly<TransferStatusProps>) {
   return <output className="flex flex-wrap items-center gap-x-2 text-sm">
-    <span>{job.retry ? "Image upload failed." : "Uploading image…"}</span>
-    {job.retry && <button className="underline" type="button" onClick={job.retry}>Retry</button>}
-    <button className="underline" type="button" onClick={job.cancel}>Cancel</button>
+    <span>{transferMessage({ retry, error })}</span>
+    {retry && <button className="underline" type="button" onClick={retry}>Retry</button>}
+    <button className="underline" type="button" onClick={cancel}>Cancel</button>
   </output>;
 }

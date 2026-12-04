@@ -50,7 +50,7 @@ function changes(
   return Array.from(fields, field => {
       const binding = target(creator.survey, field);
       const after = at(converted, field.path);
-      if (!binding || binding.read() !== field.text || typeof after !== "string")
+      if (binding?.read() !== field.text || typeof after !== "string")
         throw new Error("The reviewed image no longer matches its editor field.");
       return { binding, before: field.text, after };
     },

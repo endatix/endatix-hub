@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import { Mark, type Node } from "@tiptap/pm/model";
 import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { Transaction } from "@tiptap/pm/state";
-import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
+import { Parser } from "htmlparser2";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 import { normalizeWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
 
@@ -10,12 +10,18 @@ export function normalizeAndSanitize(value: string) {
   return unwrapSingleParagraph(htmlSanitizer.sanitize(normalizeWhitespace(value)));
 }
 
-function* imageTags(parent: DefaultTreeAdapterTypes.ParentNode): Generator<DefaultTreeAdapterTypes.Element> {
-  for (const child of parent.childNodes) {
-    if (!("tagName" in child)) continue;
-    if (child.tagName === "img") yield child;
-    else yield* imageTags(child);
-  }
+type ImageTag = { start: number; end: number; src?: string };
+
+/** Every `<img>` in the source, with its exact span, in document order. */
+function imageTags(source: string) {
+  const tags: ImageTag[] = [];
+  const parser = new Parser({
+    onopentag(name, attributes) {
+      if (name === "img") tags.push({ start: parser.startIndex, end: parser.endIndex + 1, src: attributes.src });
+    },
+  });
+  parser.end(source);
+  return tags;
 }
 
 function changedImage(before: Node, after: Node) {
@@ -32,15 +38,14 @@ function changedImage(before: Node, after: Node) {
 }
 
 function patchImage(source: string, html: string, change: NonNullable<ReturnType<typeof changedImage>>) {
-  const tags = [...imageTags(parseFragment(source, { sourceCodeLocationInfo: true }))];
+  const tags = imageTags(source);
   const original = tags[change.index];
-  const location = original?.sourceCodeLocation;
-  if (!location || original.attrs.find(a => a.name === "src")?.value !== change.src) return;
+  if (original?.src !== change.src) return;
   const template = document.createElement("template");
   template.innerHTML = html;
   const images = template.content.querySelectorAll("img");
   if (images.length !== tags.length) return;
-  return source.slice(0, location.startOffset) + htmlSanitizer.sanitize(images[change.index].outerHTML) + source.slice(location.endOffset);
+  return source.slice(0, original.start) + htmlSanitizer.sanitize(images[change.index].outerHTML) + source.slice(original.end);
 }
 
 /** Preserve exact source around a single image edit, including markup that

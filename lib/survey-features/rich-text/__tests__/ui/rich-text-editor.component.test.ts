@@ -154,13 +154,13 @@ describe("handleValueChange - Equality Check Logic", () => {
 
   it("should handle SurveyJS whitespace normalization (real-world test)", () => {
     const surveyValue = "Main\u00A0Question";
-    const quillValue = "<p>Main Question</p>";
+    const editorValue = "<p>Main Question</p>";
 
     const normalizedSurvey = normalizeAndSanitize(surveyValue);
-    const normalizedQuill = normalizeAndSanitize(quillValue);
+    const normalizedEditor = normalizeAndSanitize(editorValue);
 
     expect(normalizedSurvey).toBe("Main Question");
-    expect(normalizedQuill).toBe("Main Question");
-    expect(normalizedSurvey).toBe(normalizedQuill);
+    expect(normalizedEditor).toBe("Main Question");
+    expect(normalizedSurvey).toBe(normalizedEditor);
   });
 });
