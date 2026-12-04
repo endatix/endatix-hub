@@ -1,0 +1,140 @@
+import { act, fireEvent, render } from "@testing-library/react";
+import { Model, SurveyModel, TextMarkdownEvent } from "survey-core";
+import { Survey } from "survey-react-ui";
+import { expect, it, onTestFinished } from "vitest";
+import { RichTextField } from "../ui/rich-text-field";
+import { registerRichTextEditorQuestion } from "../ui/rich-text-editor.component";
+import { RICH_TEXT_EDITOR_TYPE } from "../ui/rich-text-editor.model";
+import { registerMarkdownRenderer } from "../markdown-renderer";
+import { mountedEditor } from "./field-fixture";
+import { stubResizeObserver } from "@/test/stubs/resize-observer";
+
+/** jsdom has no layout; ProseMirror measures ranges to scroll the caret into view. */
+function stubRangeRects() {
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  onTestFinished(() => {
+    delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+    delete (Range.prototype as Partial<Range>).getClientRects;
+  });
+}
+
+/** Types into the field the way an author does: text, then real Enter / Shift+Enter key presses. */
+function type(keys: (string | "Enter" | "Shift+Enter")[]) {
+  const editor = mountedEditor();
+  for (const key of keys) {
+    if (key === "Enter" || key === "Shift+Enter") {
+      fireEvent.keyDown(editor.view.dom, { key: "Enter", shiftKey: key === "Shift+Enter" });
+    } else act(() => { editor.commands.insertContent(key); });
+  }
+  return editor;
+}
+
+function renderField(value?: string) {
+  stubRangeRects();
+  const writes: string[] = [];
+  const view = render(<RichTextField value={value} onChange={html => writes.push(html)} />);
+  return { writes, ...view };
+}
+
+/** What the designer canvas and the runtime survey show for a stored value. */
+function rendered(value: string) {
+  const survey = { onTextMarkdown: { add: (handler: (s: SurveyModel, o: TextMarkdownEvent) => void) => { survey.handler = handler; }, remove() {} } } as unknown as SurveyModel & { handler: (s: SurveyModel, o: TextMarkdownEvent) => void };
+  registerMarkdownRenderer(survey);
+  const options = { text: value, html: "" } as TextMarkdownEvent;
+  survey.handler(survey, options);
+  return options.html;
+}
+
+it.each([
+  { typed: ["One", "Enter", "Two"], stored: "<p>One</p><p>Two</p>" },
+  { typed: ["One", "Shift+Enter", "Two"], stored: "One<br />Two" },
+  { typed: ["One", "Enter", "Enter", "Enter", "Two"], stored: "<p>One</p><p><br /></p><p><br /></p><p>Two</p>" },
+  { typed: ["One", "Enter", "Two", "Shift+Enter", "Shift+Enter", "Three"], stored: "<p>One</p><p>Two<br /><br />Three</p>" },
+])("stores every line the author typed: $typed", ({ typed, stored }) => {
+  // Arrange
+  const { writes } = renderField();
+
+  // Act
+  type(typed);
+
+  // Assert
+  expect(writes.at(-1)).toBe(stored);
+});
+
+it.each([
+  "<p>One</p><p>Two</p>",
+  "One<br />Two",
+  "<p>One</p><p><br /></p><p>Two</p>",
+  "<p>One</p><p><br></p><p><br></p><p>Two</p>",
+  "<p>One</p><p>Two<br><br>Three</p>",
+])("reopens %s with the same lines and writes nothing until the author edits", stored => {
+  // Arrange
+  const { writes, unmount } = renderField(stored);
+  const before = mountedEditor().getJSON();
+  unmount();
+
+  // Act
+  renderField(stored);
+
+  // Assert
+  expect(mountedEditor().getJSON()).toEqual(before);
+  expect(writes).toEqual([]);
+});
+
+it("opens a Quill value with blank lines as empty lines, and keeps them on the next edit", () => {
+  // Arrange
+  const quill = "<p>One</p><p><br></p><p>Two</p>";
+  const { writes } = renderField(quill);
+  const editor = mountedEditor();
+
+  // Act
+  const paragraphs = editor.getJSON().content!;
+  act(() => { editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent("!").run(); });
+
+  // Assert
+  expect(paragraphs.map(p => p.content?.length ?? 0)).toEqual([1, 0, 1]);
+  expect(writes).toEqual(["<p>One</p><p><br /></p><p>Two!</p>"]);
+});
+
+it("still stores a single line as inline HTML (hub#501)", () => {
+  // Arrange
+  const { writes } = renderField();
+
+  // Act
+  type(["Only one line"]);
+
+  // Assert
+  expect(writes.at(-1)).toBe("Only one line");
+});
+
+it.each([
+  ["<p>One</p><p><br></p><p><br></p><p>Two</p>", 2],
+  ["One<br>Two", 1],
+  ["<p>One</p><p>Two<br><br>Three</p>", 2],
+])("shows the stored blank lines and line breaks on the canvas and in the survey: %s", (stored, breaks) => {
+  // Act
+  const html = rendered(stored);
+
+  // Assert
+  expect(html.match(/<br ?\/?>/g)).toHaveLength(breaks);
+});
+
+it("does not mark the form dirty when a field with blank lines opens unedited", () => {
+  // Arrange
+  stubResizeObserver();
+  stubRangeRects();
+  registerRichTextEditorQuestion();
+  const survey = new Model({ elements: [{ type: RICH_TEXT_EDITOR_TYPE, name: "description" }] });
+  const stored = "<p>One</p><p><br></p><p>Two<br>Three</p>";
+  survey.data = { description: stored };
+  let edits = 0;
+  survey.onValueChanged.add(() => { edits++; });
+
+  // Act
+  render(<Survey model={survey} />);
+
+  // Assert
+  expect(edits).toBe(0);
+  expect(survey.data.description).toBe(stored);
+});
