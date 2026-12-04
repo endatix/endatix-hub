@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type MouseEvent } from "react";
 import type Quill from "quill";
 import { Bold, Italic, Underline, Strikethrough, ImagePlus, RotateCcw, Baseline, Highlighter } from "lucide-react";
 
@@ -22,7 +22,12 @@ function useFormatting(editor: Quill) {
     editor.format(name, value, "user");
     setFormats(read());
   }
-  return { formats, apply };
+  /** Formats the saved selection without taking focus back from wherever it went. */
+  function applyInPlace(name: string, value: string | boolean) {
+    const range = editor.selection.savedRange;
+    if (range?.length) editor.formatText(range, name, value, "user");
+  }
+  return { formats, apply, applyInPlace };
 }
 
 type Formatting = ReturnType<typeof useFormatting>;
@@ -34,31 +39,54 @@ function MarkButtons({ formats, apply }: Formatting) {
   )}</span>;
 }
 
+type ColorInputProps = {
+  label: string;
+  value: string;
+  commit: (color: string) => void;
+  commitInPlace: (color: string) => void;
+};
+
 /**
  * React's onChange on a colour input follows every drag tick (the native `input` event); one pick
- * should be one write, so commit on the native `change` the picker sends when it closes.
+ * should be one write, so commit on the native `change` the picker sends when it closes. A pick still
+ * open when the toolbar closes (focus left for another field) is committed without refocusing.
  */
-function ColorInput({ label, initial, commit }: { label: string; initial: string; commit: (color: string) => void }) {
+function ColorInput({ label, value, commit, commitInPlace }: ColorInputProps) {
   const input = useRef<HTMLInputElement>(null);
+  const picked = useEffectEvent(commit);
+  const left = useEffectEvent(commitInPlace);
+  useEffect(() => {
+    if (input.current) input.current.value = value;
+  }, [value]);
   useEffect(() => {
     const element = input.current;
     if (!element) return;
-    const picked = () => commit(element.value);
-    element.addEventListener("change", picked);
-    return () => element.removeEventListener("change", picked);
-  }, [commit]);
-  return <input ref={input} type="color" aria-label={label} defaultValue={initial} />;
+    let pending = false;
+    const tick = () => { pending = true; };
+    const done = () => {
+      pending = false;
+      picked(element.value);
+    };
+    element.addEventListener("input", tick);
+    element.addEventListener("change", done);
+    return () => {
+      element.removeEventListener("input", tick);
+      element.removeEventListener("change", done);
+      if (pending) left(element.value);
+    };
+  }, []);
+  return <input ref={input} type="color" aria-label={label} defaultValue={value} />;
 }
 
-function ColorControl({ formats, apply, name }: Formatting & { name: "color" | "background" }) {
+function ColorControl({ formats, apply, applyInPlace, name }: Formatting & { name: "color" | "background" }) {
   const label = name === "color" ? "Text color" : "Highlight";
   const defaultColor = name === "color" ? "#000000" : "#ffffff";
   const value = formats[name];
   const Icon = name === "color" ? Baseline : Highlighter;
   return <span role="group" aria-label={label}>
     <label className="rich-text-color" title={label}><Icon size={15} aria-hidden />
-      <ColorInput key={String(value)} label={label} initial={typeof value === "string" ? value : defaultColor}
-        commit={picked => apply(name, picked)} /></label>
+      <ColorInput label={label} value={typeof value === "string" ? value : defaultColor}
+        commit={picked => apply(name, picked)} commitInPlace={picked => applyInPlace(name, picked)} /></label>
     {Boolean(value) && <button type="button" aria-label={`Reset ${label.toLowerCase()}`} title={`Reset ${label.toLowerCase()}`}
       onClick={() => apply(name, false)}><RotateCcw size={14} /></button>}
   </span>;

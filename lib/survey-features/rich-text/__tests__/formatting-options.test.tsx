@@ -179,3 +179,44 @@ it("keeps focus on the toggle when the keyboard opens formatting, so Tab reaches
   expect(document.activeElement).toBe(toggle);
   expect(screen.getByRole("group", { name: "Text formatting" }).contains(screen.getByRole("button", { name: "Bold" }))).toBe(true);
 });
+
+it("keeps a colour still being picked when focus leaves for another field", () => {
+  // Arrange
+  stubRangeRect();
+  const ref = createRef<ReactQuill>();
+  const other = createRef<ReactQuill>();
+  const writes: string[] = [];
+  render(<>
+    <UploadableQuill editorRef={ref} onChange={(html, _, source) => { if (source === "user") writes.push(html); }} />
+    <UploadableQuill editorRef={other} />
+  </>);
+  const editor = ref.current!.getEditor();
+  act(() => editor.insertText(0, "Field notes", "user"));
+  act(() => editor.setSelection(0, 5, "silent"));
+  fireEvent.click(screen.getAllByRole("button", { name: "Formatting options" })[0]);
+  const color = screen.getByLabelText("Text color", { selector: "input" });
+  writes.length = 0;
+
+  // Act
+  fireEvent.input(color, { target: { value: "#00ff00" } });
+  const otherRoot = other.current!.getEditor().root;
+  act(() => otherRoot.focus());
+
+  // Assert
+  expect(screen.queryByRole("group", { name: "Text formatting" })).toBeNull();
+  expect(writes).toEqual(['<p><span style="color: rgb(0, 255, 0);">Field</span>&nbsp;notes</p>']);
+  expect(document.activeElement).toBe(otherRoot);
+});
+
+it("closes formatting when the author clicks page space that takes no focus", () => {
+  // Arrange
+  stubRangeRect();
+  render(<UploadableQuill editorRef={createRef<ReactQuill>()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Formatting options" }));
+
+  // Act
+  fireEvent.pointerDown(document.body);
+
+  // Assert
+  expect(screen.queryByRole("group", { name: "Text formatting" })).toBeNull();
+});
