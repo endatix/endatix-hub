@@ -235,3 +235,28 @@ it.each([
   expect(payload.pages[0].elements).toEqual(original.elements);
   expect(payload.logo).toBe(url);
 });
+it("saves after conversion when the author deletes a question with a localized title and adds another", async () => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  const original = { logo: embedded, elements: [
+    { type: "text", name: "gone", title: { default: "Gone" } },
+    { type: "radiogroup", name: "r", choices: [{ value: "a", text: { default: "a" } }] },
+  ] };
+  creator.JSON = original;
+  bindDefinitionSource(creator, original);
+  const session = conversionSession(creator)!;
+  await convertImages(session, session.review(), transfer());
+
+  // Act
+  creator.survey.getQuestionByName("gone").delete();
+  creator.survey.pages[0].addNewQuestion("text", "added");
+  creator.survey.getQuestionByName("r").choices[0].text = "Apple";
+  const result = prepareDefinitionSave(creator, creator.JSON);
+
+  // Assert
+  if (Result.isError(result)) throw new Error(result.message);
+  expect(result.value.payload).toEqual({ logo: url, elements: [
+    { type: "radiogroup", name: "r", choices: [{ value: "a", text: "Apple" }] },
+    { type: "text", name: "added" },
+  ] });
+});

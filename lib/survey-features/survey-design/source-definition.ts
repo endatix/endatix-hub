@@ -41,13 +41,27 @@ function mergeList(
   if (equalDefinition(keys, editedKeys))
     return edited.map((v, i) => mergeValue(source[i], baseline[i], v));
   if (!unambiguousKeys(keys) || !unambiguousKeys(editedKeys)) return ambiguous();
-  // A rename and a simultaneous removal/insertion look identical. Preserve source-only properties.
-  const removesHiddenData = source.some((v, i) => !editedKeys.includes(keys[i]) && !equalDefinition(v, baseline[i]));
-  if (removesHiddenData && editedKeys.some(k => !keys.includes(k))) return ambiguous();
+  // A deleted item's source-only values go with it; a rename (same body) keeps them.
+  const removed = keys.flatMap((key, i) => (editedKeys.includes(key) ? [] : [i]));
   return edited.map((v, i) => {
-    const index = keys.indexOf(editedKeys[i]);
+    const kept = keys.indexOf(editedKeys[i]);
+    const index = kept < 0 ? renamedFrom(removed, baseline, v) : kept;
     return index < 0 ? v : mergeValue(source[index], baseline[index], v);
   });
+}
+
+/** The one removed item whose body, apart from its name or value, equals the added item. */
+function renamedFrom(removed: number[], baseline: unknown[], item: unknown) {
+  const matches = removed.filter(i => equalDefinition(body(baseline[i]), body(item)));
+  if (matches.length !== 1) return -1;
+  removed.splice(removed.indexOf(matches[0]), 1);
+  return matches[0];
+}
+
+function body(item: unknown) {
+  if (!record(item)) return undefined;
+  const { name: _name, value: _value, ...rest } = item;
+  return rest;
 }
 
 function unambiguousKeys(keys: unknown[]) {
@@ -73,12 +87,26 @@ function mergeRecord(
   return result;
 }
 
-function mergeObject(source: RecordValue, baseline: unknown, edited: unknown) {
+function mergeObject(source: RecordValue, baseline: unknown, edited: unknown): unknown {
   if (record(baseline) && record(edited))
     return mergeRecord(source, baseline, edited);
   if (typeof baseline === "string" && source.default === baseline)
     return typeof edited === "string" ? { ...source, default: edited } : edited;
+  // SurveyJS writes an item with nothing but its value (or name) as that bare value.
+  if (shorthandOf(source, baseline))
+    return mergeObject(source, lift(baseline, source), lift(edited, source));
+  if (record(baseline) && shorthandOf(baseline, edited))
+    return mergeRecord(source, baseline, lift(edited, baseline));
   return ambiguous();
+}
+
+function shorthandOf(item: RecordValue, value: unknown) {
+  return !record(value) && !Array.isArray(value) && value !== undefined && value === identity(item);
+}
+
+function lift(value: unknown, like: RecordValue) {
+  if (record(value) || Array.isArray(value)) return value;
+  return Object.hasOwn(like, "name") ? { name: value } : { value };
 }
 
 function mergeValue(
