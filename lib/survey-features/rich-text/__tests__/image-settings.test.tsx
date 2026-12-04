@@ -1,4 +1,4 @@
-import { mountedEditor } from "./field-fixture";
+import { mountedEditor, rendered } from "./field-fixture";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -206,4 +206,38 @@ it("keeps Advanced open while the author clears the CSS class", () => {
 
   // Assert
   expect(advanced.hasAttribute("open")).toBe(true);
+});
+
+/** The first image a respondent receives for the stored value, after the same sanitizing the survey applies. */
+function respondentImage(stored: string) {
+  const template = document.createElement("template");
+  template.innerHTML = rendered(stored);
+  return template.content.querySelector("img")!;
+}
+
+it.each([
+  { setting: "width preset", act: () => pickPreset(/^Medium · 320 px$/), shown: (img: HTMLImageElement) => img.style.width === "320px" && img.style.maxWidth === "100%" },
+  { setting: "maximum width", act: () => change("Maximum width", "200"), shown: (img: HTMLImageElement) => img.style.maxWidth === "min(100%, 200px)" },
+  { setting: "maximum height", act: () => change("Maximum height", "240"), shown: (img: HTMLImageElement) => img.style.maxHeight === "240px" && img.style.objectFit === "contain" },
+  { setting: "left", act: () => fireEvent.click(radio("Left")), shown: (img: HTMLImageElement) => img.style.float === "left" && img.style.marginInline === "0px 0.75em" },
+  { setting: "centre", act: () => fireEvent.click(radio("Centre")), shown: (img: HTMLImageElement) => img.style.display === "block" && img.style.marginInline === "auto" },
+  { setting: "right", act: () => fireEvent.click(radio("Right")), shown: (img: HTMLImageElement) => img.style.float === "right" && img.style.marginInline === "0.75em 0px" },
+  { setting: "class", act: () => change("CSS class", "rounded shadow"), shown: (img: HTMLImageElement) => img.className === "rounded shadow" },
+  { setting: "link", act: () => change("Link", "https://example.org/trails"), shown: (img: HTMLImageElement) => img.closest("a")?.getAttribute("href") === "https://example.org/trails" },
+  { setting: "decorative", act: () => fireEvent.click(screen.getByRole("checkbox", { name: /Decorative/ })), shown: (img: HTMLImageElement) => img.getAttribute("alt") === "" },
+])("stores the $setting and shows it to respondents", ({ act, shown }) => {
+  // Arrange
+  const { open, writes } = setup(`<p><img src="${source}" alt="Map"> Trail notes</p>`);
+  open();
+
+  // Act
+  act();
+  apply();
+
+  // Assert
+  const stored = writes.at(-1)!;
+  expect(stored).toBeTruthy();
+  const image = respondentImage(stored);
+  expect(image.getAttribute("src")).toBe(source);
+  expect(shown(image), rendered(stored)).toBe(true);
 });

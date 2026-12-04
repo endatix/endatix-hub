@@ -1,13 +1,12 @@
 import { act, fireEvent, render } from "@testing-library/react";
-import { Model, SurveyModel, TextMarkdownEvent } from "survey-core";
+import { Model } from "survey-core";
 import { Survey } from "survey-react-ui";
 import { expect, it, onTestFinished } from "vitest";
 import { RichTextField } from "../ui/rich-text-field";
 import { editableHtml } from "../ui/field-source";
 import { registerRichTextEditorQuestion } from "../ui/rich-text-editor.component";
 import { RICH_TEXT_EDITOR_TYPE } from "../ui/rich-text-editor.model";
-import { registerMarkdownRenderer } from "../markdown-renderer";
-import { mountedEditor } from "./field-fixture";
+import { mountedEditor, rendered } from "./field-fixture";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 
 /** jsdom has no layout; ProseMirror measures ranges to scroll the caret into view. */
@@ -36,15 +35,6 @@ function renderField(value?: string) {
   const writes: string[] = [];
   const view = render(<RichTextField value={value} onChange={html => writes.push(html)} />);
   return { writes, ...view };
-}
-
-/** What the designer canvas and the runtime survey show for a stored value. */
-function rendered(value: string) {
-  const survey = { onTextMarkdown: { add: (handler: (s: SurveyModel, o: TextMarkdownEvent) => void) => { survey.handler = handler; }, remove() {} } } as unknown as SurveyModel & { handler: (s: SurveyModel, o: TextMarkdownEvent) => void };
-  registerMarkdownRenderer(survey);
-  const options = { text: value, html: "" } as TextMarkdownEvent;
-  survey.handler(survey, options);
-  return options.html ?? "";
 }
 
 it.each([
