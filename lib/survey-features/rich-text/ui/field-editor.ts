@@ -43,7 +43,8 @@ const fieldNavigation = Extension.create({
 export function createFieldEditor(options: Partial<EditorOptions>) {
   return new Editor({
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false }, trailingNode: false }),
+      // The stored format has no <hr>, and no node here needs a gap cursor.
+      StarterKit.configure({ link: { openOnClick: false }, trailingNode: false, horizontalRule: false, gapcursor: false }),
       TextStyle, Color, BackgroundColor, fieldNavigation,
       fieldImage.configure({ inline: true, allowBase64: true, resize: {
         enabled: options.editable !== false, directions: ["bottom-right"], alwaysPreserveAspectRatio: true,

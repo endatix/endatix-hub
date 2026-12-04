@@ -138,3 +138,54 @@ it("does not mark the form dirty when a field with blank lines opens unedited", 
   expect(edits).toBe(0);
   expect(survey.data.description).toBe(stored);
 });
+
+/** Opens a stored value and types one character at its end, the way an author's first edit lands. */
+function editAtEnd(stored: string) {
+  const { writes } = renderField(stored);
+  const editor = mountedEditor();
+  act(() => { editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent("!").run(); });
+  return writes.at(-1) ?? "";
+}
+
+const nestedValues = [
+  { name: "a list item with bold and an image", stored: '<ul><li><strong>bold</strong> item <img src="https://example.invalid/a.png"></li></ul>', kept: ["<strong>bold</strong>", '<img src="https://example.invalid/a.png"'] },
+  { name: "a Quill-authored bold list item", stored: "<ol><li><strong>x</strong></li></ol>", kept: ["<strong>x"] },
+  { name: "bold, italic and colour on one word", stored: '<p>One</p><p><strong><em><span style="color: #ff0000">word</span></em></strong></p>', kept: ["<strong>", "<em>", "color:", "word"] },
+];
+
+it.each(nestedValues)("keeps $name after the first edit", ({ stored, kept }) => {
+  // Act
+  const saved = editAtEnd(stored);
+
+  // Assert
+  for (const markup of kept) expect(saved).toContain(markup);
+});
+
+it.each(nestedValues)("shows $name on the canvas and in the survey", ({ stored, kept }) => {
+  // Act
+  const html = rendered(stored);
+
+  // Assert
+  for (const markup of kept) expect(html).toContain(markup);
+});
+
+/** Sends text through the editor's text-input handlers, where Markdown shortcuts run. */
+function typeText(editor: ReturnType<typeof mountedEditor>, text: string) {
+  const { from, to } = editor.state.selection;
+  const handled = editor.view.someProp("handleTextInput", handler => handler(editor.view, from, to, text, () => editor.state.tr.insertText(text, from, to)));
+  if (!handled) editor.view.dispatch(editor.state.tr.insertText(text, from, to));
+}
+
+it("does not turn --- into a horizontal rule the save would drop", () => {
+  // Arrange
+  const { writes } = renderField();
+  const editor = mountedEditor();
+
+  // Act
+  act(() => { editor.commands.insertContent("--"); });
+  act(() => { typeText(editor, "-"); typeText(editor, " "); });
+
+  // Assert
+  expect(editor.getJSON().content!.map(node => node.type)).not.toContain("horizontalRule");
+  expect(writes.at(-1)).toContain("---");
+});
