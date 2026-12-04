@@ -65,7 +65,7 @@ function useStoreImage({ itemId, itemType }: CreatorImageStorageProps) {
   );
 }
 
-export function CreatorImageStorage(props: CreatorImageStorageProps) {
+export function CreatorImageStorage(props: Readonly<CreatorImageStorageProps>) {
   const store = useStoreImage(props);
   const { itemId, itemType } = props;
   const original = useMemo(

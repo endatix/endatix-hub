@@ -13,14 +13,31 @@ export const unconfirmed: PrepareFailure = {
     "Preparation could not be confirmed. Prepare again before exporting.",
 };
 
+// What a settled failure keeps across reloads, besides `previousSchema`.
+const settledFields = {
+  message: z.string(),
+  step: z.enum(["compile", "backfill"]).optional(),
+  traceId: z.string().optional(),
+  partial: z.literal(true).optional(),
+  failed: z.number().optional(),
+  failedSubmissionIds: z.array(z.string()).optional(),
+};
+type SettledFields = z.infer<z.ZodObject<typeof settledFields>>;
+const settledFieldsOf = (from: SettledFields): SettledFields => ({
+  message: from.message,
+  step: from.step,
+  traceId: from.traceId,
+  partial: from.partial,
+  failed: from.failed,
+  failedSubmissionIds: from.failedSubmissionIds,
+});
+
 const settledSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("refused") }),
   z.object({
     state: z.literal("failed"),
-    message: z.string(),
-    step: z.enum(["compile", "backfill"]).optional(),
     previousSchema: z.literal("retained").optional(),
-    traceId: z.string().optional(),
+    ...settledFields,
   }),
 ]);
 const pendingSchema = z.object({
@@ -87,10 +104,8 @@ function failureOf(record: Prior): PrepareFailure | null {
   if (record.state === "pending") return failureOf(pendingFailure(record));
   return {
     ...unconfirmed,
-    step: record.step,
-    message: record.message,
+    ...settledFieldsOf(record),
     previousSchema: record.previousSchema,
-    traceId: record.traceId,
   };
 }
 
@@ -127,13 +142,8 @@ function resolved(
   const earlier = failureOf(prior);
   const previousSchema =
     earlier && !earlier.previousSchema ? undefined : failure.previousSchema;
-  return {
-    state: "failed",
-    step: failure.step,
-    previousSchema,
-    traceId: failure.traceId,
-    message: failure.message,
-  };
+  const settled = settledFieldsOf({ ...failure, step: failure.step });
+  return { state: "failed", ...settled, previousSchema };
 }
 
 function settle(

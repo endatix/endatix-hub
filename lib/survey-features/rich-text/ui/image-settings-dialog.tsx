@@ -87,8 +87,8 @@ function useApplyImage({target, index, close}: EditorProps) {
       if (file && image) await replaceSource(image, store, file);
       if (alive.current && !target.commit(index, image)) setError("The content changed. Close and reopen image settings.");
       else if (alive.current) close();
-    } catch (failure) {
-      if (alive.current) setError(storeFailureMessage(failure));
+    } catch (error_) {
+      if (alive.current) setError(storeFailureMessage(error_));
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -122,14 +122,14 @@ function useImageDraft(target: ImageTarget) {
   const [{ index, saved, hasSource }, setBaseline] = useState(() => baseline(target, target.selected));
   const [edits, setEdits] = useState<Partial<Settings>>({});
   const change = (edit: Partial<Settings>) => setEdits(previous => ({...previous, ...edit}));
-  const [file, choose] = useState<File>();
+  const [file, setFile] = useState<File>();
   const suggestion = file && fileLabel(file.name);
   const draft = { ...saved, ...edits, alt: edits.alt ?? saved.alt ?? (suggestion || null) };
   const dirty = !!file || settingsChanged(draft, saved);
-  const select = (next: number) => { setEdits({}); choose(undefined); setBaseline(baseline(target, next)); };
+  const select = (next: number) => { setEdits({}); setFile(undefined); setBaseline(baseline(target, next)); };
   const valid = validSize(draft.width.trim(), saved.width) && validSize(draft.cap.trim(), saved.cap);
   const validFile = file ? IMAGE_TYPES.includes(file.type) : hasSource;
-  return { draft, change, file, choose, valid, canApply: valid && validFile, dirty, index, select };
+  return { draft, change, file, choose: setFile, valid, canApply: valid && validFile, dirty, index, select };
 }
 
 function ImageFileField({choose, index}: Readonly<{choose(file?: File): void; index: number}>) {
@@ -171,7 +171,7 @@ function ImageActions({close, apply, busy, enabled}: Readonly<ActionProps>) {
 
 function DraftFields({edit, hasImages}: Readonly<{edit: ReturnType<typeof useImageDraft>; hasImages: boolean}>) {
   return <>
-    {edit.dirty && hasImages && <p role="status" className="text-sm text-muted-foreground">Apply or cancel these changes before editing another image.</p>}
+    {edit.dirty && hasImages && <output className="block text-sm text-muted-foreground">Apply or cancel these changes before editing another image.</output>}
     <ImageFileField key={edit.index} choose={edit.choose} index={edit.index} />
     <ImageFields draft={edit.draft} change={edit.change} />
   </>;
@@ -189,9 +189,9 @@ function SelectedImageActions({ label, staged, disabled, add, toggle }: Readonly
         {staged ? <><Undo2Icon aria-hidden />Keep image</> : <><Trash2Icon aria-hidden />Remove</>}
       </Button>
     </div>
-    {staged && <p role="status" className="break-words text-sm text-muted-foreground">
+    {staged && <output className="block break-words text-sm text-muted-foreground">
       Apply to remove “{label}” from this field. The stored file is kept.
-    </p>}
+    </output>}
   </div>;
 }
 

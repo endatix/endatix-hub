@@ -47,6 +47,24 @@ vi.mock("@/lib/endatix-api", () => ({
   }),
 }));
 
+function page(counts: {
+  processed?: number;
+  skipped?: number;
+  failed?: number;
+  hasMore?: boolean;
+  next?: string;
+  failedIds?: string[];
+}) {
+  return ApiResult.success({
+    processed: counts.processed ?? 0,
+    skipped: counts.skipped ?? 0,
+    failed: counts.failed ?? 0,
+    hasMore: counts.hasMore ?? false,
+    nextAfterSubmissionId: counts.next ?? null,
+    failedSubmissionIds: counts.failedIds ?? [],
+  });
+}
+
 describe("prepareReportingExportAction", () => {
   beforeEach(() => {
     telemetry.error.mockClear();
@@ -57,7 +75,7 @@ describe("prepareReportingExportAction", () => {
     mockCompileSchema.mockResolvedValue(
       ApiResult.success({ formDefinitionId: "def-1" }),
     );
-    mockBackfillSubmissions.mockResolvedValue(
+    mockBackfillSubmissions.mockReset().mockResolvedValue(
       ApiResult.success({
         processed: 2,
         skipped: 0,
@@ -135,12 +153,76 @@ describe("prepareReportingExportAction", () => {
     expect(mockCompileSchema).toHaveBeenCalledWith("form-1", {
       replace: true,
     });
-    expect(mockBackfillSubmissions).toHaveBeenCalledWith("form-1", {
-      batchSize: 100,
-      afterSubmissionId: undefined,
-      force: true,
+    expect(mockBackfillSubmissions.mock.calls).toEqual([
+      [
+        "form-1",
+        {
+          batchSize: 100,
+          afterSubmissionId: undefined,
+          force: true,
+          completionScope: "completed",
+        },
+      ],
+      [
+        "form-1",
+        {
+          batchSize: 100,
+          afterSubmissionId: undefined,
+          force: true,
+          completionScope: "incomplete",
+        },
+      ],
+    ]);
+    expect(Result.isSuccess(result) && result.value).toMatchObject({
+      batches: 2,
+      processed: 4,
+      failed: 0,
     });
-    expect(Result.isSuccess(result)).toBe(true);
+  });
+
+  it("reports a full recompile with failed rows as partial, naming each scope and the failed submissions", async () => {
+    // Arrange
+    mockBackfillSubmissions
+      .mockResolvedValueOnce(
+        page({ processed: 3, failed: 1, failedIds: ["11"] }),
+      )
+      .mockResolvedValueOnce(
+        page({ processed: 1, failed: 2, failedIds: ["21", "22"] }),
+      );
+
+    // Act
+    const failure = await prepareReportingExportAction("form-1", {
+      fullRecompile: true,
+    });
+
+    // Assert
+    expect(failure).toMatchObject({
+      step: "backfill",
+      partial: true,
+      failed: 3,
+      failedSubmissionIds: ["11", "21", "22"],
+      message:
+        "Completed submissions: 3 processed, 0 skipped, 1 failed. Incomplete submissions: 1 processed, 0 skipped, 2 failed. Failed submissions are missing from the export.",
+    });
+  });
+
+  it("reports failed rows from an ordinary prepare as partial", async () => {
+    // Arrange
+    mockBackfillSubmissions.mockResolvedValueOnce(
+      page({ processed: 1, failed: 1, failedIds: ["5"] }),
+    );
+
+    // Act
+    const failure = await prepareReportingExportAction("form-1");
+
+    // Assert
+    expect(failure).toMatchObject({
+      partial: true,
+      failed: 1,
+      failedSubmissionIds: ["5"],
+      message:
+        "1 processed, 0 skipped, 1 failed. Failed submissions are missing from the export.",
+    });
   });
 
   it("refuses a full recompile, calling nothing, when the user cannot edit forms", async () => {
@@ -331,7 +413,10 @@ describe("prepareReportingExportAction", () => {
 
     // Assert
     expect(telemetry.error).not.toHaveBeenCalled();
-    expect(failure).toMatchObject({ message: body.detail, traceId: body.traceId });
+    expect(failure).toMatchObject({
+      message: body.detail,
+      traceId: body.traceId,
+    });
     expect(telemetry.warn).toHaveBeenCalledExactlyOnceWith(
       "Reporting export preparation failed",
       {

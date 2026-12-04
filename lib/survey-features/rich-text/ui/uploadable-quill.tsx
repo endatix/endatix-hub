@@ -45,7 +45,7 @@ function useImageSettings({ editorRef, choiceLabel, bounds, readOnly }: Props) {
   };
 }
 
-export function UploadableQuill({ editorRef, choiceLabel, ...props }: Props) {
+export function UploadableQuill({ editorRef, choiceLabel, ...props }: Readonly<Props>) {
   const jobs = useTransfers({ editorRef, choiceLabel, bounds: props.bounds });
   const openSettings = useImageSettings({ editorRef, choiceLabel, bounds: props.bounds, readOnly: props.readOnly });
   return (
@@ -67,10 +67,10 @@ function transferMessage({ retry, error }: Omit<TransferStatusProps, "cancel">) 
   return error ? `Image upload failed: ${error}` : "Image upload failed.";
 }
 
-function TransferStatus({ retry, error, cancel }: TransferStatusProps) {
-  return <div role="status" className="flex flex-wrap items-center gap-x-2 text-sm">
+function TransferStatus({ retry, error, cancel }: Readonly<TransferStatusProps>) {
+  return <output className="flex flex-wrap items-center gap-x-2 text-sm">
     <span>{transferMessage({ retry, error })}</span>
     {retry && <button className="underline" type="button" onClick={retry}>Retry</button>}
     <button className="underline" type="button" onClick={cancel}>Cancel</button>
-  </div>;
+  </output>;
 }

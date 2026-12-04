@@ -12,7 +12,8 @@ export function quillImageTarget(editor: Quill, selected?: HTMLImageElement, sco
     const position = original ? imagePosition(editor, original) : insertionPosition(index, image, insertion);
     if (position < 0) return false;
     const edit = new Delta().retain(position).delete(original ? 1 : 0);
-    applyEdit(editor, image ? edit.concat(imageEmbed(editor, image, original ? position : -1)) : edit);
+    if (!image) applyEdit(editor, edit);
+    else applyEdit(editor, edit.concat(imageEmbed(editor, image, original ? position : -1)));
     return true;
   }
   return { scope, images, selected: images.indexOf(selected ?? images[0]), commit };

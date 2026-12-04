@@ -249,6 +249,7 @@ vi.mock("@/components/ui/button", () => ({
     onClick,
     type,
     ref,
+    asChild,
     ...props
   }: {
     children: React.ReactNode;
@@ -256,11 +257,16 @@ vi.mock("@/components/ui/button", () => ({
     onClick?: () => void;
     type?: "button" | "submit";
     ref?: React.Ref<HTMLButtonElement>;
-  }) => (
-    <button type={type} disabled={disabled} onClick={onClick} {...props}>
-      {children}
-    </button>
-  ),
+    asChild?: boolean;
+  }) =>
+    // The child is already the button, as with the real Slot.
+    asChild ? (
+      children
+    ) : (
+      <button type={type} disabled={disabled} onClick={onClick} {...props}>
+        {children}
+      </button>
+    ),
 }));
 
 vi.mock("@/components/ui/label", () => ({
@@ -1039,10 +1045,9 @@ describe("ExportSubmissionsDialog", () => {
     expect(mockPrepareReportingExportAction).toHaveBeenCalledTimes(1);
   });
 
-  it("runs full recompile when rebuild checkbox is checked", async () => {
+  async function runFullRecompile() {
     render(<ExportSubmissionsDialog {...createProps()} />);
     await waitForReady();
-
     fireEvent.click(
       screen.getByRole("button", { name: /rebuild reporting data/i }),
     );
@@ -1050,6 +1055,13 @@ describe("ExportSubmissionsDialog", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /prepare for export/i }),
     );
+    fireEvent.click(
+      await screen.findByRole("button", { name: /run full recompile/i }),
+    );
+  }
+
+  it("runs full recompile once the editor confirms", async () => {
+    await runFullRecompile();
 
     await waitFor(() => {
       expect(mockPrepareReportingExportAction).toHaveBeenCalledWith("100", {
@@ -1103,17 +1115,9 @@ describe("ExportSubmissionsDialog", () => {
       ...Result.error("A full recompile needs permission to edit forms."),
       step: "refused",
     });
-    render(<ExportSubmissionsDialog {...createProps()} />);
-    await waitForReady();
 
     // Act
-    fireEvent.click(
-      screen.getByRole("button", { name: /rebuild reporting data/i }),
-    );
-    fireEvent.click(screen.getByLabelText(/Full recompile/i));
-    fireEvent.click(
-      screen.getByRole("button", { name: /prepare for export/i }),
-    );
+    await runFullRecompile();
     await screen.findByText("Preparation did not start");
 
     // Assert
@@ -1128,15 +1132,7 @@ describe("ExportSubmissionsDialog", () => {
       step: "refused",
     });
     mockOnExport.mockResolvedValue({ succeeded: false, message: "Disk full." });
-    render(<ExportSubmissionsDialog {...createProps()} />);
-    await waitForReady();
-    fireEvent.click(
-      screen.getByRole("button", { name: /rebuild reporting data/i }),
-    );
-    fireEvent.click(screen.getByLabelText(/Full recompile/i));
-    fireEvent.click(
-      screen.getByRole("button", { name: /prepare for export/i }),
-    );
+    await runFullRecompile();
     await screen.findByText("Preparation did not start");
 
     // Act
