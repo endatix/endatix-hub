@@ -89,8 +89,10 @@ it("keeps the editor's inline image when storage is disabled", async () => {
 
   // Assert
   await waitFor(() => expect(editor.view.dom.querySelector<HTMLImageElement>("img[src]")?.src).toMatch(/^data:image\/png;base64,/));
+  // The editor inserts the image itself; the transfer's status leaves on React's next render.
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   expect(request).not.toHaveBeenCalled();
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 });
 
 it("shows a generic failure line instead of the storage provider's response", async () => {
