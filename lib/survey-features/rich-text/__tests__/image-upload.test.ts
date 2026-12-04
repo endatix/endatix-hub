@@ -248,6 +248,45 @@ describe("Rich text image input", () => {
     stop();
   });
 
+  it("swallows a dropped file it does not accept, so the browser does not open it", () => {
+    // Arrange
+    const editor = setupEditor();
+    const store = vi.fn();
+    vi.spyOn(editor.view, "posAtCoords").mockReturnValue({ pos: 6, inside: 0, affinity: 0 });
+    const stop = bindImageTransfers(editor, store, { publish: () => {} });
+    const event = new MouseEvent("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { files: [new File(["gif"], "Loop.gif", { type: "image/gif" })] } });
+
+    // Act
+    editor.view.dom.dispatchEvent(event);
+
+    // Assert
+    expect(event.defaultPrevented).toBe(true);
+    expect(store).not.toHaveBeenCalled();
+    expect(editor.getText()).toBe("Left Right");
+    stop();
+  });
+
+  it("pastes nothing for a file it does not accept, not even the file name the clipboard carries", () => {
+    // Arrange
+    const editor = setupEditor();
+    const store = vi.fn();
+    const stop = bindImageTransfers(editor, store, { publish: () => {} });
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", {
+      value: { files: [new File(["gif"], "Loop.gif", { type: "image/gif" })], getData: (type: string) => type === "text/plain" ? "Loop.gif" : "" },
+    });
+
+    // Act
+    editor.view.dom.dispatchEvent(event);
+
+    // Assert
+    expect(event.defaultPrevented).toBe(true);
+    expect(store).not.toHaveBeenCalled();
+    expect(editor.getText()).toBe("Left Right");
+    stop();
+  });
+
   it("drops a file at the pointer's document position", async () => {
     const editor = setupEditor();
     const point = document.createRange();

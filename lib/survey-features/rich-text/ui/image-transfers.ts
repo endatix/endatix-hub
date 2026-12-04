@@ -118,7 +118,9 @@ function imageInputs(editor: Editor, store: StoreImage, start: Start) {
     if (!editor.isEditable || !event.clipboardData) return;
     const load = pastedImageContent(event.clipboardData, store);
     if (load) start(editor.state.selection, load);
-    else if (event.clipboardData.getData("text/html") || !upload(editor.state.selection, event.clipboardData.files)) return;
+    // A file paste without HTML is never text: an unsupported file is dropped, not its name.
+    else if (event.clipboardData.getData("text/html") || !event.clipboardData.files.length) return;
+    else upload(editor.state.selection, event.clipboardData.files);
     event.preventDefault();
     event.stopImmediatePropagation();
   };
@@ -128,11 +130,12 @@ function imageInputs(editor: Editor, store: StoreImage, start: Start) {
 function bindImageInputs(editor: Editor, store: StoreImage, start: Start) {
   const { upload, paste } = imageInputs(editor, store, start);
   const drop = (event: DragEvent) => {
-    if (!event.dataTransfer?.files.length) return;
-    const pos = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
-    if (pos === undefined || !upload({ from: pos, to: pos }, event.dataTransfer.files)) return;
+    if (!event.dataTransfer?.files.length || !editor.isEditable) return;
+    // Cancel every file drop: an unsupported file would otherwise open in the browser, leaving the designer.
     event.preventDefault();
     event.stopImmediatePropagation();
+    const pos = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+    if (pos !== undefined) upload({ from: pos, to: pos }, event.dataTransfer.files);
   };
   const root = editor.view.dom;
   root.addEventListener("paste", paste, true);
