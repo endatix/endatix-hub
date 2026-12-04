@@ -67,7 +67,11 @@ export function useDropZone(offer: (file: File) => void, accepting: boolean) {
   return {
     over: over && accepting,
     zone: {
-      onDragOver(event: DragEvent) { if (claimFiles(event)) setOver(accepting); },
+      onDragOver(event: DragEvent) {
+        if (!claimFiles(event)) return;
+        if (!accepting) event.dataTransfer.dropEffect = "none";
+        setOver(accepting);
+      },
       onDragLeave(event: DragEvent) { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); },
       onDrop(event: DragEvent) {
         if (!claimFiles(event)) return;

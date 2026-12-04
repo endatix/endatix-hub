@@ -315,3 +315,35 @@ it("says which file types work when a refused one is dropped", () => {
   drop(screen.getByRole("dialog"), png());
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("clears the refused-type message once the author moves on", () => {
+  // Arrange
+  const { open } = setup(`<p><img src="${source}" alt="Map"></p><p><img src="${source}" alt="Legend"></p>`);
+  open();
+  const gif = () => new File(["gif"], "spinner.gif", { type: "image/gif" });
+
+  // Act and assert: staging a removal, adding, and keeping the current image each clear it
+  drop(screen.getByRole("dialog"), gif());
+  fireEvent.click(screen.getByRole("button", { name: "Remove selected image from this field" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Keep image" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  drop(screen.getByRole("dialog"), gif());
+  fireEvent.click(screen.getByRole("button", { name: "Add image" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("shows no drop cursor while a dropped file would be ignored", () => {
+  // Arrange
+  const { open } = setup(`<p><img src="${source}" alt="Map"></p>`);
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Remove selected image from this field" }));
+  const dataTransfer = { files: [], types: ["Files"], dropEffect: "copy" };
+
+  // Act
+  fireEvent.dragOver(screen.getByRole("button", { name: "Apply" }), { dataTransfer });
+
+  // Assert
+  expect(dataTransfer.dropEffect).toBe("none");
+});

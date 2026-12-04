@@ -94,16 +94,19 @@ function DraftStatus({ edit, target, label, removing }: Readonly<{ edit: Draft; 
 // File picking for the draft: one hidden input, a drop anywhere on the dialog, and the chosen file's preview.
 function useDraftFile(edit: Draft, removing: boolean, busy: boolean) {
   const adding = edit.index < 0;
-  const [refused, setRefused] = useState("");
+  // A refusal lasts until the author moves on: selecting, staging a removal or changing the file clears it.
+  const moment = [edit.index, removing, edit.file] as const;
+  const [refusal, setRefusal] = useState<{ message: string; moment: typeof moment }>();
+  if (refusal && refusal.moment.some((part, i) => part !== moment[i])) setRefusal(undefined);
   const offer = (file?: File) => {
     const usable = !file || IMAGE_TYPES.includes(file.type);
-    setRefused(usable ? "" : `Choose a ${imageTypeNames} image. Other file types can't be used.`);
+    setRefusal(usable ? undefined : { message: `Choose a ${imageTypeNames} image. Other file types can't be used.`, moment });
     if (usable) edit.choose(file);
   };
   const picker = useFilePicker(offer, adding);
   const { over, zone } = useDropZone(offer, !removing && !busy);
   const preview = useObjectUrl(edit.file);
-  return { picker, over, zone, preview, adding, refused };
+  return { picker, over, zone, preview, adding, refused: refusal?.message ?? "" };
 }
 
 interface BodyProps { edit: Draft; target: ImageTarget; busy: boolean; removing: boolean; toggleRemove(): void; files: ReturnType<typeof useDraftFile> }
