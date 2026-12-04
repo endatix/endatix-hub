@@ -11,7 +11,7 @@ const IMAGE_TAG = /<img\b[^>]*>/gi;
 
 /** Each locale value's `<img>` tags, so typing beside an unchanged image compares equal. */
 function inlineImages(value: unknown) {
-  const texts = value && typeof value === "object" ? Object.entries(value) : [["default", value]];
+  const texts: [string, unknown][] = value && typeof value === "object" ? Object.entries(value) : [["default", value]];
   const tags = texts
     .map(([locale, text]) => [locale, typeof text === "string" ? text.match(IMAGE_TAG) ?? [] : []] as const)
     .filter(([, images]) => images.length > 0)
