@@ -41,31 +41,11 @@ function mergeList(
   if (equalDefinition(keys, editedKeys))
     return edited.map((v, i) => mergeValue(source[i], baseline[i], v));
   if (!unambiguousKeys(keys) || !unambiguousKeys(editedKeys)) return ambiguous();
-  // A deleted item's source-only values go with it; a rename (same body) keeps them.
-  const removed = keys.flatMap((key, i) => (editedKeys.includes(key) ? [] : [i]));
+  // An added key is a new item: a deleted (or renamed) item's source-only values go with it.
   return edited.map((v, i) => {
-    const kept = keys.indexOf(editedKeys[i]);
-    const index = kept < 0 ? renamedFrom(removed, baseline, v) : kept;
+    const index = keys.indexOf(editedKeys[i]);
     return index < 0 ? v : mergeValue(source[index], baseline[index], v);
   });
-}
-
-/** The one removed record whose body, apart from its name or value, equals the added record. */
-function renamedFrom(removed: number[], baseline: unknown[], item: unknown) {
-  // A bare item has no body to compare: it is new.
-  if (!record(item)) return -1;
-  const matches = removed.filter(i => {
-    const prior = baseline[i];
-    return record(prior) && equalDefinition(body(prior), body(item));
-  });
-  if (matches.length !== 1) return -1;
-  removed.splice(removed.indexOf(matches[0]), 1);
-  return matches[0];
-}
-
-function body(item: RecordValue) {
-  const { name: _name, value: _value, ...rest } = item;
-  return rest;
 }
 
 function unambiguousKeys(keys: unknown[]) {

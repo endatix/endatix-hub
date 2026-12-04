@@ -18,7 +18,20 @@ describe("sourceWithEdits", () => {
     expect(result).toEqual(page([text("b"), text("c")]));
   });
 
-  it("keeps a renamed item's source-only values when only its name changed", () => {
+  it("gives a deleted item's source-only values to no added item", () => {
+    // Arrange
+    const source = page([text("gone", { custom: 1 })]);
+    const baseline = page([text("gone")]);
+    const edited = page([text("added")]);
+
+    // Act
+    const result = sourceWithEdits(source, baseline, edited);
+
+    // Assert
+    expect(result).toEqual(page([text("added")]));
+  });
+
+  it("saves a renamed item as a new item, dropping its source-only values", () => {
     // Arrange
     const source = page([text("a", { title: { default: "x" } })]);
     const baseline = page([text("a", { title: "x" })]);
@@ -28,7 +41,7 @@ describe("sourceWithEdits", () => {
     const result = sourceWithEdits(source, baseline, edited);
 
     // Assert
-    expect(result).toEqual(page([text("renamed", { title: { default: "x" } })]));
+    expect(result).toEqual(page([text("renamed", { title: "x" })]));
   });
 
   it("edits a choice that SurveyJS collapsed to its value", () => {
