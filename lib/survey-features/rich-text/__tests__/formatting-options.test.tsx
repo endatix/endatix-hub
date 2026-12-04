@@ -404,3 +404,16 @@ it("does not mutate a detached editor when unmounting with a pending colour pick
   // Assert
   expect(JSON.stringify(editor.state.doc.toJSON())).not.toContain("textStyle");
 });
+
+it("opens the colour picker at the selection's existing colour", () => {
+  // Arrange
+  stubRangeRect();
+  render(<RichTextField value='<p><span style="color: rgb(255, 0, 0)">Field</span> notes</p>' onChange={() => {}} />);
+  act(() => { mountedEditor().commands.setTextSelection({ from: 1, to: 6 }); });
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "Formatting options" }));
+
+  // Assert
+  expect(screen.getByLabelText<HTMLInputElement>("Text color", { selector: "input" }).value).toBe("#ff0000");
+});

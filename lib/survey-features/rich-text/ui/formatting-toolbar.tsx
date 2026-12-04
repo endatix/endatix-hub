@@ -22,11 +22,18 @@ function shortcut(keys: string[]) {
 
 type FormatName = "bold" | "italic" | "underline" | "strike" | "color" | "background" | "clear";
 
-function selectedFormats(editor: Editor): Record<string, string | boolean> {
+/** Tiptap reports `rgb(r, g, b)`; a colour input needs `#rrggbb`. Other values pass through. */
+function hexColor(color: string | undefined) {
+  const channels = color && /^rgba?\((\d+),\s*(\d+),\s*(\d+)/i.exec(color);
+  if (!channels) return color;
+  return `#${channels.slice(1).map(channel => Number(channel).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function selectedFormats(editor: Editor): Record<string, string | boolean | undefined> {
   return {
     ...Object.fromEntries(marks.map(({ name }) => [name, editor.isActive(name)])),
-    color: editor.getAttributes("textStyle").color,
-    background: editor.getAttributes("textStyle").backgroundColor,
+    color: hexColor(editor.getAttributes("textStyle").color),
+    background: hexColor(editor.getAttributes("textStyle").backgroundColor),
   };
 }
 
