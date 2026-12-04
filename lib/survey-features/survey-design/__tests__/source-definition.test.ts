@@ -83,4 +83,20 @@ describe("sourceWithEdits", () => {
     // Assert
     expect(result).toEqual(radio(["item3"]));
   });
+
+  it.each([
+    ["deleted and another added", [{ type: "regex", regex: "x" }, { type: "email" }], [{ type: "regex", regex: "x", custom: 2 }, { type: "email" }]],
+    ["deleted", [{ type: "regex", regex: "x" }], [{ type: "regex", regex: "x", custom: 2 }]],
+  ])("saves a keyless validator list when one validator is %s, keeping the untouched one's source", (_, edited, expected) => {
+    // Arrange
+    const validated = (validators: object[]) => page([text("q", { validators })]);
+    const source = validated([{ type: "numeric", minValue: 1, custom: 1 }, { type: "regex", regex: "x", custom: 2 }]);
+    const baseline = validated([{ type: "numeric", minValue: 1 }, { type: "regex", regex: "x" }]);
+
+    // Act
+    const result = sourceWithEdits(source, baseline, validated(edited));
+
+    // Assert
+    expect(result).toEqual(validated(expected));
+  });
 });

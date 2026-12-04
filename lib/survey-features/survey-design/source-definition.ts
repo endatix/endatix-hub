@@ -36,21 +36,35 @@ function mergeList(
   edited: unknown[],
 ): unknown[] {
   if (baseline.length !== source.length) return ambiguous();
-  const keys = baseline.map(item => identity(item));
-  const editedKeys = edited.map(item => identity(item));
-  if (equalDefinition(keys, editedKeys))
-    return edited.map((v, i) => mergeValue(source[i], baseline[i], v));
-  if (!unambiguousKeys(keys) || !unambiguousKeys(editedKeys)) return ambiguous();
-  // An added key is a new item: a deleted (or renamed) item's source-only values go with it.
-  return edited.map((v, i) => {
-    const index = keys.indexOf(editedKeys[i]);
-    return index < 0 ? v : mergeValue(source[index], baseline[index], v);
+  const byKey = indexByKey(baseline);
+  const used = new Set<number>();
+  // Unmatched baseline items were deleted (their source-only values go with them); unmatched edits are new.
+  return edited.map(item => {
+    const index = matchingItem(byKey.get(identity(item)) ?? [], baseline, item, used);
+    if (index < 0) return item;
+    used.add(index);
+    return mergeValue(source[index], baseline[index], item);
   });
 }
 
-function unambiguousKeys(keys: unknown[]) {
-  return !keys.includes(undefined) && new Set(keys).size === keys.length;
+function indexByKey(items: unknown[]) {
+  const byKey = new Map<unknown, number[]>();
+  items.forEach((item, i) => {
+    const key = identity(item);
+    const indexes = byKey.get(key);
+    if (indexes) indexes.push(i);
+    else byKey.set(key, [i]);
+  });
+  return byKey;
 }
+
+/** The one unused item with the same name or value, or else an equal one (keyless: validators, triggers). */
+function matchingItem(candidates: number[], baseline: unknown[], item: unknown, used: ReadonlySet<number>) {
+  const open = candidates.filter(i => !used.has(i));
+  if (open.length === 1 && identity(item) !== undefined) return open[0];
+  return open.find(i => equalDefinition(baseline[i], item)) ?? -1;
+}
+
 function mergeRecord(
   source: RecordValue,
   baseline: RecordValue,
