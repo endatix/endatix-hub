@@ -22,18 +22,22 @@ function useFormatting(editor: Quill) {
     editor.format(name, value, "user");
     setFormats(read());
   }
-  /**
-   * Formats the saved selection without taking focus back from wherever it went. Quill restores
-   * its selection after a format, and Chromium still reports it at `focusin`, so put focus back.
-   */
   function applyInPlace(name: string, value: string | boolean) {
-    const range = editor.selection.savedRange;
-    if (!range?.length) return;
-    const away = document.activeElement;
-    editor.formatText(range, name, value, "user");
-    if (away instanceof HTMLElement && away !== document.activeElement) away.focus({ preventScroll: true });
+    formatInPlace(editor, name, value);
   }
   return { formats, apply, applyInPlace };
+}
+
+/**
+ * Formats the saved selection without taking focus back from wherever it went. Quill restores
+ * its selection after a format, and Chromium still reports it at `focusin`, so put focus back.
+ */
+function formatInPlace(editor: Quill, name: string, value: string | boolean) {
+  const range = editor.selection.savedRange;
+  if (!range?.length) return;
+  const away = document.activeElement;
+  editor.formatText(range, name, value, "user");
+  if (away instanceof HTMLElement && away !== document.activeElement) away.focus({ preventScroll: true });
 }
 
 type Formatting = ReturnType<typeof useFormatting>;
