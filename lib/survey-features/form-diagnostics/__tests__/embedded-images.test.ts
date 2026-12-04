@@ -159,3 +159,21 @@ it("lists an embedded image outside the known fields as skipped, so the count ne
     { location: "Survey · elements.0.cells.r1.c1", reason: "Not a supported image field. Edit it by hand." },
   ]);
 });
+
+it("uploads one file for the same image written padded, unpadded or wrapped", () => {
+  // Arrange
+  const survey = {
+    logo: png,
+    title: html("data:image/png;base64,iVBORw0KGgo"),
+    description: html("data:image/png;base64,iVBO\r\nRw0K Ggo="),
+  };
+
+  // Act
+  const review = reviewEmbeddedImages(survey);
+
+  // Assert
+  expect(review.eligible.map((item) => item.key)).toEqual(["iVBORw0KGgo=", "iVBORw0KGgo=", "iVBORw0KGgo="]);
+  expect(review.files.map((file) => [file.key, file.location, Array.from(file.bytes)])).toEqual([
+    ["iVBORw0KGgo=", "Survey · logo", [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
+  ]);
+});

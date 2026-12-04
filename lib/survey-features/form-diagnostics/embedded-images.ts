@@ -15,25 +15,37 @@ export interface ImageReview {
   skipped: { location: string; reason: string }[];
 }
 
-function decode(source: string) {
+type DecodedFile = Omit<EmbeddedFile, "location">;
+
+/** The padded base64 without whitespace: the same image always gets the same key. */
+function imageKey(payload: string) {
+  const base64 = payload.replaceAll(/[\t\n\f\r ]/g, "");
+  return base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+}
+
+/** Decodes only an image not seen before; a known key returns its file. */
+function decode(source: string, files: ReadonlyMap<string, DecodedFile>): DecodedFile | string {
   const match = /^data:image\/(png|jpeg|gif|webp);base64,/i.exec(source);
   if (!match) return "Unsupported image format or encoding.";
+  const key = imageKey(source.slice(match[0].length));
+  const known = files.get(key);
+  if (known) return known;
   try {
-    const binary = atob(source.slice(match[0].length));
+    const binary = atob(key);
     if (!binary) return "Empty image.";
     const extension = match[1].toLowerCase();
     if (!hasImageSignature(binary, extension))
       return "Image bytes do not match the declared format.";
-    const key = btoa(binary);
-    return {
-      extension,
-      key,
-      mime: `image/${extension}`,
-      bytes: Uint8Array.from(binary, (c) => c.codePointAt(0) ?? 0),
-    };
+    return { extension, key, mime: `image/${extension}`, bytes: binaryBytes(binary) };
   } catch {
     return "Invalid base64 image.";
   }
+}
+
+function binaryBytes(binary: string) {
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.codePointAt(i) ?? 0;
+  return bytes;
 }
 
 function hasImageSignature(binary: string, extension: string) {
@@ -57,7 +69,7 @@ function collect(
   field: Field,
 ) {
   for (const span of sourceSpans(field)) {
-    const file = span.reason ?? decode(span.source);
+    const file = span.reason ?? decode(span.source, files);
     if (typeof file === "string") {
       review.skipped.push({ location: field.location, reason: file });
       continue;
