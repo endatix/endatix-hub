@@ -1,4 +1,4 @@
-import { useContext, useId, useLayoutEffect, useState, type RefObject, type KeyboardEvent } from "react";
+import { useContext, useId, useLayoutEffect, useState, type RefObject, type KeyboardEvent, type FocusEvent } from "react";
 import ReactQuill from "react-quill-new";
 import { X } from "lucide-react";
 import { ImageUploadContext } from "./image-upload-context";
@@ -100,12 +100,17 @@ export function UploadableQuill({ editorRef, choiceLabel, ...props }: Readonly<P
   const options = useFormattingOptions(editor);
   return (
     <div className="rich-text-controls" onKeyDownCapture={options.navigate}
-      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) options.setExpanded(false); }}>
+      onBlur={event => { if (leftForElementOutside(event)) options.setExpanded(false); }}>
       <ReactQuill {...props} theme="default" modules={editorModules} ref={editorRef} />
       {!props.readOnly && <FormattingOptions editor={editor} options={options} openSettings={openSettings} />}
       {jobs.map(({ id, retry, error, cancel }) => <TransferStatus key={id} retry={retry} error={error} cancel={cancel} />)}
     </div>
   );
+}
+
+/** A blur to nowhere (a native picker, another window, a Safari button press) keeps the toolbar open. */
+function leftForElementOutside({ currentTarget, relatedTarget }: FocusEvent<HTMLDivElement>) {
+  return relatedTarget instanceof Node && !currentTarget.contains(relatedTarget);
 }
 
 const editorModules = { toolbar: false };

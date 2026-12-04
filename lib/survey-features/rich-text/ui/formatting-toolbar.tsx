@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import type Quill from "quill";
 import { Bold, Italic, Underline, Strikethrough, ImagePlus, RotateCcw, Baseline, Highlighter } from "lucide-react";
 
@@ -49,9 +49,14 @@ function ColorControl({ formats, apply, name }: Formatting & { name: "color" | "
   </span>;
 }
 
+/** Pressing a command keeps focus and selection in the editor; Safari would otherwise blur to nowhere. */
+function keepEditorFocus(event: MouseEvent) {
+  if (event.target instanceof Element && event.target.closest("button")) event.preventDefault();
+}
+
 export function FormattingToolbar({ editor, id, openSettings }: { editor: Quill; id: string; openSettings?: () => void }) {
   const formatting = useFormatting(editor);
-  return <div id={id} className="rich-text-formatting-commands">
+  return <div id={id} className="rich-text-formatting-commands" onMouseDown={keepEditorFocus}>
     <MarkButtons {...formatting} />
     <ColorControl {...formatting} name="color" />
     <ColorControl {...formatting} name="background" />

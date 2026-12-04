@@ -56,3 +56,28 @@ it("opens formatting only on request and closes it when another field takes focu
   act(() => other.root.focus());
   expect(screen.queryByRole("toolbar")).toBeNull();
 });
+
+it("applies a mouse-clicked command when the press blurs to nowhere, as Safari does", () => {
+  // Arrange
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  const ref = createRef<ReactQuill>();
+  render(<UploadableQuill editorRef={ref} />);
+  const editor = ref.current!.getEditor();
+  act(() => editor.insertText(0, "Field notes", "user"));
+  act(() => editor.setSelection(0, 5, "silent"));
+  const toggle = screen.getByRole("button", { name: "Formatting options" });
+  act(() => toggle.focus());
+  fireEvent.click(toggle);
+  const bold = screen.getByRole("button", { name: "Bold" });
+
+  // Act
+  const pressAllowed = fireEvent.mouseDown(bold);
+  fireEvent.focusOut(document.activeElement!, { relatedTarget: null });
+  fireEvent.mouseUp(bold);
+  fireEvent.click(bold);
+
+  // Assert
+  expect(pressAllowed).toBe(false);
+  expect(editor.root.innerHTML).toBe("<p><strong>Field</strong> notes</p>");
+  expect(bold.isConnected).toBe(true);
+});
