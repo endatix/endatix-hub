@@ -5,6 +5,7 @@ import { SurveyModel, TextMarkdownEvent } from "survey-core";
 vi.mock("@/lib/utils/html-sanitizer", () => ({
   htmlSanitizer: {
     sanitize: vi.fn((html: string) => html),
+    presets: { rendered: {} },
   },
 }));
 

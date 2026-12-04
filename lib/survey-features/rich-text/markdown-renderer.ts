@@ -14,7 +14,7 @@ export function registerMarkdownRenderer(surveyModel: SurveyModel): () => void {
 
     const rawHtml = markdownIt.renderInline(options.text);
 
-    const sanitized = htmlSanitizer.sanitize(rawHtml);
+    const sanitized = htmlSanitizer.sanitize(rawHtml, htmlSanitizer.presets.rendered);
     const unwrapped = unwrapSingleParagraph(sanitized);
 
     options.html = unwrapped;

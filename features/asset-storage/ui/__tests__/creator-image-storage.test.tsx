@@ -1,16 +1,17 @@
-import { createRef } from "react";
+import { createRef, useContext } from "react";
 import type ReactQuill from "react-quill-new";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { UploadableQuill } from "@/lib/survey-features/rich-text/ui/uploadable-quill";
-import { clientStorageConfig } from "../../__tests__/test-storage-config";
+import { ImageUploadContext, type StoreImage } from "@/lib/survey-features/rich-text/ui/image-upload-context";
+import { clientStorageConfig, TEST_CLIENT_STORAGE_CONFIG } from "../../__tests__/test-storage-config";
 import { AssetStorageClientProvider } from "../asset-storage.context";
 import { CreatorImageStorage } from "../creator-image-storage";
 
-function renderEditor(itemType: "form" | "template") {
+function renderEditor(itemType: "form" | "template", isEnabled = true) {
   const editorRef = createRef<ReactQuill>();
   render(
-    <AssetStorageClientProvider config={clientStorageConfig()}>
+    <AssetStorageClientProvider config={clientStorageConfig({ isEnabled })}>
       <CreatorImageStorage itemId="123" itemType={itemType}>
         <UploadableQuill editorRef={editorRef} defaultValue="Before After" />
       </CreatorImageStorage>
@@ -60,4 +61,90 @@ it("dismisses a failed image without modifying the rich text", async () => {
   // Assert
   await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   expect(editor.getContents()).toEqual(original);
+});
+
+it("shows why the image upload failed beside Retry and Cancel", async () => {
+  // Arrange
+  const reason = "File extension is required. Please provide a valid file.";
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ uploads: { [image.name]: { error: reason } } })));
+  const editor = renderEditor("form");
+
+  // Act
+  act(() => editor.uploader.upload({ index: 0, length: 0 }, [image]));
+
+  // Assert
+  const status = await screen.findByRole("status");
+  await waitFor(() => expect(status.textContent).toContain(reason));
+  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+});
+
+it("keeps Quill's inline image when storage is disabled", async () => {
+  // Arrange
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  const editor = renderEditor("form", false);
+
+  // Act
+  act(() => editor.uploader.upload({ index: 7, length: 0 }, [image]));
+
+  // Assert
+  await waitFor(() => expect(editor.root.querySelector("img")?.src).toMatch(/^data:image\/png;base64,/));
+  expect(request).not.toHaveBeenCalled();
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("shows a generic failure line instead of the storage provider's response", async () => {
+  // Arrange
+  const src = "https://testaccount.blob.core.windows.net/content/example.png";
+  const grant = { url: `${src}?sig=temporary`, headers: {} };
+  const xml = "<Error><Code>SignatureDoesNotMatch</Code><AWSAccessKeyId>AKIAEXAMPLE</AWSAccessKeyId>"
+    + "<StringToSign>PUT\n\nimage/png</StringToSign></Error>";
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ uploads: { [image.name]: grant } }))
+    .mockResolvedValueOnce(new Response(xml, { status: 400 })));
+  const editor = renderEditor("form");
+
+  // Act
+  act(() => editor.uploader.upload({ index: 0, length: 0 }, [image]));
+
+  // Assert
+  await screen.findByRole("button", { name: "Retry" });
+  const status = screen.getByRole("status");
+  expect(status.textContent).toBe("Image upload failed.RetryCancel");
+  expect(status.textContent).not.toMatch(/AKIA|SignatureDoesNotMatch|StringToSign/);
+});
+
+it.each([
+  { kind: "original size", options: { originalSize: true }, questionName: "embedded-images", resized: false },
+  { kind: "default", options: undefined, questionName: "rich-text", resized: true },
+])("stores a $kind image with its question name and resize setting", async ({ options, questionName, resized }) => {
+  // Arrange
+  const src = "https://testaccount.blob.core.windows.net/content/example.png";
+  const request = vi.fn(async (url: string, _init?: RequestInit) => {
+    if (url.includes("resize-image")) return new Response(new Uint8Array([1]), { headers: { "content-type": "image/png" } });
+    if (url.includes("upload-urls")) return Response.json({ uploads: { [image.name]: { url: `${src}?sig=t`, headers: {} } } });
+    return new Response(null, { status: 201 });
+  });
+  vi.stubGlobal("fetch", request);
+  let store: StoreImage | null = null;
+  function Capture() {
+    store = useContext(ImageUploadContext);
+    return null;
+  }
+  render(
+    <AssetStorageClientProvider config={clientStorageConfig({ imageConfig: { ...TEST_CLIENT_STORAGE_CONFIG.imageConfig!, isResizeEnabled: true } })}>
+      <CreatorImageStorage itemId="123" itemType="form"><Capture /></CreatorImageStorage>
+    </AssetStorageClientProvider>,
+  );
+
+  // Act
+  const url = await store!(image, options);
+
+  // Assert
+  const urls = request.mock.calls.map(([called]) => String(called));
+  const grant = request.mock.calls.find(([called]) => called.includes("upload-urls"))?.[1];
+  expect(url).toBe(src);
+  expect(urls.some((called) => called.includes("resize-image"))).toBe(resized);
+  expect(JSON.parse(String(grant?.body))).toMatchObject({ questionName });
 });

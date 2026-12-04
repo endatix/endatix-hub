@@ -76,8 +76,14 @@ export function choiceFinding(check: ReturnType<typeof choiceListCheck>): Findin
     evidence: `${count} inline ${count === 1 ? "list" : "lists"} · ${formatBytes(bytes)} of choice data`,
     consequence: "The original form and its submissions stay unchanged.",
     benefit: check.eligible ? {
-      basis:"Estimate", headline: impact === 0 ? "Similar size copy" : `About ${formatBytes(Math.abs(impact))} ${impact > 0 ? "smaller" : "larger"} copy`,
+      basis:"Estimate", headline: copyHeadline(impact),
       explanation:`For ${check.eligible} eligible ${check.eligible === 1 ? "list" : "lists"}, the copy replaces inline choices with lazy-load settings and 19-digit list references.`,
     } : qualitative("Reusable choices in a separate copy", "Select a threshold with matching lists to estimate how much the copy changes."),
   };
+}
+
+function copyHeadline(impact: number) {
+  if (impact === 0) return "Similar size copy";
+  const direction = impact > 0 ? "smaller" : "larger";
+  return `About ${formatBytes(Math.abs(impact))} ${direction} copy`;
 }

@@ -88,7 +88,7 @@ function FormattingOptions({ editorRef, options, openSettings }: OptionsProps) {
   </div>;
 }
 
-export function UploadableQuill({ editorRef, choiceLabel, ...props }: Props) {
+export function UploadableQuill({ editorRef, choiceLabel, ...props }: Readonly<Props>) {
   const jobs = useTransfers({ editorRef, choiceLabel, bounds: props.bounds });
   const openSettings = useImageSettings({ editorRef, choiceLabel, bounds: props.bounds, readOnly: props.readOnly });
   const options = useFormattingOptions(editorRef);
@@ -97,17 +97,25 @@ export function UploadableQuill({ editorRef, choiceLabel, ...props }: Props) {
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) options.setExpanded(false); }}>
       <ReactQuill {...props} theme="default" modules={editorModules} ref={editorRef} />
       {!props.readOnly && <FormattingOptions editorRef={editorRef} options={options} openSettings={openSettings} />}
-      {jobs.map(job => <TransferStatus key={job.id} job={job} />)}
+      {jobs.map(({ id, retry, error, cancel }) => <TransferStatus key={id} retry={retry} error={error} cancel={cancel} />)}
     </div>
   );
 }
 
 const editorModules = { toolbar: false };
 
-function TransferStatus({ job }: { job: ImageTransfer }) {
-  return <div role="status" className="flex flex-wrap items-center gap-x-2 text-sm">
-    <span>{job.retry ? "Image upload failed." : "Uploading image…"}</span>
-    {job.retry && <button className="underline" type="button" onClick={job.retry}>Retry</button>}
-    <button className="underline" type="button" onClick={job.cancel}>Cancel</button>
-  </div>;
+// Transfers are mutable; the React Compiler memoizes on props, so pass the fields, not the object.
+type TransferStatusProps = Pick<ImageTransfer, "retry" | "error" | "cancel">;
+
+function transferMessage({ retry, error }: Omit<TransferStatusProps, "cancel">) {
+  if (!retry) return "Uploading image…";
+  return error ? `Image upload failed: ${error}` : "Image upload failed.";
+}
+
+function TransferStatus({ retry, error, cancel }: Readonly<TransferStatusProps>) {
+  return <output className="flex flex-wrap items-center gap-x-2 text-sm">
+    <span>{transferMessage({ retry, error })}</span>
+    {retry && <button className="underline" type="button" onClick={retry}>Retry</button>}
+    <button className="underline" type="button" onClick={cancel}>Cancel</button>
+  </output>;
 }

@@ -219,11 +219,14 @@ spec:
               port: {{ .Values.service.port }}
             initialDelaySeconds: 30
             periodSeconds: 30
-          # The only writable path, required by readOnlyRootFilesystem above.
-          # Next.js and its dependencies spill to the OS temp dir at runtime.
+          # The only writable paths, required by readOnlyRootFilesystem above. Next.js and its
+          # dependencies spill to the OS temp dir, and Next.js keeps its prerender and image
+          # caches under .next/cache, which the image does not create.
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: next-cache
+              mountPath: /app/.next/cache
             {{- if $brandPackMounted }}
             - name: brand-pack
               mountPath: {{ .Values.brandPack.mountPath | quote }}
@@ -231,6 +234,8 @@ spec:
             {{- end }}
       volumes:
         - name: tmp
+          emptyDir: {}
+        - name: next-cache
           emptyDir: {}
         {{- if .Values.brandPack.configMap }}
         - name: brand-pack

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Helpers } from "survey-core";
 import type { SurveyCreatorModel } from "survey-creator-core";
-import { bindConversionSource, conversionSession, unbindConversionSource } from "../../form-diagnostics/conversion-session";
+import { bindDefinitionSource, definitionSource, unbindDefinitionSource } from "../definition-source";
 
 /** Definition equality — survey-core defaults compare answers. See AGENTS.md SurveyJS domain. */
 const SAME_DEFINITION = {
@@ -32,7 +32,7 @@ export function useCreatorJson(
 ) {
   const last = useRef<Applied | null>(null);
   useEffect(() => () => {
-    if (creator) unbindConversionSource(creator);
+    if (creator) unbindDefinitionSource(creator);
     last.current = null;
   }, [creator]);
 
@@ -40,10 +40,10 @@ export function useCreatorJson(
     if (!creator || !json) return;
     const next = { creator, json, definitionId };
     // Saving an active definition with submissions creates a new version. Its echo must not reset a newer edit.
-    if (conversionSession(creator)?.consumeSaveEcho(json)) { last.current = next; return; }
+    if (definitionSource(creator)?.consumeSaveEcho(json)) { last.current = next; return; }
     if (alreadyLoaded(next, last.current)) return;
     creator.JSON = json;
-    bindConversionSource(creator, json);
+    bindDefinitionSource(creator, json);
     last.current = next;
   }, [creator, json, definitionId]);
 }

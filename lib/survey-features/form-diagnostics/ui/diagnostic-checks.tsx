@@ -27,7 +27,7 @@ function checkRows({model, image, audience, bytes, pages, choices}: CheckInputs)
     ["Choice lists", `${s.dropdownCount} dropdowns · largest dropdown ${s.maxDropdownChoicesCount} choices · ${s.totalChoicesJsonSize.toLocaleString()} inline characters (largest ${s.maxChoicesJsonSize.toLocaleString()})`, audited(choices.recommended)],
     ["File uploads", `${s.fileUploadCount} questions · ${s.fileUploadWithoutBlobCount} store answers inline`, audited(s.fileUploadWithoutBlobCount > 0)],
     ["Personalization", audienceLabels[audience], audienceStatus(model, audience)],
-    ["Form access", model.isPublic === undefined ? "Not available" : model.isPublic ? "Public" : "Private", "Setting"],
+    ["Form access", formAccessLabel(model.isPublic), "Setting"],
     ["reCAPTCHA", model.requiresReCaptcha ? "Enabled" : "Disabled", "Setting"],
   ];
 }
@@ -70,4 +70,9 @@ export function OverviewHeader({ actions, notice, bytes, questions }: Readonly<{
     <p className="text-sm text-muted-foreground">{formatBytes(bytes)} definition · {questions} {questions === 1 ? "question" : "questions"}</p>
     <p className="text-xs text-muted-foreground">Checks cover size, questions, logic, choices, images, files, personalization and access. They do not certify performance or security.</p>
   </header>;
+}
+
+function formAccessLabel(isPublic?: boolean) {
+  if (isPublic === undefined) return "Not available";
+  return isPublic ? "Public" : "Private";
 }

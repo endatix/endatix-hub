@@ -1,3 +1,4 @@
+import { getUtf8ByteLength } from "@/lib/utils/string-utils";
 import type { Question } from "survey-core";
 import {
   hasDynamicChoiceSources,
@@ -21,14 +22,14 @@ export interface ConvertibleChoiceQuestionRef {
   title: string;
 }
 
-const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 function choiceMetrics(element: Record<string,unknown>, choices: unknown[]) {
-  const choiceBytes = jsonBytes(choices);
+  const choiceBytes = getUtf8ByteLength(JSON.stringify(choices));
   // SurveyJS turns scalar numeric choices into ItemValue objects before the existing import.
   const items = choices.map(choice => typeof choice === "number" || typeof choice === "boolean" ? {value:choice} : choice);
   const copy = { ...element };
   applyDataListBindingToQuestionJson(copy, "1000000000000000000");
-  const projectedSavings = normalizeChoicesToDataListItems(items).ok ? jsonBytes(element) - jsonBytes(copy) : null;
+  const saved = getUtf8ByteLength(JSON.stringify(element)) - getUtf8ByteLength(JSON.stringify(copy));
+  const projectedSavings = normalizeChoicesToDataListItems(items).ok ? saved : null;
   return { choiceCount: choices.length, choiceBytes, projectedSavings };
 }
 

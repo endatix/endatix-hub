@@ -64,13 +64,20 @@ function imageInventoryStatus(review: NonNullable<ImageState["review"]>, enabled
   return { label: "Checked · none embedded", notice: "", status: "OK" };
 }
 
+/** creator.JSON is a new object on every read, so the canvas is read once per analysis (stats). */
+function useChoiceCheck(model: FormDiagnosticsPlugin, { done, snapshot }: ImageState) {
+  const isForm = Boolean(model.formId);
+  const stats = model.stats;
+  return useMemo(() => {
+    const canvas = stats ? model.creator.JSON : undefined;
+    return choiceListCheck((done ? undefined : snapshot?.source) ?? canvas ?? {}, isForm);
+  }, [done, snapshot, stats, model, isForm]);
+}
+
 function useOverview(model: FormDiagnosticsPlugin) {
   const session = conversionSession(model.creator);
   const images = useImageConversion(session);
-  const source = images.done ? model.creator.JSON : images.snapshot?.source;
-  const isForm = Boolean(model.formId);
-  const check = useMemo(() => choiceListCheck(source ?? model.creator.JSON ?? {}, isForm),
-    [source, model, isForm]);
+  const check = useChoiceCheck(model, images);
   const measured = images.done ? session?.measuredChange : undefined;
   const bytes = measured?.after ?? images.snapshot?.bytes ?? model.stats.uncompressedSize;
   const estimated = images.done ? 0 : Math.max(0, images.snapshot?.estimatedSavings ?? 0);
@@ -99,7 +106,7 @@ function useDiagnosticsOverview(model: FormDiagnosticsPlugin) {
   const { session, images, remaining } = overview;
   const findings = useAudienceFindings(model);
   const audience = useAudienceCheck(model);
-  const runtime = useOptionalDesignerRuntime()?.stateRef.current;
+  const runtime = useOptionalDesignerRuntime();
   const canCopy = runtime?.canCreateListCopy === true;
   const pages = model.creator.survey?.pages.length ?? 0;
   const manual = manualFindings(model.stats, {remainingBytes:remaining, pages, audience:findings.length});
@@ -112,11 +119,10 @@ function useDiagnosticsOverview(model: FormDiagnosticsPlugin) {
 }
 
 function ManualReview({ model, finding, children }: ModelProps & {finding: Finding; children?: ReactNode}) {
-  const tabs = SURVEY_CREATOR_BUILT_IN_TAB;
-  const tab = finding.id === "logic" ? tabs.logic : finding.id === "size" ? tabs.json : tabs.designer;
+  const tab = manualTab(finding.id);
   return <FindingPanel finding={finding} cta={finding.id === "audience" ? "Review personalization" : "Review details"}>
     {children ?? <><ManualLocations model={model} id={finding.id} /><p className="text-sm">Nothing is changed automatically. Inspect the relevant settings in the editor.</p>
-      {model.creator.tabs.some(item => item.id === tab) && <Button variant="outline" onClick={() => {model.creator.activeTab = tab;}}>Open {tab === tabs.json ? "JSON Editor" : tab === tabs.logic ? "Logic" : "Designer"}</Button>}</>}
+      {model.creator.tabs.some(item => item.id === tab) && <Button variant="outline" onClick={() => {model.creator.activeTab = tab;}}>Open {TAB_LABELS[tab] ?? "Designer"}</Button>}</>}
   </FindingPanel>;
 }
 
@@ -178,4 +184,15 @@ export function registerFormDiagnosticsTab() {
   ReactElementFactory.Instance.registerElement("svc-tab-form-diagnostics",
     (props: unknown) => <FormDiagnosticsTab {...(props as FormDiagnosticsTabProps)} />);
   isRegistered = true;
+}
+
+const TAB_LABELS: Record<string, string> = {
+  [SURVEY_CREATOR_BUILT_IN_TAB.json]: "JSON Editor",
+  [SURVEY_CREATOR_BUILT_IN_TAB.logic]: "Logic",
+};
+
+function manualTab(id: string) {
+  if (id === "logic") return SURVEY_CREATOR_BUILT_IN_TAB.logic;
+  if (id === "size") return SURVEY_CREATOR_BUILT_IN_TAB.json;
+  return SURVEY_CREATOR_BUILT_IN_TAB.designer;
 }

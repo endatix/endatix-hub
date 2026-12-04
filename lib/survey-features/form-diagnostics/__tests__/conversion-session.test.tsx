@@ -1,10 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
-import {
-  bindConversionSource,
-  conversionSession,
-  prepareDefinitionSave,
-} from "../conversion-session";
+import { conversionSession } from "../conversion-session";
+import { bindDefinitionSource, prepareDefinitionSave } from "../../survey-design/definition-source";
 import { convertImages } from "../convert-images";
 import { Result } from "@/lib/result";
 
@@ -35,7 +32,7 @@ function source(src: string) {
 function editor() {
   const creator = new SurveyCreatorModel();
   creator.JSON = source(embedded);
-  bindConversionSource(creator, source(embedded));
+  bindDefinitionSource(creator, source(embedded));
   return { creator, session: conversionSession(creator)! };
 }
 function prepare(creator: SurveyCreatorModel) {
@@ -72,6 +69,7 @@ it("preserves source structure through review, conversion, undo, and repeated Sa
     "converted",
   );
   expect(upload.store).toHaveBeenCalledTimes(1);
+  expect(upload.store).toHaveBeenCalledWith(expect.any(File), { originalSize: true });
   expect(session.review().inventory.eligible).toHaveLength(0);
 });
 
@@ -207,7 +205,7 @@ it("keeps the authored elements shorthand when editing a question before convers
   const creator = new SurveyCreatorModel();
   const original = { elements: [{ name: "one", type: "text", visible: true }], logo: embedded };
   creator.JSON = original;
-  bindConversionSource(creator, original);
+  bindDefinitionSource(creator, original);
   const session = conversionSession(creator)!;
   creator.survey.getQuestionByName("one").title = "Edited";
 
@@ -216,4 +214,68 @@ it("keeps the authored elements shorthand when editing a question before convers
 
   // Assert
   expect(prepare(creator).payload).toEqual({ elements: [{ ...original.elements[0], title: "Edited" }], logo: url });
+});
+it.each([
+  ["gains a page", (creator: SurveyCreatorModel) => { creator.survey.addNewPage("page2"); }, ["page1", "page2"]],
+  ["renames page1", (creator: SurveyCreatorModel) => { creator.survey.pages[0].name = "intro"; }, ["intro"]],
+])("saves an elements shorthand definition after conversion when the canvas %s", async (_, edit, pages) => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  const original = { elements: [{ name: "one", type: "text", visible: true }], logo: embedded };
+  creator.JSON = original;
+  bindDefinitionSource(creator, original);
+  const session = conversionSession(creator)!;
+  await convertImages(session, session.review(), transfer());
+
+  // Act
+  edit(creator);
+  const payload = prepare(creator).payload as { pages: { name: string; elements?: object[] }[]; logo: string };
+
+  // Assert
+  expect(payload.pages.map(page => page.name)).toEqual(pages);
+  expect(payload.pages[0].elements).toEqual(original.elements);
+  expect(payload.logo).toBe(url);
+});
+it("saves after conversion when the author deletes a question with a localized title and adds another", async () => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  const original = { logo: embedded, elements: [
+    { type: "text", name: "gone", title: { default: "Gone" } },
+    { type: "radiogroup", name: "r", choices: [{ value: "a", text: { default: "a" } }] },
+  ] };
+  creator.JSON = original;
+  bindDefinitionSource(creator, original);
+  const session = conversionSession(creator)!;
+  await convertImages(session, session.review(), transfer());
+
+  // Act
+  creator.survey.getQuestionByName("gone").delete();
+  creator.survey.pages[0].addNewQuestion("text", "added");
+  creator.survey.getQuestionByName("r").choices[0].text = "Apple";
+  const result = prepareDefinitionSave(creator, creator.JSON);
+
+  // Assert
+  if (Result.isError(result)) throw new Error(result.message);
+  expect(result.value.payload).toEqual({ logo: url, elements: [
+    { type: "radiogroup", name: "r", choices: [{ value: "a", text: "Apple" }] },
+    { type: "text", name: "added" },
+  ] });
+});
+
+it("converts a logo in every locale", async () => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  const gif = "data:image/gif;base64,R0lGODlh";
+  const original = { logo: { default: embedded, fr: gif }, elements: [{ type: "text", name: "one" }] };
+  creator.JSON = original;
+  bindDefinitionSource(creator, original);
+  const session = conversionSession(creator)!;
+
+  // Act
+  const review = session.review();
+  await convertImages(session, review, transfer());
+
+  // Assert
+  expect(review.inventory.eligible.map((item) => item.field.location)).toEqual(["Survey · logo · default", "Survey · logo · fr"]);
+  expect(prepare(creator).payload).toEqual({ ...original, logo: { default: url, fr: url } });
 });
