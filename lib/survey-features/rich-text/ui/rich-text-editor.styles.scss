@@ -1,7 +1,7 @@
 /*
  * The property grid swaps this editor in for `title` / `description` / `text`, so
  * it must read as one of the `.sd-formbox` inputs beside it: the wrapper mirrors
- * `.sd-formbox`, the editing surface mirrors `.sd-formbox__input` (survey-core 3.0.2).
+ * `.sd-formbox`, the editing surface mirrors `.sd-formbox__input`.
  * Tokens, never Tailwind literals — `border-gray-300` did not follow the palette
  * (endatix-hub#954). DESIGN.md §9 "Hub CSS injected into the Creator" is the rule.
  */
@@ -25,11 +25,6 @@
   width: 100%;
   min-width: 6ch;
 
-  /*
-   * Hover and focus belong to the whole box, as on `.sd-formbox`: a ring on the
-   * inner `.tiptap` sat inside the box's padding, beside the toggle, and read as
-   * a second input.
-   */
   &:hover {
     background: var(--sjs2-color-component-formbox-hovered-bg);
     box-shadow: var(--sjs2-border-effect-component-formbox-hovered);
@@ -40,11 +35,6 @@
   }
 }
 
-/*
- * Row 1: the toolbar, only while open. Row 2: the text, with the toggle at its
- * inline end, so the toggle never moves when the toolbar opens (Google Chat's
- * composer is the reference).
- */
 .rich-text-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -77,12 +67,6 @@
   &:focus-visible, &:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: -2px; }
 }
 
-/*
- * Centres the 1.75rem toggle on the first text line, and insets it from the
- * box edge by the formbox gap: at the box padding alone (4px) it hugged the
- * border while the text sat 16px in. Radius stays the formbox action token,
- * SurveyJS's own radius for actions inside a formbox (box 8px − 4px padding).
- */
 .rich-text-format-toggle {
   margin-block: calc(
     (1lh + var(--sjs2-layout-component-input-medium-content-padding-vertical) * 2 - 1.75rem) / 2
@@ -95,8 +79,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: .125rem;
-  /* Lines the first icon's glyph up with the text: content padding minus the
-     button's own inset around a 16px icon. */
   padding-inline: calc(var(--sjs2-layout-component-input-medium-content-padding-horizontal) - .375rem);
   padding-block: var(--sjs2-layout-component-formbox-medium-gap) .25rem;
   margin-block-end: .125rem;
@@ -123,7 +105,6 @@
 
 .rich-text-color {
   position: relative;
-  /* The current colour, under the icon, so a coloured selection is visible at a glance. */
   .rich-text-swatch {
     position: absolute;
     inset-inline: .375rem;
@@ -135,12 +116,7 @@
   input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
 }
 
-/*
- * `font-family` inherits from the property grid, like the inputs beside it. The
- * `--sjs2-typography-font-family-*` tokens name `Open Sans`, which the Hub never
- * loads, so without survey-core's literal fallback stack the editor fell back to
- * the browser serif.
- */
+/* The --sjs2-typography-font-family-* tokens name Open Sans, which the Hub never loads. */
 .rich-text-surface {
   font-family: inherit;
   font-size: var(--sjs2-typography-font-size-component-input-content);
@@ -161,12 +137,6 @@
     var(--sjs2-layout-component-input-medium-content-padding-horizontal);
 }
 
-/*
- * Image chrome, after Google Docs: nothing at rest, a pointer and a light
- * outline on hover, a brand outline and the corner handle once selected or
- * while dragging. The handle is a ringed dot centred on the corner with a
- * larger invisible grab area (::before), so it never reads as a stray pixel.
- */
 .rich-text-surface [data-resize-container] {
   vertical-align: middle;
   max-width: 100%;

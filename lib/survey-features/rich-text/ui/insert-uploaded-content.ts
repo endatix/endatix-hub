@@ -10,8 +10,6 @@ interface Transfer {
   signal: AbortSignal;
 }
 
-// Only delete text that was selected at paste time. Typing inside a pending
-// replacement splits that selection into two surviving pieces.
 function survivingRanges(range: Range, map: StepMap) {
   const ranges: Range[] = [];
   let start = range.from;

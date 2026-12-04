@@ -17,7 +17,6 @@ interface Props {
   choiceLabel?: boolean;
 }
 
-/** Creates the editor in the host element; read-only and editable fields are different editors. */
 function useEditor(source: RefObject<FieldSource>, { readOnly, onChange }: Pick<Props, "readOnly" | "onChange">) {
   const host = useRef<HTMLDivElement>(null);
   const changed = useEffectEvent((html: string) => onChange?.(html));
@@ -37,7 +36,6 @@ function useEditor(source: RefObject<FieldSource>, { readOnly, onChange }: Pick<
 function useFieldEditor({ value = "", readOnly, onChange }: Props) {
   const source = useRef(new FieldSource(value));
   const { host, editor } = useEditor(source, { readOnly, onChange });
-  // A value from outside (undo, a locale switch) replaces the content; the field's own echo does not.
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed || value === source.current.value) return;
     source.current = new FieldSource(value);
@@ -70,7 +68,6 @@ function rememberSelection(editor?: Editor) {
   if (!range.eq(editor.state.selection)) editor.view.dispatch(editor.state.tr.setSelection(range));
 }
 
-/** Tab leaves the field: the browser moves focus, and the selection is kept first. */
 function leaveTabToBrowser(event: KeyboardEvent<HTMLDivElement>, editor?: Editor) {
   if (event.key !== "Tab") return;
   rememberSelection(editor);
@@ -162,10 +159,6 @@ type OptionsProps = {
   openSettings?: () => void;
 };
 
-// Disclosure, after Google Chat's composer: the toggle keeps its place, name and
-// icon and shows a pressed state; the toolbar opens above the text. DOM order
-// (surface → toggle → toolbar) keeps Tab → toggle → Enter → Tab → first command.
-// The open state lives here, so opening and closing re-render only these controls.
 function FormattingOptions({ editor, controls, openSettings }: Readonly<OptionsProps>) {
   const [expanded, setExpanded] = useState(false);
   useDismiss(expanded, () => setExpanded(false), { editor, controls });

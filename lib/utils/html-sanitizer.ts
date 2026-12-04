@@ -233,8 +233,7 @@ const renderedSanitizationOptions: IOptions = {
  *
  * Same security posture as the rendered preset (identical schemes, attribute
  * allow-list and link hardening), but authors use these properties to lay out
- * whole blocks of content, so it additionally allows structural tags. It shares
- * the moderate preset's nesting limit (`RICH_TEXT_NESTING_LIMIT`).
+ * whole blocks of content, so it additionally allows structural tags.
  */
 const SURVEY_HTML_EXTRA_TAGS = [
   "b",

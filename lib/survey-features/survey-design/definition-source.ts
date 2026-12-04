@@ -9,7 +9,6 @@ const richTextProperties = new Set(["title", "description", "text"]);
 
 const IMAGE_TAG = /<img\b[^>]*>/gi;
 
-/** Each locale value's `<img>` tags, so typing beside an unchanged image compares equal. */
 function inlineImages(value: unknown) {
   const texts: [string, unknown][] = value && typeof value === "object" ? Object.entries(value) : [["default", value]];
   const tags = texts
@@ -34,7 +33,6 @@ interface SaveEcho {
   payload: object;
   projection: object;
   generation: number;
-  /** The payload replays edits onto the stored source instead of Creator's serialization. */
   sourced: boolean;
   imageEdits: number;
   echoed: boolean;
@@ -50,7 +48,6 @@ export class DefinitionSource {
   private generation = 0;
   private modifications = 0;
   private ambiguousBuffer = false;
-  /** Image edits so far, and how many of them an acknowledged Save has stored. */
   private imageEdits = 0;
   private savedImageEdits = 0;
   private readonly settledUnchanged: (() => void)[] = [];

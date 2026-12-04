@@ -62,7 +62,6 @@ function useFormatting(editor: Editor) {
   return { formats, apply, applyInPlace };
 }
 
-/** Formats the editor's selection without taking focus back from wherever it went. */
 function formatInPlace(editor: Editor, name: FormatName, value: string | boolean) {
   if (editor.isDestroyed || !editor.isEditable || editor.state.selection.empty) return;
   const away = document.activeElement;
