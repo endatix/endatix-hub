@@ -81,3 +81,24 @@ it("applies a mouse-clicked command when the press blurs to nowhere, as Safari d
   expect(editor.root.innerHTML).toBe("<p><strong>Field</strong> notes</p>");
   expect(bold.isConnected).toBe(true);
 });
+
+it("writes a picked colour once, when the picker commits, not on every drag tick", () => {
+  // Arrange
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  const ref = createRef<ReactQuill>();
+  const writes: string[] = [];
+  render(<UploadableQuill editorRef={ref} onChange={(html, _, source) => { if (source === "user") writes.push(html); }} />);
+  const editor = ref.current!.getEditor();
+  act(() => editor.insertText(0, "Field notes", "user"));
+  act(() => editor.setSelection(0, 5, "silent"));
+  fireEvent.click(screen.getByRole("button", { name: "Formatting options" }));
+  const color = screen.getByLabelText("Text color", { selector: "input" });
+  writes.length = 0;
+
+  // Act
+  for (const tick of ["#110000", "#880000", "#ff0000"]) fireEvent.input(color, { target: { value: tick } });
+  fireEvent.change(color, { target: { value: "#ff0000" } });
+
+  // Assert
+  expect(writes).toEqual(['<p><span style="color: rgb(255, 0, 0);">Field</span>&nbsp;notes</p>']);
+});
