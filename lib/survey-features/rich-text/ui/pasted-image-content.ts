@@ -1,5 +1,3 @@
-import type Quill from "quill";
-import Uploader from "quill/modules/uploader";
 import type { StoreImage } from "./image-upload-context";
 import { fileLabel } from "./image-label";
 
@@ -10,21 +8,15 @@ import { clipboardImageFiles, ClipboardImageError } from "./clipboard-image-file
 export const DROPPED_IMAGES_MESSAGE =
   "Some pasted images were left out: they could not be matched or are not a supported type. Paste them separately or choose an image file.";
 
-/** Quill keeps the uploader's options protected; its own upload() filters by them. */
-type ConfiguredUploader = { options: { mimetypes?: string[] } };
+/** The image types the editor accepts by paste, drop or file pick; the image settings file field uses them too. */
+export const IMAGE_TYPES: readonly string[] = ["image/png", "image/jpeg"];
 
-/** The image types Quill's uploader accepts unless an editor configures its own; the image settings file field uses them. */
-export const IMAGE_TYPES: readonly string[] = Uploader.DEFAULTS.mimetypes;
-
-/** The image types the editor's uploader accepts, as Quill's own uploader filters them. */
-export function acceptsImage(editor: Quill, file: File) {
-  const { mimetypes = [] } = (editor.uploader as unknown as ConfiguredUploader).options;
-  return mimetypes.includes(file.type);
+export function acceptsImage(file: File) {
+  return IMAGE_TYPES.includes(file.type);
 }
 
 /** Keep the clipboard's formatting and external links; replace only local image sources. */
 export function pastedImageContent(
-  editor: Quill,
   clipboard: DataTransfer,
   store: StoreImage,
 ) {
@@ -36,11 +28,12 @@ export function pastedImageContent(
     .filter(image => /^(data:image\/|cid:|blob:|file:)/i.test(image.src));
   if (!images.length) return;
   const attachments = Array.from(clipboard.files).filter(file => file.type.startsWith("image/"));
-  const formats = editor.getFormat();
-  const upload = uploadImages(images, attachments, { store, accepts: file => acceptsImage(editor, file) });
+  const upload = uploadImages(images, attachments, { store, accepts: acceptsImage });
   return async (signal: AbortSignal) => {
     await upload(signal);
-    return editor.clipboard.convert({ html: pasted.innerHTML }, formats);
+    const content = document.createElement("template");
+    content.innerHTML = pasted.innerHTML;
+    return content;
   };
 }
 

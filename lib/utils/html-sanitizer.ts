@@ -8,6 +8,7 @@ const ALLOWED_TAGS = [
   "a",
   "p",
   "blockquote",
+  "br",
   "code",
   "del",
   "em",
@@ -167,6 +168,13 @@ const inlineSanitizationOptions: IOptions = {
 };
 
 /**
+ * Nesting depth stored and rendered rich text may reach. The field editor wraps list-item
+ * content in `<p>` and puts colour on its own `<span>`, so a bold, coloured word in a list
+ * item sits six levels deep; a lower limit silently drops images and marks on Save.
+ */
+const RICH_TEXT_NESTING_LIMIT = 12;
+
+/**
  * Moderate (block) sanitization preset - balanced security and functionality.
  * Use for question descriptions and rich text where block elements (headings, lists, tables) are allowed.
  *
@@ -186,7 +194,7 @@ const moderateSanitizationOptions: IOptions = {
   },
   allowProtocolRelative: false,
   disallowedTagsMode: "discard",
-  nestingLimit: 3,
+  nestingLimit: RICH_TEXT_NESTING_LIMIT,
   transformTags: {
     a: enforceLinkSecurity,
   },
@@ -225,14 +233,10 @@ const renderedSanitizationOptions: IOptions = {
  *
  * Same security posture as the rendered preset (identical schemes, attribute
  * allow-list and link hardening), but authors use these properties to lay out
- * whole blocks of content, so it additionally allows structural tags and a
- * deeper nesting limit. The moderate preset's `nestingLimit: 3` is tuned for
- * inline markdown output and would silently drop table cells and any emphasis
- * nested more than three levels deep.
+ * whole blocks of content, so it additionally allows structural tags.
  */
 const SURVEY_HTML_EXTRA_TAGS = [
   "b",
-  "br",
   "caption",
   "col",
   "colgroup",
@@ -250,7 +254,15 @@ const SURVEY_HTML_EXTRA_TAGS = [
 const surveyHtmlSanitizationOptions: IOptions = {
   ...renderedSanitizationOptions,
   allowedTags: [...ALLOWED_TAGS, ...SURVEY_HTML_EXTRA_TAGS],
-  nestingLimit: 12,
+};
+
+/**
+ * Editor sanitization preset - survey HTML plus the editor-only attributes, for markup
+ * loaded into or inserted by the rich-text field editor, which writes the stored value.
+ */
+const editorSanitizationOptions: IOptions = {
+  ...surveyHtmlSanitizationOptions,
+  allowedAttributes: ALLOWED_ATTRIBUTES,
 };
 
 /**
@@ -298,6 +310,7 @@ function sanitizeHtmlInline(dirtyHtml: string): string {
  * - `moderate`: Block + inline content (for descriptions, rich text)
  * - `rendered`: Moderate without editor-only attributes, for rendered survey markup
  * - `surveyHtml`: Rendered + structural tags, for HTML-bearing survey properties
+ * - `editor`: Survey HTML plus editor-only attributes, for the rich-text field editor
  * - `pdf`: No tags, plain text only (for PDF export and non-DOM contexts)
  * - `clipboard`: Survey-HTML formatting plus local image sources, for pasted HTML before matching
  */
@@ -307,6 +320,7 @@ export const sanitizationPresets = {
   moderate: moderateSanitizationOptions,
   rendered: renderedSanitizationOptions,
   surveyHtml: surveyHtmlSanitizationOptions,
+  editor: editorSanitizationOptions,
   pdf: pdfSanitizationOptions,
   clipboard: clipboardSanitizationOptions,
 } as const;

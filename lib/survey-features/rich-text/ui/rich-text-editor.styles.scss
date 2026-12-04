@@ -1,7 +1,7 @@
 /*
  * The property grid swaps this editor in for `title` / `description` / `text`, so
  * it must read as one of the `.sd-formbox` inputs beside it: the wrapper mirrors
- * `.sd-formbox`, the Quill editor mirrors `.sd-formbox__input` (survey-core 3.0.2).
+ * `.sd-formbox`, the editing surface mirrors `.sd-formbox__input`.
  * Tokens, never Tailwind literals — `border-gray-300` did not follow the palette
  * (endatix-hub#954). DESIGN.md §9 "Hub CSS injected into the Creator" is the rule.
  */
@@ -12,6 +12,7 @@
   background: var(--sjs2-color-component-formbox-default-bg);
   border-radius: var(--sjs2-radius-component-formbox);
   box-shadow: var(--sjs2-border-effect-component-formbox-default);
+  transition: box-shadow var(--sjs-transition-duration, 150ms);
 
   /*
    * A block box adds nothing to intrinsic sizing, so in an auto-layout
@@ -23,6 +24,15 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 6ch;
+
+  &:hover {
+    background: var(--sjs2-color-component-formbox-hovered-bg);
+    box-shadow: var(--sjs2-border-effect-component-formbox-hovered);
+  }
+  &:focus-within {
+    background: var(--sjs2-color-component-formbox-focused-bg);
+    box-shadow: var(--sjs2-border-effect-component-formbox-focused);
+  }
 }
 
 .rich-text-controls {
@@ -30,52 +40,95 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
   color: var(--sjs2-color-component-input-default-value);
-  > .quill { grid-area: 1 / 1 / 2 / -1; min-inline-size: 0; }
-  &:has(> .rich-text-trigger) > .quill { grid-column-end: 2; }
-  &:has(> .rich-text-formatting) > .quill { grid-row: 2; }
-  > [role=status] { grid-column: 1 / -1; }
+  line-height: var(--sjs2-typography-line-height-component-input-content);
+  > .rich-text-formatting { grid-area: 1 / 1 / 2 / -1; }
+  > .rich-text-surface { grid-area: 2 / 1; min-inline-size: 0; }
+  > .rich-text-format-toggle { grid-area: 2 / 2; }
+  > output { grid-column: 1 / -1; }
 }
 
-.rich-text-trigger { grid-area: 1 / 2; }
 .rich-text-format-toggle, .rich-text-formatting button, .rich-text-color {
   display: inline-grid;
   place-items: center;
   inline-size: 1.75rem;
   block-size: 1.75rem;
-  border-radius: var(--sjs2-radius-component-formbox);
+  border-radius: var(--sjs2-radius-component-formbox-action);
+  color: var(--sjs2-color-component-action-neutral-tertiary-default-icon);
   cursor: pointer;
-  &:hover, &[aria-pressed=true] { background: var(--sjs2-color-utility-border-default); }
+  transition: background-color var(--sjs-transition-duration, 150ms), color var(--sjs-transition-duration, 150ms);
+  &:hover { background: var(--sjs2-color-component-action-neutral-tertiary-hovered-bg); }
+  &[aria-pressed=true], &[aria-expanded=true] {
+    background: var(--sjs2-color-component-action-brand-secondary-default-bg);
+    color: var(--sjs2-color-component-action-brand-secondary-default-icon);
+  }
+  &[aria-pressed=true]:hover, &[aria-expanded=true]:hover {
+    background: var(--sjs2-color-component-action-brand-secondary-hovered-bg);
+  }
   &:focus-visible, &:has(:focus-visible) { outline: 2px solid currentColor; outline-offset: -2px; }
 }
+
 .rich-text-format-toggle {
-  font: 600 .875rem/1 var(--sjs2-typography-font-family-component-input-content);
+  margin-block: calc(
+    (1lh + var(--sjs2-layout-component-input-medium-content-padding-vertical) * 2 - 1.75rem) / 2
+  );
+  margin-inline-end: var(--sjs2-layout-component-formbox-medium-gap);
 }
+
 .rich-text-formatting {
-  grid-area: 1 / 1 / 2 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  padding-block-end: .125rem;
+  gap: .125rem;
+  padding-inline: calc(var(--sjs2-layout-component-input-medium-content-padding-horizontal) - .375rem);
+  padding-block: var(--sjs2-layout-component-formbox-medium-gap) .25rem;
+  margin-block-end: .125rem;
+  overflow: clip;
+  /* Native fieldsets name the groups; they add no box of their own. */
+  margin-inline: 0;
+  min-inline-size: 0;
+  border: 0;
   border-block-end: 1px solid var(--sjs2-color-border-basic-secondary);
-  [aria-pressed=true] { box-shadow: inset 0 -2px currentColor; }
   fieldset { display: contents; margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    animation: rich-text-toolbar-in 180ms ease-out;
+  }
 }
+
+/*
+ * Opens downward. `max-block-size` stands in for `height: auto`; 6rem covers a
+ * toolbar wrapped to three rows in a narrow choice cell.
+ */
+@keyframes rich-text-toolbar-in {
+  from { max-block-size: 0; opacity: 0; padding-block-end: 0; margin-block-end: 0; }
+  to { max-block-size: 6rem; opacity: 1; }
+}
+
 .rich-text-color {
   position: relative;
+  .rich-text-swatch {
+    position: absolute;
+    inset-inline: .375rem;
+    inset-block-end: .25rem;
+    block-size: 3px;
+    border-radius: 1px;
+    box-shadow: 0 0 0 1px var(--sjs2-color-border-basic-secondary);
+  }
   input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; }
 }
-/* Quill ships its own 13px Helvetica; the grid around it is Open Sans. */
-.rich-text-editor .ql-container {
-  font-family: var(--sjs2-typography-font-family-component-input-content);
+
+/* The --sjs2-typography-font-family-* tokens name Open Sans, which the Hub never loads. */
+.rich-text-surface {
+  font-family: inherit;
   font-size: var(--sjs2-typography-font-size-component-input-content);
   font-weight: var(--sjs2-typography-font-weight-component-input-content);
   line-height: var(--sjs2-typography-line-height-component-input-content);
   color: var(--sjs2-color-component-input-default-value);
 }
 
+.rich-text-surface .tiptap:focus { outline: none; }
+
 /* Mirrors `.sd-formbox__input`, so the control is as tall as a text row. */
-.rich-text-editor .ql-editor {
-  /* Quill's own `line-height: 1.42` here beats the inherited token. */
+.rich-text-surface .tiptap {
   line-height: var(--sjs2-typography-line-height-component-input-content);
   min-height: calc(
     1lh + var(--sjs2-layout-component-input-medium-content-padding-vertical) * 2
@@ -84,10 +137,38 @@
     var(--sjs2-layout-component-input-medium-content-padding-horizontal);
 }
 
-/* Quill's placeholder is a hard-coded rgba(0,0,0,.6), and italic: unreadable on dark. */
-.rich-text-editor .ql-editor.ql-blank::before {
-  color: var(--sjs2-color-component-input-default-placeholder);
-  font-style: normal;
-  left: var(--sjs2-layout-component-input-medium-content-padding-horizontal);
-  right: var(--sjs2-layout-component-input-medium-content-padding-horizontal);
+.rich-text-surface [data-resize-container] {
+  vertical-align: middle;
+  max-width: 100%;
+  border-radius: 2px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  cursor: pointer;
+  transition: outline-color var(--sjs-transition-duration, 150ms);
+  &:hover { outline-color: var(--sjs2-color-border-basic-secondary); }
+  &.ProseMirror-selectednode, &[data-resize-state=true] {
+    outline-color: var(--sjs2-color-fg-brand-primary);
+  }
+}
+.rich-text-surface [data-resize-wrapper] { max-width: 100%; }
+.rich-text-surface [data-resize-handle] {
+  width: .625rem;
+  height: .625rem;
+  border-radius: 50%;
+  background: var(--sjs2-color-bg-basic-primary);
+  box-shadow: 0 0 0 2px var(--sjs2-color-fg-brand-primary);
+  transform: translate(calc(50% + 2px), calc(50% + 2px));
+  cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity var(--sjs-transition-duration, 150ms);
+  &::before { content: ""; position: absolute; inset: -.5rem; }
+}
+.rich-text-surface :is(.ProseMirror-selectednode, [data-resize-state=true]) [data-resize-handle] {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .rich-text-surface [data-resize-container]:hover [data-resize-handle] { opacity: 1; }
+}
+.rich-text-surface [data-resize-state=true] img {
+  max-width: none !important;
 }

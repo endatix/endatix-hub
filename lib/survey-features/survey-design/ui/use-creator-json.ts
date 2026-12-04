@@ -24,7 +24,9 @@ function alreadyLoaded(next: Applied, last: Applied | null) {
   return isSameDefinition(last.json, next.json) || isSameDefinition(next.creator.JSON, next.json);
 }
 
-/** Loads a saved canvas snapshot into the Creator without clobbering live edits. */
+/** Loads a saved canvas snapshot into the Creator without clobbering live edits.
+ * Creator gets its own copy: it mutates nested locale objects during editing,
+ * and the fetched definition remains the source for merging and Save readback. */
 export function useCreatorJson(
   creator: SurveyCreatorModel | null,
   json: object | null,
@@ -42,7 +44,7 @@ export function useCreatorJson(
     // Saving an active definition with submissions creates a new version. Its echo must not reset a newer edit.
     if (definitionSource(creator)?.consumeSaveEcho(json)) { last.current = next; return; }
     if (alreadyLoaded(next, last.current)) return;
-    creator.JSON = json;
+    creator.JSON = structuredClone(json);
     bindDefinitionSource(creator, json);
     last.current = next;
   }, [creator, json, definitionId]);

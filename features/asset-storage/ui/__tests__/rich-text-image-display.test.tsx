@@ -213,11 +213,11 @@ it("asks for a fresh grant when a string viewer is recreated after the grant exp
   await waitFor(() => expect(fetchRead).toHaveBeenCalledTimes(2));
 });
 
-function renderQuillEditor() {
+function renderFieldEditor() {
   return renderDisplay(
     <>
       <div id="editor" className="rich-text-editor">
-        <div className="ql-editor" contentEditable suppressContentEditableWarning>
+        <div className="tiptap" contentEditable suppressContentEditableWarning>
           <StoredImage alt="Stored image" src={src} />
         </div>
       </div>
@@ -229,10 +229,10 @@ function renderQuillEditor() {
 const previewStyle = (container: HTMLElement) =>
   container.querySelector("style[data-image-preview]")?.textContent ?? "";
 
-it("keeps private display credentials outside editable Quill HTML", async () => {
+it("keeps private display credentials outside editable editor HTML", async () => {
   // Arrange
-  const { container, getByRole } = renderQuillEditor();
-  const editable = container.querySelector<HTMLElement>(".ql-editor")!;
+  const { container, getByRole } = renderFieldEditor();
+  const editable = container.querySelector<HTMLElement>(".tiptap")!;
   await waitFor(() => expect(previewStyle(container)).toContain("temporary"));
 
   // Act
@@ -243,10 +243,10 @@ it("keeps private display credentials outside editable Quill HTML", async () => 
   expect(getByRole("img").getAttribute("src")).toBe(src);
 });
 
-it("keeps the Quill preview and its canonical source after focus leaves the editor", async () => {
+it("keeps the editor preview and its canonical source after focus leaves the editor", async () => {
   // Arrange
-  const { container, getByRole } = renderQuillEditor();
-  const editable = container.querySelector<HTMLElement>(".ql-editor")!;
+  const { container, getByRole } = renderFieldEditor();
+  const editable = container.querySelector<HTMLElement>(".tiptap")!;
   await waitFor(() => expect(previewStyle(container)).toContain("temporary"));
   editable.focus();
   await nextTask();

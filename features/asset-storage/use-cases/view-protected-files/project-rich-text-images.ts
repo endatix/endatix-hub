@@ -4,7 +4,7 @@ import {
   RICH_TEXT_DISPLAY_SELECTOR,
   RICH_TEXT_EDITING_SELECTOR,
 } from "@/lib/survey-features/rich-text/rich-text-surfaces";
-import { showQuillImage } from "./quill-image-preview";
+import { showEditorImage } from "./editor-image-preview";
 
 /** Resolves a canonical content image to a signed display URL, or null when it may not be read. */
 export type ReadImage = (src: string) => Promise<string | null>;
@@ -15,10 +15,10 @@ function isDisplayImage(image: HTMLImageElement) {
     (image.closest(RICH_TEXT_DISPLAY_SELECTOR) && !image.closest(RICH_TEXT_EDITING_SELECTOR));
 }
 
-/** A Quill image is shown through a stylesheet outside the editable HTML; any other display image by its src. */
+/** An editor image is shown through a stylesheet outside the editable HTML; any other display image by its src. */
 function displayTarget(image: HTMLImageElement) {
-  const editor = image.closest(".ql-editor")?.closest<HTMLElement>(".rich-text-editor[id]");
-  if (editor) return { editable: true, show: (src: string, signed: string) => showQuillImage(editor, src, signed) };
+  const editor = image.closest(".tiptap")?.closest<HTMLElement>(".rich-text-editor[id]");
+  if (editor) return { editable: true, show: (src: string, signed: string) => showEditorImage(editor, src, signed) };
   if (isDisplayImage(image)) return { editable: false, show: (_src: string, signed: string) => { image.src = signed; } };
 }
 
@@ -48,7 +48,7 @@ class DisplaySources {
     target.show(src, signed);
   }
 
-  /** An editable Quill image keeps its stylesheet preview, so its source is never re-read while unchanged. */
+  /** An editable editor image keeps its stylesheet preview, so its source is never re-read while unchanged. */
   private sourceToProject(image: HTMLImageElement, editable: boolean): string | null {
     if (!this.active) return null;
     const src = canonicalContentImage(image.getAttribute("src") ?? "", this.config);
@@ -103,8 +103,8 @@ function observeImages(container: Element, display: DisplaySources) {
 }
 
 function isInlineEditor(target: EventTarget | null): target is Element {
-  // Quill keeps canonical markup itself (the preview is a stylesheet), so it is neither restored nor rescanned.
-  return target instanceof Element && target.matches("[contenteditable=true]:not(.ql-editor)");
+  // The editor keeps canonical markup itself (the preview is a stylesheet), so it is neither restored nor rescanned.
+  return target instanceof Element && target.matches("[contenteditable=true]:not(.tiptap)");
 }
 
 function hasFocusWithin(editor: Element) {

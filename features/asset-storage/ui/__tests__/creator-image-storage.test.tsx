@@ -1,23 +1,22 @@
-import { createRef, useContext } from "react";
-import type ReactQuill from "react-quill-new";
+import { useContext } from "react";
+import { mountedEditor, paste } from "@/lib/survey-features/rich-text/__tests__/field-fixture";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { UploadableQuill } from "@/lib/survey-features/rich-text/ui/uploadable-quill";
+import { RichTextField } from "@/lib/survey-features/rich-text/ui/rich-text-field";
 import { ImageUploadContext, type StoreImage } from "@/lib/survey-features/rich-text/ui/image-upload-context";
 import { clientStorageConfig, TEST_CLIENT_STORAGE_CONFIG } from "../../__tests__/test-storage-config";
 import { AssetStorageClientProvider } from "../asset-storage.context";
 import { CreatorImageStorage } from "../creator-image-storage";
 
 function renderEditor(itemType: "form" | "template", isEnabled = true) {
-  const editorRef = createRef<ReactQuill>();
   render(
     <AssetStorageClientProvider config={clientStorageConfig({ isEnabled })}>
       <CreatorImageStorage itemId="123" itemType={itemType}>
-        <UploadableQuill editorRef={editorRef} defaultValue="Before After" />
+        <RichTextField value="Before After" />
       </CreatorImageStorage>
     </AssetStorageClientProvider>,
   );
-  return editorRef.current!.getEditor();
+  return mountedEditor();
 }
 
 const image = new File(["pixels"], "example.png", { type: "image/png" });
@@ -34,15 +33,15 @@ it.each(["form", "template"] as const)("retries the %s upload and inserts only t
   const editor = renderEditor(itemType);
 
   // Act
-  act(() => editor.uploader.upload({ index: 7, length: 0 }, [image]));
+  act(() => { editor.commands.setTextSelection(8); paste(editor, "", [image]); });
   const retry = await screen.findByRole("button", { name: "Retry" });
-  expect(editor.getText()).toBe("Before After\n");
+  expect(editor.getText()).toBe("Before After");
   fireEvent.click(retry);
 
   // Assert
-  await waitFor(() => expect(editor.root.querySelector("img")?.src).toBe(src));
-  expect(editor.getText()).toBe("Before After\n");
-  expect(editor.getSemanticHTML()).not.toContain("?sig");
+  await waitFor(() => expect(editor.view.dom.querySelector<HTMLImageElement>("img[src]")?.src).toBe(src));
+  expect(editor.getText()).toBe("Before After");
+  expect(editor.getHTML()).not.toContain("?sig");
   expect(JSON.parse(request.mock.calls[1][1].body)).toMatchObject({ itemType, itemId: "123" });
   expect(request.mock.calls[2]).toEqual([grant.url, expect.objectContaining({ method: "PUT", headers: grant.headers })]);
 });
@@ -51,16 +50,16 @@ it("dismisses a failed image without modifying the rich text", async () => {
   // Arrange
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
   const editor = renderEditor("form");
-  const original = editor.getContents();
+  const original = editor.getJSON();
 
   // Act
-  act(() => editor.uploader.upload({ index: 0, length: 6 }, [image]));
+  act(() => { editor.commands.setTextSelection({ from: 1, to: 7 }); paste(editor, "", [image]); });
   await screen.findByRole("button", { name: "Retry" });
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
   // Assert
   await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
-  expect(editor.getContents()).toEqual(original);
+  expect(editor.getJSON()).toEqual(original);
 });
 
 it("shows why the image upload failed beside Retry and Cancel", async () => {
@@ -70,7 +69,7 @@ it("shows why the image upload failed beside Retry and Cancel", async () => {
   const editor = renderEditor("form");
 
   // Act
-  act(() => editor.uploader.upload({ index: 0, length: 0 }, [image]));
+  act(() => paste(editor, "", [image]));
 
   // Assert
   const status = await screen.findByRole("status");
@@ -79,19 +78,21 @@ it("shows why the image upload failed beside Retry and Cancel", async () => {
   expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
 });
 
-it("keeps Quill's inline image when storage is disabled", async () => {
+it("keeps the editor's inline image when storage is disabled", async () => {
   // Arrange
   const request = vi.fn();
   vi.stubGlobal("fetch", request);
   const editor = renderEditor("form", false);
 
   // Act
-  act(() => editor.uploader.upload({ index: 7, length: 0 }, [image]));
+  act(() => { editor.commands.setTextSelection(8); paste(editor, "", [image]); });
 
   // Assert
-  await waitFor(() => expect(editor.root.querySelector("img")?.src).toMatch(/^data:image\/png;base64,/));
+  await waitFor(() => expect(editor.view.dom.querySelector<HTMLImageElement>("img[src]")?.src).toMatch(/^data:image\/png;base64,/));
+  // The editor inserts the image itself; the transfer's status leaves on React's next render.
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   expect(request).not.toHaveBeenCalled();
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 });
 
 it("shows a generic failure line instead of the storage provider's response", async () => {
@@ -106,7 +107,7 @@ it("shows a generic failure line instead of the storage provider's response", as
   const editor = renderEditor("form");
 
   // Act
-  act(() => editor.uploader.upload({ index: 0, length: 0 }, [image]));
+  act(() => paste(editor, "", [image]));
 
   // Assert
   await screen.findByRole("button", { name: "Retry" });

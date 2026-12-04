@@ -8,6 +8,6 @@ export const RICH_TEXT_DISPLAY_SELECTOR = [
   ".sd-body--loading",
 ].join(", ");
 
-/** Where rich text is being edited: the Quill editor, or an inline string editor that has focus. */
+/** Where rich text is being edited: the rich-text field editor, or an inline string editor that has focus. */
 export const RICH_TEXT_EDITING_SELECTOR =
-  ".ql-editor, [contenteditable=true]:focus";
+  ".tiptap, [contenteditable=true]:focus";

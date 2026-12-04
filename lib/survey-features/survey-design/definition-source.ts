@@ -1,10 +1,28 @@
-import type { SurveyCreatorModel } from "survey-creator-core";
+import type { ModifiedEvent, SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { JSON_EDITOR_PLUGIN_NAME } from "../json-editor/json-editor-state";
 import { equalDefinition, sourceWithEdits } from "./source-definition";
 
 const REVIEW_AGAIN = "The definition changed. Review images again.";
 const sources = new WeakMap<SurveyCreatorModel, DefinitionSource>();
+const richTextProperties = new Set(["title", "description", "text"]);
+
+const IMAGE_TAG = /<img\b[^>]*>/gi;
+
+function inlineImages(value: unknown) {
+  const texts: [string, unknown][] = value && typeof value === "object" ? Object.entries(value) : [["default", value]];
+  const tags = texts
+    .map(([locale, text]) => [locale, typeof text === "string" ? text.match(IMAGE_TAG) ?? [] : []] as const)
+    .filter(([, images]) => images.length > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify(tags);
+}
+
+/** The rich-text editor rewrites an image tag it edits; Creator would drop source values it does not project. */
+function editsInlineImage(event: ModifiedEvent) {
+  return event.type === "PROPERTY_CHANGED" && richTextProperties.has(event.name ?? "") &&
+    inlineImages(event.newValue) !== inlineImages(event.oldValue);
+}
 
 export interface EditorText {
   savedText: string;
@@ -15,6 +33,8 @@ interface SaveEcho {
   payload: object;
   projection: object;
   generation: number;
+  sourced: boolean;
+  imageEdits: number;
   echoed: boolean;
 }
 
@@ -28,9 +48,12 @@ export class DefinitionSource {
   private generation = 0;
   private modifications = 0;
   private ambiguousBuffer = false;
+  private imageEdits = 0;
+  private savedImageEdits = 0;
   private readonly settledUnchanged: (() => void)[] = [];
-  private readonly onModified = () => {
+  private readonly onModified = (_: SurveyCreatorModel, event: ModifiedEvent) => {
     this.modifications++;
+    if (editsInlineImage(event)) this.imageEdits++;
   };
 
   constructor(
@@ -103,13 +126,16 @@ export class DefinitionSource {
 
   /** Records every Save, so its revalidated echo never reloads the Creator. */
   prepare(projection: object, buffer?: EditorText) {
-    const payload = this.generation > 0 ? this.convertedPayload(projection, buffer) : projection;
-    const request: SaveEcho = { payload, projection, generation: this.generation, echoed: false };
+    const sourced = this.generation > 0 || this.imageEdits > this.savedImageEdits;
+    const payload = sourced ? this.sourcedPayload(projection, buffer) : projection;
+    const request: SaveEcho = {
+      payload, projection, generation: this.generation, sourced, imageEdits: this.imageEdits, echoed: false,
+    };
     this.submitted = request;
     return { payload, acknowledge: () => this.acknowledge(request) };
   }
 
-  private convertedPayload(projection: object, buffer?: EditorText) {
+  private sourcedPayload(projection: object, buffer?: EditorText) {
     if (this.ambiguousBuffer || (!buffer && this.creator.activeTab === JSON_EDITOR_PLUGIN_NAME))
       throw new Error(REVIEW_AGAIN);
     return buffer ? this.sourceWithBuffer(buffer) : sourceWithEdits(this.source, this.baseline, projection);
@@ -117,10 +143,11 @@ export class DefinitionSource {
 
   private acknowledge(request: SaveEcho) {
     if (sources.get(this.creator) !== this || request.generation !== this.generation) return false;
-    const converted = request.generation > 0;
+    const converted = request.sourced;
     if (converted && this.submitted !== request) return false;
     this.lastSaved = request;
     this.moveSource(request);
+    this.savedImageEdits = Math.max(this.savedImageEdits, request.imageEdits);
     const unchanged = !converted || this.creator.activeTab === JSON_EDITOR_PLUGIN_NAME ||
       equalDefinition(this.creator.JSON, request.projection);
     if (unchanged) this.settledUnchanged.forEach(listener => listener());
