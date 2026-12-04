@@ -1,4 +1,4 @@
-import { authoredImageFields, type Field } from "./authored-image-fields";
+import { authoredImageFields, type Field, type Path } from "./authored-image-fields";
 import { sourceSpans, type Span } from "./image-source-spans";
 
 type Placement = { field: Field; span: Span; key: string };
@@ -71,10 +71,32 @@ function collect(
 export function reviewEmbeddedImages(source: unknown): ImageReview {
   const files = new Map<string, EmbeddedFile>();
   const review: ImageReview = { files: [], eligible: [], skipped: [] };
-  for (const field of authoredImageFields(source))
+  const visited = new Set<string>();
+  for (const field of authoredImageFields(source)) {
+    visited.add(JSON.stringify(field.path));
     collect(review, files, field);
+  }
+  for (const { path, text } of imageStrings(source, [])) {
+    if (visited.has(JSON.stringify(path))) continue;
+    const location = `Survey · ${path.join(".")}`;
+    const markers = text.match(/data:image\//gi) ?? [];
+    review.skipped.push(...markers.map(() => ({ location, reason: UNKNOWN_FIELD })));
+  }
   review.files = Array.from(files.values());
   return review;
+}
+
+const UNKNOWN_FIELD = "Not a supported image field. Edit it by hand.";
+
+/** Every string holding an embedded image, so one outside the known fields is still counted. */
+function* imageStrings(value: unknown, path: Path): Generator<{ path: Path; text: string }> {
+  if (typeof value === "string") {
+    if (/data:image\//i.test(value)) yield { path, text: value };
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  for (const [key, child] of Object.entries(value))
+    yield* imageStrings(child, [...path, Array.isArray(value) ? Number(key) : key]);
 }
 
 function storedSource(url: string | undefined, kind: Field["kind"]) {

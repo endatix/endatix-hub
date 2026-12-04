@@ -52,7 +52,7 @@ it("replaces only source spans, using one file across locales and repeated place
   expect(reviewEmbeddedImages(result).eligible).toHaveLength(0);
 });
 
-it("does not traverse remote catalogs, expressions, custom JSON or submitted values", () => {
+it("does not convert remote catalogs, expressions, custom JSON or submitted values, and lists them as skipped", () => {
   // Arrange
   const survey = {
     elements: [
@@ -73,8 +73,14 @@ it("does not traverse remote catalogs, expressions, custom JSON or submitted val
 
   // Assert
   expect(review.eligible).toHaveLength(0);
-  expect(review.skipped).toHaveLength(1);
-  expect(review.skipped[0].location).toContain("imageLink");
+  expect(review.skipped.map((item) => item.location)).toEqual([
+    "Survey › Element 1 (entry) › Choice 1 · imageLink",
+    "Survey · elements.0.visibleIf",
+    "Survey · elements.0.choicesByUrl.url",
+    "Survey · elements.0.choices.0.value",
+    "Survey · elements.0.custom.text",
+    "Survey · elements.0.defaultValue",
+  ]);
 });
 
 it("reports malformed bytes, unsupported formats, CSS, and ambiguous attributes individually", () => {
@@ -134,4 +140,22 @@ it("converts an unquoted src closed by /> and a base64 payload wrapped across li
     title: `<img src=${stored}>`,
     description: `<img src="${stored}">`,
   });
+});
+
+it("lists an embedded image outside the known fields as skipped, so the count never reads zero", () => {
+  // Arrange
+  const survey = {
+    customLogo: png,
+    elements: [{ type: "matrix", name: "m", cells: { r1: { c1: html(png) } } }],
+  };
+
+  // Act
+  const review = reviewEmbeddedImages(survey);
+
+  // Assert
+  expect(review.eligible).toHaveLength(0);
+  expect(review.skipped).toEqual([
+    { location: "Survey · customLogo", reason: "Not a supported image field. Edit it by hand." },
+    { location: "Survey · elements.0.cells.r1.c1", reason: "Not a supported image field. Edit it by hand." },
+  ]);
 });

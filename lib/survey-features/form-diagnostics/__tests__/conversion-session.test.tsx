@@ -260,3 +260,21 @@ it("saves after conversion when the author deletes a question with a localized t
     { type: "text", name: "added" },
   ] });
 });
+
+it("converts a logo in every locale", async () => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  const gif = "data:image/gif;base64,R0lGODlh";
+  const original = { logo: { default: embedded, fr: gif }, elements: [{ type: "text", name: "one" }] };
+  creator.JSON = original;
+  bindDefinitionSource(creator, original);
+  const session = conversionSession(creator)!;
+
+  // Act
+  const review = session.review();
+  await convertImages(session, review, transfer());
+
+  // Assert
+  expect(review.inventory.eligible.map((item) => item.field.location)).toEqual(["Survey · logo · default", "Survey · logo · fr"]);
+  expect(prepare(creator).payload).toEqual({ ...original, logo: { default: url, fr: url } });
+});
