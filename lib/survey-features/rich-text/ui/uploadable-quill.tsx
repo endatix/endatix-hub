@@ -1,10 +1,10 @@
-import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject, type KeyboardEvent, type SyntheticEvent } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject, type KeyboardEvent } from "react";
 import ReactQuill from "react-quill-new";
 import { X } from "lucide-react";
 import { ImageUploadContext } from "./image-upload-context";
 import { OpenImageSettings, inlineImage } from "./image-settings-target";
 import { quillImageTarget } from "./quill-image-target";
-import { FormattingToolbar } from "./formatting-toolbar";
+import { FormattingToolbar, keepFocus } from "./formatting-toolbar";
 import {
   bindImageTransfers,
   type ImageTransfer,
@@ -107,23 +107,18 @@ type OptionsProps = {
   openSettings?: () => void;
 };
 
-/** A press that moved focus first would close another field's toolbar and shift this toggle away before the click. */
-function keepFocusUntilClick(event: SyntheticEvent) {
-  event.preventDefault();
-}
-
 /**
  * Owns the open state, so opening and closing re-render only these controls. Re-rendering ReactQuill
  * re-applies its value (SurveyJS's unwrapped HTML never equals Quill's) and refocuses the editor.
  */
-function FormattingOptions({ editor, controls, openSettings }: OptionsProps) {
+function FormattingOptions({ editor, controls, openSettings }: Readonly<OptionsProps>) {
   const [expanded, setExpanded] = useState(false);
   useDismiss(expanded, () => setExpanded(false), { editor, controls });
   const toolbarId = useId();
   return <div className={expanded ? "rich-text-formatting" : "rich-text-trigger"}>
     <button type="button" className="rich-text-format-toggle" title="Formatting options"
       aria-label="Formatting options" aria-expanded={expanded} aria-controls={expanded ? toolbarId : undefined}
-      onMouseDown={keepFocusUntilClick} onClick={event => {
+      onMouseDown={keepFocus} onClick={event => {
         event.currentTarget.focus({ preventScroll: true });
         setExpanded(!expanded);
       }}>{expanded ? <X size={14} aria-hidden /> : <u aria-hidden>A</u>}</button>

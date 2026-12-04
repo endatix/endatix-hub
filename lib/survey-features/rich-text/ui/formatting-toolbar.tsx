@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type SyntheticEvent } from "react";
 import type Quill from "quill";
 import { Bold, Italic, Underline, Strikethrough, ImagePlus, RotateCcw, Baseline, Highlighter } from "lucide-react";
 
@@ -42,11 +42,11 @@ function formatInPlace(editor: Quill, name: string, value: string | boolean) {
 
 type Formatting = ReturnType<typeof useFormatting>;
 
-function MarkButtons({ formats, apply }: Formatting) {
-  return <span role="group" aria-label="Text style">{marks.map(({ name, label, Icon }) =>
-    <button key={name} type="button" aria-label={label} title={label}
+function MarkButtons({ formats, apply }: Readonly<Formatting>) {
+  return <fieldset aria-label="Text style">{marks.map(({ name, label, Icon }) =>
+    <button key={name} type="button" aria-label={label} title={label} onMouseDown={keepFocus}
       aria-pressed={Boolean(formats[name])} onClick={() => apply(name, !formats[name])}><Icon size={16} /></button>
-  )}</span>;
+  )}</fieldset>;
 }
 
 type ColorInputProps = {
@@ -61,7 +61,7 @@ type ColorInputProps = {
  * should be one write, so commit on the native `change` the picker sends when it closes. A pick still
  * open when the toolbar closes (focus left for another field) is committed without refocusing.
  */
-function ColorInput({ label, value, commit, commitInPlace }: ColorInputProps) {
+function ColorInput({ label, value, commit, commitInPlace }: Readonly<ColorInputProps>) {
   const input = useRef<HTMLInputElement>(null);
   const picked = useEffectEvent(commit);
   const left = useEffectEvent((color: string) => {
@@ -91,31 +91,35 @@ function listenForPick(element: HTMLInputElement, picked: (color: string) => voi
   };
 }
 
-function ColorControl({ formats, apply, applyInPlace, name }: Formatting & { name: "color" | "background" }) {
+function ColorControl({ formats, apply, applyInPlace, name }: Readonly<Formatting & { name: "color" | "background" }>) {
   const label = name === "color" ? "Text color" : "Highlight";
   const defaultColor = name === "color" ? "#000000" : "#ffffff";
   const value = formats[name];
   const Icon = name === "color" ? Baseline : Highlighter;
-  return <span role="group" aria-label={label}>
+  return <fieldset aria-label={label}>
     <label className="rich-text-color" title={label}><Icon size={15} aria-hidden />
       <ColorInput label={label} value={typeof value === "string" ? value : defaultColor}
         commit={picked => apply(name, picked)} commitInPlace={picked => applyInPlace(name, picked)} /></label>
     {Boolean(value) && <button type="button" aria-label={`Reset ${label.toLowerCase()}`} title={`Reset ${label.toLowerCase()}`}
-      onClick={() => apply(name, false)}><RotateCcw size={14} /></button>}
-  </span>;
+      onMouseDown={keepFocus} onClick={() => apply(name, false)}><RotateCcw size={14} /></button>}
+  </fieldset>;
 }
 
-/** Pressing a command keeps focus and selection in the editor; Safari would otherwise blur to nowhere. */
-function keepEditorFocus(event: MouseEvent) {
-  if (event.target instanceof Element && event.target.closest("button")) event.preventDefault();
+/**
+ * A press on a formatting button keeps focus where it is: the editor keeps its selection, Safari does
+ * not blur to nowhere, and another field's open toolbar does not close and shift the button away.
+ */
+export function keepFocus(event: SyntheticEvent) {
+  event.preventDefault();
 }
 
-export function FormattingToolbar({ editor, id, openSettings }: { editor: Quill; id: string; openSettings?: () => void }) {
+export function FormattingToolbar({ editor, id, openSettings }: Readonly<{ editor: Quill; id: string; openSettings?: () => void }>) {
   const formatting = useFormatting(editor);
-  return <div id={id} role="group" aria-label="Text formatting" onMouseDown={keepEditorFocus}>
+  return <fieldset id={id} aria-label="Text formatting">
     <MarkButtons {...formatting} />
     <ColorControl {...formatting} name="color" />
     <ColorControl {...formatting} name="background" />
-    {openSettings && <button type="button" aria-label="Image settings" title="Image settings" onClick={openSettings}><ImagePlus size={16} /></button>}
-  </div>;
+    {openSettings && <button type="button" aria-label="Image settings" title="Image settings" onMouseDown={keepFocus}
+      onClick={openSettings}><ImagePlus size={16} /></button>}
+  </fieldset>;
 }
