@@ -7,6 +7,38 @@ import { imageDraft } from "../ui/image-settings-target";
 import { bindImageTransfers } from "../ui/image-transfers";
 import { paste } from "./field-fixture";
 
+function liveImage(html: string) {
+  const editor = createFieldEditor({
+    content: html,
+    element: document.body.appendChild(document.createElement("div")),
+  });
+  const image = editor.view.dom.querySelector<HTMLImageElement>("img[src]");
+  if (!image) throw new Error("missing image");
+  return { editor, image };
+}
+
+it("restores the authored pixel width on the live image after undoing a resize", () => {
+  const { editor, image } = liveImage('<img width="120" src="https://example.invalid/a.png">');
+  let pos = 0;
+  editor.state.doc.descendants((node, at) => { if (node.type.name === "image") pos = at; });
+  editor.chain().setNodeSelection(pos).updateAttributes("image", { width: 180, height: 90 }).run();
+  editor.commands.undo();
+  expect(image.style.width).toBe("120px");
+  expect(image.style.height).toBe("auto");
+});
+
+it("keeps height auto when a dragged image is reopened beside a pixel height attribute", () => {
+  const { image } = liveImage('<img width="180" height="90" style="width: 180px; height: auto; max-width: 100%;" src="https://example.invalid/a.png">');
+  expect(image.style.width).toBe("180px");
+  expect(image.style.height).toBe("auto");
+});
+
+it.each(["50%", "120px"])("opens width=\"%s\" as that CSS length", (width) => {
+  const { image } = liveImage(`<img width="${width}" src="https://example.invalid/a.png">`);
+  expect(image.style.width).toBe(width);
+  expect(image.style.height).toBe("auto");
+});
+
 it("preserves responsive dimensions and bold text when editing only the caption", () => {
   const html = '<img src="https://example.invalid/a.png" style="max-width:100px;width:100%;height:auto"><br><strong>Caption</strong>';
   const editor = createFieldEditor({ content: html });
