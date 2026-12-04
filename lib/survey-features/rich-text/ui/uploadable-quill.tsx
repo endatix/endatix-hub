@@ -15,43 +15,49 @@ interface Props extends ReactQuill.ReactQuillProps {
   choiceLabel?: boolean;
 }
 
-function useTransfers({ editorRef, choiceLabel = false, bounds }: Props) {
+type Editor = NonNullable<ReactQuill["editor"]>;
+
+/** The live Quill instance; react-quill-new rebuilds it when `bounds` changes. */
+function useEditor(editorRef: Props["editorRef"], bounds: Props["bounds"]) {
+  const [editor, setEditor] = useState<Editor | null>(null);
+  useLayoutEffect(() => {
+    setEditor(editorRef.current?.getEditor() ?? null);
+  }, [editorRef, bounds]);
+  return editor;
+}
+
+function useTransfers(editor: Editor | null, choiceLabel = false) {
   const store = useContext(ImageUploadContext);
   const [jobs, setJobs] = useState<ImageTransfer[]>([]);
   useLayoutEffect(() => {
-    const editor = editorRef.current?.getEditor();
     if (!editor) return;
     return bindImageTransfers(editor, store ?? inlineImage, { publish: setJobs, choiceLabel });
-  }, [store, choiceLabel, editorRef, bounds]);
+  }, [store, choiceLabel, editor]);
   return jobs;
 }
 
-function useImageSettings({ editorRef, choiceLabel, bounds, readOnly }: Props) {
+function useImageSettings(editor: Editor | null, { choiceLabel, readOnly }: Pick<Props, "choiceLabel" | "readOnly">) {
   const open = useContext(OpenImageSettings);
   const scope = choiceLabel ? "choice" : "field";
   useLayoutEffect(() => {
-    const editor = editorRef.current?.getEditor();
     if (!editor || !open || readOnly) return;
     const click = (event: MouseEvent) => {
       if (event.target instanceof HTMLImageElement) open(quillImageTarget(editor, event.target, scope));
     };
     editor.root.addEventListener("click", click);
     return () => editor.root.removeEventListener("click", click);
-  }, [open, editorRef, scope, bounds, readOnly]);
-  if (!open || readOnly) return;
-  return () => {
-    const editor = editorRef.current?.editor;
-    if (editor) open(toolbarImageTarget(editor, scope));
-  };
+  }, [open, editor, scope, readOnly]);
+  if (!editor || !open || readOnly) return;
+  return () => open(toolbarImageTarget(editor, scope));
 }
 
-function toolbarImageTarget(editor: NonNullable<ReactQuill["editor"]>, scope: "field" | "choice") {
+function toolbarImageTarget(editor: Editor, scope: "field" | "choice") {
   // Restore the insertion range and give the dialog a stable return-focus target.
   editor.focus({ preventScroll: true });
   return quillImageTarget(editor, undefined, scope);
 }
 
-function useFormattingOptions(editorRef: Props["editorRef"]) {
+function useFormattingOptions(editor: Editor | null) {
   const [expanded, setExpanded] = useState(false);
   const toolbarId = useId();
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
@@ -60,21 +66,20 @@ function useFormattingOptions(editorRef: Props["editorRef"]) {
     if (expanded && event.key === "Escape") {
       event.stopPropagation();
       setExpanded(false);
-      editorRef.current?.editor?.focus({ preventScroll: true });
+      editor?.focus({ preventScroll: true });
     }
   }
   return { expanded, setExpanded, toolbarId, navigate };
 }
 
 type OptionsProps = {
-  editorRef: Props["editorRef"];
+  editor: Editor | null;
   options: ReturnType<typeof useFormattingOptions>;
   openSettings?: () => void;
 };
 
-function FormattingOptions({ editorRef, options, openSettings }: OptionsProps) {
+function FormattingOptions({ editor, options, openSettings }: OptionsProps) {
   const { expanded, setExpanded, toolbarId } = options;
-  const editor = editorRef.current?.editor;
   const label = expanded ? "Close formatting options" : "Formatting options";
   return <div role={expanded ? "toolbar" : undefined} aria-label={expanded ? "Text formatting" : undefined}
     className={expanded ? "rich-text-formatting" : "rich-text-trigger"}>
@@ -89,14 +94,15 @@ function FormattingOptions({ editorRef, options, openSettings }: OptionsProps) {
 }
 
 export function UploadableQuill({ editorRef, choiceLabel, ...props }: Readonly<Props>) {
-  const jobs = useTransfers({ editorRef, choiceLabel, bounds: props.bounds });
-  const openSettings = useImageSettings({ editorRef, choiceLabel, bounds: props.bounds, readOnly: props.readOnly });
-  const options = useFormattingOptions(editorRef);
+  const editor = useEditor(editorRef, props.bounds);
+  const jobs = useTransfers(editor, choiceLabel);
+  const openSettings = useImageSettings(editor, { choiceLabel, readOnly: props.readOnly });
+  const options = useFormattingOptions(editor);
   return (
     <div className="rich-text-controls" onKeyDownCapture={options.navigate}
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) options.setExpanded(false); }}>
       <ReactQuill {...props} theme="default" modules={editorModules} ref={editorRef} />
-      {!props.readOnly && <FormattingOptions editorRef={editorRef} options={options} openSettings={openSettings} />}
+      {!props.readOnly && <FormattingOptions editor={editor} options={options} openSettings={openSettings} />}
       {jobs.map(({ id, retry, error, cancel }) => <TransferStatus key={id} retry={retry} error={error} cancel={cancel} />)}
     </div>
   );
