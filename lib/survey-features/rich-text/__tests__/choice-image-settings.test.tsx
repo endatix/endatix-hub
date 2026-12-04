@@ -6,6 +6,7 @@ import { SurveyCreatorModel } from "survey-creator-core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ChoiceImageSettings } from "../ui/choice-image-settings";
 import { ImageUploadContext, StoreImageError, type StoreImage } from "../ui/image-upload-context";
+import { RICH_TEXT_EDITOR_TYPE } from "../ui/rich-text-editor.model";
 import { UploadableQuill } from "../ui/uploadable-quill";
 import "../ui/responsive-image";
 
@@ -51,6 +52,27 @@ function click(name: string) {
   fireEvent.click(screen.getByRole("button", { name }));
 }
 
+function openImageTools() {
+  click("Formatting options");
+  click("Image settings");
+}
+
+it.each([true, false])("keeps only Formatting options visible until requested (choice: %s)", choiceLabel => {
+  // Arrange
+  setup(null, { choiceLabel, readOnly: false });
+  expect(screen.queryByRole("button", { name: "Image settings" })).toBeNull();
+
+  // Act
+  click("Formatting options");
+  const toolbar = screen.getByRole("group", { name: "Text formatting" });
+
+  // Assert
+  expect(toolbar.contains(screen.getByRole("button", { name: "Image settings" }))).toBe(true);
+  expect(screen.queryByRole("button", { name: "Insert image" })).toBeNull();
+  click("Image settings");
+  expect(screen.getByRole("dialog", { name: choiceLabel ? "Choice image settings" : "Image settings" })).toBeTruthy();
+});
+
 it("removes only the second French choice occurrence on Apply and restores it in one Creator undo", () => {
   const { creator, openRow } = setup();
   const choices = () => creator.JSON.pages[0].elements[0].choices;
@@ -75,7 +97,7 @@ it("shows the last image selected, stages removal reversibly and offers addition
   const { editor } = setup(null, {choiceLabel:false,readOnly:false});
   editor.setContents(editor.clipboard.convert({html:`<img alt="Harbor" src="${source}">`}));
   const before = editor.getContents();
-  click("Image settings");
+  openImageTools();
   expect(screen.getByRole("radio", {name:"1. Harbor"}).getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("button",{name:"Add image"})).toBeTruthy();
   expect(screen.queryByRole("status")).toBeNull();
@@ -86,7 +108,7 @@ it("shows the last image selected, stages removal reversibly and offers addition
   click("Remove selected image from this field");
   click("Apply");
   expect(editor.root.querySelector("img")).toBeNull();
-  click("Image settings");
+  openImageTools();
   expect(screen.queryByRole("radio")).toBeNull();
   expect(screen.queryByRole("button",{name:"Remove selected image from this field"})).toBeNull();
   expect(screen.getByLabelText("New image file")).toBeTruthy();
@@ -261,15 +283,13 @@ it("reads a fresh baseline when another image opens while the dialog is mounted"
 it("opens field settings by icon and image, preserving an uncapped image when changing its alt", async () => {
   const store = vi.fn<StoreImage>();
   const { editor } = setup(store, { choiceLabel: false, readOnly: false });
-  const opener = screen.getByRole("button", { name: "Image settings" });
-  opener.focus();
-  click("Image settings");
+  openImageTools();
   expect(screen.getByRole("radio", {name:"1. One"}).getAttribute("aria-checked")).toBe("true");
   click("Add image");
   expect(screen.getByLabelText<HTMLInputElement>("Maximum width").value).toBe("");
   screen.getByRole("button", { name: "Cancel" }).focus();
   click("Cancel");
-  await waitFor(() => expect(document.activeElement).toBe(opener));
+  await waitFor(() => expect(document.activeElement).toBe(editor.root));
   fireEvent.click(editor.root.querySelector("img")!);
   change("Alt text", "Large image");
   click("Apply");
@@ -307,5 +327,15 @@ it("rejects invalid dimensions and a row that became read-only", () => {
   click("Apply");
   expect(screen.getByRole("alert").textContent).toContain("content changed");
   click("Cancel");
+  expect(rowAction(0)).toBeUndefined();
+});
+
+it("omits the choice row image action when the text cell uses the rich-text editor", () => {
+  // Arrange
+  const { matrix, rowAction } = setup();
+  const cell = matrix.visibleRows[0].getQuestionByColumnName("text");
+  vi.spyOn(cell, "getType").mockReturnValue(RICH_TEXT_EDITOR_TYPE);
+
+  // Act & Assert
   expect(rowAction(0)).toBeUndefined();
 });
