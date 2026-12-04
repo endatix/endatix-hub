@@ -3,6 +3,7 @@ import { Model, SurveyModel, TextMarkdownEvent } from "survey-core";
 import { Survey } from "survey-react-ui";
 import { expect, it, onTestFinished } from "vitest";
 import { RichTextField } from "../ui/rich-text-field";
+import { editableHtml } from "../ui/field-source";
 import { registerRichTextEditorQuestion } from "../ui/rich-text-editor.component";
 import { RICH_TEXT_EDITOR_TYPE } from "../ui/rich-text-editor.model";
 import { registerMarkdownRenderer } from "../markdown-renderer";
@@ -264,13 +265,14 @@ it("keeps non-breaking spaces after a newline in source text", () => {
 });
 
 it("opens a long run of spaces without quadratic work", () => {
-  // Arrange
-  const stored = `<p>a${" ".repeat(20_000)}b</p>`;
+  // Arrange: 200,000 spaces take seconds when each one rescans the run, and milliseconds when not.
+  const stored = `<p>a${" ".repeat(200_000)}b</p>`;
   const started = performance.now();
 
   // Act
-  renderField(stored);
+  const html = editableHtml(stored);
 
   // Assert
-  expect(performance.now() - started).toBeLessThan(100);
+  expect(html).toContain("a");
+  expect(performance.now() - started).toBeLessThan(1_000);
 });
