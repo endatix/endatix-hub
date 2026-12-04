@@ -4,16 +4,16 @@ import { BackgroundColor, Color, TextStyle } from "@tiptap/extension-text-style"
 import StarterKit from "@tiptap/starter-kit";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 
-function cssWidth(value: unknown) {
+function cssLength(value: unknown) {
   if (typeof value !== "string" || !value) return;
   return /^\d+$/.test(value) ? `${value}px` : value;
 }
 
-function styleDeclaresWidth(style: unknown) {
-  if (typeof style !== "string" || !style) return false;
+function declaredWidth(style: unknown) {
+  if (typeof style !== "string" || !style) return "";
   const image = document.createElement("img");
   image.style.cssText = style;
-  return image.style.width !== "";
+  return image.style.width;
 }
 
 // A drag commits a number. Its box is stored as CSS so a later reopen does not
@@ -28,19 +28,29 @@ function renderedSize(attrs: Record<string, unknown>) {
   return { style: image.style.cssText };
 }
 
-// The vendor view writes `${width}px` only while mounting, and it ignores an
-// authored style. String widths (`120`, `50%`, `120px`) are painted here, on
-// the element only, so the stored tag stays the author's markup. A style that
-// already sets a width is put back after that overwrite.
+// The vendor view writes `${width}px` and `${height}px` only while mounting,
+// and it ignores an authored style. String sizes (`120`, `50%`, `120px`) are
+// painted here, on the element only, so the stored tag stays the author's
+// markup. A painted width keeps the image's proportions (height auto); a lone
+// height sets the box by height beside the authored style's width, if any. A style that already sets a width is put back
+// after the vendor's overwrite.
 function paintLiveSize(root: HTMLElement, attrs: Record<string, unknown>) {
-  const width = cssWidth(attrs.width);
   const image = root.querySelector("img");
+  if (!image) return;
   const style = typeof attrs.style === "string" ? attrs.style : undefined;
-  const authoredWidth = typeof attrs.width === "string" && !!style && styleDeclaresWidth(style);
-  if (image && style && authoredWidth) image.style.cssText = style;
-  if (!image || !width || authoredWidth) return;
-  image.style.width = width;
-  image.style.height = "auto";
+  if (typeof attrs.width === "string" && style && declaredWidth(style)) {
+    image.style.cssText = style;
+    return;
+  }
+  const width = cssLength(attrs.width);
+  const height = cssLength(attrs.height);
+  if (width) {
+    image.style.width = width;
+    image.style.height = "auto";
+  } else if (height && attrs.width == null) {
+    image.style.width = declaredWidth(style);
+    image.style.height = height;
+  }
 }
 
 const fieldImage = Image.extend({
@@ -48,7 +58,7 @@ const fieldImage = Image.extend({
     return {
       ...this.parent?.(),
       width: { default: null, parseHTML: element => element.getAttribute("width") },
-      height: { default: null, parseHTML: () => null, renderHTML: () => ({}) },
+      height: { default: null, parseHTML: element => element.getAttribute("height") },
       style: { default: null, renderHTML: renderedSize },
       srcset: { default: null },
       class: { default: null },
