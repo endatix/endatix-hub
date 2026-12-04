@@ -97,6 +97,26 @@ it("opens a Quill value with blank lines as empty lines, and keeps them on the n
   expect(writes).toEqual(["<p>One</p><p><br /></p><p>Two!</p>"]);
 });
 
+it("keeps Home and End on the current hard-break line", () => {
+  // Arrange
+  renderField("One<br />Two<br />Three");
+  const editor = mountedEditor();
+  const breaks: number[] = [];
+  editor.state.doc.descendants((node, pos) => { if (node.type.name === "hardBreak") breaks.push(pos); });
+  const lineStart = breaks[0] + 1;
+
+  // Act
+  act(() => { editor.commands.setTextSelection(lineStart + 1); });
+  fireEvent.keyDown(editor.view.dom, { key: "Home" });
+  const atHome = editor.state.selection.from;
+  act(() => { editor.commands.setTextSelection(lineStart); });
+  fireEvent.keyDown(editor.view.dom, { key: "End" });
+
+  // Assert — a hard break is its own line, so Home/End stay with "Two".
+  expect(atHome).toBeGreaterThan(breaks[0]);
+  expect(editor.state.selection.from).toBeLessThan(breaks[1]);
+});
+
 it("still stores a single line as inline HTML (hub#501)", () => {
   // Arrange
   const { writes } = renderField();
