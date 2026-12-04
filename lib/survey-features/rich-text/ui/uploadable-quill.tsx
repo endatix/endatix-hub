@@ -1,4 +1,4 @@
-import { useContext, useId, useLayoutEffect, useState, type RefObject, type KeyboardEvent, type FocusEvent } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject, type KeyboardEvent, type SyntheticEvent } from "react";
 import ReactQuill from "react-quill-new";
 import { X } from "lucide-react";
 import { ImageUploadContext } from "./image-upload-context";
@@ -57,8 +57,26 @@ function toolbarImageTarget(editor: Editor, scope: "field" | "choice") {
   return quillImageTarget(editor, undefined, scope);
 }
 
+/**
+ * Close when focus lands on an element outside the controls. A blur to nowhere (a native picker,
+ * another window, a Safari button press) moves focus to no element, so the toolbar stays open.
+ */
+function useCloseOnFocusOutside(expanded: boolean, close: () => void) {
+  const controls = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!expanded) return;
+    const focused = ({ target }: FocusEvent) => {
+      if (target instanceof Node && !controls.current?.contains(target)) close();
+    };
+    document.addEventListener("focusin", focused);
+    return () => document.removeEventListener("focusin", focused);
+  }, [expanded, close]);
+  return controls;
+}
+
 function useFormattingOptions(editor: Editor | null) {
   const [expanded, setExpanded] = useState(false);
+  const controls = useCloseOnFocusOutside(expanded, () => setExpanded(false));
   const toolbarId = useId();
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     // Quill's Tab binding inserts a character; leave traversal to the browser.
@@ -69,7 +87,7 @@ function useFormattingOptions(editor: Editor | null) {
       editor?.focus({ preventScroll: true });
     }
   }
-  return { expanded, setExpanded, toolbarId, navigate };
+  return { expanded, setExpanded, toolbarId, navigate, controls };
 }
 
 type OptionsProps = {
@@ -78,12 +96,17 @@ type OptionsProps = {
   openSettings?: () => void;
 };
 
+/** A press that moved focus first would close another field's toolbar and shift this toggle away before the click. */
+function keepFocusUntilClick(event: SyntheticEvent) {
+  event.preventDefault();
+}
+
 function FormattingOptions({ editor, options, openSettings }: OptionsProps) {
   const { expanded, setExpanded, toolbarId } = options;
   return <div className={expanded ? "rich-text-formatting" : "rich-text-trigger"}>
     <button type="button" className="rich-text-format-toggle" title="Formatting options"
       aria-label="Formatting options" aria-expanded={expanded} aria-controls={expanded ? toolbarId : undefined}
-      onClick={event => {
+      onMouseDown={keepFocusUntilClick} onClick={event => {
         event.currentTarget.focus({ preventScroll: true });
         setExpanded(!expanded);
       }}>{expanded ? <X size={14} aria-hidden /> : <u aria-hidden>A</u>}</button>
@@ -97,18 +120,12 @@ export function UploadableQuill({ editorRef, choiceLabel, ...props }: Readonly<P
   const openSettings = useImageSettings(editor, { choiceLabel, readOnly: props.readOnly });
   const options = useFormattingOptions(editor);
   return (
-    <div className="rich-text-controls" onKeyDownCapture={options.navigate}
-      onBlur={event => { if (leftForElementOutside(event)) options.setExpanded(false); }}>
+    <div ref={options.controls} className="rich-text-controls" onKeyDownCapture={options.navigate}>
       <ReactQuill {...props} theme="default" modules={editorModules} ref={editorRef} />
       {!props.readOnly && <FormattingOptions editor={editor} options={options} openSettings={openSettings} />}
       {jobs.map(({ id, retry, error, cancel }) => <TransferStatus key={id} retry={retry} error={error} cancel={cancel} />)}
     </div>
   );
-}
-
-/** A blur to nowhere (a native picker, another window, a Safari button press) keeps the toolbar open. */
-function leftForElementOutside({ currentTarget, relatedTarget }: FocusEvent<HTMLDivElement>) {
-  return relatedTarget instanceof Node && !currentTarget.contains(relatedTarget);
 }
 
 const editorModules = { toolbar: false };

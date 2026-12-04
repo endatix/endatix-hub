@@ -139,3 +139,23 @@ it("offers no formatting toggle on a read-only property", () => {
   // Assert
   expect(screen.queryByRole("button", { name: "Formatting options" })).toBeNull();
 });
+
+it("closes the open toolbar when another field takes focus after a blur to nowhere", () => {
+  // Arrange
+  stubRangeRect();
+  const title = createRef<ReactQuill>();
+  const description = createRef<ReactQuill>();
+  render(<><UploadableQuill editorRef={title} /><UploadableQuill editorRef={description} /></>);
+  const toggle = screen.getAllByRole("button", { name: "Formatting options" })[0];
+  act(() => toggle.focus());
+  fireEvent.click(toggle);
+
+  // Act
+  act(() => toggle.blur());
+  const openAfterBlur = screen.queryByRole("group", { name: "Text formatting" });
+  act(() => description.current!.getEditor().root.focus());
+
+  // Assert
+  expect(openAfterBlur).not.toBeNull();
+  expect(screen.queryByRole("group", { name: "Text formatting" })).toBeNull();
+});
