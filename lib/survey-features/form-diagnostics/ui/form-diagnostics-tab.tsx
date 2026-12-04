@@ -64,17 +64,20 @@ function imageInventoryStatus(review: NonNullable<ImageState["review"]>, enabled
   return { label: "Checked · none embedded", notice: "", status: "OK" };
 }
 
-function useOverview(model: FormDiagnosticsPlugin) {
-  const session = conversionSession(model.creator);
-  const images = useImageConversion(session);
+/** creator.JSON is a new object on every read, so the canvas is read once per analysis (stats). */
+function useChoiceCheck(model: FormDiagnosticsPlugin, { done, snapshot }: ImageState) {
   const isForm = Boolean(model.formId);
-  const { done, snapshot } = images;
   const stats = model.stats;
-  // creator.JSON is a new object on every read, so the canvas is read once per analysis (stats).
-  const check = useMemo(() => {
+  return useMemo(() => {
     const canvas = stats ? model.creator.JSON : undefined;
     return choiceListCheck((done ? undefined : snapshot?.source) ?? canvas ?? {}, isForm);
   }, [done, snapshot, stats, model, isForm]);
+}
+
+function useOverview(model: FormDiagnosticsPlugin) {
+  const session = conversionSession(model.creator);
+  const images = useImageConversion(session);
+  const check = useChoiceCheck(model, images);
   const measured = images.done ? session?.measuredChange : undefined;
   const bytes = measured?.after ?? images.snapshot?.bytes ?? model.stats.uncompressedSize;
   const estimated = images.done ? 0 : Math.max(0, images.snapshot?.estimatedSavings ?? 0);
