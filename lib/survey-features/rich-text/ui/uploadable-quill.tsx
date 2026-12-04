@@ -80,15 +80,13 @@ type OptionsProps = {
 
 function FormattingOptions({ editor, options, openSettings }: OptionsProps) {
   const { expanded, setExpanded, toolbarId } = options;
-  const label = expanded ? "Close formatting options" : "Formatting options";
-  return <div role={expanded ? "toolbar" : undefined} aria-label={expanded ? "Text formatting" : undefined}
-    className={expanded ? "rich-text-formatting" : "rich-text-trigger"}>
-    <button type="button" className="rich-text-format-toggle" title={label}
-      aria-label={label} aria-expanded={expanded} aria-controls={expanded ? toolbarId : undefined}
+  return <div className={expanded ? "rich-text-formatting" : "rich-text-trigger"}>
+    <button type="button" className="rich-text-format-toggle" title="Formatting options"
+      aria-label="Formatting options" aria-expanded={expanded} aria-controls={expanded ? toolbarId : undefined}
       onClick={event => {
         event.currentTarget.focus({ preventScroll: true });
         setExpanded(!expanded);
-      }}>{expanded ? <X size={14} /> : <u>A</u>}</button>
+      }}>{expanded ? <X size={14} aria-hidden /> : <u aria-hidden>A</u>}</button>
     {expanded && editor && <FormattingToolbar id={toolbarId} editor={editor} openSettings={openSettings} />}
   </div>;
 }

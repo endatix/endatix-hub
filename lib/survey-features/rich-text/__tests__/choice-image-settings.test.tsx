@@ -63,7 +63,7 @@ it.each([true, false])("keeps only Formatting options visible until requested (c
 
   // Act
   click("Formatting options");
-  const toolbar = screen.getByRole("toolbar");
+  const toolbar = screen.getByRole("group", { name: "Text formatting" });
 
   // Assert
   expect(toolbar.contains(screen.getByRole("button", { name: "Image settings" }))).toBe(true);

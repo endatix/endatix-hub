@@ -25,7 +25,7 @@ it("can open and dismiss formatting on an empty property without writing to the 
   fireEvent.keyDown(bold, { key: "Escape" });
 
   // Assert
-  expect(screen.queryByRole("toolbar")).toBeNull();
+  expect(screen.queryByRole("group", { name: "Text formatting" })).toBeNull();
   expect(document.activeElement?.getAttribute("contenteditable")).toBe("true");
   expect(edits).toBe(0);
   expect(survey.data).toEqual({});
@@ -43,18 +43,19 @@ it("opens formatting only on request and closes it when another field takes focu
   // Act & Assert
   act(() => field.insertText(0, "Field notes", "user"));
   act(() => field.setSelection(0, 5, "silent"));
-  expect(screen.queryByRole("toolbar")).toBeNull();
+  expect(screen.queryByRole("group", { name: "Text formatting" })).toBeNull();
   const toggle = screen.getAllByRole("button", { name: "Formatting options" })[0];
   act(() => toggle.focus());
   fireEvent.click(toggle);
   expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(screen.getByRole("toolbar")).toBeTruthy();
+  expect(toggle.getAttribute("aria-label")).toBe("Formatting options");
+  expect(screen.getByRole("group", { name: "Text formatting" })).toBeTruthy();
   expect(field.getText()).toBe("Field notes\n");
   fireEvent.click(screen.getByRole("button", { name: "Bold" }));
   expect(field.root.innerHTML).toBe("<p><strong>Field</strong> notes</p>");
   expect(screen.getByRole("button", { name: "Bold" }).getAttribute("aria-pressed")).toBe("true");
   act(() => other.root.focus());
-  expect(screen.queryByRole("toolbar")).toBeNull();
+  expect(screen.queryByRole("group", { name: "Text formatting" })).toBeNull();
 });
 
 it("applies a mouse-clicked command when the press blurs to nowhere, as Safari does", () => {
