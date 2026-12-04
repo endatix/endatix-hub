@@ -88,7 +88,6 @@ function DraftStatus({ edit, target, label, removing }: Readonly<{ edit: Draft; 
   return null;
 }
 
-// File picking for the draft: one hidden input, a drop anywhere on the dialog, and the chosen file's preview.
 function useDraftFile(edit: Draft, removing: boolean, busy: boolean) {
   const adding = edit.index < 0;
   // A refusal lasts until the author moves on: selecting, staging a removal or changing the file clears it.
@@ -121,7 +120,6 @@ function DraftBody({ edit, target, busy, removing, toggleRemove, files }: Readon
 
 interface EditorShellProps extends Omit<EditorProps, "index"> { PreviewDisplay: ComponentType<{children: ReactNode}> }
 
-/** Returns focus to what opened the dialog, if it is still on the page. */
 function useRestoreFocus() {
   const [opener] = useState(() => document.activeElement);
   return (event: Event) => {
@@ -141,7 +139,6 @@ function Heading({ scope }: Readonly<{ scope: ImageTarget["scope"] }>) {
   </DialogHeader>;
 }
 
-// The whole dialog content is the drop zone, so a file dropped on the header or footer is taken too.
 function DraftEditor({target, close, PreviewDisplay}: Readonly<EditorShellProps>) {
   const restoreFocus = useRestoreFocus();
   const edit = useImageDraft(target);

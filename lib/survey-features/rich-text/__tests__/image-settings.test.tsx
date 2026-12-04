@@ -208,7 +208,6 @@ it("keeps Advanced open while the author clears the CSS class", () => {
   expect(advanced.hasAttribute("open")).toBe(true);
 });
 
-/** The first image a respondent receives for the stored value, after the same sanitizing the survey applies. */
 function respondentImage(stored: string) {
   const template = document.createElement("template");
   template.innerHTML = rendered(stored);
@@ -322,7 +321,7 @@ it("clears the refused-type message once the author moves on", () => {
   open();
   const gif = () => new File(["gif"], "spinner.gif", { type: "image/gif" });
 
-  // Act and assert: staging a removal, adding, and keeping the current image each clear it
+  // Act & Assert
   drop(screen.getByRole("dialog"), gif());
   fireEvent.click(screen.getByRole("button", { name: "Remove selected image from this field" }));
   expect(screen.queryByRole("alert")).toBeNull();

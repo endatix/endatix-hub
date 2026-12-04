@@ -105,7 +105,6 @@ describe("creator property grid stylesheet", () => {
   });
 
   it("gives Text the most room, then Value, then Group", () => {
-    // Text holds rich text, images and the formatting toolbar; a value is a short code.
     const widthOf = (match: string) =>
       Number(
         BLOCKS.find(({ selector }) => selector.endsWith(match))?.body.match(

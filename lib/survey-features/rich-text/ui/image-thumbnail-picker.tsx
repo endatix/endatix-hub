@@ -12,7 +12,6 @@ interface StripProps {
   target: ImageTarget;
   index: number;
   select(index: number): void;
-  /** The chosen replacement's preview, shown in place of the selected image. */
   preview?: string;
   locked: boolean;
 }

@@ -18,10 +18,8 @@ export function useObjectUrl(file?: File) {
   return url;
 }
 
-/** "12 KB" below a megabyte, "1.2 MB" from there. */
 const fileSize = (bytes: number) => formatBytes(bytes, bytes < MiB ? 0 : 1);
 
-/** The pixel size of the image at url, read off-screen; undefined until it loads. */
 function useNaturalSize(url?: string) {
   const [measured, setMeasured] = useState<{ url: string; size: [number, number] }>();
   useEffect(() => {
@@ -53,7 +51,6 @@ function claimFiles(event: DragEvent) {
   return true;
 }
 
-/** The first image of a usable type, else the first file, so a refused one can be explained. */
 function droppedFile(files: FileList) {
   return Array.from(files).find(f => IMAGE_TYPES.includes(f.type)) ?? files[0];
 }

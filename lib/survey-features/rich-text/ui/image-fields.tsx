@@ -15,7 +15,6 @@ type Change = (edit: Partial<Settings>) => void;
 interface FieldProps { draft: Settings; change: Change }
 interface Option<T extends string> { value: T; label: string; icon: ReactNode }
 
-/** Icon-only choices as native radios; each keeps its name for screen readers and a tooltip. */
 function IconSegmented<T extends string>({ name, value, options, pick }: Readonly<{ name: string; value: T; options: Option<T>[]; pick(value: T): void }>) {
   const group = useId();
   return <div role="radiogroup" aria-label={name} className="inline-flex gap-px overflow-hidden rounded-md border bg-border">
@@ -43,7 +42,6 @@ type Preset = Exclude<SizePreset, "custom">;
 const presetNames = Object.keys(sizePresets) as Preset[];
 const presetLabel = (preset: Preset) => sizePresets[preset].width ? `${sizePresets[preset].label} · ${sizePresets[preset].width.replace("px", " px")}` : sizePresets[preset].label;
 
-/** Presets fill Width; they are shortcuts to a value, not a mode, so the inputs always show what is stored. */
 function SizePresets({ draft, change }: Readonly<FieldProps>) {
   const current = sizePreset(draft);
   const matched = current === "custom" ? "" : current;
@@ -95,7 +93,6 @@ function PositionField({ draft, change }: Readonly<FieldProps>) {
 
 const decorativeHelp = "For an image that adds nothing to the text, like a divider or an ornament. It is saved with empty alt text, so screen readers skip it instead of announcing it.";
 
-/** Decorative means alt="": the label says what it is, the tooltip and description say what it does. */
 function DecorativeToggle({ id, draft, change }: Readonly<FieldProps & { id: string }>) {
   return <div className="flex items-center gap-1.5">
     <Checkbox id={id} aria-describedby={`${id}-help`} checked={draft.decorative} onCheckedChange={on => change({ decorative: on === true })} />
@@ -140,7 +137,6 @@ function LinkField({ draft, change }: Readonly<FieldProps>) {
   </div>;
 }
 
-// Opens once for an image that has a class; after that only the author toggles it.
 function Advanced({ draft, change }: Readonly<FieldProps>) {
   const [open, setOpen] = useState(() => Boolean(draft.cls));
   return <details className="group" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
