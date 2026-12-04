@@ -58,7 +58,7 @@
   padding-block-end: .125rem;
   border-block-end: 1px solid var(--sjs2-color-border-basic-secondary);
   [aria-pressed=true] { box-shadow: inset 0 -2px currentColor; }
-  .rich-text-formatting-commands, [role=group] { display: contents; }
+  [role=group] { display: contents; }
 }
 .rich-text-color {
   position: relative;

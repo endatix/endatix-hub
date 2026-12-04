@@ -101,7 +101,7 @@ function keepEditorFocus(event: MouseEvent) {
 
 export function FormattingToolbar({ editor, id, openSettings }: { editor: Quill; id: string; openSettings?: () => void }) {
   const formatting = useFormatting(editor);
-  return <div id={id} role="group" aria-label="Text formatting" className="rich-text-formatting-commands" onMouseDown={keepEditorFocus}>
+  return <div id={id} role="group" aria-label="Text formatting" onMouseDown={keepEditorFocus}>
     <MarkButtons {...formatting} />
     <ColorControl {...formatting} name="color" />
     <ColorControl {...formatting} name="background" />
