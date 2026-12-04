@@ -43,3 +43,32 @@ it("keeps the author's caret and undo history when the stored value echoes back"
   act(() => { editor.commands.undo(); });
   expect(editor.getText()).toBe("");
 });
+
+it.each([
+  { name: "a single line SurveyJS stores unwrapped", stored: "Follow the marked trail" },
+  { name: "blank lines", stored: "<p>One</p><p><br /></p><p>Two</p>" },
+])("leaves focus and the value alone when the property re-renders with $name (hub#1576)", ({ stored }) => {
+  // Arrange
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+  const survey = new Model({ elements: [{ type: RICH_TEXT_EDITOR_TYPE, name: "notes" }] });
+  const question = survey.getQuestionByName("notes");
+  question.value = stored;
+  const outside = document.body.appendChild(document.createElement("input"));
+  const { rerender } = render(<RichTextEditorComponent question={question} creator={survey} />);
+  const editor = mountedEditor();
+  const doc = editor.state.doc;
+  act(() => outside.focus());
+
+  // Act
+  rerender(<RichTextEditorComponent question={question} creator={survey} />);
+  act(() => { question.value = stored; });
+  rerender(<RichTextEditorComponent question={question} creator={survey} />);
+
+  // Assert
+  expect(document.activeElement).toBe(outside);
+  expect(question.value).toBe(stored);
+  expect(mountedEditor()).toBe(editor);
+  expect(editor.state.doc).toBe(doc);
+  outside.remove();
+});
