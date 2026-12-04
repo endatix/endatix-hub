@@ -41,6 +41,21 @@ describe("DesignerRuntimeProvider", () => {
     expect(result.current).toMatchObject({ templateId: "t-1", canConvertImages: false, canCreateListCopy: false });
   });
 
+  it("exposes the current state on the value, following updateState", () => {
+    // Arrange
+    const { result } = renderHook(() => useDesignerRuntime(), {
+      wrapper: createWrapper({ formId: "form-1", formName: "Games" }),
+    });
+
+    // Act
+    act(() => {
+      result.current.updateState({ formName: "Renamed" });
+    });
+
+    // Assert
+    expect(result.current.state).toEqual({ formId: "form-1", formName: "Renamed" });
+  });
+
   it("exposes initial state on stateRef", () => {
     const { result } = renderHook(() => useDesignerRuntime(), {
       wrapper: createWrapper(initialState),
