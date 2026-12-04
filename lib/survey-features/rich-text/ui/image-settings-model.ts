@@ -95,7 +95,9 @@ function applyAttributes(image: HTMLImageElement, draft: Settings, saved: Settin
     if (draft.cls.trim()) image.setAttribute("class", draft.cls.trim());
     else image.removeAttribute("class");
   }
-  if (draft.link !== undefined) image.dataset.link = draft.link.trim();
+  // `data-link` on the result means "set this link"; an untouched link is left to the editor as it is.
+  if (draft.link !== undefined && draft.link !== saved.link) image.dataset.link = draft.link.trim();
+  else delete image.dataset.link;
 }
 
 export function applySettings(image: HTMLImageElement, draft: Settings) {
@@ -113,8 +115,8 @@ function validSize(value: string, saved: string) {
   return value === saved || value === "" || sizePattern.test(value);
 }
 
-function validLink(link?: string) {
-  if (!link?.trim()) return true;
+function validLink(link: string | undefined, saved: string | undefined) {
+  if (link === saved || !link?.trim()) return true;
   try {
     return new URL(link.trim()).protocol === "https:";
   } catch {
@@ -126,7 +128,7 @@ function validLink(link?: string) {
 export function draftProblem(draft: Settings, saved: Settings) {
   const sizes = [[draft.width, saved.width], [draft.cap, saved.cap], [draft.maxHeight, saved.maxHeight]];
   if (!sizes.every(([value, was]) => validSize(value.trim(), was))) return "Enter a positive size, or leave the field blank.";
-  if (!validLink(draft.link)) return "Enter a link that starts with https://.";
+  if (!validLink(draft.link, saved.link)) return "Enter a link that starts with https://.";
   if (draft.cls && !/^\s*-?[_a-zA-Z][\w-]*(?:\s+-?[_a-zA-Z][\w-]*)*\s*$/.test(draft.cls)) return "Enter CSS class names separated by spaces.";
   return "";
 }

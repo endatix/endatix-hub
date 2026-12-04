@@ -13,13 +13,14 @@ beforeEach(() => {
 });
 
 function setup(value: string, choiceLabel = false) {
+  const writes: string[] = [];
   render(<ChoiceImageSettings creator={new SurveyCreatorModel({})}>
-    <RichTextField value={value} choiceLabel={choiceLabel} />
+    <RichTextField value={value} choiceLabel={choiceLabel} onChange={html => writes.push(html)} />
   </ChoiceImageSettings>);
   const editor = mountedEditor();
   const image = () => editor.view.dom.querySelector<HTMLImageElement>("img[src]")!;
   const open = () => fireEvent.click(image());
-  return { editor, image, open };
+  return { editor, image, open, writes };
 }
 
 const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
@@ -114,6 +115,25 @@ it("links an image to an https address, refuses other schemes, and removes the l
   change("Link", "");
   apply();
   expect(editor.getHTML()).not.toContain("<a ");
+});
+
+it.each([
+  `<a href="mailto:maps@example.org" title="Ask for a map" class="cta"><img src="${source}" alt="Map"></a>`,
+  `<a href="https://example.org/trails" title="Trails"><img src="${source}" alt="Map"></a> and trail notes`,
+])("keeps an untouched link and its attributes when only the alt text changes: %s", stored => {
+  // Arrange
+  const { editor, open, writes } = setup(stored);
+  expect(editor.getHTML()).toContain("<a ");
+  open();
+
+  // Act
+  change("Alt text", "Trail map");
+
+  // Assert
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Apply" }).hasAttribute("disabled")).toBe(false);
+  apply();
+  expect(writes.at(-1)).toBe(stored.replace('alt="Map">', 'alt="Trail map" />'));
 });
 
 it("adds a CSS class only when it is a valid class list", () => {
