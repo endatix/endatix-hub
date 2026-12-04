@@ -96,7 +96,7 @@ function mergeObject(source: RecordValue, baseline: unknown, edited: unknown): u
   if (shorthandOf(source, baseline))
     return mergeObject(source, lift(baseline, source), lift(edited, source));
   if (record(baseline) && shorthandOf(baseline, edited))
-    return mergeRecord(source, baseline, lift(edited, baseline));
+    return mergeObject(source, baseline, lift(edited, baseline));
   return ambiguous();
 }
 
@@ -104,7 +104,7 @@ function shorthandOf(item: RecordValue, value: unknown) {
   return !record(value) && !Array.isArray(value) && value !== undefined && value === identity(item);
 }
 
-function lift(value: unknown, like: RecordValue) {
+function lift(value: unknown, like: RecordValue): unknown {
   if (record(value) || Array.isArray(value)) return value;
   return Object.hasOwn(like, "name") ? { name: value } : { value };
 }
