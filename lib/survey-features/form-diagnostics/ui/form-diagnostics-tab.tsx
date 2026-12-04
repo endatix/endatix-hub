@@ -67,10 +67,14 @@ function imageInventoryStatus(review: NonNullable<ImageState["review"]>, enabled
 function useOverview(model: FormDiagnosticsPlugin) {
   const session = conversionSession(model.creator);
   const images = useImageConversion(session);
-  const source = images.done ? model.creator.JSON : images.snapshot?.source;
   const isForm = Boolean(model.formId);
-  const check = useMemo(() => choiceListCheck(source ?? model.creator.JSON ?? {}, isForm),
-    [source, model, isForm]);
+  const { done, snapshot } = images;
+  const stats = model.stats;
+  // creator.JSON is a new object on every read, so the canvas is read once per analysis (stats).
+  const check = useMemo(() => {
+    const canvas = stats ? model.creator.JSON : undefined;
+    return choiceListCheck((done ? undefined : snapshot?.source) ?? canvas ?? {}, isForm);
+  }, [done, snapshot, stats, model, isForm]);
   const measured = images.done ? session?.measuredChange : undefined;
   const bytes = measured?.after ?? images.snapshot?.bytes ?? model.stats.uncompressedSize;
   const estimated = images.done ? 0 : Math.max(0, images.snapshot?.estimatedSavings ?? 0);
