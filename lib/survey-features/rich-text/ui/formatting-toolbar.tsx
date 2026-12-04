@@ -34,7 +34,7 @@ function useFormatting(editor: Quill) {
  */
 function formatInPlace(editor: Quill, name: string, value: string | boolean) {
   const range = editor.selection.savedRange;
-  if (!range?.length) return;
+  if (!range?.length || !editor.isEnabled() || !editor.root.isConnected) return;
   const away = document.activeElement;
   editor.formatText(range, name, value, "user");
   if (away instanceof HTMLElement && away !== document.activeElement) away.focus({ preventScroll: true });

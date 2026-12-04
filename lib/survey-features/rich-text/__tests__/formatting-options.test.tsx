@@ -264,3 +264,81 @@ it("writes nothing when a colour pick returns to the current colour before focus
   // Assert
   expect(writes).toEqual([]);
 });
+
+it("keeps formatting open when resetting a colour", () => {
+  // Arrange
+  stubRangeRect();
+  const ref = createRef<ReactQuill>();
+  render(<UploadableQuill editorRef={ref} />);
+  const editor = ref.current!.getEditor();
+  act(() => editor.insertText(0, "Field notes", "user"));
+  act(() => editor.setSelection(0, 5, "silent"));
+  fireEvent.click(screen.getByRole("button", { name: "Formatting options" }));
+  fireEvent.change(screen.getByLabelText("Text color", { selector: "input" }), { target: { value: "#ff0000" } });
+  const reset = screen.getByRole("button", { name: "Reset text color" });
+
+  // Act
+  fireEvent.click(reset);
+
+  // Assert
+  expect(editor.root.innerHTML).toBe("<p>Field notes</p>");
+  expect(screen.queryByRole("button", { name: "Reset text color" })).toBeNull();
+  expect(screen.getByRole("group", { name: "Text formatting" })).toBeTruthy();
+});
+
+it("closes formatting when an outside click stops propagation", () => {
+  // Arrange
+  stubRangeRect();
+  render(<><UploadableQuill editorRef={createRef<ReactQuill>()} /><div onClick={event => event.stopPropagation()}>Canvas</div></>);
+  fireEvent.click(screen.getByRole("button", { name: "Formatting options" }));
+
+  // Act
+  fireEvent.click(screen.getByText("Canvas"));
+
+  // Assert
+  expect(screen.queryByRole("group", { name: "Text formatting" })).toBeNull();
+});
+
+it("does not write a pending colour after the editor becomes read-only", () => {
+  // Arrange
+  stubRangeRect();
+  const ref = createRef<ReactQuill>();
+  const writes: string[] = [];
+  const onChange: ReactQuill.ReactQuillProps["onChange"] = (html, _, source) => {
+    if (source === "user") writes.push(html);
+  };
+  const { rerender } = render(<UploadableQuill editorRef={ref} onChange={onChange} />);
+  const editor = ref.current!.getEditor();
+  act(() => editor.insertText(0, "Field notes", "user"));
+  act(() => editor.setSelection(0, 5, "silent"));
+  fireEvent.click(screen.getByRole("button", { name: "Formatting options" }));
+  const color = screen.getByLabelText("Text color", { selector: "input" });
+  writes.length = 0;
+
+  // Act
+  fireEvent.input(color, { target: { value: "#00ff00" } });
+  rerender(<UploadableQuill editorRef={ref} onChange={onChange} readOnly />);
+
+  // Assert
+  expect(writes).toEqual([]);
+  expect(editor.root.innerHTML).toBe("<p>Field notes</p>");
+});
+
+it("does not mutate a detached editor when unmounting with a pending colour pick", () => {
+  // Arrange
+  stubRangeRect();
+  const ref = createRef<ReactQuill>();
+  const { unmount } = render(<UploadableQuill editorRef={ref} />);
+  const editor = ref.current!.getEditor();
+  act(() => editor.insertText(0, "Field notes", "user"));
+  act(() => editor.setSelection(0, 5, "silent"));
+  fireEvent.click(screen.getByRole("button", { name: "Formatting options" }));
+  const color = screen.getByLabelText("Text color", { selector: "input" });
+
+  // Act
+  fireEvent.input(color, { target: { value: "#00ff00" } });
+  unmount();
+
+  // Assert
+  expect(editor.root.innerHTML).toBe("<p>Field notes</p>");
+});

@@ -92,11 +92,11 @@ function listenForDismiss(root: HTMLElement, on: { outside: () => void; escape: 
     on.escape();
   };
   document.addEventListener("focusin", outside);
-  document.addEventListener("click", outside);
+  document.addEventListener("click", outside, true);
   root.addEventListener("keydown", escape, true);
   return () => {
     document.removeEventListener("focusin", outside);
-    document.removeEventListener("click", outside);
+    document.removeEventListener("click", outside, true);
     root.removeEventListener("keydown", escape, true);
   };
 }

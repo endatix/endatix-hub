@@ -6,6 +6,7 @@ import { SurveyCreatorModel } from "survey-creator-core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ChoiceImageSettings } from "../ui/choice-image-settings";
 import { ImageUploadContext, StoreImageError, type StoreImage } from "../ui/image-upload-context";
+import { RICH_TEXT_EDITOR_TYPE } from "../ui/rich-text-editor.model";
 import { UploadableQuill } from "../ui/uploadable-quill";
 import "../ui/responsive-image";
 
@@ -326,5 +327,15 @@ it("rejects invalid dimensions and a row that became read-only", () => {
   click("Apply");
   expect(screen.getByRole("alert").textContent).toContain("content changed");
   click("Cancel");
+  expect(rowAction(0)).toBeUndefined();
+});
+
+it("omits the choice row image action when the text cell uses the rich-text editor", () => {
+  // Arrange
+  const { matrix, rowAction } = setup();
+  const cell = matrix.visibleRows[0].getQuestionByColumnName("text");
+  vi.spyOn(cell, "getType").mockReturnValue(RICH_TEXT_EDITOR_TYPE);
+
+  // Act & Assert
   expect(rowAction(0)).toBeUndefined();
 });
