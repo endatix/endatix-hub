@@ -57,42 +57,43 @@ function toolbarImageTarget(editor: Editor, scope: "field" | "choice") {
   return quillImageTarget(editor, undefined, scope);
 }
 
-/**
- * Close when focus lands on an element outside the controls. A blur to nowhere (a native picker,
- * another window, a Safari button press) moves focus to no element, so the toolbar stays open.
- */
-function useCloseOnFocusOutside(expanded: boolean, close: () => void) {
-  const controls = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!expanded) return;
-    const focused = ({ target }: FocusEvent) => {
-      if (target instanceof Node && !controls.current?.contains(target)) close();
-    };
-    document.addEventListener("focusin", focused);
-    return () => document.removeEventListener("focusin", focused);
-  }, [expanded, close]);
-  return controls;
+/** Quill's Tab binding inserts a character; leave traversal to the browser. */
+function leaveTabToBrowser(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.key === "Tab") event.stopPropagation();
 }
 
-function useFormattingOptions(editor: Editor | null) {
-  const [expanded, setExpanded] = useState(false);
-  const controls = useCloseOnFocusOutside(expanded, () => setExpanded(false));
-  const toolbarId = useId();
-  function navigate(event: KeyboardEvent<HTMLDivElement>) {
-    // Quill's Tab binding inserts a character; leave traversal to the browser.
-    if (event.key === "Tab") event.stopPropagation();
-    if (expanded && event.key === "Escape") {
+type Controls = RefObject<HTMLDivElement | null>;
+
+/**
+ * While open: Escape returns to the editor, and focus landing on an element outside the controls
+ * closes. A blur to nowhere (a native picker, another window, a Safari button press) moves focus to
+ * no element, so the toolbar stays open.
+ */
+function useDismiss(expanded: boolean, close: () => void, { editor, controls }: { editor: Editor | null; controls: Controls }) {
+  useEffect(() => {
+    const root = controls.current;
+    if (!expanded || !root) return;
+    const focused = ({ target }: FocusEvent) => {
+      if (target instanceof Node && !root.contains(target)) close();
+    };
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
       event.stopPropagation();
-      setExpanded(false);
+      close();
       editor?.focus({ preventScroll: true });
-    }
-  }
-  return { expanded, setExpanded, toolbarId, navigate, controls };
+    };
+    document.addEventListener("focusin", focused);
+    root.addEventListener("keydown", escape, true);
+    return () => {
+      document.removeEventListener("focusin", focused);
+      root.removeEventListener("keydown", escape, true);
+    };
+  }, [expanded, close, editor, controls]);
 }
 
 type OptionsProps = {
   editor: Editor | null;
-  options: ReturnType<typeof useFormattingOptions>;
+  controls: Controls;
   openSettings?: () => void;
 };
 
@@ -101,8 +102,14 @@ function keepFocusUntilClick(event: SyntheticEvent) {
   event.preventDefault();
 }
 
-function FormattingOptions({ editor, options, openSettings }: OptionsProps) {
-  const { expanded, setExpanded, toolbarId } = options;
+/**
+ * Owns the open state, so opening and closing re-render only these controls. Re-rendering ReactQuill
+ * re-applies its value (SurveyJS's unwrapped HTML never equals Quill's) and refocuses the editor.
+ */
+function FormattingOptions({ editor, controls, openSettings }: OptionsProps) {
+  const [expanded, setExpanded] = useState(false);
+  useDismiss(expanded, () => setExpanded(false), { editor, controls });
+  const toolbarId = useId();
   return <div className={expanded ? "rich-text-formatting" : "rich-text-trigger"}>
     <button type="button" className="rich-text-format-toggle" title="Formatting options"
       aria-label="Formatting options" aria-expanded={expanded} aria-controls={expanded ? toolbarId : undefined}
@@ -118,11 +125,11 @@ export function UploadableQuill({ editorRef, choiceLabel, ...props }: Readonly<P
   const editor = useEditor(editorRef, props.bounds);
   const jobs = useTransfers(editor, choiceLabel);
   const openSettings = useImageSettings(editor, { choiceLabel, readOnly: props.readOnly });
-  const options = useFormattingOptions(editor);
+  const controls = useRef<HTMLDivElement>(null);
   return (
-    <div ref={options.controls} className="rich-text-controls" onKeyDownCapture={options.navigate}>
+    <div ref={controls} className="rich-text-controls" onKeyDownCapture={leaveTabToBrowser}>
       <ReactQuill {...props} theme="default" modules={editorModules} ref={editorRef} />
-      {!props.readOnly && <FormattingOptions editor={editor} options={options} openSettings={openSettings} />}
+      {!props.readOnly && <FormattingOptions editor={editor} controls={controls} openSettings={openSettings} />}
       {jobs.map(({ id, retry, error, cancel }) => <TransferStatus key={id} retry={retry} error={error} cancel={cancel} />)}
     </div>
   );

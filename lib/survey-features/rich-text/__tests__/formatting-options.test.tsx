@@ -159,3 +159,23 @@ it("closes the open toolbar when another field takes focus after a blur to nowhe
   expect(openAfterBlur).not.toBeNull();
   expect(screen.queryByRole("group", { name: "Text formatting" })).toBeNull();
 });
+
+it("keeps focus on the toggle when the keyboard opens formatting, so Tab reaches Bold next", async () => {
+  // Arrange
+  stubRangeRect();
+  const ref = createRef<ReactQuill>();
+  // SurveyJS stores unwrapped HTML, so Quill never sees this value as its own and re-applies it on any re-render.
+  render(<UploadableQuill editorRef={ref} value="Follow the marked trail" onChange={() => {}} />);
+  const editor = ref.current!.getEditor();
+  act(() => editor.setSelection(0, 6, "user"));
+  const toggle = screen.getByRole("button", { name: "Formatting options" });
+  act(() => toggle.focus());
+
+  // Act
+  fireEvent.click(toggle);
+  await act(() => new Promise(resolve => setTimeout(resolve, 20)));
+
+  // Assert
+  expect(document.activeElement).toBe(toggle);
+  expect(screen.getByRole("group", { name: "Text formatting" }).contains(screen.getByRole("button", { name: "Bold" }))).toBe(true);
+});
