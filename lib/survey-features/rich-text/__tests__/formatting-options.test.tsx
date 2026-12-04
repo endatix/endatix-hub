@@ -1,13 +1,21 @@
 import { createRef } from "react";
 import type ReactQuill from "react-quill-new";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 import { UploadableQuill } from "../ui/uploadable-quill";
 import { Model } from "survey-core";
 import { Survey } from "survey-react-ui";
 import { registerRichTextEditorQuestion } from "../ui/rich-text-editor.component";
 import { RICH_TEXT_EDITOR_TYPE } from "../ui/rich-text-editor.model";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
+
+/** jsdom has no `Range.prototype.getBoundingClientRect`; Quill measures the selection with it. */
+function stubRangeRect() {
+  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  onTestFinished(() => {
+    delete (Range.prototype as Partial<Range>).getBoundingClientRect;
+  });
+}
 
 it("can open and dismiss formatting on an empty property without writing to the survey", () => {
   // Arrange
@@ -33,7 +41,7 @@ it("can open and dismiss formatting on an empty property without writing to the 
 
 it("opens formatting only on request and closes it when another field takes focus", () => {
   // Arrange
-  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  stubRangeRect();
   const title = createRef<ReactQuill>();
   const description = createRef<ReactQuill>();
   render(<><UploadableQuill editorRef={title} /><UploadableQuill editorRef={description} /></>);
@@ -60,7 +68,7 @@ it("opens formatting only on request and closes it when another field takes focu
 
 it("applies a mouse-clicked command when the press blurs to nowhere, as Safari does", () => {
   // Arrange
-  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  stubRangeRect();
   const ref = createRef<ReactQuill>();
   render(<UploadableQuill editorRef={ref} />);
   const editor = ref.current!.getEditor();
@@ -85,7 +93,7 @@ it("applies a mouse-clicked command when the press blurs to nowhere, as Safari d
 
 it("writes a picked colour once, when the picker commits, not on every drag tick", () => {
   // Arrange
-  Range.prototype.getBoundingClientRect = () => new DOMRect();
+  stubRangeRect();
   const ref = createRef<ReactQuill>();
   const writes: string[] = [];
   render(<UploadableQuill editorRef={ref} onChange={(html, _, source) => { if (source === "user") writes.push(html); }} />);
@@ -102,4 +110,32 @@ it("writes a picked colour once, when the picker commits, not on every drag tick
 
   // Assert
   expect(writes).toEqual(['<p><span style="color: rgb(255, 0, 0);">Field</span>&nbsp;notes</p>']);
+});
+
+it("leaves Tab to the browser instead of inserting text", () => {
+  // Arrange
+  stubRangeRect();
+  const ref = createRef<ReactQuill>();
+  render(<UploadableQuill editorRef={ref} />);
+  const editor = ref.current!.getEditor();
+  act(() => editor.insertText(0, "Field notes", "user"));
+  act(() => editor.setSelection(5, 0, "silent"));
+
+  // Act
+  const traversalAllowed = fireEvent.keyDown(editor.root, { key: "Tab" });
+
+  // Assert
+  expect(traversalAllowed).toBe(true);
+  expect(editor.getText()).toBe("Field notes\n");
+});
+
+it("offers no formatting toggle on a read-only property", () => {
+  // Arrange
+  stubRangeRect();
+
+  // Act
+  render(<UploadableQuill editorRef={createRef<ReactQuill>()} readOnly />);
+
+  // Assert
+  expect(screen.queryByRole("button", { name: "Formatting options" })).toBeNull();
 });
