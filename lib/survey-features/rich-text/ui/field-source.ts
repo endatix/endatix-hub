@@ -20,7 +20,23 @@ export function normalizeAndSanitize(value: string) {
     .replaceAll(EMPTY_PARAGRAPH, STORED_BLANK_LINE);
 }
 
-const SOURCE_NEWLINE = /[ \t]*\r?\n\s*/g;
+const ASCII_SPACE = new Set([" ", "\t", "\r", "\f"]);
+
+/** Trims ASCII whitespace only, so authored non-breaking spaces stay. */
+function trimAscii(text: string, start: boolean, end: boolean) {
+  let from = 0;
+  let to = text.length;
+  while (start && from < to && ASCII_SPACE.has(text[from])) from++;
+  while (end && to > from && ASCII_SPACE.has(text[to - 1])) to--;
+  return text.slice(from, to);
+}
+
+/** Each newline in source text, with the ASCII whitespace around it, becomes one space. */
+function collapseNewlines(text: string) {
+  const lines = text.split("\n");
+  if (lines.length === 1) return text;
+  return lines.map((line, index) => trimAscii(line, index > 0, index < lines.length - 1)).join(" ");
+}
 
 /**
  * A newline in source text renders as a space, but the editor parses it as a hard break.
@@ -31,7 +47,7 @@ function collapseSourceNewlines(html: string) {
   template.innerHTML = html;
   const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    if (!text.parentElement?.closest("pre")) text.nodeValue = (text.nodeValue ?? "").replace(SOURCE_NEWLINE, " ");
+    if (!text.parentElement?.closest("pre")) text.nodeValue = collapseNewlines(text.nodeValue ?? "");
   }
   return template.innerHTML;
 }

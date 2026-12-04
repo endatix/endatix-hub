@@ -207,9 +207,9 @@ it("opens indented source HTML without whitespace paragraphs, and stores none on
 });
 
 it.each([
-  "Line one\nline two",
-  "<p>\n  text one\n  two\n</p>",
-])("opens newlines inside a block as spaces, and stores no line break on the next edit: %j", stored => {
+  { stored: "Line one\nline two", saved: "Line one line two!" },
+  { stored: "<p>\n  text one\n  two\n</p>", saved: "text one two !" },
+])("opens newlines inside a block as spaces, and stores no line break on the next edit: $stored", ({ stored, saved }) => {
   // Arrange
   const { writes } = renderField(stored);
   const editor = mountedEditor();
@@ -220,7 +220,7 @@ it.each([
 
   // Assert
   expect(hardBreaks).toBe(false);
-  expect(writes.at(-1)).not.toMatch(/<br/);
+  expect(writes.at(-1)).toBe(saved);
 });
 
 it("keeps the newlines and indentation inside a code block", () => {
@@ -233,4 +233,24 @@ it("keeps the newlines and indentation inside a code block", () => {
   // Assert
   expect(block.type.name).toBe("codeBlock");
   expect(block.textContent).toBe("a\n  b");
+});
+
+it("keeps non-breaking spaces after a newline in source text", () => {
+  // Act
+  renderField("<p>one\n&nbsp;&nbsp;two</p>");
+
+  // Assert
+  expect(mountedEditor().getText()).toBe("one \u00a0\u00a0two");
+});
+
+it("opens a long run of spaces without quadratic work", () => {
+  // Arrange
+  const stored = `<p>a${" ".repeat(20_000)}b</p>`;
+  const started = performance.now();
+
+  // Act
+  renderField(stored);
+
+  // Assert
+  expect(performance.now() - started).toBeLessThan(100);
 });
