@@ -45,9 +45,10 @@ const presetLabel = (preset: Preset) => sizePresets[preset].width ? `${sizePrese
 function SizePresets({ draft, change }: Readonly<FieldProps>) {
   const current = sizePreset(draft);
   const matched = current === "custom" ? "" : current;
+  const label = matched ? `Size presets: ${sizePresets[matched].label}` : "Size presets";
   return <DropdownMenu modal={false}>
     <DropdownMenuTrigger asChild>
-      <Button type="button" variant="outline" aria-label={`Size presets${matched ? `: ${sizePresets[matched].label}` : ""}`}
+      <Button type="button" variant="outline" aria-label={label}
         className="-ml-px h-9 rounded-l-none px-2.5 font-normal shadow-none">
         <span className="max-w-20 truncate">{matched ? sizePresets[matched].label : "Presets"}</span><ChevronDown aria-hidden />
       </Button>
