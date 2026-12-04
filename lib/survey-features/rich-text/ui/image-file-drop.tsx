@@ -46,7 +46,7 @@ export const imageTypeNames = IMAGE_TYPES.map(type => type.replace("image/", "")
 /** Claims a drag that carries files, so the browser does not open them; other drags pass. */
 function claimFiles(event: DragEvent) {
   const data = event.dataTransfer;
-  if (!Array.from(data.types ?? []).includes("Files") && !(data.files?.length > 0)) return false;
+  if (!Array.from(data.types ?? []).includes("Files") && !data.files?.length) return false;
   event.preventDefault();
   return true;
 }

@@ -93,7 +93,7 @@ function useDraftFile(edit: Draft, removing: boolean, busy: boolean) {
   // A refusal lasts until the author moves on: selecting, staging a removal or changing the file clears it.
   const moment = [edit.index, removing, edit.file] as const;
   const [refusal, setRefusal] = useState<{ message: string; moment: typeof moment }>();
-  if (refusal && refusal.moment.some((part, i) => part !== moment[i])) setRefusal(undefined);
+  if (refusal?.moment.some((part, i) => part !== moment[i])) setRefusal(undefined);
   const offer = (file?: File) => {
     const usable = !file || IMAGE_TYPES.includes(file.type);
     setRefusal(usable ? undefined : { message: `Choose a ${imageTypeNames} image. Other file types can't be used.`, moment });
