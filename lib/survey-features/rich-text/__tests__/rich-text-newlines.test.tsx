@@ -43,7 +43,7 @@ function rendered(value: string) {
   registerMarkdownRenderer(survey);
   const options = { text: value, html: "" } as TextMarkdownEvent;
   survey.handler(survey, options);
-  return options.html;
+  return options.html ?? "";
 }
 
 it.each([
