@@ -17,9 +17,9 @@ interface Props {
   choiceLabel?: boolean;
 }
 
-function useFieldEditor({ value = "", readOnly, onChange }: Props) {
+/** Creates the editor in the host element; read-only and editable fields are different editors. */
+function useEditor(source: RefObject<FieldSource>, { readOnly, onChange }: Pick<Props, "readOnly" | "onChange">) {
   const host = useRef<HTMLDivElement>(null);
-  const source = useRef(new FieldSource(value));
   const changed = useEffectEvent((html: string) => onChange?.(html));
   const [editor, setEditor] = useState<Editor>();
   useLayoutEffect(() => {
@@ -30,7 +30,13 @@ function useFieldEditor({ value = "", readOnly, onChange }: Props) {
     });
     setEditor(field);
     return () => { field.destroy(); };
-  }, [readOnly]);
+  }, [readOnly, source]);
+  return { host, editor };
+}
+
+function useFieldEditor({ value = "", readOnly, onChange }: Props) {
+  const source = useRef(new FieldSource(value));
+  const { host, editor } = useEditor(source, { readOnly, onChange });
   // A value from outside (undo, a locale switch) replaces the content; the field's own echo does not.
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed || value === source.current.value) return;
