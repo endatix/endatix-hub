@@ -39,6 +39,15 @@ it.each(["50%", "120px"])("opens width=\"%s\" as that CSS length", (width) => {
   expect(image.style.height).toBe("auto");
 });
 
+it("keeps an authored style width when a pixel width attribute is also present", () => {
+  // Arrange & Act
+  const { image } = liveImage('<img width="800" style="width: 100%; height: auto;" src="https://example.invalid/a.png">');
+
+  // Assert
+  expect(image.style.width).toBe("100%");
+  expect(image.style.height).toBe("auto");
+});
+
 it("preserves responsive dimensions and bold text when editing only the caption", () => {
   const html = '<img src="https://example.invalid/a.png" style="max-width:100px;width:100%;height:auto"><br><strong>Caption</strong>';
   const editor = createFieldEditor({ content: html });

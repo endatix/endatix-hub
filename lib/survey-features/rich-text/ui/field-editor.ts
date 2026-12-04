@@ -30,11 +30,15 @@ function renderedSize(attrs: Record<string, unknown>) {
 
 // The vendor view writes `${width}px` only while mounting, and it ignores an
 // authored style. String widths (`120`, `50%`, `120px`) are painted here, on
-// the element only, so the stored tag stays the author's markup.
+// the element only, so the stored tag stays the author's markup. A style that
+// already sets a width is put back after that overwrite.
 function paintLiveSize(root: HTMLElement, attrs: Record<string, unknown>) {
   const width = cssWidth(attrs.width);
   const image = root.querySelector("img");
-  if (!image || !width || styleDeclaresWidth(attrs.style)) return;
+  const style = typeof attrs.style === "string" ? attrs.style : undefined;
+  const authoredWidth = typeof attrs.width === "string" && !!style && styleDeclaresWidth(style);
+  if (image && style && authoredWidth) image.style.cssText = style;
+  if (!image || !width || authoredWidth) return;
   image.style.width = width;
   image.style.height = "auto";
 }
