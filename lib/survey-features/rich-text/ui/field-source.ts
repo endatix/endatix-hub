@@ -20,9 +20,26 @@ export function normalizeAndSanitize(value: string) {
     .replaceAll(EMPTY_PARAGRAPH, STORED_BLANK_LINE);
 }
 
+const SOURCE_NEWLINE = /[ \t]*\r?\n\s*/g;
+
+/**
+ * A newline in source text renders as a space, but the editor parses it as a hard break.
+ * Turn each one, with the whitespace around it, into a single space. Code blocks keep theirs.
+ */
+function collapseSourceNewlines(html: string) {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    if (!text.parentElement?.closest("pre")) text.nodeValue = (text.nodeValue ?? "").replace(SOURCE_NEWLINE, " ");
+  }
+  return template.innerHTML;
+}
+
 /** The editor's HTML for a stored value: a blank line is an empty paragraph, not one holding a line break. */
 export function editableHtml(value: string) {
-  return htmlSanitizer.sanitize(value, htmlSanitizer.presets.editor).replaceAll(LONE_BREAK_PARAGRAPH, EMPTY_PARAGRAPH);
+  const html = htmlSanitizer.sanitize(value, htmlSanitizer.presets.editor).replaceAll(LONE_BREAK_PARAGRAPH, EMPTY_PARAGRAPH);
+  return collapseSourceNewlines(html);
 }
 
 type ImageTag = { start: number; end: number; src?: string };

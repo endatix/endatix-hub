@@ -205,3 +205,32 @@ it("opens indented source HTML without whitespace paragraphs, and stores none on
   expect(writesOnOpen).toEqual([]);
   expect(writes).toEqual(["<p>a</p><p>b!</p>"]);
 });
+
+it.each([
+  "Line one\nline two",
+  "<p>\n  text one\n  two\n</p>",
+])("opens newlines inside a block as spaces, and stores no line break on the next edit: %j", stored => {
+  // Arrange
+  const { writes } = renderField(stored);
+  const editor = mountedEditor();
+  const hardBreaks = JSON.stringify(editor.getJSON()).includes("hardBreak");
+
+  // Act
+  act(() => { editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent("!").run(); });
+
+  // Assert
+  expect(hardBreaks).toBe(false);
+  expect(writes.at(-1)).not.toMatch(/<br/);
+});
+
+it("keeps the newlines and indentation inside a code block", () => {
+  // Arrange
+  renderField("<pre><code>a\n  b</code></pre>");
+
+  // Act
+  const block = mountedEditor().state.doc.firstChild!;
+
+  // Assert
+  expect(block.type.name).toBe("codeBlock");
+  expect(block.textContent).toBe("a\n  b");
+});
