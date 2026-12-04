@@ -48,13 +48,11 @@ function useImageSettings(editor: Editor | null, { choiceLabel, readOnly }: Pick
     return () => editor.root.removeEventListener("click", click);
   }, [open, editor, scope, readOnly]);
   if (!editor || !open || readOnly) return;
-  return () => open(toolbarImageTarget(editor, scope));
-}
-
-function toolbarImageTarget(editor: Editor, scope: "field" | "choice") {
-  // Restore the insertion range and give the dialog a stable return-focus target.
-  editor.focus({ preventScroll: true });
-  return quillImageTarget(editor, undefined, scope);
+  return () => {
+    // Restore the insertion range and give the dialog a stable return-focus target.
+    editor.focus({ preventScroll: true });
+    open(quillImageTarget(editor, undefined, scope));
+  };
 }
 
 /** Quill's Tab binding inserts a character; leave traversal to the browser. */
