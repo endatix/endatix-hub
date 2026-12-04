@@ -20,6 +20,8 @@ import {
 import { FILE_EXTENSION_REQUIRED } from "../utils";
 import { useAssetStorage } from "./asset-storage.context";
 import { RichTextImageDisplay } from "./rich-text-image-display";
+import type { SurveyCreatorModel } from "survey-creator-core";
+import { ChoiceImageSettings } from "@/lib/survey-features/rich-text/ui/choice-image-settings";
 
 // Other failure messages can carry the storage provider's response body.
 const AUTHOR_REASONS = [SIGN_IN_TO_UPLOAD, UPLOAD_URL_REJECTED, BLOCKED_BY_SCAN, FILE_EXTENSION_REQUIRED];
@@ -38,6 +40,7 @@ function storeImage(config: ContentUploadConfig): StoreImage {
 }
 
 interface CreatorImageStorageProps {
+  creator?: SurveyCreatorModel;
   itemId: string;
   itemType: ContentItemType;
   children: ReactNode;
@@ -65,7 +68,9 @@ export function CreatorImageStorage(props: Readonly<CreatorImageStorageProps>) {
   const store = useStoreImage(props);
   return (
     <ImageUploadContext.Provider value={store}>
-      <RichTextImageDisplay>{props.children}</RichTextImageDisplay>
+      <RichTextImageDisplay>
+        {props.creator ? <ChoiceImageSettings creator={props.creator} PreviewDisplay={RichTextImageDisplay}>{props.children}</ChoiceImageSettings> : props.children}
+      </RichTextImageDisplay>
     </ImageUploadContext.Provider>
   );
 }

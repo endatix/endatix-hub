@@ -118,6 +118,16 @@ it.each(["sd-completedpage", "sd-completed-before-page", "sd-body--loading"])(
   },
 );
 
+it("shows a private image in an image settings thumbnail outside rich text", async () => {
+  // Arrange & Act
+  const { getByRole } = renderDisplay(
+    <div role="dialog">{createElement("img", { alt: "Harbor", src, "data-image-thumbnail": "" })}</div>,
+  );
+
+  // Assert
+  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(signed));
+});
+
 function grantFor(lifetimeMs: number) {
   const granted = `${src}?grant=live`;
   const expiresOn = new Date(Date.now() + lifetimeMs).toISOString();

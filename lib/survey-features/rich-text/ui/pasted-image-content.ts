@@ -1,5 +1,7 @@
 import type Quill from "quill";
+import Uploader from "quill/modules/uploader";
 import type { StoreImage } from "./image-upload-context";
+import { fileLabel } from "./image-label";
 
 import { toast } from "sonner";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
@@ -10,6 +12,9 @@ export const DROPPED_IMAGES_MESSAGE =
 
 /** Quill keeps the uploader's options protected; its own upload() filters by them. */
 type ConfiguredUploader = { options: { mimetypes?: string[] } };
+
+/** The image types Quill's uploader accepts unless an editor configures its own; the image settings file field uses them. */
+export const IMAGE_TYPES: readonly string[] = Uploader.DEFAULTS.mimetypes;
 
 /** The image types the editor's uploader accepts, as Quill's own uploader filters them. */
 export function acceptsImage(editor: Quill, file: File) {
@@ -71,7 +76,15 @@ function uploadImages(
       signal.throwIfAborted();
       const { image, file } = placements[next];
       image.src = await store(file); // NOSONAR(typescript:S9382): one upload at a time, so storage is not hit all at once and Retry resumes at the failed image.
+      labelPastedImage(image, file);
       next++;
     }
   };
+}
+
+function labelPastedImage(image: HTMLImageElement, file: File) {
+  const label = fileLabel(file.name);
+  if (!label) return;
+  image.dataset.imageLabel = label;
+  if (!image.hasAttribute("alt")) image.alt = label;
 }

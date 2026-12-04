@@ -2,6 +2,8 @@ import { Delta, type default as Quill, type Range } from "quill";
 import { StoreImageError, type StoreImage } from "./image-upload-context";
 import { insertUploadedContent } from "./insert-uploaded-content";
 import { acceptsImage, pastedImageContent } from "./pasted-image-content";
+import { fileLabel } from "./image-label";
+import { CHOICE_IMAGE_CAP } from "./image-settings-target";
 import { ClipboardImageError } from "./clipboard-image-files";
 import { toast } from "sonner";
 
@@ -63,7 +65,9 @@ class Transfer implements ImageTransfer {
 
 type Publish = (jobs: ImageTransfer[]) => void;
 
-export function bindImageTransfers(editor: Quill, store: StoreImage, publish: Publish) {
+interface TransferOptions { publish: Publish; choiceLabel?: boolean }
+
+export function bindImageTransfers(editor: Quill, store: StoreImage, { publish, choiceLabel = false }: TransferOptions) {
   const active = new Set<Transfer>();
   const changed = () => publish([...active]);
   const start: Start = (range, load) => {
@@ -75,7 +79,7 @@ export function bindImageTransfers(editor: Quill, store: StoreImage, publish: Pu
       changed();
     });
   };
-  const unbind = bindImageInputs(editor, store, start);
+  const unbind = bindImageInputs(editor, store, choiceLabel ? insertChoiceImages(start) : start);
   return () => {
     unbind();
     active.forEach((job) => job.cancel());
@@ -83,6 +87,21 @@ export function bindImageTransfers(editor: Quill, store: StoreImage, publish: Pu
 }
 
 type Start = (range: Range, load: LoadContent) => void;
+
+function insertChoiceImages(start: Start): Start {
+  return (range, load) => start(range, async signal => sizeNewChoiceImages(await load(signal)));
+}
+
+function sizeNewChoiceImages(delta: Delta) {
+  for (const op of delta.ops) {
+    if (typeof op.insert !== "object" || !op.insert.image) continue;
+    const attrs = op.attributes ?? {};
+    if (!attrs.width && !attrs.height && !attrs.imageWidth && !attrs.imageCap && !attrs.imageHeight) {
+      op.attributes = { ...attrs, imageCap: CHOICE_IMAGE_CAP, imageHeight: "auto" };
+    }
+  }
+  return delta;
+}
 
 function bindImageInputs(editor: Quill, store: StoreImage, start: Start) {
   const original = editor.uploader.upload;
@@ -113,7 +132,8 @@ function fileContent(files: File[], store: StoreImage) {
       signal.throwIfAborted();
       const url = uploaded.get(file) ?? (await store(file)); // NOSONAR(typescript:S9382): one upload at a time, so storage is not hit all at once and Retry resumes at the failed file.
       uploaded.set(file, url);
-      content.insert({ image: url });
+      const alt = fileLabel(file.name);
+      content.insert({ image: url }, alt ? { alt, imageLabel: alt } : undefined);
     }
     return content;
   };

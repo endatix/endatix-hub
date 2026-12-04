@@ -9,8 +9,10 @@ import { showQuillImage } from "./quill-image-preview";
 /** Resolves a canonical content image to a signed display URL, or null when it may not be read. */
 export type ReadImage = (src: string) => Promise<string | null>;
 
+/** Designer thumbnails (image settings) sit outside rich text but show the same stored images. */
 function isDisplayImage(image: HTMLImageElement) {
-  return image.closest(RICH_TEXT_DISPLAY_SELECTOR) && !image.closest(RICH_TEXT_EDITING_SELECTOR);
+  return image.matches("[data-image-thumbnail]") ||
+    (image.closest(RICH_TEXT_DISPLAY_SELECTOR) && !image.closest(RICH_TEXT_EDITING_SELECTOR));
 }
 
 /** A Quill image is shown through a stylesheet outside the editable HTML; any other display image by its src. */
