@@ -13,7 +13,7 @@ it("estimates encoded bytes per placement, including when the stored links would
   const url = "https://cdn.example/content/f/1/test.png";
   const after = replaceEmbeddedImages(source, review, new Map([[review.files[0].key, url]]));
 
-  expect(review.files.length).toBe(1);
+  expect(review.files).toHaveLength(1);
   expect(estimatedImageSavings(review)).toBe(2 * (png.length - ESTIMATED_LINK_BYTES));
   expect(definitionBytes(source)).toBe(Buffer.byteLength(JSON.stringify(source)));
   expect(sizeChange(definitionBytes(source), definitionBytes(after)).delta).toBe(2 * (png.length - url.length));

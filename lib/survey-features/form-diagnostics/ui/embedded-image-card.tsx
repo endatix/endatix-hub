@@ -54,7 +54,7 @@ function groupedPlacements(review: ImageReview) {
 function PlacementList({ review, done, blocked }: Readonly<{ review: ImageReview; done: boolean; blocked: boolean }>) {
   const template = Boolean(useOptionalDesignerRuntime()?.stateRef.current.templateId);
   return <>
-      <ReviewHeading>{done ? "Converted placements" : blocked ? "Placement details" : "What will change"}</ReviewHeading>
+      <ReviewHeading>{placementHeading(done, blocked)}</ReviewHeading>
       {!done && !blocked && <ReviewDescription template={template} />}
       {!done && review.eligible.length > 0 && <details><summary className="cursor-pointer text-sm">Estimate assumptions</summary>
         <p className="text-sm">Compact UTF-8 definition JSON, assuming a {ESTIMATED_LINK_BYTES}-byte stored link per placement. Actual links vary; upload bytes are separate.</p></details>}
@@ -136,7 +136,7 @@ function useImageEffect(controls: Controls) {
 type ImageCardProps = Readonly<{session: ConversionSession; controls: Controls; lead: boolean}>;
 function ImageLeadSummary({ session, controls, lead }: ImageCardProps) {
   const {blocked,label} = useImageEffect(controls);
-  const heading = controls.done ? "Conversion result" : blocked ? "Review first" : "Recommended first";
+  const heading = leadHeading(controls.done, blocked);
   return <>
     <p className="flex flex-wrap items-center gap-2 text-xs font-medium">{lead && heading}
       <Badge variant={blocked ? "secondary" : "info"}>{label}</Badge></p>
@@ -190,4 +190,14 @@ function MeasuredSize({ change }: Readonly<{ change: NonNullable<ConversionSessi
     Definition: {change.before.toLocaleString()} → {change.after.toLocaleString()} bytes
     {" "}({difference}).
   </p>;
+}
+
+function leadHeading(done: boolean, blocked: boolean) {
+  if (done) return "Conversion result";
+  return blocked ? "Review first" : "Recommended first";
+}
+
+function placementHeading(done: boolean, blocked: boolean) {
+  if (done) return "Converted placements";
+  return blocked ? "Placement details" : "What will change";
 }

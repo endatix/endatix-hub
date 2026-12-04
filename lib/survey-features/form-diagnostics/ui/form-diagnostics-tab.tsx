@@ -112,11 +112,10 @@ function useDiagnosticsOverview(model: FormDiagnosticsPlugin) {
 }
 
 function ManualReview({ model, finding, children }: ModelProps & {finding: Finding; children?: ReactNode}) {
-  const tabs = SURVEY_CREATOR_BUILT_IN_TAB;
-  const tab = finding.id === "logic" ? tabs.logic : finding.id === "size" ? tabs.json : tabs.designer;
+  const tab = manualTab(finding.id);
   return <FindingPanel finding={finding} cta={finding.id === "audience" ? "Review personalization" : "Review details"}>
     {children ?? <><ManualLocations model={model} id={finding.id} /><p className="text-sm">Nothing is changed automatically. Inspect the relevant settings in the editor.</p>
-      {model.creator.tabs.some(item => item.id === tab) && <Button variant="outline" onClick={() => {model.creator.activeTab = tab;}}>Open {tab === tabs.json ? "JSON Editor" : tab === tabs.logic ? "Logic" : "Designer"}</Button>}</>}
+      {model.creator.tabs.some(item => item.id === tab) && <Button variant="outline" onClick={() => {model.creator.activeTab = tab;}}>Open {TAB_LABELS[tab] ?? "Designer"}</Button>}</>}
   </FindingPanel>;
 }
 
@@ -178,4 +177,15 @@ export function registerFormDiagnosticsTab() {
   ReactElementFactory.Instance.registerElement("svc-tab-form-diagnostics",
     (props: unknown) => <FormDiagnosticsTab {...(props as FormDiagnosticsTabProps)} />);
   isRegistered = true;
+}
+
+const TAB_LABELS: Record<string, string> = {
+  [SURVEY_CREATOR_BUILT_IN_TAB.json]: "JSON Editor",
+  [SURVEY_CREATOR_BUILT_IN_TAB.logic]: "Logic",
+};
+
+function manualTab(id: string) {
+  if (id === "logic") return SURVEY_CREATOR_BUILT_IN_TAB.logic;
+  if (id === "size") return SURVEY_CREATOR_BUILT_IN_TAB.json;
+  return SURVEY_CREATOR_BUILT_IN_TAB.designer;
 }

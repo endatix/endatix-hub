@@ -29,7 +29,7 @@ function decode(source: string) {
       extension,
       key,
       mime: `image/${extension}`,
-      bytes: Uint8Array.from(binary, (c) => c.charCodeAt(0)),
+      bytes: Uint8Array.from(binary, (c) => c.codePointAt(0) ?? 0),
     };
   } catch {
     return "Invalid base64 image.";
@@ -102,8 +102,8 @@ function replaceField(
     .reduce<
       Record<string, unknown>
     >((o, k) => o[k] as Record<string, unknown>, root as Record<string, unknown>);
-  const last = path[path.length - 1];
-  if (owner[last] !== text) throw new Error("The reviewed field changed.");
+  const last = path.at(-1);
+  if (last === undefined || owner[last] !== text) throw new Error("The reviewed field changed.");
   let next = text;
   for (const { span, key, field } of placements.toReversed()) {
     const value = storedSource(urls.get(key), field.kind);
