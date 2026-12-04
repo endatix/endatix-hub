@@ -2,17 +2,19 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, type Syntheti
 import type { ChainedCommands, Editor } from "@tiptap/core";
 import { Bold, Italic, Underline, Strikethrough, ImagePlus, RotateCcw, Palette, Highlighter, RemoveFormatting } from "lucide-react";
 
+type FormatName = "bold" | "italic" | "underline" | "strike" | "color" | "background" | "clear";
+
 const marks = [
   { name: "bold", label: "Bold", Icon: Bold, keys: ["B"] },
   { name: "italic", label: "Italic", Icon: Italic, keys: ["I"] },
   { name: "underline", label: "Underline", Icon: Underline, keys: ["U"] },
   { name: "strike", label: "Strikethrough", Icon: Strikethrough, keys: ["Shift", "S"] },
-];
+] as const satisfies readonly { name: FormatName; label: string; Icon: typeof Bold; keys: readonly string[] }[];
 
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 // Tiptap binds these as Mod-…: the tooltip shows them, aria-keyshortcuts announces them.
-function shortcut(keys: string[]) {
+function shortcut(keys: readonly string[]) {
   const mac = isMac();
   return {
     hint: (mac ? ["⌘", ...keys.map(k => k === "Shift" ? "⇧" : k)] : ["Ctrl", ...keys]).join(mac ? "" : "+"),
@@ -20,7 +22,6 @@ function shortcut(keys: string[]) {
   };
 }
 
-type FormatName = "bold" | "italic" | "underline" | "strike" | "color" | "background" | "clear";
 
 /** Tiptap reports `rgb(r, g, b)`; a colour input needs `#rrggbb`. Other values pass through. */
 function hexColor(color: string | undefined) {
@@ -76,7 +77,7 @@ function MarkButtons({ formats, apply }: Readonly<Formatting>) {
     const { hint, aria } = shortcut(keys);
     return <button key={name} type="button" aria-label={label} title={`${label} (${hint})`} aria-keyshortcuts={aria}
       onMouseDown={keepFocus} aria-pressed={Boolean(formats[name])}
-      onClick={() => apply(name as FormatName, !formats[name])}><Icon size={16} /></button>;
+      onClick={() => apply(name, !formats[name])}><Icon size={16} /></button>;
   })}
     <button type="button" aria-label="Clear formatting" title="Clear formatting" onMouseDown={keepFocus}
       onClick={() => apply("clear", true)}><RemoveFormatting size={16} /></button>
