@@ -33,14 +33,15 @@ function imageSource(
   if (!prefix) return;
   const start = loc.startOffset + prefix[0].length;
   const end = loc.endOffset - prefix[1].length;
-  const source = text.slice(start, end);
-  if (
-    !/^data:image\//i.test(source) ||
-    source !== image.attrs.find((a) => a.name === "src")?.value
-  )
+  // Character references decode into the attribute; the raw span is still the whole value.
+  const source = image.attrs.find((a) => a.name === "src")?.value ?? "";
+  if (!/^data:image\//i.test(text.slice(start, end)) || !/^data:image\//i.test(source))
     return;
   return { start, end, source };
 }
+
+const MALFORMED = "The HTML around this image is malformed. Edit it by hand.";
+const NOT_SRC = "Not an unambiguous img src (for example, CSS or srcset).";
 
 function htmlSources(text: string) {
   const matches = new Map<number, Span>();
@@ -51,12 +52,12 @@ function htmlSources(text: string) {
       malformed = true;
     },
   });
-  if (malformed) return matches;
+  if (malformed) return { matches, reason: MALFORMED };
   for (const image of images(fragment)) {
     const span = imageSource(image, text);
     if (span) matches.set(span.start, span);
   }
-  return matches;
+  return { matches, reason: NOT_SRC };
 }
 
 export function* sourceSpans(field: Field): Generator<Span> {
@@ -64,17 +65,10 @@ export function* sourceSpans(field: Field): Generator<Span> {
     yield { start: 0, end: field.text.length, source: field.text };
     return;
   }
-  const spans = field.kind === "html" ? htmlSources(field.text) : undefined;
+  const html = field.kind === "html" ? htmlSources(field.text) : undefined;
+  const reason = html?.reason ?? "This field cannot be replaced without changing its behavior.";
   for (const marker of field.text.matchAll(/data:image\//gi)) {
-    const match = spans?.get(marker.index);
-    yield match ?? {
-      start: marker.index,
-      end: marker.index,
-      source: "",
-      reason:
-        field.kind === "html"
-          ? "Not an unambiguous img src (for example, CSS or srcset)."
-          : "This field cannot be replaced without changing its behavior.",
-    };
+    const match = html?.matches.get(marker.index);
+    yield match ?? { start: marker.index, end: marker.index, source: "", reason };
   }
 }

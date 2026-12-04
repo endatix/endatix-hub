@@ -92,3 +92,46 @@ it("reports malformed bytes, unsupported formats, CSS, and ambiguous attributes 
   expect(review.files).toHaveLength(0);
   expect(review.skipped).toHaveLength(5);
 });
+
+const storedFor = (review: ReturnType<typeof reviewEmbeddedImages>) =>
+  new Map(review.files.map((file) => [file.key, stored]));
+
+it("converts a src written with character references and keeps the tag well formed", () => {
+  // Arrange
+  const survey = { title: `<img src="data:image/png;base64,iVBORw0KGgo&#61;">` };
+
+  // Act
+  const review = reviewEmbeddedImages(survey);
+
+  // Assert
+  expect(review.skipped).toEqual([]);
+  expect(replaceEmbeddedImages(survey, review, storedFor(review))).toEqual({ title: `<img src="${stored}">` });
+});
+
+it("gives malformed HTML its own skip reason instead of CSS or srcset", () => {
+  // Arrange
+  const survey = { title: `<img src=${png}/>` };
+
+  // Act
+  const review = reviewEmbeddedImages(survey);
+
+  // Assert
+  expect(review.skipped).toEqual([{ location: "Survey · title", reason: "The HTML around this image is malformed. Edit it by hand." }]);
+});
+
+it("converts an unquoted src closed by /> and a base64 payload wrapped across lines", () => {
+  // Arrange
+  const survey = {
+    title: "<img src=data:image/png;base64,iVBORw0KGgo/>",
+    description: `<img src="data:image/png;base64,iVBO\nRw0KGgo=">`,
+  };
+
+  // Act
+  const review = reviewEmbeddedImages(survey);
+
+  // Assert
+  expect(replaceEmbeddedImages(survey, review, storedFor(review))).toEqual({
+    title: `<img src=${stored}>`,
+    description: `<img src="${stored}">`,
+  });
+});
