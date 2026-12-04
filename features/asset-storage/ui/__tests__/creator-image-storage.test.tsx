@@ -116,9 +116,9 @@ it("shows a generic failure line instead of the storage provider's response", as
 });
 
 it.each([
-  ["original size", { originalSize: true }, "embedded-images", false],
-  ["default", undefined, "rich-text", true],
-] as const)("stores a %s image with its question name and resize setting", async (_, options, questionName, resized) => {
+  { kind: "original size", options: { originalSize: true }, questionName: "embedded-images", resized: false },
+  { kind: "default", options: undefined, questionName: "rich-text", resized: true },
+])("stores a $kind image with its question name and resize setting", async ({ options, questionName, resized }) => {
   // Arrange
   const src = "https://testaccount.blob.core.windows.net/content/example.png";
   const request = vi.fn(async (url: string, _init?: RequestInit) => {
