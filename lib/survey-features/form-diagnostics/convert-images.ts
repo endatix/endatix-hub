@@ -19,7 +19,7 @@ export async function convertImages(
     if (!session.current(snapshot)) return "stale";
     transfer.progress(`Uploading file ${index + 1} of ${remaining.length}`);
     try {
-      await session.storeOnce(image.key, () => transfer.store(originalFile(image, index)));
+      await session.storeOnce(image.key, () => transfer.store(originalFile(image, index), { originalSize: true }));
     } catch (error) {
       return transfer.signal.aborted ? "cancelled" : { failed: image.location, reason: safeReason(error) };
     }

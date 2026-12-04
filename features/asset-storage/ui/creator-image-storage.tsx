@@ -6,7 +6,6 @@ import {
   StoreImageError,
   type StoreImage,
 } from "@/lib/survey-features/rich-text/ui/image-upload-context";
-import { OriginalImageUploadContext } from "@/lib/survey-features/form-diagnostics/original-image-upload-context";
 import { Result } from "@/lib/result";
 import type { ContentItemType } from "../types";
 import {
@@ -32,12 +31,16 @@ function storeFailure(message: string) {
   return reason ? new StoreImageError(reason) : new Error(message);
 }
 
+async function upload(config: ContentUploadConfig, file: File) {
+  const result = await uploadContentFiles(config, [file]);
+  if (Result.isError(result)) throw storeFailure(result.message);
+  return result.value[0].url;
+}
+
+/** Rich text uploads resize as configured; an original-size upload keeps the authored bytes. */
 function storeImage(config: ContentUploadConfig): StoreImage {
-  return async (file) => {
-    const result = await uploadContentFiles(config, [file]);
-    if (Result.isError(result)) throw storeFailure(result.message);
-    return result.value[0].url;
-  };
+  const original = { ...config, questionName: "embedded-images", isResizeEnabled: false };
+  return (file, options) => upload(options?.originalSize ? original : config, file);
 }
 
 interface CreatorImageStorageProps {
@@ -67,18 +70,11 @@ function useStoreImage({ itemId, itemType }: CreatorImageStorageProps) {
 
 export function CreatorImageStorage(props: Readonly<CreatorImageStorageProps>) {
   const store = useStoreImage(props);
-  const { itemId, itemType } = props;
-  const original = useMemo(
-    () => store && storeImage({ itemId, itemType, questionName: "embedded-images", isResizeEnabled: false }),
-    [itemId, itemType, store],
-  );
   return (
-    <OriginalImageUploadContext.Provider value={original}>
-      <ImageUploadContext.Provider value={store}>
-        <RichTextImageDisplay>
-          {props.creator ? <ChoiceImageSettings creator={props.creator} PreviewDisplay={RichTextImageDisplay}>{props.children}</ChoiceImageSettings> : props.children}
-        </RichTextImageDisplay>
-      </ImageUploadContext.Provider>
-    </OriginalImageUploadContext.Provider>
+    <ImageUploadContext.Provider value={store}>
+      <RichTextImageDisplay>
+        {props.creator ? <ChoiceImageSettings creator={props.creator} PreviewDisplay={RichTextImageDisplay}>{props.children}</ChoiceImageSettings> : props.children}
+      </RichTextImageDisplay>
+    </ImageUploadContext.Provider>
   );
 }

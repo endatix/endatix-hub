@@ -23,9 +23,9 @@ Embedded `data:` images make the definition large. Converting them:
    canvas edits replayed on it) and lists every image placement and the
    distinct images behind them.
 2. **Upload once.** `convertImages` uploads each distinct image a single time
-   through `OriginalImageUploadContext` (original size, no resizing). Uploads
-   are kept for the editor session, so a retry or a second conversion reuses
-   them.
+   through the rich-text `ImageUploadContext` store with `{ originalSize: true }`
+   (no resizing). Uploads are kept for the editor session, so a retry or a
+   second conversion reuses them.
 3. **Replace.** `apply()` swaps every placement to its stored URL in one undo
    transaction. One Undo restores the embedded images.
 4. **Save.** The author saves as usual. The Save goes through the survey-design

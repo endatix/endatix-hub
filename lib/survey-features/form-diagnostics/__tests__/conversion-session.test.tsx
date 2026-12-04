@@ -69,6 +69,7 @@ it("preserves source structure through review, conversion, undo, and repeated Sa
     "converted",
   );
   expect(upload.store).toHaveBeenCalledTimes(1);
+  expect(upload.store).toHaveBeenCalledWith(expect.any(File), { originalSize: true });
   expect(session.review().inventory.eligible).toHaveLength(0);
 });
 

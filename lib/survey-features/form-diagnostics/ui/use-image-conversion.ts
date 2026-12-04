@@ -1,8 +1,7 @@
 import { useContext, useEffect, useMemo, useSyncExternalStore } from "react";
-import type { StoreImage } from "../../rich-text/ui/image-upload-context";
+import { ImageUploadContext, type StoreImage } from "../../rich-text/ui/image-upload-context";
 import type { ConversionSession } from "../conversion-session";
 import { ImageReviewView, type ImageReviewState } from "../image-review-view";
-import { OriginalImageUploadContext } from "../original-image-upload-context";
 
 const emptyView: ImageReviewState = { expanded: false, busy: false, done: false, retry: false, stale: false, message: "" };
 const readEmpty = () => emptyView;
@@ -17,7 +16,7 @@ function reviewView(session: ConversionSession, store: StoreImage | null) {
 }
 
 export function useImageConversion(session?: ConversionSession) {
-  const store = useContext(OriginalImageUploadContext);
+  const store = useContext(ImageUploadContext);
   const view = useMemo(() => session && reviewView(session, store), [session, store]);
   useEffect(() => {
     view?.resume();

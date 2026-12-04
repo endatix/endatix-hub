@@ -3,8 +3,7 @@ import { expect, it, vi } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { DesignerRuntimeProvider } from "@/lib/designer-runtime";
 import { DesignSurveyProvider } from "../../designer/design-survey.context";
-import { StoreImageError, type StoreImage } from "../../rich-text/ui/image-upload-context";
-import { OriginalImageUploadContext } from "../original-image-upload-context";
+import { ImageUploadContext, StoreImageError, type StoreImage } from "../../rich-text/ui/image-upload-context";
 import { bindDefinitionSource } from "../../survey-design/definition-source";
 import { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
 import { FormDiagnosticsView } from "../ui/form-diagnostics-tab";
@@ -24,9 +23,9 @@ function open(canEdit: boolean, store: StoreImage | null) {
   render(
     <DesignerRuntimeProvider initialState={{ canConvertImages: canEdit }}>
       <DesignSurveyProvider>
-        <OriginalImageUploadContext.Provider value={store}>
+        <ImageUploadContext.Provider value={store}>
           <FormDiagnosticsView model={new FormDiagnosticsPlugin(creator)} />
-        </OriginalImageUploadContext.Provider>
+        </ImageUploadContext.Provider>
       </DesignSurveyProvider>
     </DesignerRuntimeProvider>,
   );

@@ -1,9 +1,10 @@
-import { createRef } from "react";
+import { createRef, useContext } from "react";
 import type ReactQuill from "react-quill-new";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { UploadableQuill } from "@/lib/survey-features/rich-text/ui/uploadable-quill";
-import { clientStorageConfig } from "../../__tests__/test-storage-config";
+import { ImageUploadContext, type StoreImage } from "@/lib/survey-features/rich-text/ui/image-upload-context";
+import { clientStorageConfig, TEST_CLIENT_STORAGE_CONFIG } from "../../__tests__/test-storage-config";
 import { AssetStorageClientProvider } from "../asset-storage.context";
 import { CreatorImageStorage } from "../creator-image-storage";
 
@@ -112,4 +113,38 @@ it("shows a generic failure line instead of the storage provider's response", as
   const status = screen.getByRole("status");
   expect(status.textContent).toBe("Image upload failed.RetryCancel");
   expect(status.textContent).not.toMatch(/AKIA|SignatureDoesNotMatch|StringToSign/);
+});
+
+it.each([
+  ["original size", { originalSize: true }, "embedded-images", false],
+  ["default", undefined, "rich-text", true],
+] as const)("stores a %s image with its question name and resize setting", async (_, options, questionName, resized) => {
+  // Arrange
+  const src = "https://testaccount.blob.core.windows.net/content/example.png";
+  const request = vi.fn(async (url: string, _init?: RequestInit) => {
+    if (url.includes("resize-image")) return new Response(new Uint8Array([1]), { headers: { "content-type": "image/png" } });
+    if (url.includes("upload-urls")) return Response.json({ uploads: { [image.name]: { url: `${src}?sig=t`, headers: {} } } });
+    return new Response(null, { status: 201 });
+  });
+  vi.stubGlobal("fetch", request);
+  let store: StoreImage | null = null;
+  function Capture() {
+    store = useContext(ImageUploadContext);
+    return null;
+  }
+  render(
+    <AssetStorageClientProvider config={clientStorageConfig({ imageConfig: { ...TEST_CLIENT_STORAGE_CONFIG.imageConfig!, isResizeEnabled: true } })}>
+      <CreatorImageStorage itemId="123" itemType="form"><Capture /></CreatorImageStorage>
+    </AssetStorageClientProvider>,
+  );
+
+  // Act
+  const url = await store!(image, options);
+
+  // Assert
+  const urls = request.mock.calls.map(([called]) => String(called));
+  const grant = request.mock.calls.find(([called]) => called.includes("upload-urls"))?.[1];
+  expect(url).toBe(src);
+  expect(urls.some((called) => called.includes("resize-image"))).toBe(resized);
+  expect(JSON.parse(String(grant?.body))).toMatchObject({ questionName });
 });
