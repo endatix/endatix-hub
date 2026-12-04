@@ -60,24 +60,25 @@ function ColorInput({ label, value, commit, commitInPlace }: ColorInputProps) {
   useEffect(() => {
     if (input.current) input.current.value = value;
   }, [value]);
-  useEffect(() => {
-    const element = input.current;
-    if (!element) return;
-    let pending = false;
-    const tick = () => { pending = true; };
-    const done = () => {
-      pending = false;
-      picked(element.value);
-    };
-    element.addEventListener("input", tick);
-    element.addEventListener("change", done);
-    return () => {
-      element.removeEventListener("input", tick);
-      element.removeEventListener("change", done);
-      if (pending) left(element.value);
-    };
-  }, []);
+  useEffect(() => input.current ? listenForPick(input.current, picked, left) : undefined, []);
   return <input ref={input} type="color" aria-label={label} defaultValue={value} />;
+}
+
+/** Commits on `change`; on teardown, hands a pick that saw `input` but no `change` to `left`. */
+function listenForPick(element: HTMLInputElement, picked: (color: string) => void, left: (color: string) => void) {
+  let pending = false;
+  const tick = () => { pending = true; };
+  const done = () => {
+    pending = false;
+    picked(element.value);
+  };
+  element.addEventListener("input", tick);
+  element.addEventListener("change", done);
+  return () => {
+    element.removeEventListener("input", tick);
+    element.removeEventListener("change", done);
+    if (pending) left(element.value);
+  };
 }
 
 function ColorControl({ formats, apply, applyInPlace, name }: Formatting & { name: "color" | "background" }) {

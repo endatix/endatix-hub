@@ -72,24 +72,33 @@ function useDismiss(expanded: boolean, close: () => void, { editor, controls }: 
   useEffect(() => {
     const root = controls.current;
     if (!expanded || !root) return;
-    const outside = ({ target }: Event) => {
-      if (target instanceof Node && !root.contains(target)) close();
-    };
-    const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.stopPropagation();
-      close();
-      editor?.focus({ preventScroll: true });
-    };
-    document.addEventListener("focusin", outside);
-    document.addEventListener("click", outside);
-    root.addEventListener("keydown", escape, true);
-    return () => {
-      document.removeEventListener("focusin", outside);
-      document.removeEventListener("click", outside);
-      root.removeEventListener("keydown", escape, true);
-    };
+    return listenForDismiss(root, {
+      outside: () => close(),
+      escape: () => {
+        close();
+        editor?.focus({ preventScroll: true });
+      },
+    });
   }, [expanded, close, editor, controls]);
+}
+
+function listenForDismiss(root: HTMLElement, on: { outside: () => void; escape: () => void }) {
+  const outside = ({ target }: Event) => {
+    if (target instanceof Node && !root.contains(target)) on.outside();
+  };
+  const escape = (event: globalThis.KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.stopPropagation();
+    on.escape();
+  };
+  document.addEventListener("focusin", outside);
+  document.addEventListener("click", outside);
+  root.addEventListener("keydown", escape, true);
+  return () => {
+    document.removeEventListener("focusin", outside);
+    document.removeEventListener("click", outside);
+    root.removeEventListener("keydown", escape, true);
+  };
 }
 
 type OptionsProps = {
