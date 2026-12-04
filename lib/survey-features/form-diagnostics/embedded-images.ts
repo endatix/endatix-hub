@@ -28,12 +28,13 @@ function decode(source: string, files: ReadonlyMap<string, DecodedFile>): Decode
   const match = /^data:image\/(png|jpeg|gif|webp);base64,/i.exec(source);
   if (!match) return "Unsupported image format or encoding.";
   const key = imageKey(source.slice(match[0].length));
+  const extension = match[1].toLowerCase();
+  // The bytes decide the format: a known file declared as another type is still a mismatch.
   const known = files.get(key);
-  if (known) return known;
+  if (known) return known.extension === extension ? known : "Image bytes do not match the declared format.";
   try {
     const binary = atob(key);
     if (!binary) return "Empty image.";
-    const extension = match[1].toLowerCase();
     if (!hasImageSignature(binary, extension))
       return "Image bytes do not match the declared format.";
     return { extension, key, mime: `image/${extension}`, bytes: binaryBytes(binary) };

@@ -177,3 +177,18 @@ it("uploads one file for the same image written padded, unpadded or wrapped", ()
     ["iVBORw0KGgo=", "Survey · logo", [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]],
   ]);
 });
+
+it.each([
+  ["png first", ["png", "jpeg"]],
+  ["jpeg first", ["jpeg", "png"]],
+])("skips PNG bytes declared as JPEG whatever comes %s", (_, order) => {
+  // Arrange
+  const [title, description] = order.map((type) => html(`data:image/${type};base64,iVBORw0KGgo=`));
+
+  // Act
+  const review = reviewEmbeddedImages({ title, description });
+
+  // Assert
+  expect(review.eligible.map((item) => item.field.location)).toEqual([`Survey · ${order[0] === "png" ? "title" : "description"}`]);
+  expect(review.skipped.map((item) => item.reason)).toEqual(["Image bytes do not match the declared format."]);
+});
