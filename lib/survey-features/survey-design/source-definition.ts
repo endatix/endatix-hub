@@ -40,7 +40,8 @@ function mergeList(
   const used = new Set<number>();
   // Unmatched baseline items were deleted (their source-only values go with them); unmatched edits are new.
   return edited.map(item => {
-    const index = matchingItem(byKey.get(identity(item)) ?? [], baseline, item, used);
+    const open = (byKey.get(identity(item)) ?? []).filter(i => !used.has(i));
+    const index = matchingItem(open, baseline, item);
     if (index < 0) return item;
     used.add(index);
     return mergeValue(source[index], baseline[index], item);
@@ -59,8 +60,7 @@ function indexByKey(items: unknown[]) {
 }
 
 /** The one unused item with the same name or value, or else an equal one (keyless: validators, triggers). */
-function matchingItem(candidates: number[], baseline: unknown[], item: unknown, used: ReadonlySet<number>) {
-  const open = candidates.filter(i => !used.has(i));
+function matchingItem(open: number[], baseline: unknown[], item: unknown) {
   if (open.length === 1 && identity(item) !== undefined) return open[0];
   return open.find(i => equalDefinition(baseline[i], item)) ?? -1;
 }
