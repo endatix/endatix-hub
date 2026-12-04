@@ -66,8 +66,9 @@ type Controls = RefObject<HTMLDivElement | null>;
 
 /**
  * While open: Escape returns to the editor, and focus landing on, or a click on, anything outside
- * the controls closes. Closing on click, not press, keeps the row from collapsing under the pointer. A blur to nowhere (a native picker, another window, a Safari button press)
- * moves focus to no element, so the toolbar stays open.
+ * the controls closes. Closing on click, not press, keeps the row from collapsing under the pointer.
+ * A blur to nowhere (a native picker, another window, a Safari button press) moves focus to no
+ * element, so the toolbar stays open.
  */
 function useDismiss(expanded: boolean, close: () => void, { editor, controls }: { editor: Editor | null; controls: Controls }) {
   useEffect(() => {
