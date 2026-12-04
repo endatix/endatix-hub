@@ -109,7 +109,7 @@ function DraftBody({ edit, target, busy, removing, toggleRemove, files }: Readon
       adding={files.adding} dirty={edit.dirty} staged={removing} add={() => edit.select(-1)} replace={files.picker.browse} toggleRemove={toggleRemove} />
     <DraftStatus edit={edit} target={target} label={label} removing={removing} />
     {!removing && <FileRow edit={edit} browse={files.picker.browse} />}
-    {!removing && <ImageFields draft={edit.draft} change={edit.change} scope={target.scope} />}
+    {!removing && <ImageFields key={edit.index} draft={edit.draft} change={edit.change} scope={target.scope} />}
   </fieldset>;
 }
 

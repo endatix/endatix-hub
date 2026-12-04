@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { AlignCenter, AlignLeft, AlignRight, ChevronDown, ChevronRight, InfoIcon, WrapText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -140,8 +140,10 @@ function LinkField({ draft, change }: Readonly<FieldProps>) {
   </div>;
 }
 
+// Opens once for an image that has a class; after that only the author toggles it.
 function Advanced({ draft, change }: Readonly<FieldProps>) {
-  return <details className="group" open={Boolean(draft.cls) || undefined}>
+  const [open, setOpen] = useState(() => Boolean(draft.cls));
+  return <details className="group" open={open} onToggle={e => setOpen(e.currentTarget.open)}>
     <summary className="flex cursor-pointer list-none items-center gap-1 text-sm text-muted-foreground">
       <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90" />Advanced
     </summary>

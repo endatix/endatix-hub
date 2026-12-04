@@ -193,3 +193,17 @@ it("explains what a decorative image is, to sighted and screen-reader users alik
   expect(document.getElementById(checkbox.getAttribute("aria-describedby")!)?.textContent).toMatch(/screen readers skip it/);
   expect(screen.getByRole("button", { name: "What is a decorative image?" })).toBeTruthy();
 });
+
+it("keeps Advanced open while the author clears the CSS class", () => {
+  // Arrange
+  const { open } = setup(`<p><img src="${source}" alt="Map" class="rounded"></p>`);
+  open();
+  const advanced = screen.getByLabelText("CSS class").closest("details")!;
+  expect(advanced.hasAttribute("open")).toBe(true);
+
+  // Act
+  change("CSS class", "");
+
+  // Assert
+  expect(advanced.hasAttribute("open")).toBe(true);
+});
