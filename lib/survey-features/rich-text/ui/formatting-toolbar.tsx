@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type Quill from "quill";
 import { Bold, Italic, Underline, Strikethrough, ImagePlus, RotateCcw, Baseline, Highlighter } from "lucide-react";
 
@@ -49,28 +49,12 @@ function ColorControl({ formats, apply, name }: Formatting & { name: "color" | "
   </span>;
 }
 
-function InsertImage({ editor }: { editor: Quill }) {
-  const input = useRef<HTMLInputElement>(null);
-  return <span role="group" aria-label="Media">
-    <button type="button" aria-label="Insert image" title="Insert image" onClick={() => input.current?.click()}>
-      <ImagePlus size={16} />
-    </button>
-    <input ref={input} type="file" accept="image/*" hidden onChange={event => {
-      const files = event.target.files;
-      if (files?.length) editor.uploader.upload(editor.getSelection(true), files);
-      event.target.value = "";
-    }} />
-  </span>;
-}
-
 export function FormattingToolbar({ editor, id, openSettings }: { editor: Quill; id: string; openSettings?: () => void }) {
   const formatting = useFormatting(editor);
   return <div id={id} className="rich-text-formatting-commands">
     <MarkButtons {...formatting} />
     <ColorControl {...formatting} name="color" />
     <ColorControl {...formatting} name="background" />
-    {openSettings
-      ? <button type="button" aria-label="Image settings" title="Image settings" onClick={openSettings}><ImagePlus size={16} /></button>
-      : <InsertImage editor={editor} />}
+    {openSettings && <button type="button" aria-label="Image settings" title="Image settings" onClick={openSettings}><ImagePlus size={16} /></button>}
   </div>;
 }
