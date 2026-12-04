@@ -3,7 +3,7 @@ import { NotFoundComponent } from "@/components/error-handling/not-found";
 import { HubPageLoadError } from "@/components/error-handling/error-page";
 import { Button } from "@/components/ui/button";
 import { AssetStorageProvider } from "@/features/asset-storage/server";
-import { authorization } from "@/features/auth/authorization";
+import { authorization, Permissions } from "@/features/auth/authorization";
 import FormDesignerWrapper, {
   FormDesignerWrapperProps,
 } from "@/features/forms/ui/designer/form-designer-wrapper";
@@ -67,7 +67,9 @@ export default async function FormDesignerPage({
   const chatContextPromise = getCurrentConversationUseCase(formId, session);
 
   const api = new EndatixApi(session?.accessToken);
-  const [settingsRes, foldersRes, formResult, audienceForDesign] =
+  const isAllowed = (permission: string) =>
+    checkPermission(permission).then((result) => result.success);
+  const [settingsRes, foldersRes, formResult, audienceForDesign, canEdit, canCreate] =
     await Promise.all([
       api.tenant.getSettings(),
       api.folders.list(),
@@ -79,6 +81,8 @@ export default async function FormDesignerPage({
         }),
       ),
       loadDesignerAudience({ api, formId, checkPermission }),
+      isAllowed(Permissions.Forms.Edit),
+      isAllowed(Permissions.Forms.Create),
     ]);
 
   if (Result.isError(formResult)) {
@@ -122,6 +126,7 @@ export default async function FormDesignerPage({
     formJson = parseSurveyJson(formDefinitionJson);
   }
 
+  const designerState = designerScope(form, canEdit, canCreate);
   const props: FormDesignerWrapperProps = {
     formId: formId,
     formJson: formJson,
@@ -141,13 +146,8 @@ export default async function FormDesignerPage({
       <Suspense fallback={<FormEditorLoader />}>
         <SurveyLicenseProvider value={getSurveyLicenseKey()}>
           <DesignerRuntimeProvider
-            initialState={{
-              formId,
-              formName: form.name,
-              folderId: form.folderId,
-              isPublic: form.isPublic,
-              formIsEnabled: form.isEnabled,
-            }}
+            key={formId}
+            initialState={designerState}
           >
             <AssetStorageProvider>
               <FormAssistantProvider
@@ -164,6 +164,19 @@ export default async function FormDesignerPage({
       </Suspense>
     </div>
   );
+}
+
+function designerScope(form: Form, canConvertImages: boolean, canCreate: boolean) {
+  return {
+    formId: form.id,
+    definitionId: form.activeDefinitionId ?? undefined,
+    formName: form.name,
+    folderId: form.folderId,
+    isPublic: form.isPublic,
+    formIsEnabled: form.isEnabled,
+    canConvertImages,
+    canCreateListCopy: canCreate && canConvertImages,
+  };
 }
 
 /** The variables read with the page, and the form's reads and writes behind Preview as. */

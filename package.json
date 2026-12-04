@@ -71,6 +71,7 @@
     "entities": "^9",
     "fflate": "^0.8.3",
     "flags": "^4.4.0",
+    "htmlparser2": "12.0.0",
     "jose": "^6.2.17",
     "lucide-react": "^1.73.0",
     "markdown-it": "^15.0.3",

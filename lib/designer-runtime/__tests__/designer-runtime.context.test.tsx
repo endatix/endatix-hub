@@ -24,6 +24,38 @@ describe("DesignerRuntimeProvider", () => {
     submissionId: "sub-1",
   };
 
+  it("exposes the designer's permissions and scope from the latest initial state on the value", () => {
+    // Arrange
+    let state: DesignerRuntimeState = { templateId: "t-1", canConvertImages: true, canCreateListCopy: true };
+    const { result, rerender } = renderHook(() => useDesignerRuntime(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <DesignerRuntimeProvider initialState={state}>{children}</DesignerRuntimeProvider>
+      ),
+    });
+
+    // Act
+    state = { templateId: "t-1", canConvertImages: false, canCreateListCopy: false };
+    rerender();
+
+    // Assert
+    expect(result.current).toMatchObject({ templateId: "t-1", canConvertImages: false, canCreateListCopy: false });
+  });
+
+  it("exposes the current state on the value, following updateState", () => {
+    // Arrange
+    const { result } = renderHook(() => useDesignerRuntime(), {
+      wrapper: createWrapper({ formId: "form-1", formName: "Games" }),
+    });
+
+    // Act
+    act(() => {
+      result.current.updateState({ formName: "Renamed" });
+    });
+
+    // Assert
+    expect(result.current.state).toEqual({ formId: "form-1", formName: "Renamed" });
+  });
+
   it("exposes initial state on stateRef", () => {
     const { result } = renderHook(() => useDesignerRuntime(), {
       wrapper: createWrapper(initialState),

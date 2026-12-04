@@ -31,12 +31,16 @@ function storeFailure(message: string) {
   return reason ? new StoreImageError(reason) : new Error(message);
 }
 
+async function upload(config: ContentUploadConfig, file: File) {
+  const result = await uploadContentFiles(config, [file]);
+  if (Result.isError(result)) throw storeFailure(result.message);
+  return result.value[0].url;
+}
+
+/** Rich text uploads resize as configured; an original-size upload keeps the authored bytes. */
 function storeImage(config: ContentUploadConfig): StoreImage {
-  return async (file) => {
-    const result = await uploadContentFiles(config, [file]);
-    if (Result.isError(result)) throw storeFailure(result.message);
-    return result.value[0].url;
-  };
+  const original = { ...config, questionName: "embedded-images", isResizeEnabled: false };
+  return (file, options) => upload(options?.originalSize ? original : config, file);
 }
 
 interface CreatorImageStorageProps {
