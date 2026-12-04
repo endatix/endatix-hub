@@ -189,3 +189,19 @@ it("does not turn --- into a horizontal rule the save would drop", () => {
   expect(editor.getJSON().content!.map(node => node.type)).not.toContain("horizontalRule");
   expect(writes.at(-1)).toContain("---");
 });
+
+it("opens indented source HTML without whitespace paragraphs, and stores none on the next edit", () => {
+  // Arrange
+  const { writes } = renderField("<p>a</p>\n\n  <p>b</p>");
+  const editor = mountedEditor();
+  const paragraphs = editor.getJSON().content!.length;
+  const writesOnOpen = [...writes];
+
+  // Act
+  act(() => { editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent("!").run(); });
+
+  // Assert
+  expect(paragraphs).toBe(2);
+  expect(writesOnOpen).toEqual([]);
+  expect(writes).toEqual(["<p>a</p><p>b!</p>"]);
+});

@@ -50,7 +50,7 @@ export function createFieldEditor(options: Partial<EditorOptions>) {
         enabled: options.editable !== false, directions: ["bottom-right"], alwaysPreserveAspectRatio: true,
       } }),
     ],
-    parseOptions: { preserveWhitespace: "full" },
+    parseOptions: { preserveWhitespace: true },
     editorProps: { transformPastedHTML: html => htmlSanitizer.sanitize(html, htmlSanitizer.presets.editor) },
     ...options,
   });
