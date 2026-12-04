@@ -244,11 +244,9 @@ it.each([
 
 it("previews a file chosen for a new image, with its size", () => {
   // Arrange
+  const { createObjectURL, revokeObjectURL } = URL;
   Object.assign(URL, { createObjectURL: vi.fn(() => "blob:new-image"), revokeObjectURL: vi.fn() });
-  onTestFinished(() => {
-    delete (URL as Partial<typeof URL>).createObjectURL;
-    delete (URL as Partial<typeof URL>).revokeObjectURL;
-  });
+  onTestFinished(() => { Object.assign(URL, { createObjectURL, revokeObjectURL }); });
   const { open } = setup(`<p><img src="${source}" alt="Map"></p>`);
   open();
   fireEvent.click(screen.getByRole("button", { name: "Add image" }));
@@ -262,4 +260,58 @@ it("previews a file chosen for a new image, with its size", () => {
   expect(preview?.style.backgroundImage).toContain("blob:new-image");
   expect(screen.getByText("12 KB")).toBeTruthy();
   expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+});
+
+const png = () => new File(["png"], "harbor-view.png", { type: "image/png" });
+const drop = (on: Element, file: File) => fireEvent.drop(on, { dataTransfer: { files: [file], types: ["Files"] } });
+
+it("takes a file dropped anywhere on the dialog, the title included", () => {
+  // Arrange
+  const { open } = setup(`<p><img src="${source}" alt="Map"></p>`);
+  open();
+  const title = screen.getByRole("heading", { name: "Image settings" });
+
+  // Act
+  fireEvent.dragOver(title, { dataTransfer: { files: [], types: ["Files"] } });
+  const overlay = screen.getByText("Drop to replace the image");
+  const handled = !drop(title, png());
+
+  // Assert
+  expect(handled).toBe(true);
+  expect(overlay.isConnected).toBe(false);
+  expect(screen.getByText("harbor-view.png")).toBeTruthy();
+});
+
+it("keeps the browser from opening a file dropped while a removal is staged, and ignores it", () => {
+  // Arrange
+  const { open } = setup(`<p><img src="${source}" alt="Map"></p>`);
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Remove selected image from this field" }));
+  const apply = screen.getByRole("button", { name: "Apply" });
+
+  // Act
+  const overHandled = !fireEvent.dragOver(apply, { dataTransfer: { files: [], types: ["Files"] } });
+  const dropHandled = !drop(apply, png());
+
+  // Assert
+  expect(overHandled && dropHandled).toBe(true);
+  expect(screen.queryByText("Drop to replace the image")).toBeNull();
+  expect(screen.queryByText("harbor-view.png")).toBeNull();
+  expect(screen.getByRole("button", { name: "Keep image" })).toBeTruthy();
+});
+
+it("says which file types work when a refused one is dropped", () => {
+  // Arrange
+  const { open } = setup(`<p><img src="${source}" alt="Map"></p>`);
+  open();
+
+  // Act
+  const handled = !drop(screen.getByRole("dialog"), new File(["gif"], "spinner.gif", { type: "image/gif" }));
+
+  // Assert
+  expect(handled).toBe(true);
+  expect(screen.getByRole("alert").textContent).toMatch(/PNG or JPEG/);
+  expect(screen.queryByText("spinner.gif")).toBeNull();
+  drop(screen.getByRole("dialog"), png());
+  expect(screen.queryByRole("alert")).toBeNull();
 });

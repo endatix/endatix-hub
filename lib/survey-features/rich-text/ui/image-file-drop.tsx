@@ -42,18 +42,35 @@ export function useFilePicker(choose: (file?: File) => void, adding: boolean) {
   return { input, browse: () => ref.current?.click() };
 }
 
-export function useDropZone(choose: (file?: File) => void) {
+/** "PNG or JPEG": the image types the dialog takes, for messages. */
+export const imageTypeNames = IMAGE_TYPES.map(type => type.replace("image/", "").toUpperCase()).join(" or ");
+
+function carriesFiles(data: DataTransfer) {
+  return Array.from(data.types ?? []).includes("Files") || data.files?.length > 0;
+}
+
+/**
+ * A file drop target. Every file drag over it is claimed, so the browser never opens the file
+ * in place of the designer; while not accepting, the drop is ignored.
+ */
+export function useDropZone(offer: (file: File) => void, accepting: boolean) {
   const [over, setOver] = useState(false);
   return {
-    over,
+    over: over && accepting,
     zone: {
-      onDragOver(event: DragEvent) { event.preventDefault(); setOver(true); },
+      onDragOver(event: DragEvent) {
+        if (!carriesFiles(event.dataTransfer)) return;
+        event.preventDefault();
+        setOver(accepting);
+      },
       onDragLeave(event: DragEvent) { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); },
       onDrop(event: DragEvent) {
+        if (!carriesFiles(event.dataTransfer)) return;
         event.preventDefault();
         setOver(false);
-        const dropped = Array.from(event.dataTransfer.files).find(f => IMAGE_TYPES.includes(f.type));
-        if (dropped) choose(dropped);
+        const files = Array.from(event.dataTransfer.files);
+        const dropped = files.find(f => IMAGE_TYPES.includes(f.type)) ?? files[0];
+        if (accepting && dropped) offer(dropped);
       },
     },
   };

@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "@/components/ui/button";
 import { ImageStrip } from "./image-thumbnail-picker";
 import { ImageFields } from "./image-fields";
-import { AddDropZone, ChosenFile, DropOverlay, useDropZone, useFilePicker, useObjectUrl } from "./image-file-drop";
+import { AddDropZone, ChosenFile, DropOverlay, imageTypeNames, useDropZone, useFilePicker, useObjectUrl } from "./image-file-drop";
 import { applySettings, draftProblem, readSettings, settingsChanged, type Settings } from "./image-settings-model";
 import { fileLabel, imageOption } from "./image-label";
 import { ImageUploadContext, StoreImageError, type StoreImage } from "./image-upload-context";
@@ -91,13 +91,19 @@ function DraftStatus({ edit, target, label, removing }: Readonly<{ edit: Draft; 
   return null;
 }
 
-// File picking for the draft: one hidden input, a drop anywhere on the body, and the chosen file's preview.
+// File picking for the draft: one hidden input, a drop anywhere on the dialog, and the chosen file's preview.
 function useDraftFile(edit: Draft, removing: boolean, busy: boolean) {
   const adding = edit.index < 0;
-  const picker = useFilePicker(edit.choose, adding);
-  const { over, zone } = useDropZone(edit.choose);
+  const [refused, setRefused] = useState("");
+  const offer = (file?: File) => {
+    const usable = !file || IMAGE_TYPES.includes(file.type);
+    setRefused(usable ? "" : `Choose a ${imageTypeNames} image. Other file types can't be used.`);
+    if (usable) edit.choose(file);
+  };
+  const picker = useFilePicker(offer, adding);
+  const { over, zone } = useDropZone(offer, !removing && !busy);
   const preview = useObjectUrl(edit.file);
-  return { picker, over, zone: removing || busy ? {} : zone, preview, adding };
+  return { picker, over, zone, preview, adding, refused };
 }
 
 interface BodyProps { edit: Draft; target: ImageTarget; busy: boolean; removing: boolean; toggleRemove(): void; files: ReturnType<typeof useDraftFile> }
@@ -113,22 +119,35 @@ function DraftBody({ edit, target, busy, removing, toggleRemove, files }: Readon
   </fieldset>;
 }
 
-function DraftEditor({target, close}: Readonly<Omit<EditorProps, "index">>) {
+interface EditorShellProps extends Omit<EditorProps, "index"> { PreviewDisplay: ComponentType<{children: ReactNode}> }
+
+// The whole dialog content is the drop zone, so a file dropped on the header or footer is taken too.
+function DraftEditor({target, close, PreviewDisplay}: Readonly<EditorShellProps>) {
+  const [opener] = useState(() => document.activeElement);
   const edit = useImageDraft(target);
   const { apply, busy, error } = useApplyImage({target, index: edit.index, close});
   const [removing, setRemoving] = useState(false);
   const files = useDraftFile(edit, removing, busy);
-  return <>
-    <div className="relative grid min-h-0 gap-4 overflow-y-auto p-1" {...files.zone}>
-      <DraftBody edit={edit} target={target} busy={busy} removing={removing} toggleRemove={() => setRemoving(!removing)} files={files} />
-      {files.picker.input}
-      {edit.problem && <p className="text-sm text-destructive" role="alert">{edit.problem}</p>}
-      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-      {files.over && <DropOverlay adding={files.adding} />}
-    </div>
-    <ImageActions close={close} busy={busy} enabled={removing || edit.canApply}
-      apply={() => apply(removing ? null : edit.draft, edit.file)} />
-  </>;
+  return <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-lg" {...files.zone}
+    onOpenAutoFocus={focusApply} onCloseAutoFocus={event => {
+      event.preventDefault();
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({preventScroll:true});
+    }}>
+    <DialogHeader>
+      <DialogTitle>{target.scope === "choice" ? "Choice image settings" : "Image settings"}</DialogTitle>
+      <DialogDescription>Changes show in the field when you apply them.</DialogDescription>
+    </DialogHeader>
+    <PreviewDisplay>
+      <div className="grid min-h-0 gap-4 overflow-y-auto p-1">
+        <DraftBody edit={edit} target={target} busy={busy} removing={removing} toggleRemove={() => setRemoving(!removing)} files={files} />
+        {files.picker.input}
+        {[files.refused, edit.problem, error].filter(Boolean).map(message => <p key={message} className="text-sm text-destructive" role="alert">{message}</p>)}
+      </div>
+      <ImageActions close={close} busy={busy} enabled={removing || edit.canApply}
+        apply={() => apply(removing ? null : edit.draft, edit.file)} />
+    </PreviewDisplay>
+    {files.over && <DropOverlay adding={files.adding} />}
+  </DialogContent>;
 }
 
 interface ActionProps { close(): void; apply(): void; busy: boolean; enabled: boolean }
@@ -143,18 +162,8 @@ function ImageActions({close, apply, busy, enabled}: Readonly<ActionProps>) {
 interface DialogProps { target: ImageTarget; close(): void; PreviewDisplay: ComponentType<{children: ReactNode}> }
 
 export function ImageSettingsDialog({ target, close, PreviewDisplay }: Readonly<DialogProps>) {
-  const [opener] = useState(() => document.activeElement);
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
-    <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-lg" onOpenAutoFocus={focusApply} onCloseAutoFocus={event => {
-      event.preventDefault();
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({preventScroll:true});
-    }}>
-      <DialogHeader>
-        <DialogTitle>{target.scope === "choice" ? "Choice image settings" : "Image settings"}</DialogTitle>
-        <DialogDescription>Changes show in the field when you apply them.</DialogDescription>
-      </DialogHeader>
-      <PreviewDisplay><DraftEditor target={target} close={close} /></PreviewDisplay>
-    </DialogContent>
+    <DraftEditor target={target} close={close} PreviewDisplay={PreviewDisplay} />
   </Dialog>;
 }
 
