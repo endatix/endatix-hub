@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { ImageUpIcon, Undo2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { formatBytes } from "@/lib/utils/formatters";
 import { IMAGE_TYPES } from "./pasted-image-content";
 
-const largeFile = 1_000_000;
+const MiB = 1024 * 1024;
+const largeFile = MiB;
 
 export function useObjectUrl(file?: File) {
   const [url, setUrl] = useState<string>();
@@ -16,8 +18,20 @@ export function useObjectUrl(file?: File) {
   return url;
 }
 
-function fileSize(bytes: number) {
-  return bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
+/** "12 KB" below a megabyte, "1.2 MB" from there. */
+const fileSize = (bytes: number) => formatBytes(bytes, bytes < MiB ? 0 : 1);
+
+/** The pixel size of the image at url, read off-screen; undefined until it loads. */
+function useNaturalSize(url?: string) {
+  const [measured, setMeasured] = useState<{ url: string; size: [number, number] }>();
+  useEffect(() => {
+    if (!url) return;
+    const probe = new Image();
+    probe.onload = () => setMeasured({ url, size: [probe.naturalWidth, probe.naturalHeight] });
+    probe.src = url;
+    return () => { probe.onload = null; };
+  }, [url]);
+  return measured?.url === url ? measured?.size : undefined;
 }
 
 /** One hidden file input for the dialog; buttons open it, and a drop anywhere on the dialog fills it. */
@@ -61,15 +75,15 @@ export function AddDropZone({ browse }: Readonly<{ browse(): void }>) {
   </div>;
 }
 
-interface ChosenProps { file: File; adding: boolean; browse(): void; keep(): void }
+interface ChosenProps { file: File; preview?: string; adding: boolean; browse(): void; keep(): void }
 
-/** One line for the chosen file: what it is, and how to change or drop it. */
-export function ChosenFile({ file, adding, browse, keep }: Readonly<ChosenProps>) {
-  const url = useObjectUrl(file);
-  const [size, setSize] = useState<[number, number]>();
+/** One line for the chosen file: a preview, what it is, and how to change or drop it. */
+export function ChosenFile({ file, preview, adding, browse, keep }: Readonly<ChosenProps>) {
+  const size = useNaturalSize(preview);
   const facts = [size && `${size[0]} × ${size[1]} px`, fileSize(file.size)].filter(Boolean).join(" · ");
   return <div className="flex items-center gap-2 text-sm" aria-live="polite">
-    {url && <img src={url} alt="" hidden onLoad={e => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />}
+    {preview && <div aria-hidden data-image-preview="" className="size-12 shrink-0 rounded-md border bg-muted bg-contain bg-center bg-no-repeat"
+      style={{ backgroundImage: `url("${preview}")` }} />}
     <p className="min-w-0 flex-1">
       <span className="text-muted-foreground">{adding ? "New: " : "Replacing with: "}</span>
       <span className="font-medium break-all">{file.name}</span>

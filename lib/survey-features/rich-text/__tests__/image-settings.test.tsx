@@ -1,7 +1,7 @@
 import { mountedEditor, rendered } from "./field-fixture";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SurveyCreatorModel } from "survey-creator-core";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { ChoiceImageSettings } from "../ui/choice-image-settings";
 import { RichTextField } from "../ui/rich-text-field";
 
@@ -240,4 +240,26 @@ it.each([
   const image = respondentImage(stored);
   expect(image.getAttribute("src")).toBe(source);
   expect(shown(image), rendered(stored)).toBe(true);
+});
+
+it("previews a file chosen for a new image, with its size", () => {
+  // Arrange
+  Object.assign(URL, { createObjectURL: vi.fn(() => "blob:new-image"), revokeObjectURL: vi.fn() });
+  onTestFinished(() => {
+    delete (URL as Partial<typeof URL>).createObjectURL;
+    delete (URL as Partial<typeof URL>).revokeObjectURL;
+  });
+  const { open } = setup(`<p><img src="${source}" alt="Map"></p>`);
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Add image" }));
+  const file = new File(["x".repeat(12_000)], "harbor-view.png", { type: "image/png" });
+
+  // Act
+  fireEvent.change(screen.getByLabelText("New image file"), { target: { files: [file] } });
+
+  // Assert
+  const preview = screen.getByText("harbor-view.png").closest("div")!.querySelector<HTMLElement>("[data-image-preview]");
+  expect(preview?.style.backgroundImage).toContain("blob:new-image");
+  expect(screen.getByText("12 KB")).toBeTruthy();
+  expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
 });

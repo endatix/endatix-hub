@@ -79,9 +79,9 @@ function useImageDraft(target: ImageTarget) {
 
 type Draft = ReturnType<typeof useImageDraft>;
 
-function FileRow({ edit, browse }: Readonly<{ edit: Draft; browse(): void }>) {
+function FileRow({ edit, browse, preview }: Readonly<{ edit: Draft; browse(): void; preview?: string }>) {
   const adding = edit.index < 0;
-  if (edit.file) return <ChosenFile file={edit.file} adding={adding} browse={browse} keep={() => edit.choose(undefined)} />;
+  if (edit.file) return <ChosenFile file={edit.file} preview={preview} adding={adding} browse={browse} keep={() => edit.choose(undefined)} />;
   return adding ? <AddDropZone browse={browse} /> : null;
 }
 
@@ -108,7 +108,7 @@ function DraftBody({ edit, target, busy, removing, toggleRemove, files }: Readon
     <ImageStrip target={target} index={edit.index} select={edit.select} preview={files.preview} locked={edit.dirty || busy || removing}
       adding={files.adding} dirty={edit.dirty} staged={removing} add={() => edit.select(-1)} replace={files.picker.browse} toggleRemove={toggleRemove} />
     <DraftStatus edit={edit} target={target} label={label} removing={removing} />
-    {!removing && <FileRow edit={edit} browse={files.picker.browse} />}
+    {!removing && <FileRow edit={edit} browse={files.picker.browse} preview={files.preview} />}
     {!removing && <ImageFields key={edit.index} draft={edit.draft} change={edit.change} scope={target.scope} />}
   </fieldset>;
 }
