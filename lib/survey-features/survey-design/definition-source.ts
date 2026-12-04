@@ -7,16 +7,22 @@ const REVIEW_AGAIN = "The definition changed. Review images again.";
 const sources = new WeakMap<SurveyCreatorModel, DefinitionSource>();
 const richTextProperties = new Set(["title", "description", "text"]);
 
-function containsInlineImage(value: unknown) {
-  const hasImage = (text: unknown) => typeof text === "string" && /<img[\s/>]/i.test(text);
-  if (!value || typeof value !== "object") return hasImage(value);
-  return Object.values(value).some(text => hasImage(text));
+const IMAGE_TAG = /<img\b[^>]*>/gi;
+
+/** Each locale value's `<img>` tags, so typing beside an unchanged image compares equal. */
+function inlineImages(value: unknown) {
+  const texts = value && typeof value === "object" ? Object.entries(value) : [["default", value]];
+  const tags = texts
+    .map(([locale, text]) => [locale, typeof text === "string" ? text.match(IMAGE_TAG) ?? [] : []] as const)
+    .filter(([, images]) => images.length > 0)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return JSON.stringify(tags);
 }
 
 /** The rich-text editor rewrites an image tag it edits; Creator would drop source values it does not project. */
 function editsInlineImage(event: ModifiedEvent) {
   return event.type === "PROPERTY_CHANGED" && richTextProperties.has(event.name ?? "") &&
-    (containsInlineImage(event.newValue) || containsInlineImage(event.oldValue));
+    inlineImages(event.newValue) !== inlineImages(event.oldValue);
 }
 
 export interface EditorText {
@@ -30,6 +36,7 @@ interface SaveEcho {
   generation: number;
   /** The payload replays edits onto the stored source instead of Creator's serialization. */
   sourced: boolean;
+  imageEdits: number;
   echoed: boolean;
 }
 
@@ -43,11 +50,13 @@ export class DefinitionSource {
   private generation = 0;
   private modifications = 0;
   private ambiguousBuffer = false;
-  private editedInlineImage = false;
+  /** Image edits so far, and how many of them an acknowledged Save has stored. */
+  private imageEdits = 0;
+  private savedImageEdits = 0;
   private readonly settledUnchanged: (() => void)[] = [];
   private readonly onModified = (_: SurveyCreatorModel, event: ModifiedEvent) => {
     this.modifications++;
-    if (editsInlineImage(event)) this.editedInlineImage = true;
+    if (editsInlineImage(event)) this.imageEdits++;
   };
 
   constructor(
@@ -120,9 +129,11 @@ export class DefinitionSource {
 
   /** Records every Save, so its revalidated echo never reloads the Creator. */
   prepare(projection: object, buffer?: EditorText) {
-    const sourced = this.generation > 0 || this.editedInlineImage;
+    const sourced = this.generation > 0 || this.imageEdits > this.savedImageEdits;
     const payload = sourced ? this.sourcedPayload(projection, buffer) : projection;
-    const request: SaveEcho = { payload, projection, generation: this.generation, sourced, echoed: false };
+    const request: SaveEcho = {
+      payload, projection, generation: this.generation, sourced, imageEdits: this.imageEdits, echoed: false,
+    };
     this.submitted = request;
     return { payload, acknowledge: () => this.acknowledge(request) };
   }
@@ -139,6 +150,7 @@ export class DefinitionSource {
     if (converted && this.submitted !== request) return false;
     this.lastSaved = request;
     this.moveSource(request);
+    this.savedImageEdits = Math.max(this.savedImageEdits, request.imageEdits);
     const unchanged = !converted || this.creator.activeTab === JSON_EDITOR_PLUGIN_NAME ||
       equalDefinition(this.creator.JSON, request.projection);
     if (unchanged) this.settledUnchanged.forEach(listener => listener());

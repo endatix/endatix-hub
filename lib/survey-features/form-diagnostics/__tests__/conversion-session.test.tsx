@@ -72,6 +72,31 @@ it("uses Creator's ordinary serialization for a plain text edit without image ch
   expect(prepare(creator).payload).toEqual(creator.JSON);
 });
 
+it("uses Creator's ordinary serialization for text typed beside an unchanged image", () => {
+  // Arrange
+  const { creator } = editor();
+  const choice = creator.survey.getQuestionByName("question").choices[0];
+
+  // Act
+  choice.text = `<img src='${embedded}'><b>Caption, edited</b>`;
+
+  // Assert
+  expect(prepare(creator).payload).toEqual(creator.JSON);
+});
+
+it("uses Creator's ordinary serialization for a plain edit after an image edit's Save is acknowledged", () => {
+  // Arrange
+  const { creator } = editor();
+  creator.survey.getQuestionByName("question").description = `<img src="${url}" width="180">`;
+  prepare(creator).acknowledge();
+
+  // Act
+  creator.survey.title = "Updated";
+
+  // Assert
+  expect(prepare(creator).payload).toEqual(creator.JSON);
+});
+
 it("preserves source structure through review, conversion, undo, and repeated Save preparation", async () => {
   // Arrange
   const { creator, session } = editor();
