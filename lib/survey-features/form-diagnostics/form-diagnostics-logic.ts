@@ -1,3 +1,4 @@
+import { getUtf8ByteLength } from "@/lib/utils/string-utils";
 import { JsonObject, type Question, type SurveyModel } from "survey-core";
 
 export interface FormDiagnosticsStats {
@@ -32,10 +33,6 @@ const emptyStats = (): FormDiagnosticsStats => ({
   fileUploadWithoutBlobCount: 0,
   scanditCount: 0,
 });
-
-function getUtf8ByteLength(text: string): number {
-  return new TextEncoder().encode(text).length;
-}
 
 /** Question types that have a choices array with item text (select-base). */
 const SELECT_BASE_TYPES = new Set([

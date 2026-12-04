@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Helpers } from "survey-core";
 import type { SurveyCreatorModel } from "survey-creator-core";
-import { bindConversionSource, conversionSession, unbindConversionSource } from "../../form-diagnostics/conversion-session";
+import { bindDefinitionSource, definitionSource, unbindDefinitionSource } from "../definition-source";
 
 /** Definition equality — survey-core defaults compare answers. See AGENTS.md SurveyJS domain. */
 const SAME_DEFINITION = {
@@ -24,8 +24,9 @@ function alreadyLoaded(next: Applied, last: Applied | null) {
   return isSameDefinition(last.json, next.json) || isSameDefinition(next.creator.JSON, next.json);
 }
 
-/** Give Creator its own copy: it mutates nested locale objects during editing.
- * The fetched definition remains the source for merging and Save readback. */
+/** Loads a saved canvas snapshot into the Creator without clobbering live edits.
+ * Creator gets its own copy: it mutates nested locale objects during editing,
+ * and the fetched definition remains the source for merging and Save readback. */
 export function useCreatorJson(
   creator: SurveyCreatorModel | null,
   json: object | null,
@@ -33,7 +34,7 @@ export function useCreatorJson(
 ) {
   const last = useRef<Applied | null>(null);
   useEffect(() => () => {
-    if (creator) unbindConversionSource(creator);
+    if (creator) unbindDefinitionSource(creator);
     last.current = null;
   }, [creator]);
 
@@ -41,10 +42,10 @@ export function useCreatorJson(
     if (!creator || !json) return;
     const next = { creator, json, definitionId };
     // Saving an active definition with submissions creates a new version. Its echo must not reset a newer edit.
-    if (conversionSession(creator)?.consumeSaveEcho(json)) { last.current = next; return; }
+    if (definitionSource(creator)?.consumeSaveEcho(json)) { last.current = next; return; }
     if (alreadyLoaded(next, last.current)) return;
     creator.JSON = structuredClone(json);
-    bindConversionSource(creator, json);
+    bindDefinitionSource(creator, json);
     last.current = next;
   }, [creator, json, definitionId]);
 }

@@ -47,7 +47,7 @@ export function readSettings(image: HTMLImageElement): Settings {
     alt,
     decorative: alt === "",
     width: image.style.width || image.getAttribute("width") || "",
-    cap: image.style.maxWidth.replace(/^min\(100%,\s*(\d+px)\)$/, "$1"),
+    cap: image.style.maxWidth.replace(/^min\(100%,\s*([^()\s]+)\s*\)$/, "$1"),
     maxHeight: image.style.maxHeight.replace(/px$/, ""),
     align: readAlign(image),
     link: image.dataset.link,

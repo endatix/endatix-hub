@@ -31,7 +31,8 @@ import {
 } from "@/lib/survey-features/data-lists/utils";
 import { Result } from "@/lib/result";
 import { formatBytes, formatCount } from "@/lib/utils/formatters";
-import { definitionBytes, sizeChange } from "../definition-size";
+import { getUtf8ByteLength } from "@/lib/utils/string-utils";
+import { sizeChange } from "../definition-size";
 import { useCallback, useMemo, useState } from "react";
 import { Model } from "survey-core";
 import { collectReservedDataListNames } from "../collect-reserved-data-list-names";
@@ -299,7 +300,7 @@ async function createCopiedForm(
       };
     }
 
-    return { ok: true, formId: createResult.value, change: sizeChange(definitionBytes(input.surveyPayload), definitionBytes(cloned)) };
+    return { ok: true, formId: createResult.value, change: sizeChange(getUtf8ByteLength(JSON.stringify(input.surveyPayload)), getUtf8ByteLength(JSON.stringify(cloned))) };
   } catch (error) {
     const message = toErrorMessage(error, "Failed to create the new form.");
     return {

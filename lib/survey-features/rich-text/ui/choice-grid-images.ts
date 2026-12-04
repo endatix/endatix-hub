@@ -8,7 +8,7 @@ type Open = (target: ImageTarget) => void;
 function rowTarget({ question, row }: GetMatrixRowActionsEvent, creator: SurveyCreatorModel): ImageTarget | undefined {
   const item = row.editingObj;
   const cell = row.getQuestionByColumnName("text");
-  if (question.name !== "choices" || !(item instanceof ItemValue) || !cell) return;
+  if (!(item instanceof ItemValue) || !cell) return;
   const editable = () => !creator.readOnly && !cell.isDisposed && !question.isReadOnly && !cell.isReadOnly;
   if (!editable()) return;
   const locale = item.getLocale();

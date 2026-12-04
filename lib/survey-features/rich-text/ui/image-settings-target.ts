@@ -8,6 +8,9 @@ export interface ImageTarget {
   commit(index: number, image: HTMLImageElement | null): boolean;
 }
 
+/** The width cap a new choice image gets when it carries no size of its own. */
+export const CHOICE_IMAGE_CAP = "min(100%, 100px)";
+
 export const OpenImageSettings = createContext<((target: ImageTarget) => void) | null>(null);
 
 export function imageDraft(target: ImageTarget, index: number) {
@@ -15,7 +18,7 @@ export function imageDraft(target: ImageTarget, index: number) {
   if (original) return original.cloneNode(false) as HTMLImageElement;
   const image = document.createElement("img");
   if (target.scope === "choice") {
-    image.style.maxWidth = "min(100%, 100px)";
+    image.style.maxWidth = CHOICE_IMAGE_CAP;
     image.style.height = "auto";
   } else {
     image.dataset.link = "";
@@ -27,7 +30,7 @@ export function inlineImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = reject;
-    reader.onload = () => resolve(String(reader.result));
+    reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("The image could not be read."));
     reader.readAsDataURL(file);
   });
 }

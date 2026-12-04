@@ -4,7 +4,8 @@ import { QuestionMatrixDynamicModel } from "survey-core";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ChoiceImageSettings } from "../ui/choice-image-settings";
-import { ImageUploadContext, type StoreImage } from "../ui/image-upload-context";
+import { ImageUploadContext, StoreImageError, type StoreImage } from "../ui/image-upload-context";
+import { RICH_TEXT_EDITOR_TYPE } from "../ui/rich-text-editor.model";
 import { RichTextField } from "../ui/rich-text-field";
 
 const source = "https://example.invalid/sample.png";
@@ -93,7 +94,7 @@ it.each([true, false])("keeps only Formatting options visible until requested (c
 
   // Act
   click("Formatting options");
-  const toolbar = screen.getByRole("toolbar");
+  const toolbar = screen.getByRole("group", { name: "Text formatting" });
 
   // Assert
   expect(toolbar.contains(screen.getByRole("button", { name: "Image settings" }))).toBe(true);
@@ -178,6 +179,30 @@ it("edits the second French image from the grid without uploading or rewriting t
   expect(store).not.toHaveBeenCalled();
 });
 
+it("keeps the draft as plain values: no image is built while typing, and a reverted edit is clean", () => {
+  const { creator, openRow } = setup();
+  openRow(0);
+  fireEvent.click(screen.getByRole("radio", {name:"2. Two"}));
+  const clone = vi.spyOn(Node.prototype, "cloneNode");
+  change("Alt text", "Second image");
+  change("Width", "240");
+  expect(screen.getByRole("status").textContent).toContain("Apply or cancel");
+  change("Alt text", "Two");
+  change("Width", "50");
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByRole("radio", {name:"1. One"}).hasAttribute("disabled")).toBe(false);
+  expect(clone.mock.contexts.filter(node => node instanceof HTMLImageElement)).toHaveLength(0);
+  clone.mockRestore();
+  change("Alt text", "Second image");
+  click("Apply");
+  expect(creator.JSON.pages[0].elements[0].choices[0].text.fr).toContain('alt="Second image"');
+  openRow(0);
+  fireEvent.click(screen.getByRole("radio", {name:"2. Second image"}));
+  expect(screen.getByLabelText<HTMLInputElement>("Alt text").value).toBe("Second image");
+  expect(screen.getByLabelText<HTMLInputElement>("Width").value).toBe("50");
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
 it("keeps a plain label while adding an inline image when storage is disabled", async () => {
   const { creator, openRow } = setup();
   openRow(1);
@@ -191,6 +216,17 @@ it("keeps a plain label while adding an inline image when storage is disabled", 
   expect(label).toContain("data:image/png;base64,");
   expect(label).toContain("100px");
   expect(label).toContain("Plain");
+});
+
+it("accepts only the image types that paste and drop accept", () => {
+  const { openRow } = setup();
+  openRow(1);
+  const input = screen.getByLabelText<HTMLInputElement>(/image file/i);
+  expect(input.accept).toBe("image/png,image/jpeg");
+  upload(new File(["<svg/>"], "Vector.svg", { type: "image/svg+xml" }));
+  expect(screen.getByRole("button", { name: "Apply" }).hasAttribute("disabled")).toBe(true);
+  upload(new File(["pixels"], "Photo.jpg", { type: "image/jpeg" }));
+  expect(screen.getByRole("button", { name: "Apply" }).hasAttribute("disabled")).toBe(false);
 });
 
 it("keeps a cleared alt decorative across replacement and reopening", async () => {
@@ -230,6 +266,21 @@ it("retries a failed replacement from the editor, using only the stored referenc
   expect(store).toHaveBeenCalledTimes(2);
 });
 
+it("shows a safe store reason verbatim and never raw failure text", async () => {
+  const reason = "File was rejected by security scan. Please check the file and try again.";
+  const store = vi.fn<StoreImage>()
+    .mockRejectedValueOnce(new StoreImageError(reason))
+    .mockRejectedValueOnce(new Error("provider body <Code>AccessDenied</Code>"));
+  const { editor } = setup(store);
+  fireEvent.click(editor.view.dom.querySelectorAll<HTMLImageElement>("img[src]")[1]);
+  upload();
+  click("Apply");
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe(reason));
+  click("Apply");
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Could not store the image. Apply again to retry."));
+  expect(screen.getByRole("alert").textContent).not.toContain("AccessDenied");
+});
+
 it("discards a late upload after the author cancels", async () => {
   const pending = Promise.withResolvers<string>();
   const { editor } = setup(() => pending.promise);
@@ -249,6 +300,14 @@ it("uses only the row action for a choice label, while a click selects the exact
   expect(screen.queryByRole("button", { name: "Image settings" })).toBeNull();
   fireEvent.click(editor.view.dom.querySelectorAll<HTMLImageElement>("img[src]")[1]);
   expect(screen.getByLabelText<HTMLInputElement>("Alt text").value).toBe("Two");
+});
+
+it("reads a fresh baseline when another image opens while the dialog is mounted", () => {
+  const { editor } = setup();
+  fireEvent.click(editor.view.dom.querySelectorAll<HTMLImageElement>("img[src]")[1]);
+  expect(screen.getByLabelText<HTMLInputElement>("Alt text").value).toBe("Two");
+  fireEvent.click(editor.view.dom.querySelectorAll<HTMLImageElement>("img[src]")[0]);
+  expect(screen.getByLabelText<HTMLInputElement>("Alt text").value).toBe("One");
 });
 
 it("opens field settings by icon and image, preserving an uncapped image when changing its alt", async () => {
@@ -271,6 +330,15 @@ it("opens field settings by icon and image, preserving an uncapped image when ch
   expect(store).not.toHaveBeenCalled();
 });
 
+it.each(["50%", "20rem", "160px"])("reopens a saved %s cap as the value the author entered", cap => {
+  const { editor } = setup(null, { choiceLabel: false, readOnly: false });
+  fireEvent.click(editor.view.dom.querySelector<HTMLImageElement>("img[src]")!);
+  change("Maximum width", cap);
+  click("Apply");
+  fireEvent.click(editor.view.dom.querySelector<HTMLImageElement>("img[src]")!);
+  expect(screen.getByLabelText<HTMLInputElement>("Maximum width").value).toBe(cap);
+});
+
 it("offers no image controls in a read-only rich-text field", () => {
   const { editor } = setup(null, { choiceLabel: false, readOnly: true });
   expect(screen.queryByRole("button", { name: "Image settings" })).toBeNull();
@@ -289,5 +357,15 @@ it("rejects invalid dimensions and a row that became read-only", () => {
   click("Apply");
   expect(screen.getByRole("alert").textContent).toContain("content changed");
   click("Cancel");
+  expect(rowAction(0)).toBeUndefined();
+});
+
+it("omits the choice row image action when the text cell uses the rich-text editor", () => {
+  // Arrange
+  const { matrix, rowAction } = setup();
+  const cell = matrix.visibleRows[0].getQuestionByColumnName("text");
+  vi.spyOn(cell, "getType").mockReturnValue(RICH_TEXT_EDITOR_TYPE);
+
+  // Act & Assert
   expect(rowAction(0)).toBeUndefined();
 });

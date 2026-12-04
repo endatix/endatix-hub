@@ -10,8 +10,6 @@ interface Transfer {
   signal: AbortSignal;
 }
 
-// Only delete text that was selected at paste time. Typing inside a pending
-// replacement splits that selection into two surviving pieces.
 function survivingRanges(range: Range, map: StepMap) {
   const ranges: Range[] = [];
   let start = range.from;
@@ -48,7 +46,7 @@ export async function insertUploadedContent(editor: Editor, range: Range, transf
     const fragment = await transfer.load();
     const { anchor, selected, stale } = pending.placement;
     if (stale || transfer.signal.aborted || editor.isDestroyed || !editor.isEditable) return;
-    fragment.innerHTML = htmlSanitizer.sanitize(fragment.innerHTML, htmlSanitizer.presets.surveyHtml);
+    fragment.innerHTML = htmlSanitizer.sanitize(fragment.innerHTML, htmlSanitizer.presets.editor);
     const slice = DOMParser.fromSchema(editor.schema).parseSlice(fragment.content, { preserveWhitespace: true });
     const tr = closeHistory(editor.state.tr);
     for (const part of selected.toReversed()) tr.delete(part.from, part.to);

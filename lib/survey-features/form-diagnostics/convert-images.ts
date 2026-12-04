@@ -1,5 +1,5 @@
 import type { ConversionSession, ImageSnapshot } from "./conversion-session";
-import type { StoreImage } from "../rich-text/ui/image-upload-context";
+import { StoreImageError, type StoreImage } from "../rich-text/ui/image-upload-context";
 import type { EmbeddedFile } from "./embedded-images";
 
 interface Transfer {
@@ -19,13 +19,18 @@ export async function convertImages(
     if (!session.current(snapshot)) return "stale";
     transfer.progress(`Uploading file ${index + 1} of ${remaining.length}`);
     try {
-      await session.storeOnce(image.key, () => transfer.store(originalFile(image, index)));
-    } catch {
-      return transfer.signal.aborted ? "cancelled" : { failed: image.location };
+      await session.storeOnce(image.key, () => transfer.store(originalFile(image, index), { originalSize: true }));
+    } catch (error) {
+      return transfer.signal.aborted ? "cancelled" : { failed: image.location, reason: safeReason(error) };
     }
   }
   if (transfer.signal.aborted) return "cancelled";
   return session.apply(snapshot);
+}
+
+/** Only a StoreImageError carries a safe reason; provider text never reaches the author. */
+function safeReason(error: unknown) {
+  return error instanceof StoreImageError ? error.message : undefined;
 }
 
 function originalFile(image: EmbeddedFile, index: number) {

@@ -6,8 +6,9 @@ import { ImageFields } from "./image-fields";
 import { AddDropZone, ChosenFile, DropOverlay, useDropZone, useFilePicker, useObjectUrl } from "./image-file-drop";
 import { applySettings, draftProblem, readSettings, settingsChanged, type Settings } from "./image-settings-model";
 import { fileLabel, imageOption } from "./image-label";
-import { ImageUploadContext, type StoreImage } from "./image-upload-context";
+import { ImageUploadContext, StoreImageError, type StoreImage } from "./image-upload-context";
 import { imageDraft, inlineImage, type ImageTarget } from "./image-settings-target";
+import { IMAGE_TYPES } from "./pasted-image-content";
 
 interface EditorProps { target: ImageTarget; index: number; close(): void }
 
@@ -24,20 +25,25 @@ function useApplyImage({target, index, close}: EditorProps) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const alive = useMounted();
-  async function apply(image: HTMLImageElement | null, file?: File) {
+  async function apply(draft: Settings | null, file?: File) {
     setBusy(true);
+    const image = draft && applySettings(imageDraft(target, index), draft);
     try {
       if (file && image) await replaceSource(image, store, file);
-      if (!alive.current) return;
-      if (target.commit(index, image)) close();
-      else setError("The content changed. Close and reopen image settings.");
-    } catch {
-      if (alive.current) setError("Could not store the image. Apply again to retry.");
+      if (alive.current && !target.commit(index, image)) setError("The content changed. Close and reopen image settings.");
+      else if (alive.current) close();
+    } catch (error_) {
+      if (alive.current) setError(storeFailureMessage(error_));
     } finally {
       if (alive.current) setBusy(false);
     }
   }
   return {apply, busy, error};
+}
+
+/** Only a StoreImageError carries a safe reason; any other failure shows the generic line. */
+function storeFailureMessage(failure: unknown) {
+  return failure instanceof StoreImageError ? failure.message : "Could not store the image. Apply again to retry.";
 }
 
 function useMounted() {
@@ -49,20 +55,26 @@ function useMounted() {
   return alive;
 }
 
-function useImageDraft(target: ImageTarget) {
-  const [index, setIndex] = useState(target.selected);
+interface Baseline { index: number; saved: Settings; hasSource: boolean }
+
+/** Reads the selected image once per selection, so the draft holds only plain values. */
+function baseline(target: ImageTarget, index: number): Baseline {
   const image = imageDraft(target, index);
-  const saved = readSettings(image);
+  return { index, saved: readSettings(image), hasSource: Boolean(image.getAttribute("src")) };
+}
+
+function useImageDraft(target: ImageTarget) {
+  const [{ index, saved, hasSource }, setBaseline] = useState(() => baseline(target, target.selected));
   const [edits, setEdits] = useState<Partial<Settings>>({});
   const change = (edit: Partial<Settings>) => setEdits(previous => ({...previous, ...edit}));
-  const [file, choose] = useState<File>();
+  const [file, setFile] = useState<File>();
   const suggestion = file && fileLabel(file.name);
   const draft = { ...saved, ...edits, alt: edits.alt ?? saved.alt ?? (suggestion || null) };
   const dirty = !!file || settingsChanged(draft, saved);
-  const select = (next: number) => { setEdits({}); choose(undefined); setIndex(next); };
+  const select = (next: number) => { setEdits({}); setFile(undefined); setBaseline(baseline(target, next)); };
   const problem = draftProblem(draft, saved);
-  const validFile = file ? file.type.startsWith("image/") : Boolean(image.getAttribute("src"));
-  return { image: applySettings(image, draft), draft, change, file, choose, problem, canApply: !problem && validFile, dirty, index, select };
+  const validFile = file ? IMAGE_TYPES.includes(file.type) : hasSource;
+  return { draft, change, file, choose: setFile, problem, canApply: !problem && validFile, dirty, index, select };
 }
 
 type Draft = ReturnType<typeof useImageDraft>;
@@ -74,8 +86,8 @@ function FileRow({ edit, browse }: Readonly<{ edit: Draft; browse(): void }>) {
 }
 
 function DraftStatus({ edit, target, label, removing }: Readonly<{ edit: Draft; target: ImageTarget; label: string; removing: boolean }>) {
-  if (removing) return <p role="status" className="break-words text-sm text-muted-foreground">Apply to remove “{label}” from this field. The stored file is kept.</p>;
-  if (edit.dirty && target.images.length > 1) return <p role="status" className="text-xs text-muted-foreground">Apply or cancel these changes to switch images.</p>;
+  if (removing) return <output className="block break-words text-sm text-muted-foreground">Apply to remove “{label}” from this field. The stored file is kept.</output>;
+  if (edit.dirty && target.images.length > 1) return <output className="block text-xs text-muted-foreground">Apply or cancel these changes to switch images.</output>;
   return null;
 }
 
@@ -115,7 +127,7 @@ function DraftEditor({target, close}: Readonly<Omit<EditorProps, "index">>) {
       {files.over && <DropOverlay adding={files.adding} />}
     </div>
     <ImageActions close={close} busy={busy} enabled={removing || edit.canApply}
-      apply={() => apply(removing ? null : edit.image, edit.file)} />
+      apply={() => apply(removing ? null : edit.draft, edit.file)} />
   </>;
 }
 

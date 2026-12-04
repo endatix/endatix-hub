@@ -67,7 +67,9 @@ export default async function FormDesignerPage({
   const chatContextPromise = getCurrentConversationUseCase(formId, session);
 
   const api = new EndatixApi(session?.accessToken);
-  const [settingsRes, foldersRes, formResult, audienceForDesign] =
+  const isAllowed = (permission: string) =>
+    checkPermission(permission).then((result) => result.success);
+  const [settingsRes, foldersRes, formResult, audienceForDesign, canEdit, canCreate] =
     await Promise.all([
       api.tenant.getSettings(),
       api.folders.list(),
@@ -79,6 +81,8 @@ export default async function FormDesignerPage({
         }),
       ),
       loadDesignerAudience({ api, formId, checkPermission }),
+      isAllowed(Permissions.Forms.Edit),
+      isAllowed(Permissions.Forms.Create),
     ]);
 
   if (Result.isError(formResult)) {
@@ -122,6 +126,7 @@ export default async function FormDesignerPage({
     formJson = parseSurveyJson(formDefinitionJson);
   }
 
+  const designerState = designerScope(form, canEdit, canCreate);
   const props: FormDesignerWrapperProps = {
     formId: formId,
     formJson: formJson,
@@ -142,7 +147,7 @@ export default async function FormDesignerPage({
         <SurveyLicenseProvider value={getSurveyLicenseKey()}>
           <DesignerRuntimeProvider
             key={formId}
-            initialState={designerScope(form, (await checkPermission(Permissions.Forms.Edit)).success, (await checkPermission(Permissions.Forms.Create)).success)}
+            initialState={designerState}
           >
             <AssetStorageProvider>
               <FormAssistantProvider

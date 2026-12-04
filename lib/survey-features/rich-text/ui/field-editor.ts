@@ -1,11 +1,23 @@
-import { Editor, Extension, type EditorOptions } from "@tiptap/core";
+import { Editor, type EditorOptions, type NodeViewRenderer } from "@tiptap/core";
 import Image from "@tiptap/extension-image";
 import { BackgroundColor, Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 
-// The vendor drag command commits numeric dimensions. Imported HTML dimensions
-// are strings: leave their authored responsive CSS alone until the first drag.
+function cssLength(value: unknown) {
+  if (typeof value !== "string" || !value) return;
+  return /^\d+$/.test(value) ? `${value}px` : value;
+}
+
+function declaredWidth(style: unknown) {
+  if (typeof style !== "string" || !style) return "";
+  const image = document.createElement("img");
+  image.style.cssText = style;
+  return image.style.width;
+}
+
+// A drag commits a number. Its box is stored as CSS so a later reopen does not
+// stretch the image back to the pixel height the vendor view would apply.
 function renderedSize(attrs: Record<string, unknown>) {
   if (typeof attrs.width !== "number") return { style: attrs.style };
   const image = document.createElement("img");
@@ -14,6 +26,31 @@ function renderedSize(attrs: Record<string, unknown>) {
   image.style.height = "auto";
   image.style.maxWidth = "100%";
   return { style: image.style.cssText };
+}
+
+// The vendor view writes `${width}px` and `${height}px` only while mounting,
+// and it ignores an authored style. String sizes (`120`, `50%`, `120px`) are
+// painted here, on the element only, so the stored tag stays the author's
+// markup. A painted width keeps the image's proportions (height auto); a lone
+// height sets the box by height beside the authored style's width, if any. A style that already sets a width is put back
+// after the vendor's overwrite.
+function paintLiveSize(root: HTMLElement, attrs: Record<string, unknown>) {
+  const image = root.querySelector("img");
+  if (!image) return;
+  const style = typeof attrs.style === "string" ? attrs.style : undefined;
+  if (typeof attrs.width === "string" && style && declaredWidth(style)) {
+    image.style.cssText = style;
+    return;
+  }
+  const width = cssLength(attrs.width);
+  const height = cssLength(attrs.height);
+  if (width) {
+    image.style.width = width;
+    image.style.height = "auto";
+  } else if (height && attrs.width == null) {
+    image.style.width = declaredWidth(style);
+    image.style.height = height;
+  }
 }
 
 // A cap with a percentage on the <img> (a choice image's `min(100%, 100px)`) cannot
@@ -29,23 +66,17 @@ function fitFrame(frame: HTMLElement) {
   if (relative) image.style.maxWidth = "100%";
 }
 
+function paintImage(frame: HTMLElement, attrs: Record<string, unknown>) {
+  paintLiveSize(frame, attrs);
+  fitFrame(frame);
+}
+
 const fieldImage = Image.extend({
-  addNodeView() {
-    const create = this.parent?.();
-    if (!create) return null;
-    return props => {
-      const view = create(props);
-      const frame = view.dom as HTMLElement;
-      const update = view.update?.bind(view);
-      fitFrame(frame);
-      if (update) view.update = (...args) => { const kept = update(...args); fitFrame(frame); return kept; };
-      return view;
-    };
-  },
   addAttributes() {
     return {
       ...this.parent?.(),
-      width: { default: null, parseHTML: el => el.getAttribute("width") },
+      width: { default: null, parseHTML: element => element.getAttribute("width") },
+      height: { default: null, parseHTML: element => element.getAttribute("height") },
       style: { default: null, renderHTML: renderedSize },
       srcset: { default: null },
       class: { default: null },
@@ -53,14 +84,19 @@ const fieldImage = Image.extend({
       "data-image-label": { default: null },
     };
   },
-});
-
-const fieldNavigation = Extension.create({
-  name: "fieldNavigation",
-  addKeyboardShortcuts() {
-    return {
-      Home: () => this.editor.commands.selectTextblockStart(),
-      End: () => this.editor.commands.selectTextblockEnd(),
+  addNodeView() {
+    const create = this.parent?.() as NodeViewRenderer | null | undefined;
+    if (!create) return null;
+    return (props) => {
+      const view = create(props);
+      if (view.dom instanceof HTMLElement) paintImage(view.dom, props.node.attrs);
+      const update = view.update?.bind(view);
+      view.update = (node, decorations, innerDecorations) => {
+        const ok = update?.(node, decorations, innerDecorations) ?? false;
+        if (ok && view.dom instanceof HTMLElement) paintImage(view.dom, node.attrs);
+        return ok;
+      };
+      return view;
     };
   },
 });
@@ -68,14 +104,14 @@ const fieldNavigation = Extension.create({
 export function createFieldEditor(options: Partial<EditorOptions>) {
   return new Editor({
     extensions: [
-      StarterKit.configure({ link: { openOnClick: false }, trailingNode: false }),
-      TextStyle, Color, BackgroundColor, fieldNavigation,
+      StarterKit.configure({ link: { openOnClick: false }, trailingNode: false, horizontalRule: false, gapcursor: false }),
+      TextStyle, Color, BackgroundColor,
       fieldImage.configure({ inline: true, allowBase64: true, resize: {
         enabled: options.editable !== false, directions: ["bottom-right"], alwaysPreserveAspectRatio: true,
       } }),
     ],
-    parseOptions: { preserveWhitespace: "full" },
-    editorProps: { transformPastedHTML: html => htmlSanitizer.sanitize(html, htmlSanitizer.presets.surveyHtml) },
+    parseOptions: { preserveWhitespace: true },
+    editorProps: { transformPastedHTML: html => htmlSanitizer.sanitize(html, htmlSanitizer.presets.editor) },
     ...options,
   });
 }

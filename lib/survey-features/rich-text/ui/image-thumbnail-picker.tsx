@@ -17,13 +17,24 @@ interface StripProps {
   locked: boolean;
 }
 
+// The dialog's image list is fixed while it is open, so each node keeps one key.
+const thumbnailKeys = new WeakMap<HTMLImageElement, string>();
+function thumbnailKey(image: HTMLImageElement) {
+  const known = thumbnailKeys.get(image);
+  if (known) return known;
+  const key = crypto.randomUUID();
+  thumbnailKeys.set(image, key);
+  return key;
+}
+
 function Tiles({ target, index, select, preview, locked }: Readonly<StripProps>) {
   return <RadioGroupPrimitive.Root className="flex flex-wrap gap-2" aria-label="Select an image to edit" orientation="horizontal"
     value={String(index)} disabled={locked} onValueChange={value => select(Number(value))}>
     {target.images.map((image, i) => {
       const name = imageOption(image, i);
-      return <RadioGroupPrimitive.Item key={i} value={String(i)} aria-label={name} title={name}
+      return <RadioGroupPrimitive.Item key={thumbnailKey(image)} value={String(i)} aria-label={name} title={name}
         className={cn(tile, "cursor-pointer data-[disabled]:data-[state=unchecked]:opacity-50 data-[state=checked]:border-primary data-[state=checked]:ring-2 data-[state=checked]:ring-primary")}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- an authored storage URL that the rich-text image display resolves; next/image would bypass it. */}
         <img src={(i === index && preview) || image.getAttribute("src") || undefined} data-image-thumbnail="" alt="" className="size-full object-contain" />
       </RadioGroupPrimitive.Item>;
     })}

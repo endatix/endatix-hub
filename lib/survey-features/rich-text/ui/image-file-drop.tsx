@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { ImageUpIcon, Undo2Icon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { IMAGE_TYPES } from "./pasted-image-content";
 
 const largeFile = 1_000_000;
 
@@ -22,7 +23,7 @@ function fileSize(bytes: number) {
 /** One hidden file input for the dialog; buttons open it, and a drop anywhere on the dialog fills it. */
 export function useFilePicker(choose: (file?: File) => void, adding: boolean) {
   const ref = useRef<HTMLInputElement>(null);
-  const input = <input ref={ref} type="file" accept="image/*" hidden aria-label={adding ? "New image file" : "Replace image file"}
+  const input = <input ref={ref} type="file" accept={IMAGE_TYPES.join(",")} hidden aria-label={adding ? "New image file" : "Replace image file"}
     onChange={e => { choose(e.target.files?.[0]); e.target.value = ""; }} />;
   return { input, browse: () => ref.current?.click() };
 }
@@ -37,7 +38,7 @@ export function useDropZone(choose: (file?: File) => void) {
       onDrop(event: DragEvent) {
         event.preventDefault();
         setOver(false);
-        const dropped = Array.from(event.dataTransfer.files).find(f => f.type.startsWith("image/"));
+        const dropped = Array.from(event.dataTransfer.files).find(f => IMAGE_TYPES.includes(f.type));
         if (dropped) choose(dropped);
       },
     },

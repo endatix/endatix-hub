@@ -3,11 +3,8 @@ import { expect, it, vi } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { DesignerRuntimeProvider } from "@/lib/designer-runtime";
 import { DesignSurveyProvider } from "../../designer/design-survey.context";
-import {
-  OriginalImageUploadContext,
-  type StoreImage,
-} from "../../rich-text/ui/image-upload-context";
-import { bindConversionSource } from "../conversion-session";
+import { ImageUploadContext, StoreImageError, type StoreImage } from "../../rich-text/ui/image-upload-context";
+import { bindDefinitionSource } from "../../survey-design/definition-source";
 import { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
 import { FormDiagnosticsView } from "../ui/form-diagnostics-tab";
 import { convertChoicesToDataListAction } from "@/features/data-lists/convert-inline-choices/convert-choices-to-data-list.action";
@@ -22,13 +19,13 @@ function open(canEdit: boolean, store: StoreImage | null) {
     elements: [{ type: "text", name: "one" }],
   };
   creator.JSON = source;
-  bindConversionSource(creator, source);
+  bindDefinitionSource(creator, source);
   render(
     <DesignerRuntimeProvider initialState={{ canConvertImages: canEdit }}>
       <DesignSurveyProvider>
-        <OriginalImageUploadContext.Provider value={store}>
+        <ImageUploadContext.Provider value={store}>
           <FormDiagnosticsView model={new FormDiagnosticsPlugin(creator)} />
-        </OriginalImageUploadContext.Provider>
+        </ImageUploadContext.Provider>
       </DesignSurveyProvider>
     </DesignerRuntimeProvider>,
   );
@@ -43,7 +40,7 @@ it("opens checks on a no-action form and distinguishes settings from successful 
   const creator = new SurveyCreatorModel();
   const source = { elements: [{ type: "text", name: "comment" }] };
   creator.JSON = source;
-  bindConversionSource(creator, source);
+  bindDefinitionSource(creator, source);
   render(<FormDiagnosticsView model={new FormDiagnosticsPlugin(creator)} />);
   expect(screen.getByRole("heading", { name: "No action needed" })).toBeTruthy();
   const details = screen.getByText("All checks and settings").closest("section")!;
@@ -57,7 +54,7 @@ it("offers a custom threshold for small dropdowns only after inspection, without
   const creator = new SurveyCreatorModel();
   const source = { elements: [{ type: "dropdown", name: "region", choices: ["East", "West"] }] };
   creator.JSON = source;
-  bindConversionSource(creator, source);
+  bindDefinitionSource(creator, source);
   const plugin = new FormDiagnosticsPlugin(creator);
   plugin.formId = "12";
   render(<DesignerRuntimeProvider initialState={{canCreateListCopy:true}}><FormDiagnosticsView model={plugin} /></DesignerRuntimeProvider>);
@@ -125,6 +122,22 @@ it("identifies the failed placement, retries it, and shows the converted placeme
   expect(view.getByRole("list", { name: "Image placements" }).textContent).toContain("logo · File 1");
   expect(view.queryByRole("button", { name: "Retry conversion" })).toBeNull();
   expect(store).toHaveBeenCalledTimes(2);
+});
+
+it("shows the safe reason of a failed upload and hides any other error text", async () => {
+  // Arrange
+  const store = vi.fn().mockRejectedValueOnce(new StoreImageError("Storage is full."))
+    .mockRejectedValueOnce(new Error("provider body: secret"));
+  const view = open(true, store);
+
+  // Act
+  fireEvent.click(view.getByRole("button", { name: "Convert 1 placement" }));
+  await view.findByText(/Upload failed at Survey · logo\. Storage is full\. No changes applied/);
+  fireEvent.click(view.getByRole("button", { name: "Retry conversion" }));
+
+  // Assert
+  await view.findByText(/Upload failed at Survey · logo\. No changes applied/);
+  expect(view.queryByText(/secret/)).toBeNull();
 });
 
 it("cancels a pending transfer and lets the editor reuse the confirmed upload", async () => {

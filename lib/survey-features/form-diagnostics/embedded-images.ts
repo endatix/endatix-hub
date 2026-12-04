@@ -1,4 +1,4 @@
-import { authoredImageFields, type Field } from "./authored-image-fields";
+import { authoredImageFields, type Field, type Path } from "./authored-image-fields";
 import { sourceSpans, type Span } from "./image-source-spans";
 
 type Placement = { field: Field; span: Span; key: string };
@@ -15,25 +15,38 @@ export interface ImageReview {
   skipped: { location: string; reason: string }[];
 }
 
-function decode(source: string) {
+type DecodedFile = Omit<EmbeddedFile, "location">;
+
+/** The padded base64 without whitespace: the same image always gets the same key. */
+function imageKey(payload: string) {
+  const base64 = payload.replaceAll(/[\t\n\f\r ]/g, "");
+  return base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+}
+
+/** Decodes only an image not seen before; a known key returns its file. */
+function decode(source: string, files: ReadonlyMap<string, DecodedFile>): DecodedFile | string {
   const match = /^data:image\/(png|jpeg|gif|webp);base64,/i.exec(source);
   if (!match) return "Unsupported image format or encoding.";
+  const key = imageKey(source.slice(match[0].length));
+  const extension = match[1].toLowerCase();
+  // The bytes decide the format: a known file declared as another type is still a mismatch.
+  const known = files.get(key);
+  if (known) return known.extension === extension ? known : "Image bytes do not match the declared format.";
   try {
-    const binary = atob(source.slice(match[0].length));
+    const binary = atob(key);
     if (!binary) return "Empty image.";
-    const extension = match[1].toLowerCase();
     if (!hasImageSignature(binary, extension))
       return "Image bytes do not match the declared format.";
-    const key = btoa(binary);
-    return {
-      extension,
-      key,
-      mime: `image/${extension}`,
-      bytes: Uint8Array.from(binary, (c) => c.charCodeAt(0)),
-    };
+    return { extension, key, mime: `image/${extension}`, bytes: binaryBytes(binary) };
   } catch {
     return "Invalid base64 image.";
   }
+}
+
+function binaryBytes(binary: string) {
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.codePointAt(i) ?? 0;
+  return bytes;
 }
 
 function hasImageSignature(binary: string, extension: string) {
@@ -57,7 +70,7 @@ function collect(
   field: Field,
 ) {
   for (const span of sourceSpans(field)) {
-    const file = span.reason ?? decode(span.source);
+    const file = span.reason ?? decode(span.source, files);
     if (typeof file === "string") {
       review.skipped.push({ location: field.location, reason: file });
       continue;
@@ -71,10 +84,32 @@ function collect(
 export function reviewEmbeddedImages(source: unknown): ImageReview {
   const files = new Map<string, EmbeddedFile>();
   const review: ImageReview = { files: [], eligible: [], skipped: [] };
-  for (const field of authoredImageFields(source))
+  const visited = new Set<string>();
+  for (const field of authoredImageFields(source)) {
+    visited.add(JSON.stringify(field.path));
     collect(review, files, field);
+  }
+  for (const { path, text } of imageStrings(source, [])) {
+    if (visited.has(JSON.stringify(path))) continue;
+    const location = `Survey · ${path.join(".")}`;
+    const markers = text.match(/data:image\//gi) ?? [];
+    review.skipped.push(...markers.map(() => ({ location, reason: UNKNOWN_FIELD })));
+  }
   review.files = Array.from(files.values());
   return review;
+}
+
+const UNKNOWN_FIELD = "Not a supported image field. Edit it by hand.";
+
+/** Every string holding an embedded image, so one outside the known fields is still counted. */
+function* imageStrings(value: unknown, path: Path): Generator<{ path: Path; text: string }> {
+  if (typeof value === "string") {
+    if (/data:image\//i.test(value)) yield { path, text: value };
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  for (const [key, child] of Object.entries(value))
+    yield* imageStrings(child, [...path, Array.isArray(value) ? Number(key) : key]);
 }
 
 function storedSource(url: string | undefined, kind: Field["kind"]) {
@@ -102,8 +137,8 @@ function replaceField(
     .reduce<
       Record<string, unknown>
     >((o, k) => o[k] as Record<string, unknown>, root as Record<string, unknown>);
-  const last = path[path.length - 1];
-  if (owner[last] !== text) throw new Error("The reviewed field changed.");
+  const last = path.at(-1);
+  if (last === undefined || owner[last] !== text) throw new Error("The reviewed field changed.");
   let next = text;
   for (const { span, key, field } of placements.toReversed()) {
     const value = storedSource(urls.get(key), field.kind);

@@ -151,6 +151,9 @@ importers:
       flags:
         specifier: ^4.4.0
         version: 4.4.0(@opentelemetry/api@1.9.1)(next@16.4.6(@babel/core@7.29.7(supports-color@7.2.0))(@opentelemetry/api@1.9.1)(@playwright/test@1.65.1)(@types/node@22.20.2)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(sass@1.108.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      htmlparser2:
+        specifier: 12.0.0
+        version: 12.0.0
       jose:
         specifier: ^6.2.17
         version: 6.2.17
@@ -169,9 +172,6 @@ importers:
       next-themes:
         specifier: ^0.4.6
         version: 0.4.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      parse5:
-        specifier: 8.1.1
-        version: 8.1.1
       posthog-js:
         specifier: ^1.449.2
         version: 1.449.2(@types/react@19.2.18)(preact-render-to-string@6.5.11)(react@19.3.1)

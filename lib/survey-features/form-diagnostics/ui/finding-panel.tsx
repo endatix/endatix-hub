@@ -39,7 +39,7 @@ type PanelProps = Readonly<{
 }>;
 type Toggle = {id:string; expanded:boolean; toggle:()=>void};
 
-function PanelSummary({props, disclosure}: {props:PanelProps; disclosure:Toggle}) {
+function PanelSummary({props, disclosure}: Readonly<{props:PanelProps; disclosure:Toggle}>) {
   const {finding,lead,blocked,effect="Review by hand",cta,result} = props;
   const {expanded,toggle,id} = disclosure;
   if (!lead) return (

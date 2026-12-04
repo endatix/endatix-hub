@@ -5,6 +5,48 @@ import "../ui/rich-text-editor.component";
 import { fieldImageTarget } from "../ui/field-image-target";
 import { imageDraft } from "../ui/image-settings-target";
 import { bindImageTransfers } from "../ui/image-transfers";
+import { paste } from "./field-fixture";
+
+function liveImage(html: string) {
+  const editor = createFieldEditor({
+    content: html,
+    element: document.body.appendChild(document.createElement("div")),
+  });
+  const image = editor.view.dom.querySelector<HTMLImageElement>("img[src]");
+  if (!image) throw new Error("missing image");
+  return { editor, image };
+}
+
+it("restores the authored pixel width on the live image after undoing a resize", () => {
+  const { editor, image } = liveImage('<img width="120" src="https://example.invalid/a.png">');
+  let pos = 0;
+  editor.state.doc.descendants((node, at) => { if (node.type.name === "image") pos = at; });
+  editor.chain().setNodeSelection(pos).updateAttributes("image", { width: 180, height: 90 }).run();
+  editor.commands.undo();
+  expect(image.style.width).toBe("120px");
+  expect(image.style.height).toBe("auto");
+});
+
+it("keeps height auto when a dragged image is reopened beside a pixel height attribute", () => {
+  const { image } = liveImage('<img width="180" height="90" style="width: 180px; height: auto; max-width: 100%;" src="https://example.invalid/a.png">');
+  expect(image.style.width).toBe("180px");
+  expect(image.style.height).toBe("auto");
+});
+
+it.each(["50%", "120px"])("opens width=\"%s\" as that CSS length", (width) => {
+  const { image } = liveImage(`<img width="${width}" src="https://example.invalid/a.png">`);
+  expect(image.style.width).toBe(width);
+  expect(image.style.height).toBe("auto");
+});
+
+it("keeps an authored style width when a pixel width attribute is also present", () => {
+  // Arrange & Act
+  const { image } = liveImage('<img width="800" style="width: 100%; height: auto;" src="https://example.invalid/a.png">');
+
+  // Assert
+  expect(image.style.width).toBe("100%");
+  expect(image.style.height).toBe("auto");
+});
 
 it("preserves responsive dimensions and bold text when editing only the caption", () => {
   const html = '<img src="https://example.invalid/a.png" style="max-width:100px;width:100%;height:auto"><br><strong>Caption</strong>';
@@ -53,12 +95,13 @@ it("caps a newly uploaded choice image without touching existing unsized or cust
   const editor = editorWithTwoImages();
   const store = vi.fn().mockResolvedValue("https://example.invalid/b.png");
   const stop = bindImageTransfers(editor, store, { publish: vi.fn(), choiceLabel: true });
-  stop.upload({ from: 1, to: 1 }, [new File(["pixels"], "b.png", { type: "image/png" })]);
+  editor.commands.setTextSelection(1);
+  paste(editor, "", [new File(["pixels"], "b.png", { type: "image/png" })]);
   await vi.waitFor(() => expect(editor.view.dom.querySelectorAll<HTMLImageElement>("img[src]")).toHaveLength(3));
   const [added, unsized, custom] = fieldImageTarget(editor, "field").images;
   expect(added.style.maxWidth).toContain("100px");
   expect(added.style.height).toBe("auto");
   expect(unsized.style.maxWidth).toBe("");
   expect(custom.getAttribute("width")).toBe("81");
-  stop.dispose();
+  stop();
 });

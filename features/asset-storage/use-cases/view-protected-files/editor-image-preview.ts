@@ -1,4 +1,4 @@
-/** Keep grants out of both the editable DOM and the author's clipboard. */
+/** Keep grants out of both the editable DOM the editor serializes and the author's clipboard. */
 export function showEditorImage(editor: HTMLElement, src: string, signed: string) {
   const source = CSS.escape(src);
   let style = editor.querySelector<HTMLStyleElement>(`:scope > style[data-image-preview="${source}"]`);

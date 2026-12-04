@@ -27,20 +27,8 @@ type DiagnosticsTabApi = {
  * Adds Form Diagnostics to Survey Creator and syncs plugin context from designer runtime.
  */
 export function useFormDiagnostics(creator: SurveyCreatorModel | null) {
-  const { stateRef, revision } = useDesignerRuntime();
-  const runtime = stateRef.current;
-
-  const context = useMemo(
-    () => createFormDiagnosticsContextFromRuntime(runtime),
-    [
-      revision,
-      runtime.formId,
-      runtime.formName,
-      runtime.formIsEnabled,
-      runtime.isPublic,
-      runtime.folderId,
-    ],
-  );
+  const { state } = useDesignerRuntime();
+  const context = useMemo(() => createFormDiagnosticsContextFromRuntime(state), [state]);
 
   const contextRef = useRef(context);
   contextRef.current = context;

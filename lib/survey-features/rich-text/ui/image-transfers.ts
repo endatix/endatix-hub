@@ -1,8 +1,9 @@
 import type { Editor, Range } from "@tiptap/core";
-import type { StoreImage } from "./image-upload-context";
+import { StoreImageError, type StoreImage } from "./image-upload-context";
 import { insertUploadedContent } from "./insert-uploaded-content";
-import { pastedImageContent } from "./pasted-image-content";
+import { acceptsImage, pastedImageContent } from "./pasted-image-content";
 import { fileLabel } from "./image-label";
+import { CHOICE_IMAGE_CAP } from "./image-settings-target";
 import { ClipboardImageError } from "./clipboard-image-files";
 import { toast } from "sonner";
 
@@ -10,6 +11,8 @@ export interface ImageTransfer {
   readonly id: string;
   cancel(): void;
   retry?: () => void;
+  /** A known-safe reason the last attempt failed, while Retry is offered. */
+  error?: string;
 }
 
 type LoadContent = (signal: AbortSignal) => Promise<HTMLTemplateElement>;
@@ -18,6 +21,7 @@ class Transfer implements ImageTransfer {
   readonly id = crypto.randomUUID();
   private readonly controller = new AbortController();
   retry?: () => void;
+  error?: string;
   constructor(private readonly changed: () => void) {}
 
   cancel = () => {
@@ -27,15 +31,14 @@ class Transfer implements ImageTransfer {
 
   async submit(editor: Editor, range: Range, load: LoadContent) {
     const signal = this.controller.signal;
-    const loadWithRetry = async () => {
-      while (!signal.aborted) {
-        try {
-          return await load(signal);
-        } catch (error) {
-          await this.handleFailure(error);
-        }
+    const loadWithRetry = async (): Promise<HTMLTemplateElement> => {
+      if (signal.aborted) return document.createElement("template");
+      try {
+        return await load(signal);
+      } catch (error) {
+        await this.handleFailure(error);
+        return loadWithRetry();
       }
-      return document.createElement("template");
     };
     await insertUploadedContent(editor, range, { signal, load: loadWithRetry });
   }
@@ -47,9 +50,11 @@ class Transfer implements ImageTransfer {
       this.cancel();
       return;
     }
+    this.error = error instanceof StoreImageError ? error.message : undefined;
     return new Promise<void>((resolve) => {
       this.retry = () => {
         this.retry = undefined;
+        this.error = undefined;
         this.changed();
         resolve();
       };
@@ -60,12 +65,15 @@ class Transfer implements ImageTransfer {
 
 type Publish = (jobs: ImageTransfer[]) => void;
 
-export function bindImageTransfers(editor: Editor, store: StoreImage, options: Publish | { publish: Publish; choiceLabel: boolean }) {
-  const publish = typeof options === "function" ? options : options.publish;
-  const choice = typeof options !== "function" && options.choiceLabel;
+interface TransferOptions { publish: Publish; choiceLabel?: boolean }
+
+export function bindImageTransfers(editor: Editor, store: StoreImage, { publish, choiceLabel = false }: TransferOptions) {
   const queue = transferQueue(editor, publish);
-  const inputs = bindImageInputs(editor, store, choice ? insertChoiceImages(queue.start) : queue.start);
-  return { upload: inputs.upload, dispose() { inputs.unbind(); queue.cancel(); } };
+  const unbind = bindImageInputs(editor, store, choiceLabel ? insertChoiceImages(queue.start) : queue.start);
+  return () => {
+    unbind();
+    queue.cancel();
+  };
 }
 
 function transferQueue(editor: Editor, publish: Publish) {
@@ -92,7 +100,7 @@ function insertChoiceImages(start: Start): Start {
 function sizeNewChoiceImages(template: HTMLTemplateElement) {
   for (const image of template.content.querySelectorAll("img")) {
     if (!image.width && !image.height && !image.style.width && !image.style.maxWidth && !image.style.height) {
-      image.style.maxWidth = "min(100%, 100px)";
+      image.style.maxWidth = CHOICE_IMAGE_CAP;
       image.style.height = "auto";
     }
   }
@@ -101,7 +109,7 @@ function sizeNewChoiceImages(template: HTMLTemplateElement) {
 
 function imageInputs(editor: Editor, store: StoreImage, start: Start) {
   const upload = (range: Range, files: ArrayLike<File>) => {
-    const images = Array.from(files).filter(file => file.type.startsWith("image/"));
+    const images = Array.from(files).filter(acceptsImage);
     if (!editor.isEditable || !images.length) return false;
     start(range, fileContent(images, store));
     return true;
@@ -110,7 +118,9 @@ function imageInputs(editor: Editor, store: StoreImage, start: Start) {
     if (!editor.isEditable || !event.clipboardData) return;
     const load = pastedImageContent(event.clipboardData, store);
     if (load) start(editor.state.selection, load);
-    else if (event.clipboardData.getData("text/html") || !upload(editor.state.selection, event.clipboardData.files)) return;
+    // A file paste without HTML is never text: an unsupported file is dropped, not its name.
+    else if (event.clipboardData.getData("text/html") || !event.clipboardData.files.length) return;
+    else upload(editor.state.selection, event.clipboardData.files);
     event.preventDefault();
     event.stopImmediatePropagation();
   };
@@ -120,19 +130,20 @@ function imageInputs(editor: Editor, store: StoreImage, start: Start) {
 function bindImageInputs(editor: Editor, store: StoreImage, start: Start) {
   const { upload, paste } = imageInputs(editor, store, start);
   const drop = (event: DragEvent) => {
-    if (!event.dataTransfer?.files.length) return;
-    const pos = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
-    if (pos === undefined || !upload({ from: pos, to: pos }, event.dataTransfer.files)) return;
+    if (!event.dataTransfer?.files.length || !editor.isEditable) return;
+    // Cancel every file drop: an unsupported file would otherwise open in the browser, leaving the designer.
     event.preventDefault();
     event.stopImmediatePropagation();
+    const pos = editor.view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
+    if (pos !== undefined) upload({ from: pos, to: pos }, event.dataTransfer.files);
   };
   const root = editor.view.dom;
   root.addEventListener("paste", paste, true);
   root.addEventListener("drop", drop, true);
-  return { upload, unbind() {
+  return () => {
     root.removeEventListener("paste", paste, true);
     root.removeEventListener("drop", drop, true);
-  } };
+  };
 }
 
 function fileContent(files: File[], store: StoreImage) {
@@ -141,7 +152,7 @@ function fileContent(files: File[], store: StoreImage) {
     const content = document.createElement("template");
     for (const file of files) {
       signal.throwIfAborted();
-      const url = uploaded.get(file) ?? (await store(file));
+      const url = uploaded.get(file) ?? (await store(file)); // NOSONAR(typescript:S9382): one upload at a time, so storage is not hit all at once and Retry resumes at the failed file.
       uploaded.set(file, url);
       const alt = fileLabel(file.name);
       const image = document.createElement("img");
