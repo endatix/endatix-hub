@@ -30,17 +30,14 @@ function useFieldEditor({ value = "", readOnly, onChange }: Props) {
     });
     setEditor(field);
     return () => { field.destroy(); };
-  }, [readOnly, source]);
-  useExternalValue(editor, source, value);
-  return { host, editor };
-}
-
-function useExternalValue(editor: Editor | undefined, source: RefObject<FieldSource>, value: string) {
+  }, [readOnly]);
+  // A value from outside (undo, a locale switch) replaces the content; the field's own echo does not.
   useLayoutEffect(() => {
     if (!editor || editor.isDestroyed || value === source.current.value) return;
     source.current = new FieldSource(value);
     editor.commands.setContent(editableHtml(value), { emitUpdate: false });
-  }, [value, editor, source]);
+  }, [value, editor]);
+  return { host, editor };
 }
 
 function useImageTransfers(editor?: Editor, choiceLabel = false) {
