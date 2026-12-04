@@ -58,4 +58,16 @@ describe("sourceWithEdits", () => {
     // Assert
     expect(result).toEqual(radio([{ value: "a", custom: 1 }]));
   });
+
+  it("treats a bare choice added after deleting another as new, not a rename", () => {
+    // Arrange
+    const radio = (choices: unknown[]) => page([{ type: "radiogroup", name: "r", choices }]);
+    const source = radio([{ value: "a", text: { default: "a" } }]);
+
+    // Act
+    const result = sourceWithEdits(source, radio(["a"]), radio(["item3"]));
+
+    // Assert
+    expect(result).toEqual(radio(["item3"]));
+  });
 });

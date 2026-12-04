@@ -50,16 +50,20 @@ function mergeList(
   });
 }
 
-/** The one removed item whose body, apart from its name or value, equals the added item. */
+/** The one removed record whose body, apart from its name or value, equals the added record. */
 function renamedFrom(removed: number[], baseline: unknown[], item: unknown) {
-  const matches = removed.filter(i => equalDefinition(body(baseline[i]), body(item)));
+  // A bare item has no body to compare: it is new.
+  if (!record(item)) return -1;
+  const matches = removed.filter(i => {
+    const prior = baseline[i];
+    return record(prior) && equalDefinition(body(prior), body(item));
+  });
   if (matches.length !== 1) return -1;
   removed.splice(removed.indexOf(matches[0]), 1);
   return matches[0];
 }
 
-function body(item: unknown) {
-  if (!record(item)) return undefined;
+function body(item: RecordValue) {
   const { name: _name, value: _value, ...rest } = item;
   return rest;
 }
