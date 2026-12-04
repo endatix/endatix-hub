@@ -28,15 +28,12 @@ function useApplyImage({target, index, close}: EditorProps) {
   async function apply(draft: Settings | null, file?: File) {
     setBusy(true);
     const image = draft && applySettings(imageDraft(target, index), draft);
-    try {
-      if (file && image) await replaceSource(image, store, file);
-      if (alive.current && !target.commit(index, image)) setError("The content changed. Close and reopen image settings.");
-      else if (alive.current) close();
-    } catch (error_) {
-      if (alive.current) setError(storeFailureMessage(error_));
-    } finally {
-      if (alive.current) setBusy(false);
-    }
+    const failure = file && image ? await replaceSource(image, store, file).then(() => "", storeFailureMessage) : "";
+    if (!alive.current) return;
+    setBusy(false);
+    if (failure) setError(failure);
+    else if (!target.commit(index, image)) setError("The content changed. Close and reopen image settings.");
+    else close();
   }
   return {apply, busy, error};
 }
