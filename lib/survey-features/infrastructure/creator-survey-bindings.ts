@@ -7,6 +7,9 @@ import type {
 const DESIGNER_TAB_SURVEY_AREA = "designer-tab";
 const PREVIEW_TAB_SURVEY_AREA = "preview-tab";
 
+/** The Themes tab's settings grid. The Themes preview survey itself is `"theme-tab"`. */
+export const THEME_SETTINGS_GRID_SURVEY_AREA = "theme-tab:property-grid";
+
 const CREATOR_PREVIEW_SURVEY_AREAS = new Set([
   DESIGNER_TAB_SURVEY_AREA,
   PREVIEW_TAB_SURVEY_AREA,
