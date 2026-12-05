@@ -139,7 +139,7 @@ it("shows the last image selected, stages removal reversibly and offers addition
   click("Apply");
   expect(editor.view.dom.querySelector<HTMLImageElement>("img[src]")).toBeNull();
   openImageTools();
-  expect(screen.queryByRole("radio")).toBeNull();
+  expect(screen.queryByRole("radio", { name: /^\d+\. / })).toBeNull();
   expect(screen.queryByRole("button",{name:"Remove selected image from this field"})).toBeNull();
   expect(screen.getByLabelText("New image file")).toBeTruthy();
   click("Cancel");
@@ -316,7 +316,7 @@ it("opens field settings by icon and image, preserving an uncapped image when ch
   openImageTools();
   expect(screen.getByRole("radio", {name:"1. One"}).getAttribute("aria-checked")).toBe("true");
   click("Add image");
-  expect(screen.getByLabelText<HTMLInputElement>("Maximum width").value).toBe("");
+  expect(screen.getByRole("button", { name: "Size presets: Original" })).toBeTruthy();
   screen.getByRole("button", { name: "Cancel" }).focus();
   click("Cancel");
   await waitFor(() => expect(document.activeElement).toBe(editor.view.dom));

@@ -1,69 +1,14 @@
-import { useContext, useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { PlusIcon, Trash2Icon, Undo2Icon } from "lucide-react";
-import { ImageThumbnailPicker } from "./image-thumbnail-picker";
+import { ImageStrip } from "./image-thumbnail-picker";
+import { ImageFields } from "./image-fields";
+import { AddDropZone, ChosenFile, DropOverlay, imageTypeNames, useDropZone, useFilePicker, useObjectUrl } from "./image-file-drop";
+import { applySettings, draftProblem, readSettings, settingsChanged, type Settings } from "./image-settings-model";
 import { fileLabel, imageOption } from "./image-label";
 import { ImageUploadContext, StoreImageError, type StoreImage } from "./image-upload-context";
 import { imageDraft, inlineImage, type ImageTarget } from "./image-settings-target";
 import { IMAGE_TYPES } from "./pasted-image-content";
-
-type Settings = { alt: string | null; width: string; cap: string };
-
-function settings(image: HTMLImageElement): Settings {
-  return {
-    alt: image.getAttribute("alt"),
-    width: image.style.width || image.getAttribute("width") || "",
-    cap: image.style.maxWidth.replace(/^min\(100%,\s*([^()\s]+)\s*\)$/, "$1"),
-  };
-}
-
-function dimension(value: string) {
-  const size = value.trim();
-  return /^\d+(?:\.\d+)?$/.test(size) ? `${size}px` : size;
-}
-
-function applySettings(image: HTMLImageElement, draft: Settings) {
-  const saved = settings(image);
-  if (draft.alt !== null) image.alt = draft.alt;
-  if (draft.width === saved.width && draft.cap === saved.cap) return image;
-  if (draft.width !== saved.width) {
-    image.removeAttribute("width");
-    image.style.width = dimension(draft.width);
-  }
-  image.removeAttribute("height");
-  if (draft.cap !== saved.cap || !saved.cap) {
-    image.style.maxWidth = draft.cap ? `min(100%, ${dimension(draft.cap)})` : "100%";
-  }
-  image.style.height = "auto";
-  return image;
-}
-
-function ImageFields({ draft, change }: Readonly<{ draft: Settings; change: (edit: Partial<Settings>) => void }>) {
-  const id = useId();
-  return <div className="grid gap-4">
-    <div className="grid gap-2">
-      <Label htmlFor={`${id}-alt`}>Alt text</Label>
-      <Input id={`${id}-alt`} aria-describedby={`${id}-hint`} value={draft.alt ?? ""} onChange={e => change({ alt: e.target.value })} />
-      <p id={`${id}-hint`} className="text-sm text-muted-foreground">Describe what matters, for example “Trail map with the north entrance marked.” Leave blank for a decorative image.</p>
-    </div>
-    <div className="grid gap-3 sm:grid-cols-2">
-      <div className="grid gap-2"><Label htmlFor={`${id}-width`}>Width</Label><Input id={`${id}-width`} placeholder="Auto" value={draft.width} onChange={e => change({ width: e.target.value })} /></div>
-      <div className="grid gap-2"><Label htmlFor={`${id}-cap`}>Maximum width</Label><Input id={`${id}-cap`} placeholder="No cap" value={draft.cap} onChange={e => change({ cap: e.target.value })} /></div>
-    </div>
-    <p className="text-sm text-muted-foreground">Enter pixels or a CSS length. Height adjusts automatically.</p>
-  </div>;
-}
-
-function validSize(value: string, saved: string) {
-  return value === saved || value === "" || /^(?:[1-9]\d*(?:\.\d+)?)(?:px|%|em|rem|vw)?$/.test(value);
-}
-
-function settingsChanged(draft: Settings, saved: Settings) {
-  return draft.alt !== saved.alt || draft.width !== saved.width || draft.cap !== saved.cap;
-}
 
 interface EditorProps { target: ImageTarget; index: number; close(): void }
 
@@ -83,15 +28,12 @@ function useApplyImage({target, index, close}: EditorProps) {
   async function apply(draft: Settings | null, file?: File) {
     setBusy(true);
     const image = draft && applySettings(imageDraft(target, index), draft);
-    try {
-      if (file && image) await replaceSource(image, store, file);
-      if (alive.current && !target.commit(index, image)) setError("The content changed. Close and reopen image settings.");
-      else if (alive.current) close();
-    } catch (error_) {
-      if (alive.current) setError(storeFailureMessage(error_));
-    } finally {
-      if (alive.current) setBusy(false);
-    }
+    const failure = file && image ? await replaceSource(image, store, file).then(() => "", storeFailureMessage) : "";
+    if (!alive.current) return;
+    setBusy(false);
+    if (failure) setError(failure);
+    else if (!target.commit(index, image)) setError("The content changed. Close and reopen image settings.");
+    else close();
   }
   return {apply, busy, error};
 }
@@ -115,7 +57,7 @@ interface Baseline { index: number; saved: Settings; hasSource: boolean }
 /** Reads the selected image once per selection, so the draft holds only plain values. */
 function baseline(target: ImageTarget, index: number): Baseline {
   const image = imageDraft(target, index);
-  return { index, saved: settings(image), hasSource: Boolean(image.getAttribute("src")) };
+  return { index, saved: readSettings(image), hasSource: Boolean(image.getAttribute("src")) };
 }
 
 function useImageDraft(target: ImageTarget) {
@@ -127,37 +69,95 @@ function useImageDraft(target: ImageTarget) {
   const draft = { ...saved, ...edits, alt: edits.alt ?? saved.alt ?? (suggestion || null) };
   const dirty = !!file || settingsChanged(draft, saved);
   const select = (next: number) => { setEdits({}); setFile(undefined); setBaseline(baseline(target, next)); };
-  const valid = validSize(draft.width.trim(), saved.width) && validSize(draft.cap.trim(), saved.cap);
+  const problem = draftProblem(draft, saved);
   const validFile = file ? IMAGE_TYPES.includes(file.type) : hasSource;
-  return { draft, change, file, choose: setFile, valid, canApply: valid && validFile, dirty, index, select };
+  return { draft, change, file, choose: setFile, problem, canApply: !problem && validFile, dirty, index, select };
 }
 
-function ImageFileField({choose, index}: Readonly<{choose(file?: File): void; index: number}>) {
-  const id = useId();
-  return <div className="grid gap-2">
-    <Label htmlFor={id}>{index < 0 ? "New image file" : "Replace image file"}</Label>
-    <Input id={id} type="file" accept={IMAGE_TYPES.join(",")} onChange={e => choose(e.target.files?.[0])} />
-  </div>;
+type Draft = ReturnType<typeof useImageDraft>;
+
+function FileRow({ edit, browse, preview }: Readonly<{ edit: Draft; browse(): void; preview?: string }>) {
+  const adding = edit.index < 0;
+  if (edit.file) return <ChosenFile file={edit.file} preview={preview} adding={adding} browse={browse} keep={() => edit.choose(undefined)} />;
+  return adding ? <AddDropZone browse={browse} /> : null;
 }
 
-function DraftEditor({target, close}: Readonly<Omit<EditorProps, "index">>) {
+function DraftStatus({ edit, target, label, removing }: Readonly<{ edit: Draft; target: ImageTarget; label: string; removing: boolean }>) {
+  if (removing) return <output className="block break-words text-sm text-muted-foreground">Apply to remove “{label}” from this field. The stored file is kept.</output>;
+  if (edit.dirty && target.images.length > 1) return <output className="block text-xs text-muted-foreground">Apply or cancel these changes to switch images.</output>;
+  return null;
+}
+
+function useDraftFile(edit: Draft, removing: boolean, busy: boolean) {
+  const adding = edit.index < 0;
+  // A refusal lasts until the author moves on: selecting, staging a removal or changing the file clears it.
+  const moment = [edit.index, removing, edit.file] as const;
+  const [refusal, setRefusal] = useState<{ message: string; moment: typeof moment }>();
+  if (refusal?.moment.some((part, i) => part !== moment[i])) setRefusal(undefined);
+  const offer = (file?: File) => {
+    const usable = !file || IMAGE_TYPES.includes(file.type);
+    setRefusal(usable ? undefined : { message: `Choose a ${imageTypeNames} image. Other file types can't be used.`, moment });
+    if (usable) edit.choose(file);
+  };
+  const picker = useFilePicker(offer, adding);
+  const { over, zone } = useDropZone(offer, !removing && !busy);
+  const preview = useObjectUrl(edit.file);
+  return { picker, over, zone, preview, adding, refused: refusal?.message ?? "" };
+}
+
+interface BodyProps { edit: Draft; target: ImageTarget; busy: boolean; removing: boolean; toggleRemove(): void; files: ReturnType<typeof useDraftFile> }
+
+function DraftBody({ edit, target, busy, removing, toggleRemove, files }: Readonly<BodyProps>) {
+  const label = files.adding ? "" : imageOption(target.images[edit.index], edit.index);
+  return <fieldset className="grid min-w-0 gap-3" disabled={busy}>
+    <ImageStrip target={target} index={edit.index} select={edit.select} preview={files.preview} locked={edit.dirty || busy || removing}
+      adding={files.adding} dirty={edit.dirty} staged={removing} add={() => edit.select(-1)} replace={files.picker.browse} toggleRemove={toggleRemove} />
+    <DraftStatus edit={edit} target={target} label={label} removing={removing} />
+    {!removing && <FileRow edit={edit} browse={files.picker.browse} preview={files.preview} />}
+    {!removing && <ImageFields key={edit.index} draft={edit.draft} change={edit.change} scope={target.scope} />}
+  </fieldset>;
+}
+
+interface EditorShellProps extends Omit<EditorProps, "index"> { PreviewDisplay: ComponentType<{children: ReactNode}> }
+
+function useRestoreFocus() {
+  const [opener] = useState(() => document.activeElement);
+  return (event: Event) => {
+    event.preventDefault();
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({preventScroll:true});
+  };
+}
+
+function Alerts({ messages }: Readonly<{ messages: string[] }>) {
+  return messages.filter(Boolean).map(message => <p key={message} className="text-sm text-destructive" role="alert">{message}</p>);
+}
+
+function Heading({ scope }: Readonly<{ scope: ImageTarget["scope"] }>) {
+  return <DialogHeader>
+    <DialogTitle>{scope === "choice" ? "Choice image settings" : "Image settings"}</DialogTitle>
+    <DialogDescription>Changes show in the field when you apply them.</DialogDescription>
+  </DialogHeader>;
+}
+
+function DraftEditor({target, close, PreviewDisplay}: Readonly<EditorShellProps>) {
+  const restoreFocus = useRestoreFocus();
   const edit = useImageDraft(target);
   const { apply, busy, error } = useApplyImage({target, index: edit.index, close});
   const [removing, setRemoving] = useState(false);
-  return <>
-    <div className="grid min-h-0 gap-4 overflow-y-auto p-1">
-      <fieldset className="grid min-w-0 gap-4" disabled={busy}>
-        <ImageThumbnailPicker target={target} index={edit.index} select={edit.select} locked={edit.dirty || busy || removing} />
-        {edit.index >= 0 && <SelectedImageActions label={imageOption(target.images[edit.index], edit.index)} staged={removing}
-          disabled={edit.dirty} add={() => edit.select(-1)} toggle={() => setRemoving(!removing)} />}
-        {!removing && <DraftFields edit={edit} hasImages={target.images.length > 0} />}
-      </fieldset>
-      {!edit.valid && <p className="text-sm text-destructive" role="alert">Enter a positive size, or leave the field blank.</p>}
-      {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
-    </div>
-    <ImageActions close={close} busy={busy} enabled={removing || edit.canApply}
-      apply={() => apply(removing ? null : edit.draft, edit.file)} />
-  </>;
+  const files = useDraftFile(edit, removing, busy);
+  return <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-lg" {...files.zone}
+    onOpenAutoFocus={focusApply} onCloseAutoFocus={restoreFocus}>
+    <Heading scope={target.scope} />
+    <PreviewDisplay>
+      <div className="grid min-h-0 gap-4 overflow-y-auto p-1">
+        <DraftBody edit={edit} target={target} busy={busy} removing={removing} toggleRemove={() => setRemoving(!removing)} files={files} />
+        {files.picker.input}
+        <Alerts messages={[files.refused, edit.problem, error]} />
+      </div>
+      <ImageActions close={close} busy={busy} enabled={removing || edit.canApply} apply={() => apply(removing ? null : edit.draft, edit.file)} />
+    </PreviewDisplay>
+    {files.over && <DropOverlay adding={files.adding} />}
+  </DialogContent>;
 }
 
 interface ActionProps { close(): void; apply(): void; busy: boolean; enabled: boolean }
@@ -169,47 +169,11 @@ function ImageActions({close, apply, busy, enabled}: Readonly<ActionProps>) {
   </DialogFooter>;
 }
 
-function DraftFields({edit, hasImages}: Readonly<{edit: ReturnType<typeof useImageDraft>; hasImages: boolean}>) {
-  return <>
-    {edit.dirty && hasImages && <output className="block text-sm text-muted-foreground">Apply or cancel these changes before editing another image.</output>}
-    <ImageFileField key={edit.index} choose={edit.choose} index={edit.index} />
-    <ImageFields draft={edit.draft} change={edit.change} />
-  </>;
-}
-
-interface SelectedImageActionProps { label: string; staged: boolean; disabled: boolean; add(): void; toggle(): void }
-
-function SelectedImageActions({ label, staged, disabled, add, toggle }: Readonly<SelectedImageActionProps>) {
-  const removeLabel = "Remove selected image from this field";
-  return <div className="grid gap-2">
-    <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" variant="outline" size="sm" disabled={disabled || staged} onClick={add}><PlusIcon aria-hidden />Add image</Button>
-      <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={toggle}
-        aria-label={staged ? undefined : removeLabel} title={staged ? undefined : removeLabel}>
-        {staged ? <><Undo2Icon aria-hidden />Keep image</> : <><Trash2Icon aria-hidden />Remove</>}
-      </Button>
-    </div>
-    {staged && <output className="block break-words text-sm text-muted-foreground">
-      Apply to remove “{label}” from this field. The stored file is kept.
-    </output>}
-  </div>;
-}
-
 interface DialogProps { target: ImageTarget; close(): void; PreviewDisplay: ComponentType<{children: ReactNode}> }
 
 export function ImageSettingsDialog({ target, close, PreviewDisplay }: Readonly<DialogProps>) {
-  const [opener] = useState(() => document.activeElement);
   return <Dialog open onOpenChange={open => { if (!open) close(); }}>
-    <DialogContent className="max-h-[90dvh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden" onOpenAutoFocus={focusApply} onCloseAutoFocus={event => {
-      event.preventDefault();
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({preventScroll:true});
-    }}>
-      <DialogHeader>
-        <DialogTitle>{target.scope === "choice" ? "Choice image settings" : "Image settings"}</DialogTitle>
-        <DialogDescription>Apply your changes to see the image in your survey.</DialogDescription>
-      </DialogHeader>
-      <PreviewDisplay><DraftEditor target={target} close={close} /></PreviewDisplay>
-    </DialogContent>
+    <DraftEditor target={target} close={close} PreviewDisplay={PreviewDisplay} />
   </Dialog>;
 }
 

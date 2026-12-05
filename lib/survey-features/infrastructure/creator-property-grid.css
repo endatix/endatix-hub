@@ -40,6 +40,22 @@
   min-height: auto;
 }
 
+/* The toggle is centred on a padded line in a standalone box; here the text has
+ * no padding, so it centres on the bare line and the cell stays as tall as Value.
+ * The toolbar drops its padding for the same reason, so its first icon lines up
+ * with the text. */
+.svc-creator
+  .spg-table__cell:not(.spg-table__cell--detail-panel)
+  .rich-text-format-toggle {
+  margin-block: calc((1lh - 1.75rem) / 2);
+}
+
+.svc-creator
+  .spg-table__cell:not(.spg-table__cell--detail-panel)
+  .rich-text-formatting {
+  padding-inline: 0;
+}
+
 /*
  * ItemValue matrices. Auto layout sizes columns by intrinsic need, which ranks
  * these badly — a native `<input>` claims ~20 characters, a block editor its
@@ -47,6 +63,10 @@
  *
  * Positional because cells carry no stable identifier (`title` is localized):
  * 1 drag, 2 Value, 3 Text, 4 Group where present, last actions.
+ *
+ * Text gets the most: it holds rich text, images and the formatting toolbar,
+ * while a value is usually a short code. The sum stays under 100%, so the
+ * widths are honoured and the slack is shared in the same proportion.
  */
 .svc-creator
   :is(
@@ -55,9 +75,19 @@
     [data-name="columns"],
     [data-name="rateValues"]
   )
-  .spg-table__cell:is(:nth-child(2), :nth-child(3)) {
-  /* Satisfiable, so honoured exactly; larger values compress unevenly. */
-  width: 26%;
+  .spg-table__cell:nth-child(2) {
+  width: 20%;
+}
+
+.svc-creator
+  :is(
+    [data-name="choices"],
+    [data-name="rows"],
+    [data-name="columns"],
+    [data-name="rateValues"]
+  )
+  .spg-table__cell:nth-child(3) {
+  width: 50%;
 }
 
 .svc-creator

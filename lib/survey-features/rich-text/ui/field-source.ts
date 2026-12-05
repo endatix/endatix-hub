@@ -62,19 +62,47 @@ export function editableHtml(value: string) {
   return breakBetweenWords(collapseSourceNewlines(html));
 }
 
-type ImageTag = { start: number; end: number; src?: string };
+type Span = { start: number; end: number };
+type ImageTag = Span & { src?: string; link?: Span | "shared" };
+type OpenLink = Span & { images: ImageTag[]; elements: number; text: boolean };
 
-/** Every `<img>` in the source, with its exact span, in document order. */
+function closeLink(link: OpenLink | undefined, end: number) {
+  if (!link) return;
+  const alone = link.images.length === 1 && link.elements === 1 && !link.text;
+  link.images.forEach(tag => { tag.link = alone ? { start: link.start, end } : "shared"; });
+}
+
+function scanHandlers(tags: ImageTag[], at: () => Span) {
+  const links: OpenLink[] = [];
+  return {
+    onopentag(name: string, attributes: Record<string, string>) {
+      if (name === "a") {
+        links.push({ ...at(), images: [], elements: 0, text: false });
+        return;
+      }
+      links.forEach(link => link.elements++);
+      if (name !== "img") return;
+      const tag: ImageTag = { ...at(), src: attributes.src };
+      tags.push(tag);
+      links.forEach(link => link.images.push(tag));
+    },
+    ontext(text: string) { if (text.trim()) links.forEach(link => { link.text = true; }); },
+    onclosetag(name: string) { if (name === "a") closeLink(links.pop(), at().end); },
+  };
+}
+
+/**
+ * Every `<img>` in the source, with its exact span, in document order. An image inside a link
+ * also knows the link's span when the link holds that image alone, or "shared" when it holds more.
+ */
 function imageTags(source: string) {
   const tags: ImageTag[] = [];
-  const parser = new Parser({
-    onopentag(name, attributes) {
-      if (name === "img") tags.push({ start: parser.startIndex, end: parser.endIndex + 1, src: attributes.src });
-    },
-  });
+  const parser: Parser = new Parser(scanHandlers(tags, () => ({ start: parser.startIndex, end: parser.endIndex + 1 })));
   parser.end(source);
   return tags;
 }
+
+const withoutLink = (marks: readonly Mark[]) => marks.filter(mark => mark.type.name !== "link");
 
 function changedImage(before: Node, after: Node) {
   const start = before.content.findDiffStart(after.content);
@@ -83,13 +111,25 @@ function changedImage(before: Node, after: Node) {
   const image = before.nodeAt(start);
   if (image?.type.name !== "image" || end?.a !== start + 1 || end.b !== start + 1) return;
   const replacement = after.nodeAt(start);
-  if (replacement?.type !== image.type || !Mark.sameSet(image.marks, replacement.marks)) return;
+  if (replacement?.type !== image.type || !Mark.sameSet(withoutLink(image.marks), withoutLink(replacement.marks))) return;
   let index = 0;
   before.nodesBetween(0, start, node => { if (node.type === image.type) index++; });
-  return { index, src: image.attrs.src };
+  return { index, src: image.attrs.src, relinked: !Mark.sameSet(image.marks, replacement.marks) };
 }
 
-function patchImage(source: string, html: string, change: NonNullable<ReturnType<typeof changedImage>>) {
+type ImageChange = NonNullable<ReturnType<typeof changedImage>>;
+
+// A link change replaces the link that holds the image alone; a link shared with text cannot be patched.
+function patchSpan(original: ImageTag, image: HTMLImageElement, relinked: boolean): { span: Span; html: string } | undefined {
+  if (!relinked) return { span: original, html: image.outerHTML };
+  if (original.link === "shared") return;
+  const parent = image.parentElement;
+  const linked = parent?.tagName === "A";
+  if (linked && parent.childNodes.length !== 1) return;
+  return { span: original.link ?? original, html: linked ? parent.outerHTML : image.outerHTML };
+}
+
+function patchImage(source: string, html: string, change: ImageChange) {
   const tags = imageTags(source);
   const original = tags[change.index];
   if (original?.src !== change.src) return;
@@ -97,7 +137,9 @@ function patchImage(source: string, html: string, change: NonNullable<ReturnType
   template.innerHTML = html;
   const images = template.content.querySelectorAll("img");
   if (images.length !== tags.length) return;
-  return source.slice(0, original.start) + htmlSanitizer.sanitize(images[change.index].outerHTML) + source.slice(original.end);
+  const patch = patchSpan(original, images[change.index], change.relinked);
+  if (!patch) return;
+  return source.slice(0, patch.span.start) + htmlSanitizer.sanitize(patch.html) + source.slice(patch.span.end);
 }
 
 /** Preserve exact source around a single image edit, including markup that

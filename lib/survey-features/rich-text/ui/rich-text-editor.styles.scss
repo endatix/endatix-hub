@@ -151,6 +151,23 @@
   }
 }
 .rich-text-surface [data-resize-wrapper] { max-width: 100%; }
+/*
+ * Position is stored on the <img> (image-settings-model.ts), which is what
+ * respondents see. In the editor Tiptap wraps the image in an inline-flex
+ * resize container, so the container takes the same position here, from the
+ * `data-align` that field-editor.ts reads with the dialog's readAlign.
+ */
+.rich-text-surface [data-resize-container]:has(img[style*="display: block"]) { display: flex !important; }
+.rich-text-surface [data-resize-container][data-align=center] {
+  display: flex !important;
+  justify-content: center;
+  margin-block: .5em;
+  /* A frame that carries the image's cap (field-editor.ts) is narrower than the line. */
+  margin-inline: auto;
+}
+.rich-text-surface [data-resize-container][data-align=left] { float: left; margin: 0 .75em .5em 0; }
+.rich-text-surface [data-resize-container][data-align=right] { float: right; margin: 0 0 .5em .75em; }
+.rich-text-surface [data-resize-container] img[style*="float"] { float: none !important; margin: 0 !important; }
 .rich-text-surface [data-resize-handle] {
   width: .625rem;
   height: .625rem;
