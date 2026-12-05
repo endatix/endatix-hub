@@ -346,3 +346,52 @@ it("shows no drop cursor while a dropped file would be ignored", () => {
   // Assert
   expect(dataTransfer.dropEffect).toBe("none");
 });
+
+const table = "<table><tbody><tr><td>Opening hours</td></tr></tbody></table>";
+
+it("keeps markup the editor does not model when a link is added, and Undo restores the original", () => {
+  // Arrange
+  const stored = `${table}<p>Trail <img src="${source}" alt="Map"> legend</p>`;
+  const { editor, open, writes } = setup(stored);
+  open();
+
+  // Act
+  change("Link", "https://example.org/trails");
+  apply();
+
+  // Assert
+  expect(writes.at(-1)).toBe(stored.replace(`<img src="${source}" alt="Map">`,
+    `<a target="_blank" rel="noopener noreferrer" href="https://example.org/trails"><img src="${source}" alt="Map" /></a>`));
+  editor.commands.undo();
+  expect(writes.at(-1)).toBe(stored);
+});
+
+it("keeps markup the editor does not model when a link is removed", () => {
+  // Arrange
+  const stored = `${table}<p>Trail <a href="https://example.org/trails"><img src="${source}" alt="Map"></a> legend</p>`;
+  const { open, writes } = setup(stored);
+  open();
+
+  // Act
+  change("Link", "");
+  apply();
+
+  // Assert
+  expect(writes.at(-1)).toBe(`${table}<p>Trail <img src="${source}" alt="Map" /> legend</p>`);
+});
+
+it("lets Undo restore the original source when the changed link also holds text", () => {
+  // Arrange
+  const stored = `${table}<p><a href="https://example.org/a">Trail <img src="${source}" alt="Map"></a> legend</p>`;
+  const { editor, open, writes } = setup(stored);
+  open();
+
+  // Act
+  change("Link", "https://example.org/b");
+  apply();
+  editor.commands.undo();
+
+  // Assert
+  expect(writes.at(-2)).toContain('href="https://example.org/b"');
+  expect(writes.at(-1)).toBe(stored);
+});
