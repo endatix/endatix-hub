@@ -78,6 +78,7 @@ export function bindDataListsToCreator(
     _: unknown,
     options: SurveyInstanceCreatedEvent,
   ) => {
+    // Theme settings hold no data-list questions. The Themes preview ("theme-tab") is bound like Preview.
     if (options.area === THEME_SETTINGS_GRID_SURVEY_AREA) {
       return;
     }
