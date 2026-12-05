@@ -415,7 +415,7 @@ export default function SurveyComponent({
         availableLocales={surveyLocales}
         surveyModel={surveyModel}
       />
-      <RichTextImageDisplay><Survey model={surveyModel} /></RichTextImageDisplay>
+      <RichTextImageDisplay preloadFrom={surveyModel}><Survey model={surveyModel} /></RichTextImageDisplay>
     </div>
   );
 }

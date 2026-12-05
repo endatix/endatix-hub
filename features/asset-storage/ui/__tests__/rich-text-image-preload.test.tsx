@@ -1,0 +1,125 @@
+import { render, waitFor } from "@testing-library/react";
+import { Model } from "survey-core";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
+import { clientStorageConfig } from "../../__tests__/test-storage-config";
+import { AssetStorageClientProvider } from "../asset-storage.context";
+import { RichTextImageDisplay } from "../rich-text-image-display";
+
+const config = clientStorageConfig({ isPrivate: true });
+const stored = (name: string) =>
+  `https://${config.hostName}/content/f/1/${name}.png`;
+const signed = (url: string) => `${url}?signature=temporary`;
+const inline = "data:image/png;base64,iVBORw0KGgo=";
+const fetchRead = vi.fn();
+const loaded: string[] = [];
+
+class RecordingImage {
+  set src(value: string) {
+    loaded.push(value);
+  }
+}
+
+function choice(value: string, src: string) {
+  return { value, text: `<img src="${src}"><p>${value}</p>` };
+}
+
+function survey(pages: number) {
+  return new Model({
+    pages: Array.from({ length: pages }, (_, index) => ({
+      name: `page${index + 1}`,
+      elements: [
+        {
+          type: "checkbox",
+          name: `brands${index + 1}`,
+          choices: [
+            choice("a", stored(`page${index + 1}`)),
+            choice("b", inline),
+          ],
+        },
+      ],
+    })),
+  });
+}
+
+function renderPreloader(model: Model) {
+  return render(
+    <FormRuntimeProvider initialState={{ formId: "1" }}>
+      <AssetStorageClientProvider config={config}>
+        <RichTextImageDisplay preloadFrom={model}>{null}</RichTextImageDisplay>
+      </AssetStorageClientProvider>
+    </FormRuntimeProvider>,
+  );
+}
+
+const readRequests = () =>
+  fetchRead.mock.calls.map(([, init]) => JSON.parse(init.body));
+
+beforeEach(() => {
+  loaded.length = 0;
+  fetchRead.mockImplementation((_url: string, init: { body: string }) => {
+    const urls: string[] = JSON.parse(init.body).richTextImages;
+    return Promise.resolve(
+      Response.json({
+        resolved: Object.fromEntries(
+          urls.map((url) => [url, { url: signed(url) }]),
+        ),
+      }),
+    );
+  });
+  vi.stubGlobal("fetch", fetchRead);
+  vi.stubGlobal("Image", RecordingImage);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+it("signs the next page's stored rich-text images through the shared queue and loads them", async () => {
+  // Arrange
+  const model = survey(3);
+
+  // Act
+  renderPreloader(model);
+
+  // Assert
+  await waitFor(() => expect(loaded).toContain(signed(stored("page2"))));
+  expect(readRequests()).toEqual([
+    { formId: "1", richTextImages: [stored("page1"), stored("page2")] },
+  ]);
+  expect(loaded).not.toContain(stored("page3"));
+  expect(loaded).not.toContain(inline);
+});
+
+it("preloads the page after the new one when the respondent moves on", async () => {
+  // Arrange
+  const model = survey(3);
+  renderPreloader(model);
+  await waitFor(() => expect(loaded).toContain(signed(stored("page2"))));
+
+  // Act
+  model.nextPage();
+
+  // Assert
+  await waitFor(() => expect(loaded).toContain(signed(stored("page3"))));
+});
+
+it("loads a public storage image as it is", async () => {
+  // Arrange
+  const model = survey(2);
+
+  // Act
+  render(
+    <FormRuntimeProvider initialState={{ formId: "1" }}>
+      <AssetStorageClientProvider
+        config={clientStorageConfig({ isPrivate: false })}
+      >
+        <RichTextImageDisplay preloadFrom={model}>{null}</RichTextImageDisplay>
+      </AssetStorageClientProvider>
+    </FormRuntimeProvider>,
+  );
+
+  // Assert
+  await waitFor(() => expect(loaded).toContain(stored("page2")));
+  expect(fetchRead).not.toHaveBeenCalled();
+});

@@ -1,11 +1,28 @@
 "use client";
 
-import type { ImgHTMLAttributes } from "react";
+import type { CSSProperties, ImgHTMLAttributes } from "react";
 import { usePrivateStorageDisplayUrl } from "./use-resolved-private-storage-url";
 
 export type StoragePresignedImageProps = ImgHTMLAttributes<HTMLImageElement> & {
   src: string;
 };
+
+/** The pending placeholder keeps the image's width and height, so nothing moves when it arrives. */
+function pendingStyle({
+  width,
+  height,
+  style,
+}: StoragePresignedImageProps): CSSProperties {
+  return {
+    width,
+    height,
+    ...style,
+    display: "inline-block",
+    verticalAlign: "top",
+    minHeight: "1.5rem",
+    minWidth: "1.5rem",
+  };
+}
 
 /**
  * Renders storage images without ever assigning an unsigned blob URL to {@code src}.
@@ -24,12 +41,7 @@ export function StoragePresignedImage({
     return (
       <span
         className={className}
-        style={{
-          ...style,
-          display: "inline-block",
-          minHeight: "1.5rem",
-          minWidth: "1.5rem",
-        }}
+        style={pendingStyle({ src, style, ...rest })}
         aria-hidden
         data-storage-presign-pending="true"
       />
