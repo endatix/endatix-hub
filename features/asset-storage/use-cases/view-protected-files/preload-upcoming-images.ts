@@ -9,6 +9,7 @@ import type {
   SurveyModel,
 } from "survey-core";
 import { canonicalContentImage } from "../../utils";
+import { storedImageSrc } from "./held-back-images";
 import type { ReadImage } from "./project-rich-text-images";
 
 type TextQuestion = Question & {
@@ -47,9 +48,7 @@ function elementTexts(element: IElement): (LocalizableString | undefined)[] {
 function imageSources(html: string): string[] {
   const template = document.createElement("template");
   template.innerHTML = html;
-  return [...template.content.querySelectorAll("img")].map(
-    (image) => image.getAttribute("src") ?? "",
-  );
+  return [...template.content.querySelectorAll("img")].map((image) => storedImageSrc(image));
 }
 
 /**

@@ -1,5 +1,6 @@
 import { SurveyModel } from "survey-core";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
+import { applyRenderedImagePass } from "@/lib/survey-features/rich-text/rendered-image-pass";
 
 /**
  * Marker kept on the prototype so repeated imports/installs never stack wrappers.
@@ -65,7 +66,7 @@ export function installSurveyHtmlSanitizer(): void {
     reason?: string,
   ): string {
     const processed = originalProcessHtml.call(this, html, reason);
-    return sanitizeSurveyHtml(processed);
+    return applyRenderedImagePass(this, sanitizeSurveyHtml(processed));
   } as ProcessHtmlFn;
 
   prototype[INSTALLED_FLAG] = true;

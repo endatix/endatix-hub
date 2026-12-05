@@ -9,11 +9,14 @@ import { fileLabel, imageOption } from "./image-label";
 import { ImageUploadContext, StoreImageError, type StoreImage } from "./image-upload-context";
 import { imageDraft, inlineImage, type ImageTarget } from "./image-settings-target";
 import { IMAGE_TYPES } from "./pasted-image-content";
+import { recordNaturalSize, storeWithNaturalSize } from "./natural-size";
 
 interface EditorProps { target: ImageTarget; index: number; close(): void }
 
 async function replaceSource(image: HTMLImageElement, store: StoreImage, file: File) {
-  image.src = await store(file);
+  const [url, size] = await storeWithNaturalSize(store, file);
+  image.src = url;
+  recordNaturalSize(image, size);
   image.removeAttribute("srcset");
   const label = fileLabel(file.name);
   if (label) image.dataset.imageLabel = label;

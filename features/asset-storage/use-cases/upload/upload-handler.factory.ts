@@ -172,10 +172,12 @@ export function createContentUpload(config: ContentUploadConfig) {
   };
 }
 
-export async function uploadContentFiles(config: ContentUploadConfig, files: File[]) {
+/** Uploads content files, resized when configured; `onPrepared` receives the bytes about to be stored. */
+export async function uploadContentFiles(config: ContentUploadConfig, files: File[], onPrepared?: (prepared: PreparedUploadBytes[]) => void) {
   const { itemId, itemType, questionName, isResizeEnabled } = config;
   const resizeUrl = isResizeEnabled ? CONTENT_RESIZE_URL : undefined;
   const prepared = await Promise.all(files.map(file => prepareUploadBytes(file, resizeUrl)));
+  onPrepared?.(prepared);
   const grants = await fetchUploadUrls(CONTENT_UPLOAD_URLS, {
     itemId,
     itemType,

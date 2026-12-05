@@ -74,6 +74,20 @@ function bucketKey(
   ]);
 }
 
+/**
+ * The same reader before its first partial save named the submission. A rich-text image grant
+ * read then is one this reader may always ask for again (the image must appear in the active
+ * definition instead of the submission's), so it serves the reader after the save too, and the
+ * browser does not download the image a second time under a new signature. Never the other way.
+ */
+function readerBeforeSave(
+  type: StorageReadRequestType,
+  runtime: StorageReadRuntime | null,
+): StorageReadRuntime | null {
+  if (type !== "richTextImages" || !runtime?.submissionId) return null;
+  return { ...runtime, submissionId: undefined };
+}
+
 function grantKey(
   url: string,
   type: StorageReadRequestType,
@@ -109,13 +123,15 @@ export class PrivateReadUrlBatchQueue {
     return this.deps.getCache().get(grantKey(url, type, runtime));
   }
 
-  /** Drops a reader's cached grant, so the next request signs the URL again. */
+  /** Drops a reader's cached grant, and the one it reused from before its first save, so the next request signs the URL again. */
   evict(
     url: string,
     runtime: StorageReadRuntime | null,
     type: StorageReadRequestType = "urls",
   ): void {
+    const beforeSave = readerBeforeSave(type, runtime);
     this.deps.getCache().delete(grantKey(url, type, runtime));
+    if (beforeSave) this.deps.getCache().delete(grantKey(url, type, beforeSave));
   }
 
   async enqueue(
@@ -138,17 +154,41 @@ export class PrivateReadUrlBatchQueue {
     runtime: StorageReadRuntime | null,
     type: StorageReadRequestType,
   ): Promise<ReadUrlGrant | null> {
+    const beforeSave = readerBeforeSave(type, runtime);
+    const earlier = beforeSave && this.liveGrant(url, beforeSave, type);
+    if (earlier) {
+      return earlier.then((grant) => grant ?? this.readOne(url, runtime, type));
+    }
+    return this.readOne(url, runtime, type);
+  }
+
+  /** A grant for the reader that is cached or still being read, if there is one. */
+  private liveGrant(
+    url: string,
+    runtime: StorageReadRuntime | null,
+    type: StorageReadRequestType,
+  ): Promise<ReadUrlGrant | null> | undefined {
     const cached = this.getCached(url, runtime, type);
     if (cached !== undefined) {
       return Promise.resolve({ url: cached });
     }
+    return this.buckets.get(bucketKey(type, runtime))?.promiseByUrl.get(url);
+  }
 
+  private readOne(
+    url: string,
+    runtime: StorageReadRuntime | null,
+    type: StorageReadRequestType,
+  ): Promise<ReadUrlGrant | null> {
+    return this.liveGrant(url, runtime, type) ?? this.enqueueRead(url, runtime, type);
+  }
+
+  private enqueueRead(
+    url: string,
+    runtime: StorageReadRuntime | null,
+    type: StorageReadRequestType,
+  ): Promise<ReadUrlGrant | null> {
     const bucket = this.bucketFor(type, runtime);
-    const existing = bucket.promiseByUrl.get(url);
-    if (existing !== undefined) {
-      return existing;
-    }
-
     const promise = new Promise<ReadUrlGrant | null>((resolve) => {
       bucket.resolversByUrl.set(url, resolve);
     });

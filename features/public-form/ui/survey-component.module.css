@@ -57,3 +57,30 @@
   flex: 1;
   min-height: 0;
 }
+
+/* A rich-text image whose box is reserved until it loads (reserved-image-box.ts): its recorded
+   proportions, its natural width when the author set no size, and a muted skeleton. */
+.layoutFullHeight :global(img.rich-text-image-pending),
+.embedShell :global(img.rich-text-image-pending) {
+  aspect-ratio: var(--rich-text-image-ratio);
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 4px;
+}
+
+.layoutFullHeight :global(img.rich-text-image-pending[style*="--rich-text-image-width"]),
+.embedShell :global(img.rich-text-image-pending[style*="--rich-text-image-width"]) {
+  width: var(--rich-text-image-width);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .layoutFullHeight :global(img.rich-text-image-pending),
+  .embedShell :global(img.rich-text-image-pending) {
+    animation: rich-text-image-pulse 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes rich-text-image-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}

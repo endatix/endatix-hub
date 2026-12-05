@@ -3,6 +3,7 @@ import MarkdownIt from "markdown-it";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 import { breakBetweenWords } from "./break-between-words";
 import { unwrapSingleParagraph } from "./rich-text-utils";
+import { applyRenderedImagePass } from "./rendered-image-pass";
 
 const markdownIt = new MarkdownIt({
   html: true,
@@ -18,7 +19,7 @@ export function registerMarkdownRenderer(surveyModel: SurveyModel): () => void {
     const sanitized = htmlSanitizer.sanitize(rawHtml, htmlSanitizer.presets.rendered);
     const unwrapped = unwrapSingleParagraph(breakBetweenWords(sanitized));
 
-    options.html = unwrapped;
+    options.html = applyRenderedImagePass(surveyModel, unwrapped);
   };
 
   surveyModel.onTextMarkdown.add(handler);

@@ -3,6 +3,7 @@ import Image from "@tiptap/extension-image";
 import { BackgroundColor, Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
+import { NATURAL_SIZE_ATTRIBUTE } from "../reserved-image-box";
 import { readAlign } from "./image-settings-model";
 
 function cssLength(value: unknown) {
@@ -86,6 +87,7 @@ const fieldImage = Image.extend({
       class: { default: null },
       role: { default: null },
       "data-image-label": { default: null },
+      [NATURAL_SIZE_ATTRIBUTE]: { default: null },
     };
   },
   addNodeView() {

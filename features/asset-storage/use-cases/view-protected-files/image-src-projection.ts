@@ -2,12 +2,14 @@
 interface Projection {
   readonly owner: ImageSrcProjector;
   readonly source: string;
-  /** The src written in place of the source: a signed URL, or "" while the src is held back. */
+  /** The src written in place of the source: a signed URL, or "" or a placeholder while the source is held back. */
   display?: string;
+  /** The display is a stand-in for a source not shown yet, never to be swapped back for the source. */
+  heldBack?: boolean;
 }
 
 /** A projection a projector started, as its owner sees it. */
-export type ImageProjection = Readonly<Pick<Projection, "source" | "display">>;
+export type ImageProjection = Readonly<Pick<Projection, "source" | "display" | "heldBack">>;
 
 const projections = new WeakMap<HTMLImageElement, Projection>();
 
@@ -40,9 +42,11 @@ export class ImageSrcProjector {
     return this.own(image);
   }
 
-  /** The projection is still this image's, and the image still shows its source. */
+  /** The projection is still this image's, and the image still shows its source, or what holds it back. */
   isPending(image: HTMLImageElement, projection: ImageProjection): boolean {
-    return projections.get(image) === projection && srcOf(image) === projection.source;
+    const own = projections.get(image);
+    if (own !== projection) return false;
+    return srcOf(image) === projection.source || Boolean(own.heldBack && showsDisplay(image, own));
   }
 
   /** Writes the display URL as the src. Returns whether the src changed. */
@@ -50,15 +54,19 @@ export class ImageSrcProjector {
     return this.write(image, display);
   }
 
-  /** Removes the src until a display URL is known, so the browser never loads the source unsigned. */
-  holdBack(image: HTMLImageElement): boolean {
-    return this.write(image, "");
+  /**
+   * Removes the src, or writes `placeholder` (a `data:` stand-in), until a display URL is known,
+   * so the browser never loads the source unsigned.
+   */
+  holdBack(image: HTMLImageElement, placeholder = ""): boolean {
+    return this.write(image, placeholder, true);
   }
 
-  private write(image: HTMLImageElement, display: string) {
+  private write(image: HTMLImageElement, display: string, heldBack = false) {
     const projection = this.own(image);
     if (!projection) return false;
     projection.display = display;
+    projection.heldBack = heldBack;
     const changed = display ? srcOf(image) !== display : image.hasAttribute("src");
     if (!changed) return false;
     if (display) image.setAttribute("src", display);
@@ -70,7 +78,7 @@ export class ImageSrcProjector {
   release(image: HTMLImageElement): void {
     const projection = this.own(image);
     if (!projection) return;
-    if (projection.display && showsDisplay(image, projection)) image.setAttribute("src", projection.source);
+    if (projection.display && !projection.heldBack && showsDisplay(image, projection)) image.setAttribute("src", projection.source);
     projections.delete(image);
   }
 

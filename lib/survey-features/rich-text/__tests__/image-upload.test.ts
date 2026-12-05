@@ -199,7 +199,7 @@ describe("Rich text image input", () => {
     await vi.waitFor(() => expect(editor.getText()).toContain("BeforeAfter"));
     await vi.waitFor(() => expect(editor.view.dom.querySelectorAll("img[src]")).toHaveLength(1));
     expect(store).toHaveBeenCalledTimes(1);
-    expect(store).toHaveBeenCalledWith(image);
+    expect(store).toHaveBeenCalledWith(image, expect.objectContaining({ storedBytes: expect.any(Function) }));
     stop();
   });
 
@@ -223,7 +223,7 @@ describe("Rich text image input", () => {
     expect(editor.getHTML()).toContain(
       `<strong>Before</strong><img src="${canonical}" width="60">After`,
     );
-    expect(store).toHaveBeenCalledWith(image);
+    expect(store).toHaveBeenCalledWith(image, expect.objectContaining({ storedBytes: expect.any(Function) }));
     stop();
   });
 
