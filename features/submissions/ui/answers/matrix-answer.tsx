@@ -9,7 +9,9 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
+import type { ChoiceLabelSource } from "@/lib/questions/choice-label-text";
 import { ItemValue, QuestionMatrixModel } from "survey-core";
+import { ChoiceLabel } from "./choice-label";
 import { ValueTooltip } from "./value-tooltip";
 
 interface MatrixAnswerProps {
@@ -19,8 +21,8 @@ interface MatrixAnswerProps {
 
 interface IMatrixAnswer {
   rowKey: string;
-  question: string;
-  answer: string;
+  row: ChoiceLabelSource;
+  column: ChoiceLabelSource;
 }
 
 const MatrixAnswer = ({ question, className }: MatrixAnswerProps) => {
@@ -34,19 +36,18 @@ const MatrixAnswer = ({ question, className }: MatrixAnswerProps) => {
       if (!question?.value || !question?.columns) {
         return;
       }
-      const rowText = row.hasText
-        ? htmlSanitizer.toPlainText(row.text)
-        : `Row ${index + 1}`;
       const answer = question.value[row.value];
-      const columnText =
-        question.columns.find((c: ItemValue) => c.value === answer)?.text ?? "";
-      const answerText = htmlSanitizer.toPlainText(columnText);
+      const column = question.columns.find(
+        (c: ItemValue) => c.value === answer,
+      );
 
-      if (answerText) {
+      if (column) {
         answers.push({
           rowKey: String(row.value),
-          question: rowText,
-          answer: answerText,
+          row: row.hasText
+            ? row
+            : { text: `Row ${index + 1}`, value: row.value },
+          column,
         });
       }
     });
@@ -83,12 +84,12 @@ const MatrixAnswer = ({ question, className }: MatrixAnswerProps) => {
           {matrixAnswers.map((answer) => (
             <TableRow key={answer.rowKey}>
               <TableCell className="font-medium break-words whitespace-normal">
-                {answer.question}
+                <ChoiceLabel item={answer.row} survey={question.survey} />
               </TableCell>
               <TableCell className="break-words whitespace-normal">
                 <div className="flex items-start gap-2">
-                  {answer.answer}
-                  <ValueTooltip value={answer.answer} />
+                  <ChoiceLabel item={answer.column} survey={question.survey} />
+                  <ValueTooltip value={String(answer.column.value)} />
                 </div>
               </TableCell>
             </TableRow>

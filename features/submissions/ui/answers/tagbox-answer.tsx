@@ -1,10 +1,10 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 import { Minus } from "lucide-react";
 import React, { useEffect, useState } from "react";
+import { ISurvey, QuestionTagboxModel } from "survey-core";
+import { ChoiceLabel } from "./choice-label";
 import { ValueTooltip } from "./value-tooltip";
-import { QuestionTagboxModel } from "survey-core";
 
 interface TagBoxAnswerProps extends React.HtmlHTMLAttributes<HTMLDivElement> {
   question: QuestionTagboxModel;
@@ -15,7 +15,9 @@ interface TagDisplayItem {
   text: string;
 }
 
-function resolveTagDisplayItems(question: QuestionTagboxModel): TagDisplayItem[] {
+function resolveTagDisplayItems(
+  question: QuestionTagboxModel,
+): TagDisplayItem[] {
   if (!Array.isArray(question?.value) || question.value.length === 0) {
     return [];
   }
@@ -23,17 +25,10 @@ function resolveTagDisplayItems(question: QuestionTagboxModel): TagDisplayItem[]
   const selectedValues = question.value as Array<string | number>;
 
   return selectedValues.map((value) => {
-    const selectedItem = question.selectedItems.find((item) => item?.value === value);
-    let text = value.toString();
-
-    if (selectedItem?.text) {
-      text = htmlSanitizer.toPlainText(selectedItem.text);
-    }
-
-    return {
-      value,
-      text,
-    };
+    const selectedItem = question.selectedItems.find(
+      (item) => item?.value === value,
+    );
+    return { value, text: selectedItem?.text ?? value.toString() };
   });
 }
 
@@ -46,7 +41,6 @@ const TagBoxAnswer = ({ question, className }: TagBoxAnswerProps) => {
     const syncDisplayItems = () => {
       setDisplayItems(resolveTagDisplayItems(question));
     };
-
     question.onItemValuePropertyChanged.add(syncDisplayItems);
 
     return () => {
@@ -64,19 +58,26 @@ const TagBoxAnswer = ({ question, className }: TagBoxAnswerProps) => {
         <TagItem
           key={String(item.value)}
           item={item}
+          survey={question.survey}
         />
       ))}
     </div>
   );
 };
 
-const TagItem = ({ item }: { item: TagDisplayItem }) => {
+const TagItem = ({
+  item,
+  survey,
+}: {
+  item: TagDisplayItem;
+  survey: ISurvey | null;
+}) => {
   return (
     <Badge
       variant="outline"
       className="flex flex-row items-center gap-2 text-sm font-medium"
     >
-      {item.text}
+      <ChoiceLabel item={item} survey={survey} />
       <ValueTooltip value={item.value} />
     </Badge>
   );

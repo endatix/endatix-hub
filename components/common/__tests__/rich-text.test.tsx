@@ -36,4 +36,36 @@ describe("RichText", () => {
 
     expect(container.firstElementChild?.tagName).toBe("SPAN");
   });
+
+  it("marks its output as a rich-text display surface", () => {
+    const { container } = render(<RichText html="<b>ACME</b>" />);
+
+    expect(container.querySelector("[data-rich-text] b")?.textContent).toBe(
+      "ACME",
+    );
+  });
+
+  it("shows the fallback text when the sanitized HTML shows nothing", () => {
+    const { container } = render(
+      <RichText
+        html='<img src="http://example.com/a.png">'
+        fallback="Brand B"
+      />,
+    );
+
+    expect(container.textContent).toBe("Brand B");
+    expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("keeps an image-only label instead of its fallback", () => {
+    const { container } = render(
+      <RichText
+        html='<img src="data:image/png;base64,iVBORw0KGgo=">'
+        fallback="Brand B"
+      />,
+    );
+
+    expect(container.querySelector("img")).not.toBeNull();
+    expect(container.textContent).toBe("");
+  });
 });

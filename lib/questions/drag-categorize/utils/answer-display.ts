@@ -1,3 +1,4 @@
+import { choiceLabelText } from "@/lib/questions/choice-label-text";
 import type { DragCategorizePlacement } from "../types";
 import { getDisplayLabel } from "./item-labels";
 import { parsePlacement } from "./zone-helpers";
@@ -39,11 +40,11 @@ export interface AnswerZoneDisplay {
  * prints internal ids like "item1" for image-only items — which the runner
  * deliberately hides. Fall back to the value only when there is no image and
  * no label, because then it is the sole thing identifying the item and a blank
- * cell would be worse.
+ * cell would be worse. A rich label reads as its plain text (`choiceLabelText`).
  */
 function resolveItemText(item: ItemLike | undefined, value: string): string {
   const label = item ? getDisplayLabel(item) : "";
-  if (label) return label;
+  if (label) return choiceLabelText({ text: label, value });
   return item?.imageUrl ? "" : value;
 }
 
@@ -99,7 +100,7 @@ export function resolveAnswerZones(
       const zoneId = String(zone.value);
       return {
         value: zoneId,
-        title: zone.text || zoneId,
+        title: choiceLabelText({ text: zone.text ?? "", value: zoneId }),
         items: resolveItems(placement[zoneId] ?? [], choices),
       };
     }),

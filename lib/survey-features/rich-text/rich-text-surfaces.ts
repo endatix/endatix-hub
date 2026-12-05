@@ -1,5 +1,9 @@
-/** Where a survey shows authored rich text: string viewers, HTML questions, and the raw-HTML completed, completed-before and loading pages. */
+/** Marks Hub's own `RichText` output (Submission Details) as a rich-text display surface. */
+export const RICH_TEXT_DISPLAY_ATTRIBUTE = "data-rich-text";
+
+/** Where authored rich text shows: survey string viewers, HTML questions, the raw-HTML completed, completed-before and loading pages, and Hub's `RichText`. */
 export const RICH_TEXT_DISPLAY_SELECTOR = [
+  `[${RICH_TEXT_DISPLAY_ATTRIBUTE}]`,
   ".sv-string-viewer",
   ".sv-string-editor--html",
   ".sd-html",

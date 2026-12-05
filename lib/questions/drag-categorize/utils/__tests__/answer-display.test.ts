@@ -21,6 +21,31 @@ describe("resolveAnswerZones", () => {
     ]);
   });
 
+  it("shows rich item and zone labels as plain text, never as markup", () => {
+    // Act
+    const result = resolveAnswerZones({
+      value: { zone_a: ["item_1", "item_2"] },
+      zones: [{ value: "zone_a", text: "<p><b>Zone</b> &amp; A</p>" }],
+      choices: [
+        {
+          value: "item_1",
+          text: "<p><strong><em>Donde</em></strong> esta</p>",
+        },
+        {
+          value: "item_2",
+          text: '<img alt="Logo" src="data:image/png;base64,AAAA">',
+        },
+      ],
+    });
+
+    // Assert
+    expect(result[0].title).toBe("Zone & A");
+    expect(result[0].items.map((item) => item.text)).toEqual([
+      "Donde esta",
+      "Logo",
+    ]);
+  });
+
   it("leaves an image-only item uncaptioned instead of printing its id", () => {
     // Act — ItemValue.text falls back to the value, so a naive read prints
     // "item_1" here while the runner shows nothing
