@@ -264,6 +264,18 @@ it("keeps non-breaking spaces after a newline in source text", () => {
   expect(mountedEditor().getText()).toBe("one \u00a0\u00a0two");
 });
 
+it("opens words joined by non-breaking spaces so they wrap, without writing the field", () => {
+  // Arrange: the sample forms join every word with U+00A0; the line breaks inside a word without this.
+  const stored = "<p>existing\u00a0insurance&nbsp;policy</p><p>&nbsp;&nbsp;indented</p>";
+
+  // Act
+  const { writes } = renderField(stored);
+
+  // Assert
+  expect(mountedEditor().getText({ blockSeparator: "|" })).toBe("existing insurance policy|\u00a0\u00a0indented");
+  expect(writes).toEqual([]);
+});
+
 it("opens a long run of spaces without quadratic work", () => {
   // Arrange: 200,000 spaces take seconds when each one rescans the run, and milliseconds when not.
   const stored = `<p>a${" ".repeat(200_000)}b</p>`;

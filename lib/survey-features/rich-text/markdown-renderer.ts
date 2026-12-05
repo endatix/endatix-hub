@@ -1,7 +1,7 @@
 import { SurveyModel, TextMarkdownEvent } from "survey-core";
 import MarkdownIt from "markdown-it";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
-import { replaceNonBreakingSpaces, unwrapSingleParagraph } from "./rich-text-utils";
+import { breakBetweenWords, unwrapSingleParagraph } from "./rich-text-utils";
 
 const markdownIt = new MarkdownIt({
   html: true,
@@ -12,9 +12,7 @@ export function registerMarkdownRenderer(surveyModel: SurveyModel): () => void {
   const handler = (_sender: unknown, options: TextMarkdownEvent) => {
     if (!options?.text) return;
 
-    const rawHtml = markdownIt.renderInline(
-      replaceNonBreakingSpaces(options.text),
-    );
+    const rawHtml = markdownIt.renderInline(breakBetweenWords(options.text));
 
     const sanitized = htmlSanitizer.sanitize(rawHtml, htmlSanitizer.presets.rendered);
     const unwrapped = unwrapSingleParagraph(sanitized);

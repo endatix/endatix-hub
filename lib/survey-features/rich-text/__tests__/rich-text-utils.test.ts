@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  breakBetweenWords,
   normalizeWhitespace,
-  replaceNonBreakingSpaces,
   unwrapSingleParagraph,
 } from "../rich-text-utils";
 
@@ -129,18 +129,34 @@ describe("unwrapSingleParagraph", () => {
   });
 });
 
-describe("replaceNonBreakingSpaces", () => {
-  it("should replace U+00A0 and &nbsp; with plain spaces", () => {
-    const result = replaceNonBreakingSpaces("<p>a\u00A0b&nbsp;c&NBSP;d</p>");
+describe("breakBetweenWords", () => {
+  it("should replace a non-breaking space between two words", () => {
+    const result = breakBetweenWords("<p>a\u00A0b&nbsp;c&NBSP;d</p>");
     expect(result).toBe("<p>a b c d</p>");
   });
 
-  it("should keep leading and trailing spaces", () => {
-    const result = replaceNonBreakingSpaces("\u00A0a\u00A0");
-    expect(result).toBe(" a ");
+  it("should keep the width of a run between words and break after it", () => {
+    const result = breakBetweenWords("a\u00A0\u00A0b");
+    expect(result).toBe("a\u00A0 b");
+  });
+
+  it.each([
+    { name: "leading run", text: "\u00A0\u00A0Item" },
+    { name: "run after a tag", text: "<p>&nbsp;&nbsp;Item</p>" },
+    { name: "run before a tag", text: "<p>Item&nbsp;&nbsp;</p>" },
+    { name: "trailing space", text: "Item\u00A0" },
+    { name: "next to a plain space", text: "one \u00A0two" },
+  ])("should keep non-breaking spaces that are not between words: $name", ({ text }) => {
+    expect(breakBetweenWords(text)).toBe(text.replaceAll("&nbsp;", "\u00A0"));
+  });
+
+  it("should handle a long run in linear time", () => {
+    const started = performance.now();
+    breakBetweenWords(`a${"\u00A0".repeat(200_000)}`);
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 
   it("should return empty string for a missing value", () => {
-    expect(replaceNonBreakingSpaces(undefined as unknown as string)).toBe("");
+    expect(breakBetweenWords(undefined as unknown as string)).toBe("");
   });
 });

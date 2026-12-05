@@ -4,7 +4,7 @@ import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { Transaction } from "@tiptap/pm/state";
 import { Parser } from "htmlparser2";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
-import { normalizeWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
+import { breakBetweenWords, normalizeWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
 
 const EMPTY_PARAGRAPH = "<p></p>";
 const STORED_BLANK_LINE = "<p><br /></p>";
@@ -40,14 +40,15 @@ function collapseNewlines(text: string) {
 
 /**
  * A newline in source text renders as a space, but the editor parses it as a hard break.
- * Turn each one, with the whitespace around it, into a single space. Code blocks keep theirs.
+ * Turn each one, with the whitespace around it, into a single space. Words joined by
+ * non-breaking spaces get a break opportunity, as where the survey renders them. Code blocks keep theirs.
  */
-function collapseSourceNewlines(html: string) {
+function editableText(html: string) {
   const template = document.createElement("template");
   template.innerHTML = html;
   const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    if (!text.parentElement?.closest("pre")) text.nodeValue = collapseNewlines(text.nodeValue ?? "");
+    if (!text.parentElement?.closest("pre")) text.nodeValue = breakBetweenWords(collapseNewlines(text.nodeValue ?? ""));
   }
   return template.innerHTML;
 }
@@ -55,7 +56,7 @@ function collapseSourceNewlines(html: string) {
 /** The editor's HTML for a stored value: a blank line is an empty paragraph, not one holding a line break. */
 export function editableHtml(value: string) {
   const html = htmlSanitizer.sanitize(value, htmlSanitizer.presets.editor).replaceAll(LONE_BREAK_PARAGRAPH, EMPTY_PARAGRAPH);
-  return collapseSourceNewlines(html);
+  return editableText(html);
 }
 
 type ImageTag = { start: number; end: number; src?: string };

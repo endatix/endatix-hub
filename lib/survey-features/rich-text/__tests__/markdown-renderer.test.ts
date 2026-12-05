@@ -132,7 +132,7 @@ describe("registerMarkdownRenderer", () => {
     expect(options.html).toContain("<code>");
   });
 
-  it("should replace non-breaking spaces so the text wraps between words", () => {
+  it("should replace non-breaking spaces between words so the text wraps there", () => {
     registerMarkdownRenderer(mockSurveyModel);
     const handler = mockSurveyModel._handler!;
     const options = { text: "existing\u00A0insurance&nbsp;policy", html: "" };
@@ -140,6 +140,16 @@ describe("registerMarkdownRenderer", () => {
     handler(null, options);
 
     expect(options.html).toBe("existing insurance policy");
+  });
+
+  it("should keep non-breaking spaces that indent the text", () => {
+    registerMarkdownRenderer(mockSurveyModel);
+    const handler = mockSurveyModel._handler!;
+    const options = { text: "&nbsp;&nbsp;&nbsp;&nbsp;Item", html: "" };
+
+    handler(null, options);
+
+    expect(options.html).toBe("\u00A0\u00A0\u00A0\u00A0Item");
   });
 
   it("should handle multi-paragraph content", () => {
