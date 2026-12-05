@@ -3,6 +3,7 @@ import Image from "@tiptap/extension-image";
 import { BackgroundColor, Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
+import { readAlign } from "./image-settings-model";
 
 function cssLength(value: unknown) {
   if (typeof value !== "string" || !value) return;
@@ -53,6 +54,27 @@ function paintLiveSize(root: HTMLElement, attrs: Record<string, unknown>) {
   }
 }
 
+// A cap with a percentage on the <img> (a choice image's `min(100%, 100px)`) cannot
+// size Tiptap's shrink-to-fit resize frame, so the frame spanned the line and its
+// outline and handle sat away from the image. In the editor only, the frame takes
+// the cap and the image fills the frame; the stored HTML keeps the cap on the <img>.
+function fitFrame(frame: HTMLElement) {
+  const image = frame.querySelector("img");
+  if (!image) return;
+  const cap = image.style.maxWidth;
+  const relative = cap.includes("%") && cap !== "100%";
+  frame.style.maxWidth = relative ? cap : "";
+  if (relative) image.style.maxWidth = "100%";
+}
+
+// The frame carries the image's position as the dialog reads it, so the editor places it as respondents see it.
+function paintImage(frame: HTMLElement, attrs: Record<string, unknown>) {
+  paintLiveSize(frame, attrs);
+  fitFrame(frame);
+  const image = frame.querySelector("img");
+  if (image) frame.dataset.align = readAlign(image);
+}
+
 const fieldImage = Image.extend({
   addAttributes() {
     return {
@@ -71,11 +93,11 @@ const fieldImage = Image.extend({
     if (!create) return null;
     return (props) => {
       const view = create(props);
-      if (view.dom instanceof HTMLElement) paintLiveSize(view.dom, props.node.attrs);
+      if (view.dom instanceof HTMLElement) paintImage(view.dom, props.node.attrs);
       const update = view.update?.bind(view);
       view.update = (node, decorations, innerDecorations) => {
         const ok = update?.(node, decorations, innerDecorations) ?? false;
-        if (ok && view.dom instanceof HTMLElement) paintLiveSize(view.dom, node.attrs);
+        if (ok && view.dom instanceof HTMLElement) paintImage(view.dom, node.attrs);
         return ok;
       };
       return view;

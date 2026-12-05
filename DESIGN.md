@@ -597,6 +597,26 @@ to `value` are `completed`; the `value` step itself is `active`. Reference:
   minus its padding, `--sjs2-radius-component-formbox-action`), sit at least as far from the edge
   as from the text, and the first toolbar icon lines up with the text's start. Reference:
   `lib/survey-features/rich-text/ui/rich-text-field.tsx`.
+- **In a Creator matrix the rich-text column gets the room.** In the choices, rows, columns and
+  rate-values grids, Text takes 50% and Value 20%: Text holds rich text, images and the
+  toolbar, while a value is a short code. In a cell the editor is as tall as the Value input.
+  Reference: `lib/survey-features/infrastructure/creator-property-grid.css`.
+- **Settings dialogs fit without scrolling** (1440×900, Advanced closed). The image dialog is the
+  reference (`lib/survey-features/rich-text/ui/image-settings-dialog.tsx`):
+  - **Objects as a strip, actions as icons.** The images are 48px thumbnail radios, followed by
+    a `+` add tile. Replace and Remove are icon buttons with names and tooltips, shown beside the
+    selected image only.
+  - **A drop zone only when there is nothing to edit.** When adding, it is a one-line "drop or
+    browse" row. Otherwise a drop anywhere on the dialog replaces the image, and an overlay
+    shows only while a file is dragged. A chosen file is one line (name, pixel size, file size)
+    with "Keep current", never a second, larger preview.
+  - **Presets fill a value; they are not a mode.** Width, Maximum width and Maximum height sit in
+    one row and always show what is stored. A presets menu on Width ("Medium · 320 px") fills
+    the input, and its button names the preset that matches.
+  - **One hint per group, not per field.** Short notes go beside the label ("Link · Opens in a
+    new tab"). A checkbox that qualifies a field sits on that field's label row. When its name
+    is jargon (Decorative image), an info tooltip says what it does, and the same text is the
+    checkbox's description for screen readers.
 - **Typed values use the control that produces their wire format**, so the API never refuses a
   value the form let through: a date is `type="date"` (`YYYY-MM-DD`), a date-time
   `datetime-local`, a number `type="number"`, a yes/no a `Select` (`Yes` / `No`), a choice from a

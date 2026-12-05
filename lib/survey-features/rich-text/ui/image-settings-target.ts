@@ -20,6 +20,8 @@ export function imageDraft(target: ImageTarget, index: number) {
   if (target.scope === "choice") {
     image.style.maxWidth = CHOICE_IMAGE_CAP;
     image.style.height = "auto";
+  } else {
+    image.dataset.link = "";
   }
   return image;
 }
