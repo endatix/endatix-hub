@@ -34,7 +34,7 @@ export function dimension(value: string) {
   return /^\d+(?:\.\d+)?$/.test(size) ? `${size}px` : size;
 }
 
-function readAlign(image: HTMLImageElement): Align {
+export function readAlign(image: HTMLImageElement): Align {
   const { float, display, marginLeft, marginInlineStart } = image.style;
   if (float === "left" || float === "right") return float;
   if (display === "block" && [marginLeft, marginInlineStart].includes("auto")) return "center";
@@ -109,7 +109,8 @@ export function applySettings(image: HTMLImageElement, draft: Settings) {
   return image;
 }
 
-const sizePattern = /^(?:[1-9]\d*(?:\.\d+)?)(?:px|%|em|rem|vw)?$/;
+// A positive number (a nonzero digit somewhere), with an optional unit.
+const sizePattern = /^(?=[\d.]*[1-9])\d+(?:\.\d+)?(?:px|%|em|rem|vw)?$/;
 
 function validSize(value: string, saved: string) {
   return value === saved || value === "" || sizePattern.test(value);
@@ -118,10 +119,20 @@ function validSize(value: string, saved: string) {
 function validLink(link: string | undefined, saved: string | undefined) {
   if (link === saved || !link?.trim()) return true;
   try {
-    return new URL(link.trim()).protocol === "https:";
+    return /^https:\/\//i.test(link.trim()) && new URL(link.trim()).protocol === "https:";
   } catch {
     return false;
   }
+}
+
+// An authored class the dialog did not write (`w-1/2`) is kept as long as the author leaves it alone.
+function validClass(cls: string, saved: string) {
+  return cls === saved || !cls || /^\s*-?[_a-zA-Z][\w-]*(?:\s+-?[_a-zA-Z][\w-]*)*\s*$/.test(cls);
+}
+
+// alt="" is what makes an image decorative, so leaving decorative needs words, or it reopens decorative.
+function leavesDecorativeBlank(draft: Settings, saved: Settings) {
+  return saved.decorative && !draft.decorative && !draft.alt?.trim();
 }
 
 /** The first problem with a draft, worded for the author, or "" when it can be applied. */
@@ -129,7 +140,8 @@ export function draftProblem(draft: Settings, saved: Settings) {
   const sizes = [[draft.width, saved.width], [draft.cap, saved.cap], [draft.maxHeight, saved.maxHeight]];
   if (!sizes.every(([value, was]) => validSize(value.trim(), was))) return "Enter a positive size, or leave the field blank.";
   if (!validLink(draft.link, saved.link)) return "Enter a link that starts with https://.";
-  if (draft.cls && !/^\s*-?[_a-zA-Z][\w-]*(?:\s+-?[_a-zA-Z][\w-]*)*\s*$/.test(draft.cls)) return "Enter CSS class names separated by spaces.";
+  if (!validClass(draft.cls, saved.cls)) return "Enter CSS class names separated by spaces.";
+  if (leavesDecorativeBlank(draft, saved)) return "Describe the image in the alt text, or keep it decorative.";
   return "";
 }
 

@@ -395,3 +395,68 @@ it("lets Undo restore the original source when the changed link also holds text"
   expect(writes.at(-2)).toContain('href="https://example.org/b"');
   expect(writes.at(-1)).toBe(stored);
 });
+
+it("asks for alt text before a decorative image stops being decorative", () => {
+  // Arrange
+  const { image, open } = setup(`<p><img src="${source}" alt=""></p>`);
+  open();
+
+  // Act & Assert
+  fireEvent.click(screen.getByRole("checkbox", { name: "Decorative image" }));
+  expect(screen.getByRole("alert").textContent).toMatch(/alt text|decorative/i);
+  expect(screen.getByRole("button", { name: "Apply" }).hasAttribute("disabled")).toBe(true);
+  change("Alt text", "Trail map");
+  apply();
+  expect(image().getAttribute("alt")).toBe("Trail map");
+});
+
+it.each(["0.5", "0.5rem", "12.5%"])("accepts the positive fractional size %s", size => {
+  // Arrange
+  const { open } = setup(`<p><img src="${source}" alt="Map"></p>`);
+  open();
+
+  // Act
+  change("Width", size);
+
+  // Assert
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each(["0", "0.0", "0rem", "-1"])("refuses the size %s", size => {
+  // Arrange
+  const { open } = setup(`<p><img src="${source}" alt="Map"></p>`);
+  open();
+
+  // Act
+  change("Width", size);
+
+  // Assert
+  expect(screen.getByRole("alert").textContent).toContain("positive size");
+});
+
+it("refuses an https link without the two slashes", () => {
+  // Arrange
+  const { open } = setup(`<p><img src="${source}" alt="Map"></p>`);
+  open();
+
+  // Act
+  change("Link", "https:example.org/trails");
+
+  // Assert
+  expect(screen.getByRole("alert").textContent).toContain("https://");
+});
+
+it("keeps an authored class the dialog would not accept when only the alt text changes", () => {
+  // Arrange
+  const { image, open } = setup(`<p><img src="${source}" alt="Map" class="w-1/2 md:w-full"></p>`);
+  open();
+
+  // Act & Assert
+  change("Alt text", "Trail map");
+  expect(screen.queryByRole("alert")).toBeNull();
+  apply();
+  expect(image().getAttribute("class")).toBe("w-1/2 md:w-full");
+  open();
+  change("CSS class", "w-1/3");
+  expect(screen.getByRole("alert").textContent).toContain("class names");
+});
