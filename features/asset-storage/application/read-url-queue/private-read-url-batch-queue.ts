@@ -236,8 +236,9 @@ export class PrivateReadUrlBatchQueue {
 
     this.isFlushing = true;
     try {
-      for (const key of [...this.buckets.keys()]) {
-        await this.flushBucket(key);
+      const bucketKeys = [...this.buckets.keys()];
+      for (const bucketKey of bucketKeys) {
+        await this.flushBucket(bucketKey);
       }
     } finally {
       this.isFlushing = false;
