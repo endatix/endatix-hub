@@ -26,6 +26,24 @@ function wrapperFor(isPrivate: boolean) {
   };
 }
 
+/** A read-urls answer whose grant for `blobUrl` lives 900 seconds from now. */
+function grant(tag: string) {
+  return {
+    resolved: {
+      [blobUrl]: {
+        url: `${blobUrl}?sig=${tag}`,
+        expiresOn: new Date(Date.now() + 900_000).toISOString(),
+        expiresInSeconds: 900,
+      },
+    },
+  };
+}
+
+const flush = () =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(READ_URL_FLUSH_DEBOUNCE_MS);
+  });
+
 function Probe({ seen, all }: { seen: string[]; all?: boolean }) {
   const { displayUrl } = usePrivateStorageDisplayUrl(blobUrl);
   if (all || displayUrl) seen.push(displayUrl);
@@ -106,24 +124,11 @@ describe("usePrivateStorageDisplayUrl refresh", () => {
   it("uses a live grant on remount and signs again once it is due for renewal", async () => {
     // Arrange
     const lifetimeSeconds = 900;
-    const grant = (tag: string) => ({
-      resolved: {
-        [blobUrl]: {
-          url: `${blobUrl}?sig=${tag}`,
-          expiresOn: new Date(Date.now() + lifetimeSeconds * 1_000).toISOString(),
-          expiresInSeconds: lifetimeSeconds,
-        },
-      },
-    });
     vi.mocked(fetchStorageReadUrls)
       .mockReset()
       .mockResolvedValueOnce(grant("first"))
       .mockResolvedValueOnce(grant("second"));
     const seen: string[] = [];
-    const flush = () =>
-      act(async () => {
-        await vi.advanceTimersByTimeAsync(READ_URL_FLUSH_DEBOUNCE_MS);
-      });
 
     // Act
     const { remount } = renderToggledProbe(seen);
@@ -141,20 +146,10 @@ describe("usePrivateStorageDisplayUrl refresh", () => {
 
   it("shows a live grant within the remount itself, before any queue round trip", async () => {
     // Arrange
-    vi.mocked(fetchStorageReadUrls).mockReset().mockResolvedValue({
-      resolved: {
-        [blobUrl]: {
-          url: `${blobUrl}?sig=live`,
-          expiresOn: new Date(Date.now() + 900_000).toISOString(),
-          expiresInSeconds: 900,
-        },
-      },
-    });
+    vi.mocked(fetchStorageReadUrls).mockReset().mockResolvedValue(grant("live"));
     const seen: string[] = [];
     const { remount } = renderToggledProbe(seen, { all: true });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(READ_URL_FLUSH_DEBOUNCE_MS);
-    });
+    await flush();
     seen.length = 0;
 
     // Act
@@ -163,5 +158,36 @@ describe("usePrivateStorageDisplayUrl refresh", () => {
     // Assert
     expect(seen.at(-1)).toBe(`${blobUrl}?sig=live`);
     expect(fetchStorageReadUrls).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the renewed grant in every reader of the URL when one of them refreshes", async () => {
+    // Arrange
+    vi.mocked(fetchStorageReadUrls)
+      .mockReset()
+      .mockResolvedValueOnce(grant("first"))
+      .mockResolvedValueOnce(grant("second"));
+    const shown: Record<string, string> = {};
+    let refreshA = () => {};
+    function Reader({ name }: { name: string }) {
+      const { displayUrl, refresh } = usePrivateStorageDisplayUrl(blobUrl);
+      shown[name] = displayUrl;
+      if (name === "a") refreshA = refresh;
+      return null;
+    }
+    render(
+      <AssetStorageClientProvider config={clientStorageConfig({ isPrivate: true })}>
+        <Reader name="a" />
+        <Reader name="b" />
+      </AssetStorageClientProvider>,
+    );
+    await flush();
+
+    // Act
+    act(() => refreshA());
+    await flush();
+
+    // Assert
+    expect(shown).toEqual({ a: `${blobUrl}?sig=second`, b: `${blobUrl}?sig=second` });
+    expect(fetchStorageReadUrls).toHaveBeenCalledTimes(2);
   });
 });

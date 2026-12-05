@@ -34,6 +34,11 @@ function isPrivateStorageObject(
   return Boolean(config?.isEnabled && config.isPrivate) && isCanonicalStorageObjectUrl(raw);
 }
 
+function showing(raw: string, displayUrl: string) {
+  return (shown: Resolution | null): Resolution =>
+    shown?.raw === raw && shown.displayUrl === displayUrl ? shown : { raw, displayUrl };
+}
+
 function resolveDisplayUrl(
   { raw, runtime }: { raw: string; runtime: StorageReadRuntime | null },
   storage: Pick<AssetStorageContextValue, "getCachedPrivateReadUrl" | "enqueuePrivateReadUrls">,
@@ -69,7 +74,8 @@ function useResign(
 }
 
 function useQueuedDisplayUrl(raw: string, active: boolean) {
-  const { getCachedPrivateReadUrl, enqueuePrivateReadUrls } = useAssetStorage();
+  const { getCachedPrivateReadUrl, enqueuePrivateReadUrls, readUrlCacheVersion } =
+    useAssetStorage();
   const getReadRuntime = useStorageReadRuntime();
   const { attempt, refresh } = useResign(raw, active, getReadRuntime);
   const [resolution, setResolution] = useState<Resolution | null>(null);
@@ -77,9 +83,10 @@ function useQueuedDisplayUrl(raw: string, active: boolean) {
   useLayoutEffect(() => {
     if (!active) return;
     const storage = { getCachedPrivateReadUrl, enqueuePrivateReadUrls };
-    const show = (displayUrl: string) => setResolution({ raw, displayUrl });
+    const show = (displayUrl: string) => setResolution(showing(raw, displayUrl));
     return resolveDisplayUrl({ raw, runtime: getReadRuntime() }, storage, show);
-  }, [active, raw, attempt, getCachedPrivateReadUrl, enqueuePrivateReadUrls, getReadRuntime]);
+    // readUrlCacheVersion: another reader's refresh or renewal of this grant reaches this one too.
+  }, [active, raw, attempt, readUrlCacheVersion, getCachedPrivateReadUrl, enqueuePrivateReadUrls, getReadRuntime]);
 
   const displayUrl = resolution?.raw === raw ? resolution.displayUrl : null;
   return { displayUrl, refresh };
