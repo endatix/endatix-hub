@@ -22,3 +22,30 @@ it("a refused retry after reload preserves interruption until a rebuild succeeds
   after.finishPrepare(after.startPrepare(key), null);
   expect(after.readPrepareFailure(key)).toBeNull();
 });
+
+it("a partial rebuild keeps its failed rows after reload", async () => {
+  // Arrange
+  const key = "export-prepare:43";
+  const before = await import("../prepare-recovery");
+  const failure = {
+    kind: Kind.Error as const,
+    errorType: ErrorType.Error,
+    message: "1 failed.",
+    step: "backfill" as const,
+    partial: true as const,
+    failed: 1,
+    failedSubmissionIds: ["11"],
+  };
+  before.finishPrepare(before.startPrepare(key), failure);
+
+  // Act
+  vi.resetModules();
+  const after = await import("../prepare-recovery");
+
+  // Assert
+  expect(after.readPrepareFailure(key)).toMatchObject({
+    partial: true,
+    failed: 1,
+    failedSubmissionIds: ["11"],
+  });
+});

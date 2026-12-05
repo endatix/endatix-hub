@@ -5,7 +5,7 @@ import { getClientStorageConfig } from "@/features/asset-storage/storage-runtime
 import {
   mapGateResultToResponse,
   parsePublicReadUrlsBody,
-  resolvePublicStorageGate,
+  resolvePublicReadGate,
 } from "@/features/form-access/server";
 import { resolvePublicReadUrls } from "@/features/asset-storage/use-cases/resolve-read-urls/resolve-read-urls";
 
@@ -14,27 +14,24 @@ export type {
   ReadUrlsResponse,
 } from "@/features/asset-storage/use-cases/resolve-read-urls/resolve-read-urls";
 
-/**
- * Batch-resolve storage object URLs to signed GET URLs for public form respondents.
- * Requires formId and form-access gate (body token or submission cookie).
- */
-export async function POST(request: Request): Promise<Response> {
-  let body: unknown;
+async function parseReadBatch(request: Request): Promise<ReturnType<typeof parsePublicReadUrlsBody>> {
   try {
-    body = await request.json();
+    const body = await request.json();
+    return parsePublicReadUrlsBody(body);
   } catch {
-    return apiResponses.badRequest({ detail: "Invalid JSON body" });
+    return Result.validationError("Invalid JSON body");
   }
+}
 
-  const parsed = parsePublicReadUrlsBody(
-    body as Parameters<typeof parsePublicReadUrlsBody>[0],
-  );
+/** Batch-resolve private storage reads for a public form respondent. */
+export async function POST(request: Request): Promise<Response> {
+  const parsed = await parseReadBatch(request);
   if (Result.isError(parsed)) {
     return apiResponses.badRequest({ detail: parsed.message });
   }
 
   const session = await auth();
-  const gateResult = await resolvePublicStorageGate(parsed.value.gate, session);
+  const gateResult = await resolvePublicReadGate(parsed.value, session);
   if (Result.isError(gateResult)) {
     return mapGateResultToResponse(gateResult)!;
   }
@@ -43,6 +40,7 @@ export async function POST(request: Request): Promise<Response> {
     gate: gateResult.value,
     hubAccessToken: session?.accessToken,
     urls: parsed.value.urls,
+    richTextImages: parsed.value.richTextImages,
     clientConfig: getClientStorageConfig(),
   });
 

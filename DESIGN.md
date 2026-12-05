@@ -587,6 +587,16 @@ to `value` are `completed`; the `value` step itself is `active`. Reference:
   and shows its URL.
 - **Inputs:** `surface_container_low` fill; on focus the ghost border goes from 15% to 100%
   `primary`. Labels `label-md` in `on_surface_variant`.
+- **Tools inside an input open on demand, from a toggle that never moves** (Google Chat's
+  composer is the reference). The toggle sits at the inline end of the first text line, keeps
+  one name and icon (`Formatting options`, `aria-expanded`), and shows its open state as a brand
+  tint, not by turning into a close `X`. Its panel opens above the text inside the same box and
+  slides in (reduced motion: none). Hover and the focus ring belong to the whole box, never to
+  the editable area inside it, so input and tools read as one control. At rest the toggle is a
+  muted icon; it tints on hover. Buttons inside a box use the box's action radius (box radius
+  minus its padding, `--sjs2-radius-component-formbox-action`), sit at least as far from the edge
+  as from the text, and the first toolbar icon lines up with the text's start. Reference:
+  `lib/survey-features/rich-text/ui/rich-text-field.tsx`.
 - **Typed values use the control that produces their wire format**, so the API never refuses a
   value the form let through: a date is `type="date"` (`YYYY-MM-DD`), a date-time
   `datetime-local`, a number `type="number"`, a yes/no a `Select` (`Yes` / `No`), a choice from a
@@ -1422,5 +1432,8 @@ SurveyJS surface.
   `var(--token, <literal>)` via `hubToken()`, and a test pins the literals to `:root`. When the
   palette changes, change both.
 - Hub CSS injected into Creator DOM names `--sjs2-*` tokens only, with no literal fallback.
+- Text in Hub CSS injected into Creator **inherits** `font-family`. The `--sjs2-typography-font-family-*`
+  tokens name `Open Sans`, which the Hub never loads; survey-core rescues itself with a literal
+  stack, so naming the token alone renders the browser serif.
   A mark on a canvas question follows §6 "Marking a question on the designer canvas".
 - Every Hub dialog is a shadcn `Dialog` / `AlertDialog`, never `settings.showDialog`.

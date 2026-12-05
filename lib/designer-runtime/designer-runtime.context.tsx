@@ -23,6 +23,9 @@ export type DesignerScope = {
  * The state of the designer runtime.
  */
 export interface DesignerRuntimeState extends DesignerScope {
+  definitionId?: string;
+  canConvertImages?: boolean;
+  canCreateListCopy?: boolean;
   formName?: string;
   folderId?: string | null;
   isPublic?: boolean;
@@ -35,8 +38,11 @@ export interface DesignerRuntimeState extends DesignerScope {
 /**
  * The context value of the designer runtime.
  */
-export interface DesignerRuntimeContextValue {
+export interface DesignerRuntimeContextValue
+  extends Pick<DesignerRuntimeState, "definitionId" | "templateId" | "canConvertImages" | "canCreateListCopy"> {
   stateRef: React.RefObject<DesignerRuntimeState>;
+  /** The same state as `stateRef`, for reads during render. */
+  state: DesignerRuntimeState;
   /** Bumped on each updateState call so consumers can react to ref changes. */
   revision: number;
   updateState: (partial: Partial<DesignerRuntimeState>) => void;
@@ -63,7 +69,8 @@ export function DesignerRuntimeProvider({
   children,
   initialState,
 }: Readonly<DesignerRuntimeProviderProps>) {
-  const stateRef = useRef<DesignerRuntimeState>({ ...initialState });
+  const [state, setState] = useState<DesignerRuntimeState>(() => ({ ...initialState }));
+  const stateRef = useRef<DesignerRuntimeState>(state);
   const [revision, setRevision] = useState(0);
 
   const updateState = useCallback((partial: Partial<DesignerRuntimeState>) => {
@@ -71,16 +78,15 @@ export function DesignerRuntimeProvider({
       ...stateRef.current,
       ...partial,
     };
+    setState(stateRef.current);
     setRevision((current) => current + 1);
   }, []);
 
+  // Read during render, so they come from props, not the ref.
+  const { definitionId, templateId, canConvertImages, canCreateListCopy } = initialState;
   const contextValue = useMemo(
-    () => ({
-      stateRef,
-      revision,
-      updateState,
-    }),
-    [revision, updateState],
+    () => ({ stateRef, state, revision, updateState, definitionId, templateId, canConvertImages, canCreateListCopy }),
+    [state, definitionId, templateId, canConvertImages, canCreateListCopy, revision, updateState],
   );
 
   return (

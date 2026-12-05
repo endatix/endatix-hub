@@ -1,24 +1,41 @@
 import { Result } from "@/lib/result";
 import {
+  assertAuthoredContentImage,
   assertHubObjectAccess,
   assertPublicObjectAccess,
   authorizeFormStorageAccess,
   formAccessForbidden,
+  loadAuthoredContentImages,
 } from "@/features/form-access/server";
 import type {
   HubStorageScope,
+  FormStorageAccess,
   FormStorageGateInput,
 } from "@/features/form-access/server";
 import { appendStorageReadQuery } from "@/features/asset-storage/infrastructure/append-storage-read-query";
 import { getActiveStorageProvider } from "@/features/asset-storage/storage-runtime";
 import type { IStorageProvider } from "@/features/asset-storage/infrastructure/core/storage-provider.interface";
 import {
+  canonicalContentImage,
   parseStorageObjectUrl,
   type ParsedStorageObjectUrl,
 } from "@/features/asset-storage/utils";
 import type { ClientStorageConfig } from "@endatix/storage-core";
 
-export type ReadUrlResolvedEntry = { url: string } | { error: string };
+/** A provider-signed read URL, when its grant expires (ISO 8601), and the lifetime it was signed with. */
+export type SignedReadUrlEntry = {
+  url: string;
+  expiresOn: string;
+  expiresInSeconds: number;
+};
+
+/** A public storage URL: unsigned, so it carries no grant to cache. */
+export type UnsignedReadUrlEntry = { url: string };
+
+export type ReadUrlResolvedEntry =
+  | SignedReadUrlEntry
+  | UnsignedReadUrlEntry
+  | { error: string };
 
 export interface ReadUrlsResponse {
   resolved: Record<string, ReadUrlResolvedEntry>;
@@ -32,6 +49,7 @@ interface ParsedReadUrl {
 
 type StorageObjectAccessAssert = (
   parsed: ParsedStorageObjectUrl,
+  originalUrl: string,
 ) => string | null;
 
 interface ResolvePresignedReadUrlsInput {
@@ -45,17 +63,24 @@ interface PrivateReadUrlParseResult {
   resolved: Record<string, ReadUrlResolvedEntry>;
 }
 
-/**
- * Public form read-urls: OSS gate, per-object path checks, then provider presign.
- */
-export async function resolvePublicReadUrls(input: {
+interface PublicReadBatch {
+  richTextImages?: true;
   gate: FormStorageGateInput;
   hubAccessToken?: string;
   urls: string[];
   clientConfig: ClientStorageConfig;
-}): Promise<Result<ReadUrlsResponse>> {
+}
+
+/**
+ * Public form read-urls: form-access gate, per-object path checks, then provider presign.
+ * A `richTextImages` batch also requires each image to appear in the definition the gate selected.
+ */
+export async function resolvePublicReadUrls(
+  input: PublicReadBatch,
+): Promise<Result<ReadUrlsResponse>> {
   const accessResult = await authorizeFormStorageAccess(input.gate, {
     hubAccessToken: input.hubAccessToken,
+    withDefinition: input.richTextImages,
   });
   if (Result.isError(accessResult)) {
     return accessResult;
@@ -66,17 +91,37 @@ export async function resolvePublicReadUrls(input: {
     return formAccessForbidden("File view is not permitted");
   }
 
+  return resolveAuthorizedReadBatch(input, access);
+}
+
+async function resolveAuthorizedReadBatch(
+  input: PublicReadBatch,
+  access: FormStorageAccess,
+) {
   const accessForPaths = {
     ...access,
     submissionId: access.submissionId ?? input.gate.submissionId,
   };
 
+  const assertImage = authoredImageCheck(input, access);
   return resolvePresignedReadUrls({
     urls: input.urls,
     clientConfig: input.clientConfig,
-    assertObject: (parsed) =>
-      assertPublicObjectAccess(parsed, accessForPaths, input.clientConfig),
+    assertObject: (parsed, url) =>
+      assertPublicObjectAccess(parsed, accessForPaths, input.clientConfig) ??
+      assertImage(url),
   });
+}
+
+/** A `richTextImages` batch also requires each image to appear in the definition the gate selected. */
+function authoredImageCheck(
+  input: PublicReadBatch,
+  access: FormStorageAccess,
+): (url: string) => string | null {
+  if (!input.richTextImages) return () => null;
+  const images = loadAuthoredContentImages(access);
+  return (url) =>
+    assertAuthoredContentImage(images, canonicalContentImage(url, input.clientConfig));
 }
 
 /**
@@ -166,7 +211,7 @@ function parsePrivateReadUrls(
       continue;
     }
 
-    const accessError = assertObject(located);
+    const accessError = assertObject(located, url);
     if (accessError !== null) {
       resolved[url] = { error: accessError };
       continue;
@@ -209,13 +254,13 @@ async function resolvePrivateReadUrl(
   item: ParsedReadUrl,
 ): Promise<ReadUrlResolvedEntry> {
   try {
-    const query = await provider.generateReadTokenQuery(
-      item.containerName,
-      item.blobName,
-    );
+    const { query, expiresOn, expiresInSeconds } =
+      await provider.generateReadTokenQuery(item.containerName, item.blobName);
 
     return {
       url: appendStorageReadQuery(item.originalUrl, query),
+      expiresOn: expiresOn.toISOString(),
+      expiresInSeconds,
     };
   } catch (error) {
     return {

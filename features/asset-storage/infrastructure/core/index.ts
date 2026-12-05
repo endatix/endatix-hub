@@ -8,6 +8,7 @@ export type {
   BulkReadUrlsOptions,
   FileOptions,
   FolderOptions,
+  ReadTokenQuery,
   StorageListBlobItem,
   UploadUrlDescriptor,
 } from "./storage-operation-types";

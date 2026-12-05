@@ -17,53 +17,52 @@ interface ExportDialogActionsProps {
   canExport: boolean;
   includingIncomplete: boolean;
   exportButtonRef: RefObject<HTMLButtonElement | null>;
+  /** The Prepare button, which the Full recompile confirmation focuses when it closes. */
+  prepareButtonRef?: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
   onCancel: () => void;
   onBackToExport: () => void;
   onPrepare: () => void;
 }
 
-function PrimaryActionButton({
+type PrimaryActionProps = Omit<
+  ExportDialogActionsProps,
+  "showBackToExport" | "onClose" | "onCancel" | "onBackToExport"
+>;
+
+/** A spinner beside the stage that is running. */
+function Running({ label }: Readonly<{ label: string }>) {
+  return (
+    <>
+      <Spinner className="mr-2 h-4 w-4" />
+      {label}
+    </>
+  );
+}
+
+function PrepareButton({
   phase,
   busy,
-  isExporting,
-  showPrepareCta,
   prepareLabel,
-  showExportSubmit,
-  canExport,
-  includingIncomplete,
-  exportButtonRef,
+  prepareButtonRef,
   onPrepare,
-}: Readonly<
-  Pick<
-    ExportDialogActionsProps,
-    | "phase"
-    | "busy"
-    | "isExporting"
-    | "showPrepareCta"
-    | "prepareLabel"
-    | "showExportSubmit"
-    | "canExport"
-    | "includingIncomplete"
-    | "exportButtonRef"
-    | "onPrepare"
-  >
->) {
-  if (showPrepareCta) {
-    const isPreparing = phase === "preparing";
-    return (
-      <Button type="button" onClick={onPrepare} disabled={busy}>
-        {isPreparing ? (
-          <>
-            <Spinner className="mr-2 h-4 w-4" />
-            Preparing…
-          </>
-        ) : (
-          prepareLabel
-        )}
-      </Button>
-    );
-  }
+}: Readonly<PrimaryActionProps>) {
+  return (
+    <Button
+      ref={prepareButtonRef}
+      type="button"
+      onClick={onPrepare}
+      disabled={busy}
+    >
+      {phase === "preparing" ? <Running label="Preparing…" /> : prepareLabel}
+    </Button>
+  );
+}
+
+function PrimaryActionButton(props: Readonly<PrimaryActionProps>) {
+  const { phase, busy, isExporting, showExportSubmit, canExport } = props;
+  const { includingIncomplete, exportButtonRef } = props;
+  if (props.showPrepareCta) return <PrepareButton {...props} />;
 
   if (!showExportSubmit) {
     return null;
@@ -81,34 +80,14 @@ function PrimaryActionButton({
       type="submit"
       disabled={busy || !canExport || phase === "checking"}
     >
-      {isSubmitting ? (
-        <>
-          <Spinner className="mr-2 h-4 w-4" />
-          {submitLabel}
-        </>
-      ) : (
-        "Export"
-      )}
+      {isSubmitting ? <Running label={submitLabel} /> : "Export"}
     </Button>
   );
 }
 
-export function ExportDialogActions({
-  phase,
-  busy,
-  isExporting,
-  showPrepareCta,
-  prepareLabel,
-  showExportSubmit,
-  showBackToExport,
-  canExport,
-  includingIncomplete,
-  exportButtonRef,
-  onClose,
-  onCancel,
-  onBackToExport,
-  onPrepare,
-}: Readonly<ExportDialogActionsProps>) {
+export function ExportDialogActions(props: Readonly<ExportDialogActionsProps>) {
+  const { phase, busy, showBackToExport, onClose, onCancel, onBackToExport } =
+    props;
   if (phase === "success") {
     return (
       <ResponsivePanelFooter className="gap-2 sm:gap-2">
@@ -140,18 +119,7 @@ export function ExportDialogActions({
           Cancel
         </Button>
       )}
-      <PrimaryActionButton
-        phase={phase}
-        busy={busy}
-        isExporting={isExporting}
-        showPrepareCta={showPrepareCta}
-        prepareLabel={prepareLabel}
-        showExportSubmit={showExportSubmit}
-        canExport={canExport}
-        includingIncomplete={includingIncomplete}
-        exportButtonRef={exportButtonRef}
-        onPrepare={onPrepare}
-      />
+      <PrimaryActionButton {...props} />
     </ResponsivePanelFooter>
   );
 }
