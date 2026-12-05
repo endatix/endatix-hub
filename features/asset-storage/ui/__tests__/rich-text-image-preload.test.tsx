@@ -170,24 +170,57 @@ it("shows a preloaded image with its grant, without a second read", async () => 
   expect(fetchRead).toHaveBeenCalledTimes(1);
 });
 
-it("signs the upcoming images again once the first partial save names the submission", async () => {
+it("loads each preloaded image once when the first partial save names the submission", async () => {
   // Arrange
   const model = survey(2);
-  renderPreloader(model);
+  const { rerender, getByRole } = renderPreloader(model);
   await waitFor(() => expect(loaded).toContain(signed(stored("page2"))));
   saveSubmission("9");
+  model.setValue("brands1", ["a"]);
 
   // Act
-  model.setValue("brands1", ["a"]);
+  model.nextPage();
+  rerender(
+    preloadTree(
+      model,
+      <span className="sv-string-viewer">
+        {createElement("img", { alt: "Brand", src: stored("page2") })}
+      </span>,
+    ),
+  );
 
   // Assert
   await waitFor(() =>
-    expect(readRequests()).toContainEqual({
-      formId: "1",
-      submissionId: "9",
-      richTextImages: [stored("page1"), stored("page2")],
-    }),
+    expect(getByRole("img").getAttribute("src")).toBe(signed(stored("page2"))),
   );
+  expect(readRequests()).toEqual([
+    { formId: "1", richTextImages: [stored("page1"), stored("page2")] },
+  ]);
+  expect(loaded.filter((url) => url === signed(stored("page2")))).toHaveLength(1);
+});
+
+it("preloads a next-page choice that an answer on this page shows", async () => {
+  // Arrange
+  const model = new Model({
+    pages: [
+      { elements: [{ type: "radiogroup", name: "diver", choices: ["yes", "no"] }] },
+      {
+        elements: [{
+          type: "checkbox",
+          name: "sites",
+          choices: [{ ...choice("reef", stored("reef")), visibleIf: "{diver} = 'yes'" }, choice("none", inline)],
+        }],
+      },
+    ],
+  });
+  renderPreloader(model);
+  await waitFor(() => expect(readRequests()).toHaveLength(0));
+
+  // Act
+  model.setValue("diver", "yes");
+
+  // Assert
+  await waitFor(() => expect(loaded).toContain(signed(stored("reef"))));
 });
 
 it("leaves piped text on the next page current after reading it early", async () => {

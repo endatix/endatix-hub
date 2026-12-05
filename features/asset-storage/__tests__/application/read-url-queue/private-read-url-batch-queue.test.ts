@@ -189,6 +189,88 @@ describe("PrivateReadUrlBatchQueue", () => {
     expect(fetchBatch.mock.calls[1][1]).toEqual(other);
   });
 
+  describe("a rich-text image read once the first partial save names the submission", () => {
+    const raw = "http://localhost:9000/content-vault/f/1/before-save.png";
+    const saved: StorageReadRuntime = { ...runtime, submissionId: "9" };
+
+    it("reuses the grant read before the save, with no second read", async () => {
+      // Arrange
+      answerWith("before");
+      await resolve(queue.enqueue([raw], runtime, "richTextImages"));
+      answerWith("after");
+
+      // Act
+      const result = await resolve(queue.enqueue([raw], saved, "richTextImages"));
+
+      // Assert
+      expect(result.get(raw)).toBe(`${raw}?sig=before`);
+      expect(fetchBatch).toHaveBeenCalledTimes(1);
+    });
+
+    it("waits for a read still in flight from before the save", async () => {
+      // Arrange
+      answerWith("before");
+      const before = queue.enqueue([raw], runtime, "richTextImages");
+
+      // Act
+      const after = queue.enqueue([raw], saved, "richTextImages");
+      const results = await resolve(Promise.all([before, after]));
+
+      // Assert
+      expect(results.map((result) => result.get(raw))).toEqual([
+        `${raw}?sig=before`,
+        `${raw}?sig=before`,
+      ]);
+      expect(fetchBatch).toHaveBeenCalledTimes(1);
+    });
+
+    it("reads with the submission when the read before the save was denied", async () => {
+      // Arrange
+      fetchBatch.mockResolvedValueOnce({ resolved: {} });
+      const before = queue.enqueue([raw], runtime, "richTextImages");
+      const after = queue.enqueue([raw], saved, "richTextImages");
+      await resolve(before);
+      answerWith("snapshot");
+
+      // Act
+      const result = await resolve(after);
+
+      // Assert
+      expect(result.get(raw)).toBe(`${raw}?sig=snapshot`);
+      expect(fetchBatch.mock.calls.map(([, reader]) => reader)).toEqual([runtime, saved]);
+    });
+
+    it.each<[string, StorageReadRuntime, "urls" | "richTextImages"]>([
+      ["a file read", saved, "urls"],
+      ["another token", { ...saved, token: "t", tokenType: "AccessToken" }, "richTextImages"],
+      ["another form", { ...saved, formId: "2" }, "richTextImages"],
+    ])("never reuses it for %s", async (_label, reader, type) => {
+      // Arrange
+      answerWith("before");
+      await resolve(queue.enqueue([raw], runtime, type));
+      answerWith("after");
+
+      // Act
+      const result = await resolve(queue.enqueue([raw], reader, type));
+
+      // Assert
+      expect(result.get(raw)).toBe(`${raw}?sig=after`);
+    });
+
+    it("never serves a grant read with the submission to a reader without one", async () => {
+      // Arrange
+      answerWith("saved");
+      await resolve(queue.enqueue([raw], saved, "richTextImages"));
+      answerWith("anonymous");
+
+      // Act
+      const result = await resolve(queue.enqueue([raw], runtime, "richTextImages"));
+
+      // Assert
+      expect(result.get(raw)).toBe(`${raw}?sig=anonymous`);
+    });
+  });
+
   it("signs a URL again after it is evicted for its runtime", async () => {
     // Arrange
     const raw = "http://localhost:9000/content-vault/f/1/evicted.png";

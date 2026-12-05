@@ -88,6 +88,7 @@ vi.mock("@/features/analytics/posthog/client", () => ({
 
 vi.mock("@/features/asset-storage/client", () => ({
   RichTextImageDisplay: ({ children }: React.PropsWithChildren) => children,
+  useRespondentImagePass: () => undefined,
   useStorageWithSurvey: mockUseStorageWithSurvey,
 }));
 

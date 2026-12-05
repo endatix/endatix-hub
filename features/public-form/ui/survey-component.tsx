@@ -2,7 +2,11 @@
 
 import { PublicStatusPage } from "@/components/public-status/public-status-page";
 import { useTrackEvent } from "@/features/analytics/posthog/client";
-import { RichTextImageDisplay, useStorageWithSurvey } from "@/features/asset-storage/client";
+import {
+  RichTextImageDisplay,
+  useRespondentImagePass,
+  useStorageWithSurvey,
+} from "@/features/asset-storage/client";
 import { useSurveyEmbedBehavior } from "@/features/embed-form";
 import { DEFAULT_FILL_BACKGROUND_COLOR } from "@/features/embed-form/height-mode";
 import { getEmbedMessagingContext } from "@/features/embed-form/ui/embed-messaging-context";
@@ -111,7 +115,8 @@ export default function SurveyComponent({
     useSubmissionQueue(formId, runtimeToken);
   const [isSubmitting, startSubmitting] = useTransition();
   const { theme: appliedTheme } = useSurveyTheme(theme, surveyModel);
-  useRichText(surveyModel);
+  const renderImage = useRespondentImagePass();
+  useRichText(surveyModel, { renderImage });
   useLoopAwareSummaryTable(surveyModel);
   const { trackException } = useTrackEvent();
   const submissionUpdateGuard = useRef<boolean>(false);

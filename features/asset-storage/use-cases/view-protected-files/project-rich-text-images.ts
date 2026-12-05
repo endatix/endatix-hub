@@ -4,7 +4,9 @@ import {
   RICH_TEXT_DISPLAY_SELECTOR,
   RICH_TEXT_EDITING_SELECTOR,
 } from "@/lib/survey-features/rich-text/rich-text-surfaces";
+import { releaseImageBox } from "@/lib/survey-features/rich-text/reserved-image-box";
 import { showEditorImage } from "./editor-image-preview";
+import { isHeldBack, restoreHeldAlt, storedImageSrc } from "./held-back-images";
 import {
   ImageSrcProjector,
   type ImageProjection,
@@ -41,17 +43,30 @@ class DisplaySources {
     if (!src) return;
     const projection = this.projector.claim(image, src);
     if (!projection) return;
+    if (isHeldBack(image)) this.projector.holdBack(image);
     const signed = await this.read(src);
     if (!this.isCurrent(image, projection)) return;
-    if (!signed) this.projector.release(image);
+    if (!signed) this.deny(image);
     else if (target.editable) showEditorImage(target.editor, src, signed);
-    else this.projector.show(image, signed);
+    else this.show(image, signed);
+  }
+
+  private show(image: HTMLImageElement, signed: string) {
+    this.projector.show(image, signed);
+    restoreHeldAlt(image);
+  }
+
+  /** A held-back image that may not be read stays without a source: it shows its alt text, in its own box. */
+  private deny(image: HTMLImageElement) {
+    this.projector.release(image);
+    restoreHeldAlt(image);
+    releaseImageBox(image);
   }
 
   /** An editable editor image keeps its stylesheet preview, so its source is never re-read while unchanged. */
   private sourceToProject(image: HTMLImageElement, editable: boolean): string | null {
     if (!this.active) return null;
-    const src = canonicalContentImage(image.getAttribute("src") ?? "", this.config);
+    const src = canonicalContentImage(storedImageSrc(image), this.config);
     const previous = this.projector.current(image);
     return src && !(previous?.source === src && (editable || !previous.display)) ? src : null;
   }

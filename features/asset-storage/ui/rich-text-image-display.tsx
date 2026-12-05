@@ -1,12 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { SurveyModel } from "survey-core";
+import {
+  bindReservedImages,
+  reserveImageBox,
+} from "@/lib/survey-features/rich-text/reserved-image-box";
+import type { RenderedImagePass } from "@/lib/survey-features/rich-text/rendered-image-pass";
 import type { StorageReadRuntime } from "../infrastructure/fetch-storage-read-urls";
 import {
   preloadImages,
   upcomingImageSources,
 } from "../use-cases/view-protected-files/preload-upcoming-images";
+import { holdBackStoredImage } from "../use-cases/view-protected-files/held-back-images";
 import {
   bindRichTextImages,
   type ReadImage,
@@ -52,8 +58,8 @@ function imageLoader() {
 /**
  * Preloads the rich-text images of the current and next page, so moving on shows them at their
  * final size instead of shifting the layout as each one arrives. It runs again on start (which
- * changes no page), on every page change and on every answer: grants are per runtime, and the
- * first partial save changes the runtime.
+ * changes no page), on every page change and on every answer: an answer can change the next
+ * page's choices (carried-forward or conditional choices). Each display URL loads once.
  */
 function usePreloadUpcomingImages(
   model: SurveyModel | undefined,
@@ -92,9 +98,27 @@ export function RichTextImageDisplay({
     if (!root.current || !config?.isPrivate || !config.isEnabled) return;
     return bindRichTextImages(root.current, config, read);
   }, [config, read]);
+  useEffect(() => (root.current ? bindReservedImages(root.current) : undefined), []);
   return (
     <div ref={root} style={{ display: "contents" }}>
       {children}
     </div>
+  );
+}
+
+/**
+ * The image pass for a respondent's survey (`useRichText`'s `renderImage`): each rich-text image
+ * reserves its box until it loads, and a stored private image is held back until it is signed,
+ * so the browser never requests it unsigned. Use it only where `RichTextImageDisplay` wraps the
+ * survey, which signs and shows the held-back images.
+ */
+export function useRespondentImagePass(): RenderedImagePass {
+  const { config } = useAssetStorage();
+  return useCallback(
+    (image: HTMLImageElement) => {
+      reserveImageBox(image);
+      if (config) holdBackStoredImage(image, config);
+    },
+    [config],
   );
 }

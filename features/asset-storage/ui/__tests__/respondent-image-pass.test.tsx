@@ -1,0 +1,129 @@
+import { render, waitFor } from "@testing-library/react";
+import { useEffect, useState } from "react";
+import { Model, type QuestionCheckboxModel } from "survey-core";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
+import { useRichText } from "@/lib/survey-features/rich-text";
+import { PENDING_IMAGE_CLASS } from "@/lib/survey-features/rich-text/reserved-image-box";
+import { clientStorageConfig } from "../../__tests__/test-storage-config";
+import { AssetStorageClientProvider } from "../asset-storage.context";
+import { RichTextImageDisplay, useRespondentImagePass } from "../rich-text-image-display";
+
+const config = clientStorageConfig({ isPrivate: true });
+const stored = `https://${config.hostName}/content/f/1/reef.png`;
+const signed = `${stored}?signature=temporary`;
+const external = "https://images.example.com/reef.png";
+const inline = "data:image/png;base64,iVBORw0KGgo=";
+const fetchRead = vi.fn();
+let requested: string[] = [];
+let recorder: MutationObserver;
+
+/** Every src an image under the document was given, in order, as the browser would request it. */
+function recordRequestedSources() {
+  requested = [];
+  recorder = new MutationObserver((changes) => {
+    for (const change of changes) {
+      const added = change.type === "childList" ? [...change.addedNodes] : [change.target];
+      for (const node of added) {
+        if (!(node instanceof Element)) continue;
+        const images = node instanceof HTMLImageElement ? [node] : [...node.querySelectorAll("img")];
+        images.forEach((image) => image.hasAttribute("src") && requested.push(image.getAttribute("src")!));
+      }
+    }
+  });
+  recorder.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+}
+
+function grantAll() {
+  fetchRead.mockImplementation((_url: string, init: { body: string }) => {
+    const urls: string[] = JSON.parse(init.body).richTextImages;
+    const expiresOn = new Date(Date.now() + 900_000).toISOString();
+    return Promise.resolve(Response.json({
+      resolved: Object.fromEntries(urls.map((url) => [url, { url: `${url}?signature=temporary`, expiresOn, expiresInSeconds: 900 }])),
+    }));
+  });
+}
+
+beforeEach(() => {
+  grantAll();
+  vi.stubGlobal("fetch", fetchRead);
+  recordRequestedSources();
+});
+
+afterEach(() => {
+  recorder.disconnect();
+  vi.unstubAllGlobals();
+});
+
+function ChoiceLabel({ model }: Readonly<{ model: Model }>) {
+  const renderImage = useRespondentImagePass();
+  useRichText(model, { renderImage });
+  const [html, setHtml] = useState("");
+  useEffect(() => {
+    setHtml((model.getQuestionByName("site") as QuestionCheckboxModel).choices[0].locText.renderedHtml);
+  }, [model]);
+  return <span className="sv-string-viewer" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+function renderLabel(image: string) {
+  const model = new Model({
+    elements: [{ type: "checkbox", name: "site", choices: [{ value: "reef", text: `${image}<p>Reef</p>` }] }],
+  });
+  return render(
+    <FormRuntimeProvider initialState={{ formId: "1" }}>
+      <AssetStorageClientProvider config={config}>
+        <RichTextImageDisplay>
+          <ChoiceLabel model={model} />
+        </RichTextImageDisplay>
+      </AssetStorageClientProvider>
+    </FormRuntimeProvider>,
+  );
+}
+
+it("requests a stored private image only at its signed URL, then gives it its alt text", async () => {
+  // Act
+  const { getByRole } = renderLabel(`<img src="${stored}" alt="Reef">`);
+
+  // Assert
+  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(signed));
+  expect([...new Set(requested)]).toEqual([signed]);
+  expect(getByRole("img").getAttribute("alt")).toBe("Reef");
+});
+
+it.each([["another host", external], ["inline data", inline]])("renders an image on %s as authored", async (_label, src) => {
+  // Act
+  const { container } = renderLabel(`<img src="${src}" alt="Reef">`);
+
+  // Assert
+  await waitFor(() => expect([...new Set(requested)]).toEqual([src]));
+  expect(container.querySelector("img")?.outerHTML).toBe(`<img src="${src}" alt="Reef">`);
+  expect(fetchRead).not.toHaveBeenCalled();
+});
+
+it("leaves a stored image that may not be read without a source, showing its alt text in its own box", async () => {
+  // Arrange
+  fetchRead.mockImplementation(() => Promise.resolve(Response.json({ resolved: {} })));
+
+  // Act
+  const { container } = renderLabel(`<img src="${stored}" alt="Reef" data-natural-size="400x330">`);
+
+  // Assert
+  await waitFor(() => expect(container.querySelector("img")?.getAttribute("alt")).toBe("Reef"));
+  expect(requested).toEqual([]);
+  expect(container.querySelector("img")?.classList.contains(PENDING_IMAGE_CLASS)).toBe(false);
+});
+
+it("reserves a recorded image's box until it loads", async () => {
+  // Arrange
+  const { container } = renderLabel(`<img src="${stored}" alt="Reef" data-natural-size="400x330">`);
+  const image = () => container.querySelector("img")!;
+  await waitFor(() => expect(image().getAttribute("src")).toBe(signed));
+  const reserved = image().classList.contains(PENDING_IMAGE_CLASS);
+
+  // Act
+  image().dispatchEvent(new Event("load"));
+
+  // Assert
+  expect(reserved).toBe(true);
+  expect(image().classList.contains(PENDING_IMAGE_CLASS)).toBe(false);
+});

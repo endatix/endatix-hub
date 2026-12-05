@@ -40,9 +40,11 @@ export class ImageSrcProjector {
     return this.own(image);
   }
 
-  /** The projection is still this image's, and the image still shows its source. */
+  /** The projection is still this image's, and the image still shows its source or holds it back. */
   isPending(image: HTMLImageElement, projection: ImageProjection): boolean {
-    return projections.get(image) === projection && srcOf(image) === projection.source;
+    if (projections.get(image) !== projection) return false;
+    const heldBack = projection.display === "" && !image.hasAttribute("src");
+    return heldBack || srcOf(image) === projection.source;
   }
 
   /** Writes the display URL as the src. Returns whether the src changed. */
