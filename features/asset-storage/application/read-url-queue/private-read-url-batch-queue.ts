@@ -148,19 +148,7 @@ export class PrivateReadUrlBatchQueue {
       return Promise.resolve({ url: cached });
     }
 
-    const key = bucketKey(type, runtime);
-    let bucket = this.buckets.get(key);
-    if (bucket === undefined) {
-      bucket = {
-        runtime,
-        type,
-        pending: new Set(),
-        resolversByUrl: new Map(),
-        promiseByUrl: new Map(),
-      };
-      this.buckets.set(key, bucket);
-    }
-
+    const bucket = this.bucketFor(type, runtime);
     const existing = bucket.promiseByUrl.get(url);
     if (existing !== undefined) {
       return existing;
@@ -175,6 +163,25 @@ export class PrivateReadUrlBatchQueue {
     this.scheduleFlush();
 
     return promise;
+  }
+
+  private bucketFor(
+    type: StorageReadRequestType,
+    runtime: StorageReadRuntime | null,
+  ): BucketState {
+    const key = bucketKey(type, runtime);
+    let bucket = this.buckets.get(key);
+    if (bucket === undefined) {
+      bucket = {
+        runtime,
+        type,
+        pending: new Set(),
+        resolversByUrl: new Map(),
+        promiseByUrl: new Map(),
+      };
+      this.buckets.set(key, bucket);
+    }
+    return bucket;
   }
 
   private scheduleFlush(): void {

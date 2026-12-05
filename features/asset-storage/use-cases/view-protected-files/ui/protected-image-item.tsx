@@ -1,4 +1,7 @@
-import { AssetStorageContext } from "@/features/asset-storage/ui/asset-storage.context";
+import {
+  AssetStorageContext,
+  type AssetStorageContextValue,
+} from "@/features/asset-storage/ui/asset-storage.context";
 import { enrichImagesInContainer } from "@/features/asset-storage/use-cases/view-protected-files/enrich-image-urls";
 import { isStorageHostUrl } from "@/features/asset-storage/utils";
 import * as React from "react";
@@ -266,6 +269,31 @@ type ProtectedImageItemValueAdornerProps = ImageItemValueAdornerProps & {
   getReadRuntime: () => StorageReadRuntime | null;
 };
 
+/**
+ * Shows each storage image under `root` through its live grant for `runtime`, and asks the queue
+ * for the ones with none. A new grant bumps readUrlCacheVersion, which shows them again.
+ */
+function showLiveGrants(
+  root: HTMLElement,
+  storage: AssetStorageContextValue,
+  runtime: StorageReadRuntime | null,
+): void {
+  const hostName = storage.config?.hostName;
+  const unsigned: string[] = [];
+  enrichImagesInContainer(
+    root,
+    (url) => {
+      const live = storage.getCachedPrivateReadUrl(url, runtime);
+      if (live === null && isStorageHostUrl(url, hostName)) unsigned.push(url);
+      return live ?? url;
+    },
+    hostName,
+  );
+  if (unsigned.length > 0) {
+    void storage.enqueuePrivateReadUrls(unsigned, runtime);
+  }
+}
+
 class ProtectedImageItemValueAdorner extends ImageItemValueAdornerComponent {
   declare context: React.ContextType<typeof AssetStorageContext>;
   declare props: ProtectedImageItemValueAdornerProps;
@@ -301,23 +329,7 @@ class ProtectedImageItemValueAdorner extends ImageItemValueAdornerComponent {
       const config = context.config;
 
       if (config?.isEnabled && config.isPrivate) {
-        const runtime = this.props.getReadRuntime();
-        const unsigned: string[] = [];
-        enrichImagesInContainer(
-          root,
-          (url) => {
-            const live = context.getCachedPrivateReadUrl(url, runtime);
-            if (live === null && isStorageHostUrl(url, config.hostName)) {
-              unsigned.push(url);
-            }
-            return live ?? url;
-          },
-          config.hostName,
-        );
-        // A new grant bumps readUrlCacheVersion, which shows these images again.
-        if (unsigned.length > 0) {
-          void context.enqueuePrivateReadUrls(unsigned, runtime);
-        }
+        showLiveGrants(root, context, this.props.getReadRuntime());
       }
     }, 0);
   }

@@ -2,7 +2,8 @@
 
 import { isCanonicalStorageObjectUrl } from "../utils";
 import { useCallback, useLayoutEffect, useState } from "react";
-import { useAssetStorage } from "./asset-storage.context";
+import type { StorageReadRuntime } from "../infrastructure/fetch-storage-read-urls";
+import { useAssetStorage, type AssetStorageContextValue } from "./asset-storage.context";
 import { useStorageReadRuntime } from "./use-storage-read-runtime";
 
 export type PrivateStorageDisplayUrlResult = {
@@ -34,40 +35,59 @@ function isPrivateStorageObject(
   return Boolean(config?.isEnabled && config.isPrivate) && isCanonicalStorageObjectUrl(raw);
 }
 
+/** Shows the live grant at once, or the queue's answer when it arrives; returns a cancel. */
+function resolveDisplayUrl(
+  { raw, runtime }: { raw: string; runtime: StorageReadRuntime | null },
+  storage: Pick<AssetStorageContextValue, "getCachedPrivateReadUrl" | "enqueuePrivateReadUrls">,
+  show: (displayUrl: string) => void,
+): (() => void) | undefined {
+  const live = storage.getCachedPrivateReadUrl(raw, runtime);
+  if (live !== null) {
+    show(live);
+    return undefined;
+  }
+  let cancelled = false;
+  void storage.enqueuePrivateReadUrls([raw], runtime).then((batch) => {
+    if (!cancelled) show(batch.get(raw) ?? "");
+  });
+  return () => {
+    cancelled = true;
+  };
+}
+
+/** Drops this runtime's grant for `raw` and counts an attempt, so the resolve runs again. */
+function useResign(
+  raw: string,
+  active: boolean,
+  getReadRuntime: () => StorageReadRuntime | null,
+) {
+  const { evictPrivateReadUrl } = useAssetStorage();
+  const [attempt, setAttempt] = useState(0);
+  const refresh = useCallback(() => {
+    if (!active) return;
+    evictPrivateReadUrl(raw, getReadRuntime());
+    setAttempt((current) => current + 1);
+  }, [active, evictPrivateReadUrl, raw, getReadRuntime]);
+  return { attempt, refresh };
+}
+
 /**
  * Resolves `raw` through the shared read queue while `active`. A live grant for this runtime is
  * shown before paint; otherwise the queue signs it. The last URL stays shown while `refresh`
  * signs it again.
  */
 function useQueuedDisplayUrl(raw: string, active: boolean) {
-  const { getCachedPrivateReadUrl, enqueuePrivateReadUrls, evictPrivateReadUrl } =
-    useAssetStorage();
+  const { getCachedPrivateReadUrl, enqueuePrivateReadUrls } = useAssetStorage();
   const getReadRuntime = useStorageReadRuntime();
-  const [attempt, setAttempt] = useState(0);
+  const { attempt, refresh } = useResign(raw, active, getReadRuntime);
   const [resolution, setResolution] = useState<Resolution | null>(null);
 
   useLayoutEffect(() => {
     if (!active) return;
-    const runtime = getReadRuntime();
-    const live = getCachedPrivateReadUrl(raw, runtime);
-    if (live !== null) {
-      setResolution({ raw, displayUrl: live });
-      return;
-    }
-    let cancelled = false;
-    void enqueuePrivateReadUrls([raw], runtime).then((batch) => {
-      if (!cancelled) setResolution({ raw, displayUrl: batch.get(raw) ?? "" });
-    });
-    return () => {
-      cancelled = true;
-    };
+    const storage = { getCachedPrivateReadUrl, enqueuePrivateReadUrls };
+    const show = (displayUrl: string) => setResolution({ raw, displayUrl });
+    return resolveDisplayUrl({ raw, runtime: getReadRuntime() }, storage, show);
   }, [active, raw, attempt, getCachedPrivateReadUrl, enqueuePrivateReadUrls, getReadRuntime]);
-
-  const refresh = useCallback(() => {
-    if (!active) return;
-    evictPrivateReadUrl(raw, getReadRuntime());
-    setAttempt((current) => current + 1);
-  }, [active, evictPrivateReadUrl, raw, getReadRuntime]);
 
   const displayUrl = resolution?.raw === raw ? resolution.displayUrl : null;
   return { displayUrl, refresh };

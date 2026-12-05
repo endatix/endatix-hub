@@ -126,22 +126,12 @@ describe("useStorageView", () => {
       vi.useFakeTimers();
       const blobUrl =
         "https://testaccount.blob.core.windows.net/content/logo.png";
-      const presigned = `${blobUrl}?sig=from-read-urls`;
-      vi.mocked(fetchStorageReadUrls).mockResolvedValue({
-        resolved: {
-          [blobUrl]: {
-            url: presigned,
-            expiresOn: new Date(Date.now() + 900_000).toISOString(),
-            expiresInSeconds: 900,
-          },
-        },
-      });
-
+      const expiresOn = new Date(Date.now() + 900_000).toISOString();
+      const grant = { url: `${blobUrl}?sig=1`, expiresOn, expiresInSeconds: 900 };
+      vi.mocked(fetchStorageReadUrls).mockResolvedValue({ resolved: { [blobUrl]: grant } });
       const { result } = renderHook(
         () => useStorageView({ getReadRuntime: mockGetReadRuntime }),
-        {
-          wrapper: createWrapper(mockStorageConfig),
-        },
+        { wrapper: createWrapper(mockStorageConfig) },
       );
 
       const firstModel = new SurveyModel({});
