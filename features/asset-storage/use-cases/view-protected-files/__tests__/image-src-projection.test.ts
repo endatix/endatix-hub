@@ -17,7 +17,6 @@ function storedImage(parent: HTMLElement = document.body) {
   return image;
 }
 
-/** Image settings thumbnails sit outside rich text, so either projector may reach one. */
 function thumbnail() {
   const image = storedImage();
   image.dataset.imageThumbnail = "";

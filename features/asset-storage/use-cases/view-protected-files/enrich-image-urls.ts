@@ -4,7 +4,6 @@ import { ImageSrcProjector, storedImageSource } from "./image-src-projection";
 
 type UrlResolverFn = (url: string) => string;
 
-/** Projects through the asset-storage context's cached read URLs. */
 const projector = new ImageSrcProjector();
 
 /** StoragePresignedImage refreshes its own src, and rich text has its own projector (project-rich-text-images). */
@@ -38,7 +37,8 @@ function enrichImageElement(
     return false;
   }
 
-  return projector.claim(img, source) !== null && projector.show(img, holdBack ? "" : resolved);
+  if (!projector.claim(img, source)) return false;
+  return holdBack ? projector.holdBack(img) : projector.show(img, resolved);
 }
 
 /** Shows every image under `container` through `resolveStorageUrl` (see {@link enrichImageElement}). */

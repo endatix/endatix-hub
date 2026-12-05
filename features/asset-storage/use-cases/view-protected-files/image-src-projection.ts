@@ -1,7 +1,4 @@
-/**
- * The one record of which survey images show a display URL in place of their stored source.
- * It stays off the DOM: Creator serializes innerHTML, so a marker attribute would reach stored markup.
- */
+/** Kept off the DOM: Creator serializes innerHTML, so a marker attribute would reach stored markup. */
 interface Projection {
   readonly owner: ImageSrcProjector;
   readonly source: string;
@@ -48,8 +45,17 @@ export class ImageSrcProjector {
     return projections.get(image) === projection && srcOf(image) === projection.source;
   }
 
-  /** Writes the display URL as the src ("" holds the src back). Returns whether the src changed. */
+  /** Writes the display URL as the src. Returns whether the src changed. */
   show(image: HTMLImageElement, display: string): boolean {
+    return this.write(image, display);
+  }
+
+  /** Removes the src until a display URL is known, so the browser never loads the source unsigned. */
+  holdBack(image: HTMLImageElement): boolean {
+    return this.write(image, "");
+  }
+
+  private write(image: HTMLImageElement, display: string) {
     const projection = this.own(image);
     if (!projection) return false;
     projection.display = display;
