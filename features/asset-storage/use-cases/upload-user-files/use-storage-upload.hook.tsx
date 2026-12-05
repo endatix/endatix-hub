@@ -14,6 +14,149 @@ function toClearedFileEntries(
   return files.map((file) => ({ content: file.content }));
 }
 
+type DeleteResult = { fileUrl: string; result: string; error?: string };
+
+type DeleteResponseBody = {
+  detail?: string;
+  error?: string;
+  title?: string;
+  results?: DeleteResult[];
+};
+
+interface ClearFilesTarget {
+  formId: string;
+  getSubmissionId?: () => string | undefined;
+  getReadRuntime: () => StorageReadRuntime | null;
+}
+
+function pickFilesToClear(
+  options: ClearFilesEvent,
+): Array<{ content: string }> {
+  return options.fileName
+    ? options.value.filter((file: File) => file.name === options.fileName)
+    : options.value;
+}
+
+function describeDeleteFailure(
+  response: Response,
+  body: DeleteResponseBody,
+): string {
+  return body.detail ?? body.error ?? body.title ?? `HTTP ${response.status}`;
+}
+
+function reportDeleteResults(
+  options: ClearFilesEvent,
+  results: DeleteResult[] | null | undefined,
+): void {
+  const all = results ?? [];
+  const succeeded = all.filter((result) => result.result === "success");
+  const failed = all.filter((result) => result.result !== "success");
+  failed.forEach((result) =>
+    console.error(`Failed to delete file ${result.fileUrl}:`, result.error),
+  );
+  if (succeeded.length > 0) {
+    const entries = succeeded.map((result) => ({ content: result.fileUrl }));
+    options.callback("success", entries);
+  }
+
+  if (failed.length > 0) {
+    const errors = failed.map((result) => result.error || "Unknown error");
+    options.callback("error", errors.join("; "));
+  }
+}
+
+function buildDeleteRequestBody(
+  fileUrls: string[],
+  runtime: StorageReadRuntime | null,
+  target: ClearFilesTarget,
+): string {
+  const submissionId = target.getSubmissionId?.();
+  return JSON.stringify({
+    ...buildPublicStorageGateBody(
+      { formId: target.formId, submissionId },
+      runtime,
+    ),
+    fileUrls,
+  });
+}
+
+async function sendDelete(
+  filesToDelete: Array<{ content: string }>,
+  runtime: StorageReadRuntime | null,
+  target: ClearFilesTarget,
+): Promise<{ response: Response; body: DeleteResponseBody }> {
+  const fileUrls = filesToDelete.map((file) => file.content);
+  console.debug(`Deleting ${fileUrls.length} files:`, fileUrls);
+
+  const policyName = runtime?.policyName ?? "public";
+  const response = await fetch(pickStorageDeleteEndpoint(policyName), {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: buildDeleteRequestBody(fileUrls, runtime, target),
+  });
+  return { response, body: (await response.json()) as DeleteResponseBody };
+}
+
+/**
+ * Hub submission edit detaches files in the model only, so Discard can restore
+ * the URLs; blobs are not deleted until a dedicated save/purge flow exists.
+ * Every other policy deletes the blobs through the storage delete endpoint.
+ */
+async function deleteStoredFiles(
+  options: ClearFilesEvent,
+  filesToDelete: Array<{ content: string }>,
+  target: ClearFilesTarget,
+): Promise<void> {
+  const runtime = target.getReadRuntime();
+  if (runtime?.policyName === "hub") {
+    options.callback("success", toClearedFileEntries(filesToDelete));
+    return;
+  }
+
+  const { response, body } = await sendDelete(filesToDelete, runtime, target);
+  if (!response.ok) {
+    console.error("Delete API error:", describeDeleteFailure(response, body));
+    return options.callback("error");
+  }
+
+  reportDeleteResults(options, body.results);
+}
+
+async function clearFiles(options: ClearFilesEvent, target: ClearFilesTarget) {
+  if (options.question?.storeDataAsText) {
+    return options.callback("success");
+  }
+
+  if (!options.value || options.value.length === 0) {
+    return options.callback("success");
+  }
+
+  const filesToDelete = pickFilesToClear(options);
+
+  if (filesToDelete.length === 0) {
+    console.error(`File with name ${options.fileName} is not found`);
+    return options.callback("error");
+  }
+
+  return deleteStoredFiles(options, filesToDelete, target);
+}
+
+/**
+ * Survey `onClearFiles` handler. Kept outside the hook: the React Compiler
+ * cannot compile conditionals inside a try/catch.
+ */
+async function clearSurveyFiles(
+  options: ClearFilesEvent,
+  target: ClearFilesTarget,
+) {
+  try {
+    return await clearFiles(options, target);
+  } catch (error) {
+    console.error("Error in deleteFiles:", error);
+    options.callback("error");
+  }
+}
+
 interface UseStorageUploadProps {
   formId: string;
   surveyModel: SurveyModel | null;
@@ -33,10 +176,7 @@ export function useStorageUpload({
   surveyModel,
   getReadRuntime,
 }: UseStorageUploadProps) {
-  const {
-    config: storageConfig,
-    enqueuePrivateReadUrls,
-  } = useAssetStorage();
+  const { config: storageConfig, enqueuePrivateReadUrls } = useAssetStorage();
 
   const onUploadFiles = useMemo(() => {
     return createUserUpload({
@@ -57,108 +197,8 @@ export function useStorageUpload({
   ]);
 
   const onClearFiles = useCallback(
-    async (_: SurveyModel, options: ClearFilesEvent) => {
-      try {
-        if (options.question?.storeDataAsText) {
-          return options.callback("success");
-        }
-
-        if (!options.value || options.value.length === 0) {
-          return options.callback("success");
-        }
-
-        const filesToDelete = options.fileName
-          ? options.value.filter((file: File) => file.name === options.fileName)
-          : options.value;
-
-        if (filesToDelete.length === 0) {
-          console.error(`File with name ${options.fileName} is not found`);
-          return options.callback("error");
-        }
-
-        const runtime = getReadRuntime();
-        const policyName = runtime?.policyName ?? "public";
-
-        // Hub submission edit: detach files in the model only so Discard can restore URLs.
-        // Blobs are not deleted until a dedicated save/purge flow exists.
-        if (policyName === "hub") {
-          options.callback("success", toClearedFileEntries(filesToDelete));
-          return;
-        }
-
-        const fileUrls = filesToDelete.map(
-          (file: { content: string }) => file.content,
-        );
-
-        console.debug(`Deleting ${fileUrls.length} files:`, fileUrls);
-
-        const currentSubmissionId = getSubmissionId?.();
-        const endpoint = pickStorageDeleteEndpoint(policyName);
-
-        const deleteResponse = await fetch(endpoint, {
-          method: "DELETE",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            ...buildPublicStorageGateBody(
-              { formId, submissionId: currentSubmissionId },
-              runtime,
-            ),
-            fileUrls,
-          }),
-        });
-
-        const responseData = (await deleteResponse.json()) as {
-          detail?: string;
-          error?: string;
-          title?: string;
-          results?: Array<{
-            fileUrl: string;
-            result: string;
-            error?: string;
-          }>;
-        };
-
-        if (!deleteResponse.ok) {
-          const apiMessage =
-            responseData.detail ??
-            responseData.error ??
-            responseData.title ??
-            `HTTP ${deleteResponse.status}`;
-          console.error("Delete API error:", apiMessage);
-          return options.callback("error");
-        }
-
-        const successfulDeletions: Array<{ content: string }> = [];
-        const failedDeletions: string[] = [];
-
-        responseData.results?.forEach(
-          (result: { fileUrl: string; result: string; error?: string }) => {
-            if (result.result === "success") {
-              successfulDeletions.push({ content: result.fileUrl });
-            } else {
-              console.error(
-                `Failed to delete file ${result.fileUrl}:`,
-                result.error,
-              );
-              failedDeletions.push(result.error || "Unknown error");
-            }
-          },
-        );
-
-        if (successfulDeletions.length > 0) {
-          options.callback("success", successfulDeletions);
-        }
-
-        if (failedDeletions.length > 0) {
-          options.callback("error", failedDeletions.join("; "));
-        }
-      } catch (error) {
-        console.error("Error in deleteFiles:", error);
-        options.callback("error");
-      }
-    },
+    (_: SurveyModel, options: ClearFilesEvent) =>
+      clearSurveyFiles(options, { formId, getSubmissionId, getReadRuntime }),
     [formId, getSubmissionId, getReadRuntime],
   );
 
@@ -205,11 +245,7 @@ export function useStorageUpload({
           options.callback("error");
         });
     },
-    [
-      storageConfig,
-      getReadRuntime,
-      enqueuePrivateReadUrls,
-    ],
+    [storageConfig, getReadRuntime, enqueuePrivateReadUrls],
   );
 
   const registerUploadHandlers = useCallback(
