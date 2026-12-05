@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  RichTextImageDisplay,
   useStorageReadRuntime,
   useStorageView,
 } from "@/features/asset-storage/client";
@@ -16,6 +17,7 @@ import { useCallback, useEffect } from "react";
 import { Question } from "survey-core";
 import { getQuestionNumber } from "../../submission-utils";
 import AnswerViewer from "../answers/answer-viewer";
+import type { SubmissionNavPage } from "./submission-details-nav";
 import {
   useSubmissionDetails,
   useSubmissionDetailsViewOptions,
@@ -85,44 +87,77 @@ export function SubmissionAnswers({
   }
 
   return (
-    <div className="space-y-12">
-      {submissionNavPages.map((page, pageIndex) => (
-        <div
-          key={page.pageName}
-          id={`page-${page.pageName}`}
-          className="space-y-6"
-        >
-          <div className="mb-4 flex items-center gap-4">
-            <div
-              className={cn(
-                "flex h-10 w-10 items-center justify-center rounded-md text-sm font-bold text-white",
-                page.isPageInvisible ? "bg-slate-400" : "bg-primary",
-              )}
-            >
-              {pageIndex + 1}
-            </div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-2xl font-black tracking-tight text-foreground">
-                {page.pageTitle}
-              </h2>
-              {page.isPageInvisible && (
-                <span className="flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                  <EyeOff className="size-3" />
-                  Invisible
-                </span>
-              )}
-            </div>
-          </div>
-          {page.questions.map((q) => (
-            <SubmissionItemCard
-              key={q.question.id}
-              question={q.question}
-              isInvisible={q.isInvisible}
-            />
-          ))}
-        </div>
+    <RichTextImageDisplay>
+      <div className="space-y-12">
+        {submissionNavPages.map((page, pageIndex) => (
+          <AnswerPage
+            key={page.pageName}
+            page={page}
+            pageNumber={pageIndex + 1}
+          />
+        ))}
+      </div>
+    </RichTextImageDisplay>
+  );
+}
+
+function AnswerPage({
+  page,
+  pageNumber,
+}: Readonly<{ page: SubmissionNavPage; pageNumber: number }>) {
+  return (
+    <div id={`page-${page.pageName}`} className="space-y-6">
+      <AnswerPageHeading page={page} pageNumber={pageNumber} />
+      {page.questions.map((q) => (
+        <SubmissionItemCard
+          key={q.question.id}
+          question={q.question}
+          isInvisible={q.isInvisible}
+        />
       ))}
     </div>
+  );
+}
+
+function AnswerPageHeading({
+  page,
+  pageNumber,
+}: Readonly<{ page: SubmissionNavPage; pageNumber: number }>) {
+  return (
+    <div className="mb-4 flex items-center gap-4">
+      <PageNumberBadge page={page} pageNumber={pageNumber} />
+      <div className="flex items-center gap-2">
+        <h2 className="text-2xl font-black tracking-tight text-foreground">
+          {page.pageTitle}
+        </h2>
+        {page.isPageInvisible && <InvisiblePageBadge />}
+      </div>
+    </div>
+  );
+}
+
+function PageNumberBadge({
+  page,
+  pageNumber,
+}: Readonly<{ page: SubmissionNavPage; pageNumber: number }>) {
+  return (
+    <div
+      className={cn(
+        "flex h-10 w-10 items-center justify-center rounded-md text-sm font-bold text-white",
+        page.isPageInvisible ? "bg-slate-400" : "bg-primary",
+      )}
+    >
+      {pageNumber}
+    </div>
+  );
+}
+
+function InvisiblePageBadge() {
+  return (
+    <span className="flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+      <EyeOff className="size-3" />
+      Invisible
+    </span>
   );
 }
 

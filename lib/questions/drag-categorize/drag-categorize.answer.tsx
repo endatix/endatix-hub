@@ -1,12 +1,12 @@
 import { Badge } from "@/components/ui/badge";
+import { labelText } from "@/lib/questions/choice-label-text";
 import { cn } from "@/lib/utils";
 import { Minus } from "lucide-react";
 import React from "react";
 import type { Question } from "survey-core";
 import { resolveAnswerZones } from "./utils";
 
-interface DragCategorizeAnswerProps
-  extends React.HtmlHTMLAttributes<HTMLDivElement> {
+interface DragCategorizeAnswerProps extends React.HtmlHTMLAttributes<HTMLDivElement> {
   question: Question;
 }
 
@@ -15,7 +15,8 @@ interface DragCategorizeAnswerProps
  * dropped into it. Unplaced items are omitted — they carry no answer.
  *
  * Zone and item resolution is shared with the PDF viewer so the two cannot
- * disagree about what an answer looks like.
+ * disagree about what an answer looks like. Rich labels read as plain text
+ * here (`labelText`), as the PDF reads them through `pdfPlainText`.
  */
 export const DragCategorizeAnswer = ({
   question,
@@ -33,7 +34,7 @@ export const DragCategorizeAnswer = ({
       {zones.map((zone) => (
         <div key={zone.value} className="flex flex-col gap-1.5">
           <p className="text-sm font-medium text-muted-foreground">
-            {zone.title}
+            {labelText(zone.title) || zone.value}
           </p>
           {zone.items.length === 0 ? (
             <Minus className="h-4 w-4" />
@@ -49,11 +50,11 @@ export const DragCategorizeAnswer = ({
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={item.imageUrl}
-                      alt={item.text}
+                      alt={labelText(item.text)}
                       className="h-6 w-6 object-contain"
                     />
                   )}
-                  {item.text}
+                  {labelText(item.text)}
                 </Badge>
               ))}
             </div>

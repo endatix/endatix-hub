@@ -36,6 +36,8 @@ interface AuthorTextProps extends Omit<
 > {
   value: string;
   survey: ISurvey | null;
+  /** Text to show when the value shows nothing (an image alone that cannot load). */
+  fallback?: string;
 }
 
 /**
@@ -43,11 +45,17 @@ interface AuthorTextProps extends Omit<
  * text from the definition). A respondent's answer, or any other piped value,
  * renders as plain text, so it can never add links or images to the page.
  */
-export function AuthorText({ value, survey, ...props }: Readonly<AuthorTextProps>) {
+export function AuthorText({
+  value,
+  survey,
+  fallback,
+  ...props
+}: Readonly<AuthorTextProps>) {
   if (authorTextsOf(survey).has(value)) {
-    return <RichText html={value} {...props} />;
+    return <RichText html={value} fallback={fallback} {...props} />;
   }
-  return <span {...props}>{htmlSanitizer.toPlainText(value)}</span>;
+  const text = htmlSanitizer.toPlainText(value);
+  return <span {...props}>{text.trim() ? text : fallback}</span>;
 }
 
 /**

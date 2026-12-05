@@ -373,6 +373,26 @@ export const htmlSanitizer = {
   },
 
   /**
+   * The alt text of every image in the HTML, joined by spaces: what an
+   * image-only label reads as where only text fits.
+   */
+  imageAltText(dirtyHtml: string): string {
+    const alts: string[] = [];
+    sanitizeHtml(dirtyHtml, {
+      allowedTags: ["img"],
+      allowedAttributes: { img: ["alt"] },
+      transformTags: {
+        img: (tagName, attribs) => {
+          alts.push(attribs.alt?.trim() ?? "");
+          return { tagName, attribs };
+        },
+      },
+    });
+    // The parser hands attributes over with their entities already decoded.
+    return alts.filter(Boolean).join(" ");
+  },
+
+  /**
    * Default sanitization options (moderate preset).
    * These options are security-focused and recommended for most use cases.
    */
