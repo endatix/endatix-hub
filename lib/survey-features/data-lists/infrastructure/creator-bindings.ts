@@ -10,6 +10,7 @@ import {
 import { parseDataListId } from "./data-list-survey-integration";
 import { bindDataListsToSurvey } from "./survey-bindings";
 import type { ExtensionRuntimeDeps } from "@/lib/survey-extensions/types";
+import { THEME_SETTINGS_GRID_SURVEY_AREA } from "@/lib/survey-features/infrastructure/creator-survey-bindings";
 import { bindConvertInlineChoicesTitleActions } from "./convert-inline-choices-title-actions";
 import { bindDataListCreatorTranslations } from "./creator-translation-bindings";
 import {
@@ -77,7 +78,7 @@ export function bindDataListsToCreator(
     _: unknown,
     options: SurveyInstanceCreatedEvent,
   ) => {
-    if (options.area.startsWith("theme-tab")) {
+    if (options.area === THEME_SETTINGS_GRID_SURVEY_AREA) {
       return;
     }
 

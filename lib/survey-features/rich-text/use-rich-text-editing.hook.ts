@@ -5,6 +5,7 @@ import registerRichTextEditor from "@/lib/survey-features/rich-text/rich-text-ed
 import { RICH_TEXT_EDITOR_TYPE } from "@/lib/survey-features/rich-text/ui/rich-text-editor.model";
 import { SurveyInstanceCreatedEvent } from "survey-creator-core";
 import type { SurveyModel } from "survey-core";
+import { THEME_SETTINGS_GRID_SURVEY_AREA } from "@/lib/survey-features/infrastructure/creator-survey-bindings";
 
 let isRichTextRegistered = false;
 
@@ -24,7 +25,7 @@ ensureRichTextRegistered();
 /** Creator areas whose survey is a settings grid. Their text stays plain; every other area renders rich text. */
 const PROPERTY_GRID_AREAS: ReadonlySet<string> = new Set([
   "property-grid",
-  "theme-tab:property-grid",
+  THEME_SETTINGS_GRID_SURVEY_AREA,
 ]);
 
 /**
