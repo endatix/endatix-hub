@@ -21,14 +21,28 @@ function ensureRichTextRegistered() {
 
 ensureRichTextRegistered();
 
-/**
- * Creator areas whose survey is a settings grid, so its text stays plain.
- * Every other Creator survey renders rich text, the Themes tab preview ("theme-tab") included.
- */
+/** Creator areas whose survey is a settings grid. Their text stays plain; every other area renders rich text. */
 const PROPERTY_GRID_AREAS: ReadonlySet<string> = new Set([
   "property-grid",
   "theme-tab:property-grid",
 ]);
+
+/**
+ * Renderers on live Creator surveys. Preview and Themes build a new survey per visit, and
+ * survey-core's dispose() clears its handlers, so disposed entries are pruned, not disposed.
+ */
+function createSurveyRenderers() {
+  let rendered: Array<{ survey: SurveyModel; dispose: () => void }> = [];
+  return {
+    add(survey: SurveyModel) {
+      rendered = rendered.filter((entry) => !entry.survey.isDisposed);
+      rendered.push({ survey, dispose: registerMarkdownRenderer(survey) });
+    },
+    disposeAll() {
+      rendered.forEach(({ dispose }) => dispose());
+    },
+  };
+}
 
 /**
  * Hook to register the markdown renderer for the survey creator.
@@ -41,41 +55,30 @@ export function useRichTextEditing(surveyCreator: SurveyCreator | null) {
       return;
     }
 
-    /**
-     * Renderers on live Creator surveys. Preview and Themes rebuild their survey on each visit,
-     * and a disposed survey has already dropped its handlers, so its entry is pruned.
-     */
-    let rendered: Array<{ survey: SurveyModel; dispose: () => void }> = [];
+    const renderers = createSurveyRenderers();
 
     /**
-     * Registers the markdown renderer for the Preview mode (not the editing mode) of the survey creator.
+     * Renders rich text in every Creator survey except the settings grids.
      */
     const handleSurveyInstanceCreated = (
       _: unknown,
       options: SurveyInstanceCreatedEvent,
     ) => {
-      if (PROPERTY_GRID_AREAS.has(options.area)) {
-        return;
+      if (!PROPERTY_GRID_AREAS.has(options.area)) {
+        renderers.add(options.survey);
       }
-
-      rendered = rendered.filter(({ survey }) => !survey.isDisposed);
-      rendered.push({
-        survey: options.survey,
-        dispose: registerMarkdownRenderer(options.survey),
-      });
     };
 
     surveyCreator.toolbox.removeItem(RICH_TEXT_EDITOR_TYPE);
     surveyCreator.onSurveyInstanceCreated.add(handleSurveyInstanceCreated);
 
-    const disposeDesigner = surveyCreator.survey
-      ? registerMarkdownRenderer(surveyCreator.survey)
-      : undefined;
+    if (surveyCreator.survey) {
+      renderers.add(surveyCreator.survey);
+    }
 
     return () => {
       surveyCreator.onSurveyInstanceCreated.remove(handleSurveyInstanceCreated);
-      disposeDesigner?.();
-      rendered.forEach(({ dispose }) => dispose());
+      renderers.disposeAll();
     };
   }, [surveyCreator]);
 }
