@@ -294,6 +294,7 @@ it.each([
 ])("renders $stored with the survey's sanitizer", ({ stored, html }) => {
   expect(rendered(stored)).toBe(html);
 });
+
 it("opens a long run of spaces without quadratic work", () => {
   // Arrange: 200,000 spaces take seconds when each one rescans the run, and milliseconds when not.
   const stored = `<p>a${" ".repeat(200_000)}b</p>`;
