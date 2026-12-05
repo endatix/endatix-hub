@@ -20,6 +20,12 @@ function ensureRichTextRegistered() {
 
 ensureRichTextRegistered();
 
+/** Creator surveys that edit settings, not the form: their text stays plain. The Theme tab's preview ("theme-tab") renders like the Preview tab. */
+const PROPERTY_GRID_AREAS: ReadonlySet<string> = new Set([
+  "property-grid",
+  "theme-tab:property-grid",
+]);
+
 /**
  * Hook to register the markdown renderer for the survey creator.
  * @param surveyCreator - The survey creator to register the markdown renderer for.
@@ -43,7 +49,7 @@ export function useRichTextEditing(surveyCreator: SurveyCreator | null) {
       _: unknown,
       options: SurveyInstanceCreatedEvent,
     ) => {
-      if (options.area === "property-grid" || options.area.startsWith("theme-tab")) {
+      if (PROPERTY_GRID_AREAS.has(options.area)) {
         return;
       }
 
