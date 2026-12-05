@@ -294,20 +294,6 @@ it.each([
 ])("renders $stored with the survey's sanitizer", ({ stored, html }) => {
   expect(rendered(stored)).toBe(html);
 });
-
-it("opens a long run of non-breaking-space entities without quadratic work", () => {
-  // Arrange
-  const stored = `<p>a${"&nbsp;".repeat(200_000)}b</p>`;
-  const started = performance.now();
-
-  // Act
-  const html = editableHtml(stored);
-
-  // Assert
-  expect(html).toContain("a");
-  expect(performance.now() - started).toBeLessThan(1_000);
-});
-
 it("opens a long run of spaces without quadratic work", () => {
   // Arrange: 200,000 spaces take seconds when each one rescans the run, and milliseconds when not.
   const stored = `<p>a${" ".repeat(200_000)}b</p>`;

@@ -38,9 +38,12 @@ describe("breakBetweenWords", () => {
     expect(breakBetweenWords(html)).toBe('<a href="https://x.com/a%C2%A0b" title="a&nbsp;b">a &lt;b&gt;</a>');
   });
 
-  it("should handle a long run in linear time", () => {
+  it.each([
+    { name: "U+00A0", space: "\u00A0" },
+    { name: "&nbsp; entities", space: "&nbsp;" },
+  ])("should handle a long run of $name in linear time", ({ space }) => {
     const started = performance.now();
-    breakBetweenWords(`a${"\u00A0".repeat(200_000)}`);
+    breakBetweenWords(`<p>a${space.repeat(200_000)}b</p>`);
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
