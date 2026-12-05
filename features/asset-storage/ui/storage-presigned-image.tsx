@@ -10,7 +10,11 @@ export type StoragePresignedImageProps = ImgHTMLAttributes<HTMLImageElement> & {
 /** The image element's attributes while its grant is pending, and once it has a display URL. */
 function stateProps(
   displayUrl: string | null,
-  { alt = "", onLoad, onError }: StoragePresignedImageProps,
+  {
+    alt = "",
+    onLoad,
+    onError,
+  }: Pick<StoragePresignedImageProps, "alt" | "onLoad" | "onError">,
 ) {
   return displayUrl
     ? {
@@ -24,7 +28,10 @@ function stateProps(
 }
 
 /** A placeholder for an image whose size is not known. */
-function PendingSpan({ className, style }: StoragePresignedImageProps) {
+function PendingSpan({
+  className,
+  style,
+}: Readonly<Pick<StoragePresignedImageProps, "className" | "style">>) {
   return (
     <span
       className={className}
@@ -46,15 +53,20 @@ function PendingSpan({ className, style }: StoragePresignedImageProps) {
  * An image with a width and height waits as the same element without a src, so the browser
  * reserves exactly its final box and nothing moves when the URL arrives.
  */
-export function StoragePresignedImage(
-  props: Readonly<StoragePresignedImageProps>,
-) {
-  const { src, alt, className, style, onLoad, onError, ...rest } = props;
+export function StoragePresignedImage({
+  src,
+  alt,
+  className,
+  style,
+  onLoad,
+  onError,
+  ...rest
+}: Readonly<StoragePresignedImageProps>) {
   const { displayUrl, isResolving } = usePrivateStorageDisplayUrl(src);
   const shown = isResolving ? null : displayUrl || null;
-  const state = stateProps(shown, props);
+  const state = stateProps(shown, { alt, onLoad, onError });
   if (!shown && (rest.width === undefined || rest.height === undefined)) {
-    return <PendingSpan {...props} />;
+    return <PendingSpan className={className} style={style} />;
   }
 
   return (
