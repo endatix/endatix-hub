@@ -265,7 +265,7 @@ it("keeps non-breaking spaces after a newline in source text", () => {
 });
 
 it("opens words joined by non-breaking spaces so they wrap, without writing the field", () => {
-  // Arrange: the sample forms join every word with U+00A0; the line breaks inside a word without this.
+  // Arrange
   const stored = "<p>existing\u00a0insurance&nbsp;policy</p><p>&nbsp;&nbsp;indented</p>";
 
   // Act

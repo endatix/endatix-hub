@@ -1,8 +1,8 @@
 import { Parser } from "htmlparser2";
 
 const WHITESPACE = " ";
-const NON_BREAKING_SPACE = "\u00A0";
-const NON_BREAKING_SPACE_RUN_REGEX = /\u00A0+/g;
+const NON_BREAKING_SPACE = " ";
+const NON_BREAKING_SPACE_RUN_REGEX = / +/g;
 const WHITESPACE_REGEX = /\s/;
 const VERBATIM_TAGS = new Set(["pre", "code"]);
 const BOUNDARY_TAGS = new Set([
@@ -10,73 +10,72 @@ const BOUNDARY_TAGS = new Set([
   "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "ol", "p", "pre",
   "section", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "ul",
 ]);
+const BOUNDARY = "boundary";
 
-/** A text node in the source: its exact span, its decoded value, and whether it is code. */
 type TextNode = { start: number; end: number; text: string; verbatim: boolean };
-/** A text node, or null where a block boundary or line break separates text. */
-type Flow = (TextNode | null)[];
+type FlowItem = TextNode | typeof BOUNDARY;
+type Adjacent = { before: string; after: string };
 
-function readFlow(html: string): Flow {
-  const flow: Flow = [];
+function appendText(flow: FlowItem[], node: TextNode) {
+  const last = flow.at(-1);
+  if (last && last !== BOUNDARY && last.end === node.start) {
+    last.text += node.text;
+    last.end = node.end;
+  } else {
+    flow.push(node);
+  }
+}
+
+function readFlow(html: string) {
+  const flow: FlowItem[] = [];
   let verbatimDepth = 0;
-  const boundary = (name: string) => {
-    if (BOUNDARY_TAGS.has(name)) flow.push(null);
+  const onTag = (name: string, depthChange: number) => {
+    if (BOUNDARY_TAGS.has(name)) flow.push(BOUNDARY);
+    if (VERBATIM_TAGS.has(name)) verbatimDepth = Math.max(0, verbatimDepth + depthChange);
   };
   const parser = new Parser({
-    onopentag(name) {
-      boundary(name);
-      if (VERBATIM_TAGS.has(name)) verbatimDepth++;
-    },
-    onclosetag(name) {
-      boundary(name);
-      if (VERBATIM_TAGS.has(name)) verbatimDepth = Math.max(0, verbatimDepth - 1);
-    },
-    ontext(text) {
-      const last = flow.at(-1);
-      if (last && last.end === parser.startIndex) {
-        last.text += text;
-        last.end = parser.endIndex + 1;
-      } else {
-        flow.push({ start: parser.startIndex, end: parser.endIndex + 1, text, verbatim: verbatimDepth > 0 });
-      }
-    },
+    onopentag: name => onTag(name, 1),
+    onclosetag: name => onTag(name, -1),
+    ontext: text => appendText(flow, { start: parser.startIndex, end: parser.endIndex + 1, text, verbatim: verbatimDepth > 0 }),
   });
   parser.end(html);
   return flow;
 }
 
-/** The character beside each text node in reading order, across inline tags; "" at a boundary. */
-function neighbours(flow: Flow) {
-  const before = new Map<TextNode, string>();
-  const after = new Map<TextNode, string>();
+function adjacentCharactersAcrossInlineTags(flow: FlowItem[]) {
+  const adjacent = new Map<TextNode, Adjacent>();
   let previous = "";
-  for (const node of flow) {
-    if (node) before.set(node, previous);
-    previous = node ? (node.text.at(-1) ?? previous) : "";
+  for (const item of flow) {
+    if (item !== BOUNDARY) adjacent.set(item, { before: previous, after: "" });
+    previous = item === BOUNDARY ? "" : (item.text.at(-1) ?? previous);
   }
   let next = "";
   for (let index = flow.length - 1; index >= 0; index--) {
-    const node = flow[index];
-    if (node) after.set(node, next);
-    next = node ? (node.text.at(0) ?? next) : "";
+    const item = flow[index];
+    const entry = item === BOUNDARY ? undefined : adjacent.get(item);
+    if (entry) entry.after = next;
+    next = item === BOUNDARY ? "" : (item.text.at(0) ?? next);
   }
-  return { before, after };
+  return adjacent;
 }
 
 const isWordCharacter = (character: string) => character !== "" && !WHITESPACE_REGEX.test(character);
 
-/** The last U+00A0 of each run with a word character on both sides becomes a plain space. */
-function breakRuns(text: string, before: string, after: string) {
+const lastSpaceBreaks = (run: string) => `${run.slice(1)}${WHITESPACE}`;
+
+function breakRunsBetweenWords(text: string, { before, after }: Adjacent) {
   return text.replaceAll(NON_BREAKING_SPACE_RUN_REGEX, (run: string, offset: number) => {
     const left = offset > 0 ? text[offset - 1] : before;
     const right = offset + run.length < text.length ? text[offset + run.length] : after;
-    if (!isWordCharacter(left) || !isWordCharacter(right)) return run;
-    return `${run.slice(1)}${WHITESPACE}`;
+    return isWordCharacter(left) && isWordCharacter(right) ? lastSpaceBreaks(run) : run;
   });
 }
 
 const escapeText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+const breakableText = (item: FlowItem): item is TextNode =>
+  item !== BOUNDARY && !item.verbatim && item.text.includes(NON_BREAKING_SPACE);
 
 /**
  * Lets the browser wrap text between words that are joined by non-breaking spaces (U+00A0). Such
@@ -94,12 +93,11 @@ export function breakBetweenWords(html: string): string {
   if (!html.includes(NON_BREAKING_SPACE) && !html.includes("&nbsp;")) return html;
 
   const flow = readFlow(html);
-  const { before, after } = neighbours(flow);
+  const adjacent = adjacentCharactersAcrossInlineTags(flow);
   let result = "";
   let copied = 0;
-  for (const node of flow) {
-    if (!node || node.verbatim || !node.text.includes(NON_BREAKING_SPACE)) continue;
-    const text = breakRuns(node.text, before.get(node) ?? "", after.get(node) ?? "");
+  for (const node of flow.filter(breakableText)) {
+    const text = breakRunsBetweenWords(node.text, adjacent.get(node) ?? { before: "", after: "" });
     if (text === node.text) continue;
     result += html.slice(copied, node.start) + escapeText(text);
     copied = node.end;
