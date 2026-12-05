@@ -3,7 +3,7 @@ import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 /** A choice as SurveyJS hands it out: its label (may hold HTML) and its stored value. */
 export interface ChoiceLabelSource {
   text: string;
-  value: unknown;
+  value: string | number | boolean | null | undefined;
 }
 
 /**
