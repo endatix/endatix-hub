@@ -12,10 +12,10 @@ export function registerMarkdownRenderer(surveyModel: SurveyModel): () => void {
   const handler = (_sender: unknown, options: TextMarkdownEvent) => {
     if (!options?.text) return;
 
-    const rawHtml = markdownIt.renderInline(breakBetweenWords(options.text));
+    const rawHtml = markdownIt.renderInline(options.text);
 
     const sanitized = htmlSanitizer.sanitize(rawHtml, htmlSanitizer.presets.rendered);
-    const unwrapped = unwrapSingleParagraph(sanitized);
+    const unwrapped = unwrapSingleParagraph(breakBetweenWords(sanitized));
 
     options.html = unwrapped;
   };

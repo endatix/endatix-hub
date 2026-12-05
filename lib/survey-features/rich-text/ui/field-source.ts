@@ -40,23 +40,25 @@ function collapseNewlines(text: string) {
 
 /**
  * A newline in source text renders as a space, but the editor parses it as a hard break.
- * Turn each one, with the whitespace around it, into a single space. Words joined by
- * non-breaking spaces get a break opportunity, as where the survey renders them. Code blocks keep theirs.
+ * Turn each one, with the whitespace around it, into a single space. Code blocks keep theirs.
  */
-function editableText(html: string) {
+function collapseSourceNewlines(html: string) {
   const template = document.createElement("template");
   template.innerHTML = html;
   const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-    if (!text.parentElement?.closest("pre")) text.nodeValue = breakBetweenWords(collapseNewlines(text.nodeValue ?? ""));
+    if (!text.parentElement?.closest("pre")) text.nodeValue = collapseNewlines(text.nodeValue ?? "");
   }
   return template.innerHTML;
 }
 
-/** The editor's HTML for a stored value: a blank line is an empty paragraph, not one holding a line break. */
+/**
+ * The editor's HTML for a stored value: a blank line is an empty paragraph, not one holding a line
+ * break, and words joined by non-breaking spaces wrap, as where the survey renders them.
+ */
 export function editableHtml(value: string) {
   const html = htmlSanitizer.sanitize(value, htmlSanitizer.presets.editor).replaceAll(LONE_BREAK_PARAGRAPH, EMPTY_PARAGRAPH);
-  return editableText(html);
+  return breakBetweenWords(collapseSourceNewlines(html));
 }
 
 type ImageTag = { start: number; end: number; src?: string };

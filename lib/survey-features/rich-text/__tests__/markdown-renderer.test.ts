@@ -152,6 +152,39 @@ describe("registerMarkdownRenderer", () => {
     expect(options.html).toBe("\u00A0\u00A0\u00A0\u00A0Item");
   });
 
+  it("should break between words joined across inline tags", () => {
+    registerMarkdownRenderer(mockSurveyModel);
+    const handler = mockSurveyModel._handler!;
+    const options = { text: "existing&nbsp;<strong>insurance</strong>&nbsp;policy", html: "" };
+
+    handler(null, options);
+
+    expect(options.html).toBe("existing <strong>insurance</strong> policy");
+  });
+
+  it("should keep a link whose URL holds a non-breaking space", () => {
+    registerMarkdownRenderer(mockSurveyModel);
+    const handler = mockSurveyModel._handler!;
+    const options = { text: "[link](https://x.com/a&nbsp;b)", html: "" };
+
+    handler(null, options);
+
+    expect(options.html).toBe('<a href="https://x.com/a%C2%A0b">link</a>');
+  });
+
+  it.each([
+    { name: "inline code", text: "x `a\u00A0b` y", html: "x <code>a\u00A0b</code> y" },
+    { name: "preformatted text", text: "<pre>a&nbsp;b</pre>", html: "<pre>a\u00A0b</pre>" },
+  ])("should keep non-breaking spaces in $name", ({ text, html }) => {
+    registerMarkdownRenderer(mockSurveyModel);
+    const handler = mockSurveyModel._handler!;
+    const options = { text, html: "" };
+
+    handler(null, options);
+
+    expect(options.html).toBe(html);
+  });
+
   it("should handle multi-paragraph content", () => {
     registerMarkdownRenderer(mockSurveyModel);
     const handler = mockSurveyModel._handler!;

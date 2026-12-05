@@ -276,6 +276,28 @@ it("opens words joined by non-breaking spaces so they wrap, without writing the 
   expect(writes).toEqual([]);
 });
 
+it("opens words joined across inline tags so they wrap", () => {
+  // Act
+  const { writes } = renderField("<p>existing&nbsp;<strong>insurance</strong>&nbsp;policy</p>");
+
+  // Assert
+  expect(mountedEditor().getText()).toBe("existing insurance policy");
+  expect(writes).toEqual([]);
+});
+
+it.each([
+  { name: "literal entity text", stored: "<p>a&amp;nbsp;b</p>", text: "a&nbsp;b" },
+  { name: "inline code", stored: "<p>x <code>a&nbsp;b</code> y</p>", text: "x a\u00a0b y" },
+  { name: "code block", stored: "<pre><code>a&nbsp;b</code></pre>", text: "a\u00a0b" },
+])("opens $name unchanged", ({ stored, text }) => {
+  // Act
+  const { writes } = renderField(stored);
+
+  // Assert
+  expect(mountedEditor().getText()).toBe(text);
+  expect(writes).toEqual([]);
+});
+
 it("opens a long run of spaces without quadratic work", () => {
   // Arrange: 200,000 spaces take seconds when each one rescans the run, and milliseconds when not.
   const stored = `<p>a${" ".repeat(200_000)}b</p>`;
