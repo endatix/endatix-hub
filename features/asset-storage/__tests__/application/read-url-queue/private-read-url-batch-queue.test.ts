@@ -231,6 +231,34 @@ describe("PrivateReadUrlBatchQueue", () => {
     expect([failed.get(raw), retried.get(raw)]).toEqual([null, `${raw}?sig=retry`]);
   });
 
+  it("sends one read-urls request at a time, in bucket order", async () => {
+    // Arrange
+    const raw = "http://localhost:9000/content-vault/f/1/ordered.png";
+    const other: StorageReadRuntime = { policyName: "public", formId: "2" };
+    const started: string[] = [];
+    let answerFirst = () => {};
+    fetchBatch.mockImplementation((urls, scope) => {
+      started.push(scope?.formId ?? "");
+      const answer = { resolved: { [urls[0]]: grant(urls[0]) } };
+      return scope === runtime
+        ? new Promise((done) => (answerFirst = () => done(answer)))
+        : Promise.resolve(answer);
+    });
+
+    // Act
+    const pending = Promise.all([queue.enqueue([raw], runtime), queue.enqueue([raw], other)]);
+    await vi.advanceTimersByTimeAsync(READ_URL_FLUSH_DEBOUNCE_MS);
+    const whileFirstOpen = [...started];
+    answerFirst();
+    await pending;
+
+    // Assert
+    expect([whileFirstOpen, started]).toEqual([
+      ["1503838931194478592"],
+      ["1503838931194478592", "2"],
+    ]);
+  });
+
   it("flushes immediately when pending reaches batch size limit", async () => {
     // Arrange
     const urls = Array.from(

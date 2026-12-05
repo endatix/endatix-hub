@@ -236,16 +236,23 @@ export class PrivateReadUrlBatchQueue {
 
     this.isFlushing = true;
     try {
-      const bucketKeys = [...this.buckets.keys()];
-      for (const bucketKey of bucketKeys) {
-        await this.flushBucket(bucketKey);
-      }
+      await this.flushInOrder(Array.from(this.buckets.keys()));
     } finally {
       this.isFlushing = false;
       if (this.hasPending()) {
         this.scheduleFlush();
       }
     }
+  }
+
+  /** One read-urls request at a time, in bucket order. */
+  private async flushInOrder(keys: string[]): Promise<void> {
+    const [key, ...rest] = keys;
+    if (key === undefined) {
+      return;
+    }
+    await this.flushBucket(key);
+    await this.flushInOrder(rest);
   }
 
   private async flushBucket(key: string): Promise<void> {
