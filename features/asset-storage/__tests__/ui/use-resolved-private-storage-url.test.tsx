@@ -26,18 +26,18 @@ function wrapperFor(isPrivate: boolean) {
   };
 }
 
-function Probe({ seen }: { seen: string[] }) {
+function Probe({ seen, all }: { seen: string[]; all?: boolean }) {
   const { displayUrl } = usePrivateStorageDisplayUrl(blobUrl);
-  if (displayUrl) seen.push(displayUrl);
+  if (all || displayUrl) seen.push(displayUrl);
   return null;
 }
 
 /** One provider kept while the image mounts and unmounts, the way a page keeps it. */
-function renderToggledProbe(seen: string[]) {
+function renderToggledProbe(seen: string[], options: { all?: boolean } = {}) {
   const config = clientStorageConfig({ isPrivate: true });
   const page = (show: boolean) => (
     <AssetStorageClientProvider config={config}>
-      {show ? <Probe seen={seen} /> : null}
+      {show ? <Probe seen={seen} all={options.all} /> : null}
     </AssetStorageClientProvider>
   );
   const view = render(page(true));
@@ -137,5 +137,31 @@ describe("usePrivateStorageDisplayUrl refresh", () => {
     // Assert
     expect([...new Set(seen)]).toEqual([`${blobUrl}?sig=first`, `${blobUrl}?sig=second`]);
     expect(fetchStorageReadUrls).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a live grant within the remount itself, before any queue round trip", async () => {
+    // Arrange
+    vi.mocked(fetchStorageReadUrls).mockReset().mockResolvedValue({
+      resolved: {
+        [blobUrl]: {
+          url: `${blobUrl}?sig=live`,
+          expiresOn: new Date(Date.now() + 900_000).toISOString(),
+          expiresInSeconds: 900,
+        },
+      },
+    });
+    const seen: string[] = [];
+    const { remount } = renderToggledProbe(seen, { all: true });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(READ_URL_FLUSH_DEBOUNCE_MS);
+    });
+    seen.length = 0;
+
+    // Act
+    remount();
+
+    // Assert
+    expect(seen.at(-1)).toBe(`${blobUrl}?sig=live`);
+    expect(fetchStorageReadUrls).toHaveBeenCalledTimes(1);
   });
 });

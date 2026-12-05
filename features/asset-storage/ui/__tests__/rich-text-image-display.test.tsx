@@ -1,4 +1,4 @@
-import { fireEvent, render, renderHook, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { DesignerRuntimeProvider, useDesignerRuntime } from "@/lib/designer-runtime";
@@ -281,25 +281,37 @@ it("shares one grant between rich-text displays under the same storage provider"
   expect(fetchRead).toHaveBeenCalledTimes(1);
 });
 
+function FileAnswer() {
+  const { displayUrl } = usePrivateStorageDisplayUrl(src);
+  return <output>{displayUrl}</output>;
+}
+
 it("never serves a rich-text grant to a file reader of the same image", async () => {
   // Arrange
-  grantFor(60_000);
-  const { getByRole } = await renderViewerShowing(`${src}?grant=live`);
-
-  // Act
-  const { result } = renderHook(() => usePrivateStorageDisplayUrl(src), {
-    wrapper: ({ children }) => (
-      <FormRuntimeProvider initialState={{ formId: "1" }}>
-        <AssetStorageClientProvider config={config}>{children}</AssetStorageClientProvider>
-      </FormRuntimeProvider>
-    ),
+  fetchRead.mockImplementation((_url: string, init: { body: string }) => {
+    const field = "richTextImages" in JSON.parse(init.body) ? "rich" : "file";
+    const expiresOn = new Date(Date.now() + 60_000).toISOString();
+    return Promise.resolve(
+      Response.json({ resolved: { [src]: { url: `${src}?grant=${field}`, expiresOn, expiresInSeconds: 60 } } }),
+    );
   });
 
+  // Act
+  const { getByRole } = renderDisplay(
+    <>
+      {viewer("first")}
+      <FileAnswer />
+    </>,
+  );
+
   // Assert
-  await waitFor(() => expect(result.current.isResolving).toBe(false));
-  expect(getByRole("img").getAttribute("src")).toBe(`${src}?grant=live`);
-  expect(fetchRead.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([
-    { formId: "1", richTextImages: [src] },
-    { formId: "1", urls: [src] },
-  ]);
+  await waitFor(() => expect(getByRole("status").textContent).toBe(`${src}?grant=file`));
+  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(`${src}?grant=rich`));
+  expect(fetchRead.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual(
+    expect.arrayContaining([
+      { formId: "1", richTextImages: [src] },
+      { formId: "1", urls: [src] },
+    ]),
+  );
+  expect(fetchRead).toHaveBeenCalledTimes(2);
 });

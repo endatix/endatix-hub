@@ -106,11 +106,19 @@ describe("AssetStorageClientProvider enqueuePrivateReadUrls", () => {
 
     // Act
     await enqueue(result, [blobUrl], formRuntime);
+    const cachedForOther = result.current.getCachedPrivateReadUrl(
+      blobUrl,
+      submissionRuntime,
+    );
+    answerWithGrants("submission");
+    const resolvedForOther = await enqueue(result, [blobUrl], submissionRuntime);
 
     // Assert
-    expect(
-      result.current.getCachedPrivateReadUrl(blobUrl, submissionRuntime),
-    ).toBeNull();
+    expect(cachedForOther).toBeNull();
+    expect(resolvedForOther.get(blobUrl)).toBe(`${blobUrl}?sig=submission`);
+    expect(vi.mocked(fetchStorageReadUrls).mock.calls[1][1]).toEqual(
+      submissionRuntime,
+    );
   });
 
   it("asks for rich-text images by their own request type without bumping the version", async () => {

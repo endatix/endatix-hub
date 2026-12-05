@@ -171,6 +171,8 @@ describe("PrivateReadUrlBatchQueue", () => {
     ["another form", { policyName: "public", formId: "2" }],
     ["a submission", { policyName: "public", formId: "1503838931194478592", submissionId: "9" }],
     ["a token", { policyName: "public", formId: "1503838931194478592", token: "t", tokenType: "AccessToken" }],
+    ["a token of another type", { policyName: "public", formId: "1503838931194478592", tokenType: "SubmissionToken" }],
+    ["a template", { policyName: "public", formId: "1503838931194478592", templateId: "7" }],
     ["the Hub", { policyName: "hub", formId: "1503838931194478592" }],
   ])("never serves one runtime's grant to %s", async (_label, other) => {
     // Arrange
@@ -213,6 +215,20 @@ describe("PrivateReadUrlBatchQueue", () => {
 
     // Assert
     expect(onGrantsCached.mock.calls).toEqual([["richTextImages"], ["urls"]]);
+  });
+
+  it("answers null instead of hanging when the fetch throws, and asks again next time", async () => {
+    // Arrange
+    const raw = "http://localhost:9000/content-vault/f/1/throws.png";
+    fetchBatch.mockRejectedValueOnce(new Error("formId is required"));
+    answerWith("retry");
+
+    // Act
+    const failed = await resolve(queue.enqueue([raw], runtime));
+    const retried = await resolve(queue.enqueue([raw], runtime));
+
+    // Assert
+    expect([failed.get(raw), retried.get(raw)]).toEqual([null, `${raw}?sig=retry`]);
   });
 
   it("flushes immediately when pending reaches batch size limit", async () => {

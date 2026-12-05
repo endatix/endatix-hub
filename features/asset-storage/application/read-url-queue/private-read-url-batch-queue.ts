@@ -61,16 +61,22 @@ function toGrant(entry: ReadUrlResolvedEntry | undefined): ReadUrlGrant | null {
 
 /**
  * One batch per request type and runtime: a grant is issued for one read-urls body and one
- * form, submission or token, so it never serves another.
+ * form, template, submission or token, so it never serves another. JSON keeps every field
+ * apart, whatever characters an id or token holds.
  */
 function bucketKey(
   type: StorageReadRequestType,
   runtime: StorageReadRuntime | null,
 ): string {
-  if (runtime === null) {
-    return `${type}|__null__`;
-  }
-  return `${type}|${runtime.policyName}|${runtime.formId ?? ""}|${runtime.templateId ?? ""}|${runtime.submissionId ?? ""}|${runtime.token ?? ""}|${runtime.tokenType ?? ""}`;
+  return JSON.stringify([
+    type,
+    runtime?.policyName ?? null,
+    runtime?.formId ?? null,
+    runtime?.templateId ?? null,
+    runtime?.submissionId ?? null,
+    runtime?.token ?? null,
+    runtime?.tokenType ?? null,
+  ]);
 }
 
 function grantKey(
@@ -78,7 +84,7 @@ function grantKey(
   type: StorageReadRequestType,
   runtime: StorageReadRuntime | null,
 ): string {
-  return `${bucketKey(type, runtime)}\n${url}`;
+  return JSON.stringify([bucketKey(type, runtime), url]);
 }
 
 /**
@@ -250,30 +256,47 @@ export class PrivateReadUrlBatchQueue {
       bucket.pending.delete(url);
     }
 
-    const data = await this.deps.fetchBatch(batch, bucket.runtime, bucket.type);
-    const cache = this.deps.getCache();
-    let cachedAny = false;
-
-    for (const url of batch) {
-      const grant = toGrant(data?.resolved[url]);
-
-      const resolve = bucket.resolversByUrl.get(url);
-      bucket.resolversByUrl.delete(url);
-      bucket.promiseByUrl.delete(url);
-
-      if (grant !== null) {
-        const stored = cache.set(grantKey(url, bucket.type, bucket.runtime), grant);
-        cachedAny ||= stored;
-      }
-      resolve?.(grant);
-    }
-
-    if (cachedAny) {
+    const data = await this.fetchOrNull(batch, bucket);
+    if (this.settle(bucket, batch, data)) {
       this.deps.onGrantsCached(bucket.type);
     }
 
     if (bucket.pending.size === 0 && bucket.resolversByUrl.size === 0) {
       this.buckets.delete(key);
     }
+  }
+
+  /** A fetch that throws answers nothing, so the batch's readers get null instead of waiting forever. */
+  private async fetchOrNull(
+    batch: string[],
+    bucket: BucketState,
+  ): Promise<ReadUrlsResponse | null> {
+    try {
+      return await this.deps.fetchBatch(batch, bucket.runtime, bucket.type);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Resolves every reader of the batch and caches its grants; true when one was cached. */
+  private settle(
+    bucket: BucketState,
+    batch: string[],
+    data: ReadUrlsResponse | null,
+  ): boolean {
+    const cache = this.deps.getCache();
+    let cachedAny = false;
+    for (const url of batch) {
+      const grant = toGrant(data?.resolved[url]);
+      const resolve = bucket.resolversByUrl.get(url);
+      bucket.resolversByUrl.delete(url);
+      bucket.promiseByUrl.delete(url);
+      if (grant !== null) {
+        cachedAny =
+          cache.set(grantKey(url, bucket.type, bucket.runtime), grant) || cachedAny;
+      }
+      resolve?.(grant);
+    }
+    return cachedAny;
   }
 }

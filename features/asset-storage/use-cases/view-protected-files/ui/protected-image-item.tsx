@@ -1,5 +1,6 @@
 import { AssetStorageContext } from "@/features/asset-storage/ui/asset-storage.context";
 import { enrichImagesInContainer } from "@/features/asset-storage/use-cases/view-protected-files/enrich-image-urls";
+import { isStorageHostUrl } from "@/features/asset-storage/utils";
 import * as React from "react";
 import {
   ImageItemValue,
@@ -269,10 +270,6 @@ class ProtectedImageItemValueAdorner extends ImageItemValueAdornerComponent {
   declare context: React.ContextType<typeof AssetStorageContext>;
   declare props: ProtectedImageItemValueAdornerProps;
 
-  constructor(props: ProtectedImageItemValueAdornerProps) {
-    super(props);
-  }
-
   private readUrlCacheVersionSeen = 0;
 
   componentDidMount(): void {
@@ -305,20 +302,35 @@ class ProtectedImageItemValueAdorner extends ImageItemValueAdornerComponent {
 
       if (config?.isEnabled && config.isPrivate) {
         const runtime = this.props.getReadRuntime();
+        const unsigned: string[] = [];
         enrichImagesInContainer(
           root,
-          (url) => context.getCachedPrivateReadUrl(url, runtime) ?? url,
+          (url) => {
+            const live = context.getCachedPrivateReadUrl(url, runtime);
+            if (live === null && isStorageHostUrl(url, config.hostName)) {
+              unsigned.push(url);
+            }
+            return live ?? url;
+          },
           config.hostName,
         );
+        // A new grant bumps readUrlCacheVersion, which shows these images again.
+        if (unsigned.length > 0) {
+          void context.enqueuePrivateReadUrls(unsigned, runtime);
+        }
       }
     }, 0);
   }
 }
 
+/** The adorner as its host renders it: Creator's props plus the read runtime. */
+const RuntimeAwareImageItemValueAdorner =
+  ProtectedImageItemValueAdorner as React.ComponentClass<ProtectedImageItemValueAdornerProps>;
+
 /** Hands the class adorner the read runtime, which only a hook can read. */
 function ProtectedImageItemValueAdornerHost(props: ImageItemValueAdornerProps) {
   const getReadRuntime = useStorageReadRuntime();
-  return React.createElement(ProtectedImageItemValueAdorner, {
+  return React.createElement(RuntimeAwareImageItemValueAdorner, {
     ...props,
     getReadRuntime,
   });
@@ -351,4 +363,5 @@ export {
   ProtectedSurveyQuestionImagePicker,
   ProtectedImageItemValueAdorner,
   registerProtectedImageItem,
+  type ProtectedImageItemValueAdornerProps,
 };

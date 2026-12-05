@@ -1,7 +1,7 @@
 "use client";
 
 import { isCanonicalStorageObjectUrl } from "../utils";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { useAssetStorage } from "./asset-storage.context";
 import { useStorageReadRuntime } from "./use-storage-read-runtime";
 
@@ -21,8 +21,57 @@ export type UsePrivateStorageDisplayUrlOptions = {
   enabled?: boolean;
 };
 
-/** The URL a resolve produced, tagged with what it resolved, so a stale answer is never shown. */
-type Resolution = { raw: string; attempt: number; displayUrl: string };
+/** The display URL a resolve produced for `raw`, so an answer for another URL is never shown. */
+type Resolution = { raw: string; displayUrl: string };
+
+function isPrivateStorageObject(
+  raw: string,
+  config: { isEnabled?: boolean; isPrivate?: boolean } | null,
+): boolean {
+  if (raw.length === 0 || raw.startsWith("data:") || !raw.startsWith("http")) {
+    return false;
+  }
+  return Boolean(config?.isEnabled && config.isPrivate) && isCanonicalStorageObjectUrl(raw);
+}
+
+/**
+ * Resolves `raw` through the shared read queue while `active`. A live grant for this runtime is
+ * shown before paint; otherwise the queue signs it. The last URL stays shown while `refresh`
+ * signs it again.
+ */
+function useQueuedDisplayUrl(raw: string, active: boolean) {
+  const { getCachedPrivateReadUrl, enqueuePrivateReadUrls, evictPrivateReadUrl } =
+    useAssetStorage();
+  const getReadRuntime = useStorageReadRuntime();
+  const [attempt, setAttempt] = useState(0);
+  const [resolution, setResolution] = useState<Resolution | null>(null);
+
+  useLayoutEffect(() => {
+    if (!active) return;
+    const runtime = getReadRuntime();
+    const live = getCachedPrivateReadUrl(raw, runtime);
+    if (live !== null) {
+      setResolution({ raw, displayUrl: live });
+      return;
+    }
+    let cancelled = false;
+    void enqueuePrivateReadUrls([raw], runtime).then((batch) => {
+      if (!cancelled) setResolution({ raw, displayUrl: batch.get(raw) ?? "" });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [active, raw, attempt, getCachedPrivateReadUrl, enqueuePrivateReadUrls, getReadRuntime]);
+
+  const refresh = useCallback(() => {
+    if (!active) return;
+    evictPrivateReadUrl(raw, getReadRuntime());
+    setAttempt((current) => current + 1);
+  }, [active, evictPrivateReadUrl, raw, getReadRuntime]);
+
+  const displayUrl = resolution?.raw === raw ? resolution.displayUrl : null;
+  return { displayUrl, refresh };
+}
 
 /**
  * Resolves a storage object URL for display through the shared read queue, which reuses this
@@ -35,51 +84,10 @@ export function usePrivateStorageDisplayUrl(
   options?: UsePrivateStorageDisplayUrlOptions,
 ): PrivateStorageDisplayUrlWithRefresh {
   const enabled = options?.enabled ?? true;
-  const { config, enqueuePrivateReadUrls, evictPrivateReadUrl } =
-    useAssetStorage();
-  const getReadRuntime = useStorageReadRuntime();
+  const { config } = useAssetStorage();
   const raw = rawUrl ?? "";
-  const [attempt, setAttempt] = useState(0);
-  const [resolution, setResolution] = useState<Resolution | null>(null);
-
-  const needsResolve = useMemo(() => {
-    if (
-      raw.length === 0 ||
-      raw.startsWith("data:") ||
-      !raw.startsWith("http")
-    ) {
-      return false;
-    }
-    if (!config?.isEnabled || !config?.isPrivate) {
-      return false;
-    }
-    return isCanonicalStorageObjectUrl(raw);
-  }, [raw, config?.isEnabled, config?.isPrivate]);
-
-  useEffect(() => {
-    if (!enabled || !needsResolve) {
-      return;
-    }
-
-    let cancelled = false;
-    void enqueuePrivateReadUrls([raw], getReadRuntime()).then((batch) => {
-      if (!cancelled) {
-        setResolution({ raw, attempt, displayUrl: batch.get(raw) ?? "" });
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, needsResolve, raw, attempt, enqueuePrivateReadUrls, getReadRuntime]);
-
-  const refresh = useCallback(() => {
-    if (!needsResolve) {
-      return;
-    }
-    evictPrivateReadUrl(raw, getReadRuntime());
-    setAttempt((current) => current + 1);
-  }, [needsResolve, evictPrivateReadUrl, raw, getReadRuntime]);
+  const needsResolve = isPrivateStorageObject(raw, config);
+  const { displayUrl, refresh } = useQueuedDisplayUrl(raw, enabled && needsResolve);
 
   if (!enabled) {
     return { displayUrl: "", isResolving: true, refresh };
@@ -87,8 +95,8 @@ export function usePrivateStorageDisplayUrl(
   if (!needsResolve) {
     return { displayUrl: raw, isResolving: false, refresh };
   }
-  if (resolution?.raw === raw && resolution.attempt === attempt) {
-    return { displayUrl: resolution.displayUrl, isResolving: false, refresh };
+  if (displayUrl === null) {
+    return { displayUrl: "", isResolving: true, refresh };
   }
-  return { displayUrl: "", isResolving: true, refresh };
+  return { displayUrl, isResolving: false, refresh };
 }
