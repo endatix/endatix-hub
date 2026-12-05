@@ -380,22 +380,6 @@ it("keeps markup the editor does not model when a link is removed", () => {
   expect(writes.at(-1)).toBe(`${table}<p>Trail <img src="${source}" alt="Map" /> legend</p>`);
 });
 
-it("lets Undo restore the original source when the changed link also holds text", () => {
-  // Arrange
-  const stored = `${table}<p><a href="https://example.org/a">Trail <img src="${source}" alt="Map"></a> legend</p>`;
-  const { editor, open, writes } = setup(stored);
-  open();
-
-  // Act
-  change("Link", "https://example.org/b");
-  apply();
-  editor.commands.undo();
-
-  // Assert
-  expect(writes.at(-2)).toContain('href="https://example.org/b"');
-  expect(writes.at(-1)).toBe(stored);
-});
-
 it("asks for alt text before a decorative image stops being decorative", () => {
   // Arrange
   const { image, open } = setup(`<p><img src="${source}" alt=""></p>`);
@@ -459,4 +443,34 @@ it("keeps an authored class the dialog would not accept when only the alt text c
   open();
   change("CSS class", "w-1/3");
   expect(screen.getByRole("alert").textContent).toContain("class names");
+});
+
+it.each([
+  ["display: block; margin-inline: auto;", "center"],
+  ["display: block; margin: 0px auto;", "center"],
+  ["display: block; margin: 0;", "inline"],
+  ["float: left;", "left"],
+  ["float: right;", "right"],
+])("places the editor's resize frame by the image's position: %s", (style, align) => {
+  // Arrange & Act
+  const { image } = setup(`<p><img src="${source}" alt="Map" style="${style}"></p>`);
+
+  // Assert
+  expect(image().closest<HTMLElement>("[data-resize-container]")!.dataset.align).toBe(align);
+});
+
+it("lets Undo restore the original source when the changed link also holds text", () => {
+  // Arrange
+  const stored = `${table}<p><a href="https://example.org/a">Trail <img src="${source}" alt="Map"></a> legend</p>`;
+  const { editor, open, writes } = setup(stored);
+  open();
+
+  // Act
+  change("Link", "https://example.org/b");
+  apply();
+  editor.commands.undo();
+
+  // Assert
+  expect(writes.at(-2)).toContain('href="https://example.org/b"');
+  expect(writes.at(-1)).toBe(stored);
 });

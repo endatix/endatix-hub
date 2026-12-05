@@ -3,6 +3,7 @@ import Image from "@tiptap/extension-image";
 import { BackgroundColor, Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
+import { readAlign } from "./image-settings-model";
 
 function cssLength(value: unknown) {
   if (typeof value !== "string" || !value) return;
@@ -66,9 +67,12 @@ function fitFrame(frame: HTMLElement) {
   if (relative) image.style.maxWidth = "100%";
 }
 
+// The frame carries the image's position as the dialog reads it, so the editor places it as respondents see it.
 function paintImage(frame: HTMLElement, attrs: Record<string, unknown>) {
   paintLiveSize(frame, attrs);
   fitFrame(frame);
+  const image = frame.querySelector("img");
+  if (image) frame.dataset.align = readAlign(image);
 }
 
 const fieldImage = Image.extend({
