@@ -36,8 +36,9 @@ const SURVEY_MOBILE_WIDTH = 600;
  * then the whole page shifts. The public form fills the viewport, and survey-core's own measure
  * still corrects any difference.
  */
-function startInViewportLayout(model: Model) {
+function startInViewportLayout(model: Model): Model {
   model.setIsMobile(window.innerWidth < SURVEY_MOBILE_WIDTH);
+  return model;
 }
 
 export function useSurveyModel({
@@ -110,14 +111,13 @@ export function useSurveyModel({
     initQuestionLoopsGlobals();
     let active = true;
     let unbindQuestionLoops: (() => void) | undefined;
-    void createLocalizedModel(definition)
+    void createLocalizedModel(definition).then(startInViewportLayout)
       .then((model) => {
         if (!active) return;
         const initialSubmission = submissionRef.current;
         restoreSubmission(model, initialSubmission, setError);
         unbindQuestionLoops = bindQuestionLoops(model);
         initializeLanguage?.(model);
-        startInViewportLayout(model);
         onModelCreated?.(model);
         processSearchParams(model);
         applyPersonalizationToModel(model, initialSubmission?.personalization);
