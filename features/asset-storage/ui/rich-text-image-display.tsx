@@ -51,8 +51,9 @@ function imageLoader() {
 
 /**
  * Preloads the rich-text images of the current and next page, so moving on shows them at their
- * final size instead of shifting the layout as each one arrives. It runs again on every page
- * change and answer: grants are per runtime, and the first partial save changes the runtime.
+ * final size instead of shifting the layout as each one arrives. It runs again on start (which
+ * changes no page), on every page change and on every answer: grants are per runtime, and the
+ * first partial save changes the runtime.
  */
 function usePreloadUpcomingImages(
   model: SurveyModel | undefined,
@@ -65,12 +66,13 @@ function usePreloadUpcomingImages(
     const preload = () =>
       void preloadImages(upcomingImageSources(model), options);
     preload();
-    model.onCurrentPageChanged.add(preload);
-    model.onValueChanged.add(preload);
-    return () => {
-      model.onCurrentPageChanged.remove(preload);
-      model.onValueChanged.remove(preload);
-    };
+    const events = [
+      model.onStarted,
+      model.onCurrentPageChanged,
+      model.onValueChanged,
+    ];
+    events.forEach((event) => event.add(preload));
+    return () => events.forEach((event) => event.remove(preload));
   }, [model, config, read]);
 }
 

@@ -219,3 +219,77 @@ it("leaves piped text on the next page current after reading it early", async ()
     "Hi Ann",
   );
 });
+
+it("preloads the first page while the start page shows", async () => {
+  // Arrange
+  const model = new Model({
+    firstPageIsStartPage: true,
+    pages: [
+      {
+        name: "start",
+        elements: [{ type: "html", name: "welcome", html: "Hi" }],
+      },
+      {
+        name: "page1",
+        elements: [
+          {
+            type: "checkbox",
+            name: "brands1",
+            choices: [choice("a", stored("page1"))],
+          },
+        ],
+      },
+    ],
+  });
+
+  // Act
+  renderPreloader(model);
+
+  // Assert
+  await waitFor(() => expect(loaded).toContain(signed(stored("page1"))));
+});
+
+function surveyWithImagesAroundQuestions() {
+  const image = (name: string) => `<img src="${stored(name)}">`;
+  const innerPanel = {
+    type: "panel",
+    name: "inner",
+    description: image("nested-panel-description"),
+    elements: [{ type: "text", name: "city" }],
+  };
+  const outerPanel = {
+    type: "panel",
+    name: "outer",
+    title: image("panel-title"),
+    elements: [innerPanel],
+  };
+  return new Model({
+    pages: [
+      { name: "page1", elements: [{ type: "text", name: "name" }] },
+      {
+        name: "page2",
+        description: image("page-description"),
+        elements: [outerPanel],
+      },
+    ],
+  });
+}
+
+it("preloads the images in the next page's description and its panel titles", async () => {
+  // Arrange
+  const model = surveyWithImagesAroundQuestions();
+
+  // Act
+  renderPreloader(model);
+
+  // Assert
+  await waitFor(() =>
+    expect(loaded).toEqual(
+      expect.arrayContaining(
+        ["page-description", "panel-title", "nested-panel-description"].map(
+          (name) => signed(stored(name)),
+        ),
+      ),
+    ),
+  );
+});

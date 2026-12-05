@@ -1,8 +1,10 @@
 import type { ClientStorageConfig } from "@endatix/storage-core";
 import type {
+  IElement,
   ItemValue,
   LocalizableString,
   PageModel,
+  PanelModelBase,
   Question,
   SurveyModel,
 } from "survey-core";
@@ -25,6 +27,23 @@ function questionTexts(
   ];
 }
 
+/** A page's or panel's own title and description, then every element in it, nested panels too. */
+function containerTexts(
+  container: PanelModelBase,
+): (LocalizableString | undefined)[] {
+  return [
+    container.locTitle,
+    container.locDescription,
+    ...container.elements.flatMap((element) => elementTexts(element)),
+  ];
+}
+
+function elementTexts(element: IElement): (LocalizableString | undefined)[] {
+  return element.isPanel
+    ? containerTexts(element as unknown as PanelModelBase)
+    : questionTexts(element as TextQuestion);
+}
+
 function imageSources(html: string): string[] {
   const template = document.createElement("template");
   template.innerHTML = html;
@@ -34,19 +53,19 @@ function imageSources(html: string): string[] {
 }
 
 /**
- * The image sources in the rendered rich text (titles, descriptions, choice labels, html) of the
- * current page and the next one. The current page counts too: with one question per page, its
- * later questions are still to come.
+ * The image sources in the rendered rich text (page, panel and question titles and descriptions,
+ * choice labels, html) of the current page and the next one. The current page counts too: with
+ * one question per page, its later questions are still to come. While a start page shows, the
+ * current page is the first page after it.
  */
 export function upcomingImageSources(model: SurveyModel): string[] {
-  if (model.state !== "running") return [];
+  if (model.state !== "running" && model.state !== "starting") return [];
   const pages: (PageModel | undefined)[] = [
     model.currentPage,
     model.visiblePages[model.currentPageNo + 1],
   ];
   const sources = pages
-    .flatMap((page) => page?.questions ?? [])
-    .flatMap((question) => questionTexts(question as TextQuestion))
+    .flatMap((page) => (page ? containerTexts(page) : []))
     .flatMap((text) => (text ? imageSources(text.renderedHtml) : []));
   return [...new Set(sources)].filter(
     (src) => src.length > 0 && !src.startsWith("data:"),
