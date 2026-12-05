@@ -4,7 +4,8 @@ import { isHistoryTransaction } from "@tiptap/pm/history";
 import type { Transaction } from "@tiptap/pm/state";
 import { Parser } from "htmlparser2";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
-import { breakBetweenWords, normalizeWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
+import { breakBetweenWords } from "../break-between-words";
+import { normalizeWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
 
 const EMPTY_PARAGRAPH = "<p></p>";
 const STORED_BLANK_LINE = "<p><br /></p>";

@@ -1,7 +1,8 @@
 import { SurveyModel, TextMarkdownEvent } from "survey-core";
 import MarkdownIt from "markdown-it";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
-import { breakBetweenWords, unwrapSingleParagraph } from "./rich-text-utils";
+import { breakBetweenWords } from "./break-between-words";
+import { unwrapSingleParagraph } from "./rich-text-utils";
 
 const markdownIt = new MarkdownIt({
   html: true,
