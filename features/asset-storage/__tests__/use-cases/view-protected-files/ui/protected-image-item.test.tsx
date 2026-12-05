@@ -73,6 +73,7 @@ import {
   ProtectedSurveyQuestionImagePicker,
   ProtectedImageItemValueAdorner,
 } from "@/features/asset-storage/client";
+import type { ProtectedImageItemValueAdornerProps } from "@/features/asset-storage/use-cases/view-protected-files/ui/protected-image-item";
 import type { ReactElement } from "react";
 import { clientStorageConfig } from "../../../test-storage-config";
 import { createAssetStorageContextValue } from "../../../asset-storage-context-value";
@@ -198,6 +199,15 @@ describe("ProtectedImagePickerItem", () => {
 });
 
 describe("ProtectedImageItemValueAdorner", () => {
+  const designerRuntime = { policyName: "hub", formId: "1" } as const;
+  const adornerProps = (): ProtectedImageItemValueAdornerProps => ({
+    element: <div />,
+    componentData: {},
+    question: { isItemInList: () => true } as never,
+    item: {} as never,
+    getReadRuntime: () => designerRuntime,
+  });
+
   beforeEach(() => {
     document.body.innerHTML = "";
   });
@@ -210,14 +220,7 @@ describe("ProtectedImageItemValueAdorner", () => {
 
     const mockResolveStorageUrl = vi.fn();
 
-    const instance = new ProtectedImageItemValueAdorner({
-      element: <div />,
-      componentData: {},
-      question: {
-        isItemInList: () => true,
-      } as never,
-      item: {} as never,
-    });
+    const instance = new ProtectedImageItemValueAdorner(adornerProps());
     (instance as { context: AssetStorageContextValue }).context =
       createAssetStorageContextValue({
         config: disabledConfig,
@@ -234,7 +237,7 @@ describe("ProtectedImageItemValueAdorner", () => {
     expect(mockResolveStorageUrl).not.toHaveBeenCalled();
   });
 
-  it("should update images when cache version changes", async () => {
+  it("updates images from the Designer runtime's grants when the cache version changes", async () => {
     const privateConfig: ClientStorageConfig = clientStorageConfig({
       isPrivate: true,
     });
@@ -246,14 +249,7 @@ describe("ProtectedImageItemValueAdorner", () => {
     img.src = "https://testaccount.blob.core.windows.net/content/x.jpg";
     itemsRoot.appendChild(img);
 
-    const instance = new ProtectedImageItemValueAdorner({
-      element: <div />,
-      componentData: {},
-      question: {
-        isItemInList: () => true,
-      } as never,
-      item: {} as never,
-    });
+    const instance = new ProtectedImageItemValueAdorner(adornerProps());
     (instance as { context: AssetStorageContextValue }).context =
       createAssetStorageContextValue({
         config: privateConfig,
@@ -266,6 +262,62 @@ describe("ProtectedImageItemValueAdorner", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 10));
 
-    expect(mockResolveStorageUrl).toHaveBeenCalled();
+    expect(mockResolveStorageUrl).toHaveBeenCalledWith(
+      "https://testaccount.blob.core.windows.net/content/x.jpg",
+      designerRuntime,
+    );
+  });
+
+  it("asks the queue for the Designer runtime's grant when an image has none", async () => {
+    // Arrange
+    const raw = "https://testaccount.blob.core.windows.net/content/x.jpg";
+    const external = "https://example.com/y.jpg";
+    const itemsRoot = document.createElement("div");
+    for (const src of [raw, external]) {
+      const img = document.createElement("img");
+      img.src = src;
+      itemsRoot.appendChild(img);
+    }
+    const enqueuePrivateReadUrls = vi.fn(async () => new Map<string, string | null>());
+    const instance = new ProtectedImageItemValueAdorner(adornerProps());
+    (instance as { context: AssetStorageContextValue }).context =
+      createAssetStorageContextValue({
+        config: clientStorageConfig({ isPrivate: true }),
+        enqueuePrivateReadUrls,
+        readUrlCacheVersion: 1,
+      });
+    (instance as { model: { itemsRoot: HTMLElement } }).model = { itemsRoot };
+
+    // Act
+    instance.componentDidUpdate({}, {});
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Assert
+    expect(enqueuePrivateReadUrls).toHaveBeenCalledWith([raw], designerRuntime);
+  });
+
+  it("shows a signed URL the queue returns even when the cache cannot keep it", async () => {
+    // Arrange
+    const raw = "https://testaccount.blob.core.windows.net/content/x.jpg";
+    const signed = `${raw}?sig=uncached`;
+    const itemsRoot = document.createElement("div");
+    const img = document.createElement("img");
+    img.src = raw;
+    itemsRoot.appendChild(img);
+    const instance = new ProtectedImageItemValueAdorner(adornerProps());
+    (instance as { context: AssetStorageContextValue }).context =
+      createAssetStorageContextValue({
+        config: clientStorageConfig({ isPrivate: true }),
+        enqueuePrivateReadUrls: vi.fn(async () => new Map([[raw, signed]])),
+        readUrlCacheVersion: 1,
+      });
+    (instance as { model: { itemsRoot: HTMLElement } }).model = { itemsRoot };
+
+    // Act
+    instance.componentDidUpdate({}, {});
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Assert
+    expect(img.getAttribute("src")).toBe(signed);
   });
 });

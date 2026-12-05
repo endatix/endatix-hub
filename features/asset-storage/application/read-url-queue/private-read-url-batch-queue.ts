@@ -1,8 +1,12 @@
-import type { StorageReadRuntime } from "../../infrastructure/fetch-storage-read-urls";
+import type {
+  StorageReadRequestType,
+  StorageReadRuntime,
+} from "../../infrastructure/fetch-storage-read-urls";
 import type {
   ReadUrlResolvedEntry,
   ReadUrlsResponse,
 } from "../../use-cases/resolve-read-urls/resolve-read-urls";
+import type { SignedReadUrlCache } from "./signed-read-url-cache";
 
 /** Matches Hub gate limit in form-access/parse/parse-read-urls-body.ts */
 export const MAX_READ_URL_BATCH_SIZE = 50;
@@ -13,13 +17,15 @@ export const READ_URL_FLUSH_MAX_WAIT_MS = 100;
 export type FetchReadUrlBatch = (
   urls: string[],
   runtime: StorageReadRuntime | null,
+  type: StorageReadRequestType,
 ) => Promise<ReadUrlsResponse | null>;
 
 export interface PrivateReadUrlBatchQueueDeps {
-  /** Resolved URLs shared across pages; omit when the caller keeps its own cache. */
-  getCache?: () => Record<string, string>;
+  /** Grants shared by every reader of the queue, each kept until it is due for renewal. */
+  getCache: () => SignedReadUrlCache;
   fetchBatch: FetchReadUrlBatch;
-  onBatchResolved: (entries: Record<string, string>) => void;
+  /** Called after a batch of `type` cached at least one new grant. */
+  onGrantsCached: (type: StorageReadRequestType) => void;
 }
 
 /**
@@ -34,6 +40,7 @@ export interface ReadUrlGrant {
 
 interface BucketState {
   runtime: StorageReadRuntime | null;
+  type: StorageReadRequestType;
   pending: Set<string>;
   resolversByUrl: Map<string, (value: ReadUrlGrant | null) => void>;
   promiseByUrl: Map<string, Promise<ReadUrlGrant | null>>;
@@ -52,16 +59,33 @@ function toGrant(entry: ReadUrlResolvedEntry | undefined): ReadUrlGrant | null {
     : { url: entry.url };
 }
 
-export function runtimeBucketKey(runtime: StorageReadRuntime | null): string {
-  if (runtime === null) {
-    return "__null__";
-  }
-  return `${runtime.policyName}|${runtime.formId ?? ""}|${runtime.templateId ?? ""}|${runtime.submissionId ?? ""}|${runtime.token ?? ""}|${runtime.tokenType ?? ""}`;
+function bucketKey(
+  type: StorageReadRequestType,
+  runtime: StorageReadRuntime | null,
+): string {
+  return JSON.stringify([
+    type,
+    runtime?.policyName ?? null,
+    runtime?.formId ?? null,
+    runtime?.templateId ?? null,
+    runtime?.submissionId ?? null,
+    runtime?.token ?? null,
+    runtime?.tokenType ?? null,
+  ]);
+}
+
+function grantKey(
+  url: string,
+  type: StorageReadRequestType,
+  runtime: StorageReadRuntime | null,
+): string {
+  return JSON.stringify([bucketKey(type, runtime), url]);
 }
 
 /**
- * Batches private storage read-url requests (debounced) with per-URL promise dedupe.
- * Mirrors {@link SubmissionQueue} structure; owned by AssetStorageClientProvider via useRef.
+ * Batches private storage read-url requests (debounced) with per-URL promise dedupe,
+ * and serves each reader's cached grant until it is due for renewal.
+ * Mirrors {@link SubmissionQueue} structure; AssetStorageClientProvider owns the only instance.
  */
 export class PrivateReadUrlBatchQueue {
   private readonly buckets = new Map<string, BucketState>();
@@ -76,71 +100,50 @@ export class PrivateReadUrlBatchQueue {
 
   constructor(private readonly deps: PrivateReadUrlBatchQueueDeps) {}
 
-  /** Seeds resolved URLs (e.g. tests or server-provided manifest). */
-  seedCache(entries: Record<string, string>): void {
-    const resolved: Record<string, string> = {};
-    for (const [rawUrl, presigned] of Object.entries(entries)) {
-      if (presigned.length > 0) {
-        resolved[rawUrl] = presigned;
-      }
-    }
-    if (Object.keys(resolved).length > 0) {
-      this.deps.onBatchResolved(resolved);
-    }
+  /** The cached grant for a reader, while it is not due for renewal. */
+  getCached(
+    url: string,
+    runtime: StorageReadRuntime | null,
+    type: StorageReadRequestType = "urls",
+  ): string | undefined {
+    return this.deps.getCache().get(grantKey(url, type, runtime));
+  }
+
+  /** Drops a reader's cached grant, so the next request signs the URL again. */
+  evict(
+    url: string,
+    runtime: StorageReadRuntime | null,
+    type: StorageReadRequestType = "urls",
+  ): void {
+    this.deps.getCache().delete(grantKey(url, type, runtime));
   }
 
   async enqueue(
     urls: string[],
     runtime: StorageReadRuntime | null,
+    type: StorageReadRequestType = "urls",
   ): Promise<Map<string, string | null>> {
-    const grants = await this.enqueueGrants(urls, runtime);
-    return new Map(
-      [...grants].map(([url, grant]) => [url, grant?.url ?? null] as const),
-    );
-  }
-
-  /** Like {@link enqueue}, but keeps each grant's expiry for callers that cache by it. */
-  async enqueueGrants(
-    urls: string[],
-    runtime: StorageReadRuntime | null,
-  ): Promise<Map<string, ReadUrlGrant | null>> {
     const unique = [...new Set(urls.filter((u) => u.length > 0))];
-    const results = new Map<string, Promise<ReadUrlGrant | null>>();
-
-    for (const url of unique) {
-      results.set(url, this.resolveOne(url, runtime));
-    }
-
     const settled = await Promise.all(
-      [...results.entries()].map(async ([url, promise]) => {
-        return [url, await promise] as const;
+      unique.map(async (url) => {
+        const grant = await this.resolveOne(url, runtime, type);
+        return [url, grant?.url ?? null] as const;
       }),
     );
-
     return new Map(settled);
   }
 
   private resolveOne(
     url: string,
     runtime: StorageReadRuntime | null,
+    type: StorageReadRequestType,
   ): Promise<ReadUrlGrant | null> {
-    const cached = this.deps.getCache?.()[url];
-    if (cached !== undefined && cached.length > 0) {
+    const cached = this.getCached(url, runtime, type);
+    if (cached !== undefined) {
       return Promise.resolve({ url: cached });
     }
 
-    const bucketKey = runtimeBucketKey(runtime);
-    let bucket = this.buckets.get(bucketKey);
-    if (bucket === undefined) {
-      bucket = {
-        runtime,
-        pending: new Set(),
-        resolversByUrl: new Map(),
-        promiseByUrl: new Map(),
-      };
-      this.buckets.set(bucketKey, bucket);
-    }
-
+    const bucket = this.bucketFor(type, runtime);
     const existing = bucket.promiseByUrl.get(url);
     if (existing !== undefined) {
       return existing;
@@ -155,6 +158,25 @@ export class PrivateReadUrlBatchQueue {
     this.scheduleFlush();
 
     return promise;
+  }
+
+  private bucketFor(
+    type: StorageReadRequestType,
+    runtime: StorageReadRuntime | null,
+  ): BucketState {
+    const key = bucketKey(type, runtime);
+    let bucket = this.buckets.get(key);
+    if (bucket === undefined) {
+      bucket = {
+        runtime,
+        type,
+        pending: new Set(),
+        resolversByUrl: new Map(),
+        promiseByUrl: new Map(),
+      };
+      this.buckets.set(key, bucket);
+    }
+    return bucket;
   }
 
   private scheduleFlush(): void {
@@ -214,10 +236,7 @@ export class PrivateReadUrlBatchQueue {
 
     this.isFlushing = true;
     try {
-      const bucketKeys = [...this.buckets.keys()];
-      for (const bucketKey of bucketKeys) {
-        await this.flushBucket(bucketKey);
-      }
+      await this.flushInOrder(Array.from(this.buckets.keys()));
     } finally {
       this.isFlushing = false;
       if (this.hasPending()) {
@@ -226,8 +245,18 @@ export class PrivateReadUrlBatchQueue {
     }
   }
 
-  private async flushBucket(bucketKey: string): Promise<void> {
-    const bucket = this.buckets.get(bucketKey);
+  /** One read-urls request at a time, in bucket order. */
+  private async flushInOrder(keys: string[]): Promise<void> {
+    const [key, ...rest] = keys;
+    if (key === undefined) {
+      return;
+    }
+    await this.flushBucket(key);
+    await this.flushInOrder(rest);
+  }
+
+  private async flushBucket(key: string): Promise<void> {
+    const bucket = this.buckets.get(key);
     if (bucket === undefined || bucket.pending.size === 0) {
       return;
     }
@@ -237,28 +266,45 @@ export class PrivateReadUrlBatchQueue {
       bucket.pending.delete(url);
     }
 
-    const data = await this.deps.fetchBatch(batch, bucket.runtime);
-    const entries: Record<string, string> = {};
-
-    for (const url of batch) {
-      const grant = toGrant(data?.resolved[url]);
-
-      const resolve = bucket.resolversByUrl.get(url);
-      bucket.resolversByUrl.delete(url);
-      bucket.promiseByUrl.delete(url);
-
-      if (grant !== null) {
-        entries[url] = grant.url;
-      }
-      resolve?.(grant);
-    }
-
-    if (Object.keys(entries).length > 0) {
-      this.deps.onBatchResolved(entries);
+    const data = await this.fetchOrNull(batch, bucket);
+    if (this.resolveAndCache(bucket, batch, data)) {
+      this.deps.onGrantsCached(bucket.type);
     }
 
     if (bucket.pending.size === 0 && bucket.resolversByUrl.size === 0) {
-      this.buckets.delete(bucketKey);
+      this.buckets.delete(key);
     }
+  }
+
+  private async fetchOrNull(
+    batch: string[],
+    bucket: BucketState,
+  ): Promise<ReadUrlsResponse | null> {
+    try {
+      return await this.deps.fetchBatch(batch, bucket.runtime, bucket.type);
+    } catch {
+      return null;
+    }
+  }
+
+  private resolveAndCache(
+    bucket: BucketState,
+    batch: string[],
+    data: ReadUrlsResponse | null,
+  ): boolean {
+    const cache = this.deps.getCache();
+    let cachedAny = false;
+    for (const url of batch) {
+      const grant = toGrant(data?.resolved[url]);
+      const resolve = bucket.resolversByUrl.get(url);
+      bucket.resolversByUrl.delete(url);
+      bucket.promiseByUrl.delete(url);
+      if (grant !== null) {
+        cachedAny =
+          cache.set(grantKey(url, bucket.type, bucket.runtime), grant) || cachedAny;
+      }
+      resolve?.(grant);
+    }
+    return cachedAny;
   }
 }

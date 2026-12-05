@@ -89,7 +89,6 @@ const renderWithContext = (
           config: null,
           getCachedPrivateReadUrl: vi.fn(() => null),
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         })
       }
@@ -119,7 +118,6 @@ describe("ProtectedSignaturePad", () => {
           config: disabledConfig,
           getCachedPrivateReadUrl: vi.fn(() => null),
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         }),
       );
@@ -141,7 +139,6 @@ describe("ProtectedSignaturePad", () => {
           config: publicConfig,
           getCachedPrivateReadUrl: vi.fn(() => null),
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         }),
       );
@@ -162,7 +159,6 @@ describe("ProtectedSignaturePad", () => {
           config: privateConfig,
           getCachedPrivateReadUrl: vi.fn(() => null),
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         }),
       );
@@ -188,7 +184,6 @@ describe("ProtectedSignaturePad", () => {
           config: privateConfig,
           getCachedPrivateReadUrl: mockResolveStorageUrl,
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         }),
       );

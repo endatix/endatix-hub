@@ -4,8 +4,8 @@ import {
 } from "@/features/form-access";
 import type { StorageReadRuntime } from "./storage-read-runtime";
 
-/** What a read-urls batch is for: `rich-text` asks for definition-checked authored images. */
-export type StorageReadPurpose = "rich-text";
+/** The read-urls body field a batch asks under: `richTextImages` asks for definition-checked authored images. */
+export type StorageReadRequestType = "urls" | "richTextImages";
 
 /** Request body for public storage read-urls: the gate fields and one read target list. */
 export type PublicStorageReadUrlsRequestBody = PublicStorageGateRequestBody &
@@ -23,19 +23,19 @@ export interface HubStorageReadUrlsRequestBody {
 export function buildPublicStorageReadUrlsBody(
   urls: string[],
   runtime: StorageReadRuntime,
-  purpose?: StorageReadPurpose,
+  type: StorageReadRequestType = "urls",
 ): PublicStorageReadUrlsRequestBody {
   if (!runtime.formId) {
     throw new Error("formId is required for public storage read-urls");
   }
 
   const gate = buildPublicStorageGateBody({ formId: runtime.formId }, runtime);
-  return purpose === "rich-text"
+  return type === "richTextImages"
     ? { ...gate, richTextImages: urls }
     : { ...gate, urls };
 }
 
-/** Builds the request body for hub storage read-urls; the Hub policy has no rich-text purpose. */
+/** Builds the request body for hub storage read-urls; the Hub policy has no rich-text request type. */
 export function buildHubStorageReadUrlsBody(
   urls: string[],
   runtime: StorageReadRuntime,

@@ -192,7 +192,6 @@ describe("ProtectedFilePreview", () => {
           config: privateConfig,
           getCachedPrivateReadUrl: mockResolveStorageUrl,
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         }),
       );
@@ -271,7 +270,6 @@ describe("ProtectedFilePreview", () => {
           config: privateConfig,
           getCachedPrivateReadUrl: mockResolveStorageUrl,
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         }),
       );

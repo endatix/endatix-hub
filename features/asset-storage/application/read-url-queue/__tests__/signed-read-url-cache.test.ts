@@ -113,4 +113,18 @@ describe("SignedReadUrlCache", () => {
     // Act & Assert
     expect(cache.get("form-2|a")).toBeUndefined();
   });
+
+  it("reports whether it kept a grant, and forgets one that is deleted", () => {
+    // Arrange
+    const { cache } = cacheAt(receivedAt);
+    const signed = { url, expiresOn: "2026-12-02T10:04:00Z", expiresInSeconds: hour };
+
+    // Act
+    const kept = cache.set("form-1|a", signed);
+    const refused = cache.set("form-1|b", { url });
+    cache.delete("form-1|a");
+
+    // Assert
+    expect([kept, refused, cache.get("form-1|a")]).toEqual([true, false, undefined]);
+  });
 });

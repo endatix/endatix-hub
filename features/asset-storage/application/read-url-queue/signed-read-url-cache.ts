@@ -36,14 +36,22 @@ export class SignedReadUrlCache {
     return undefined;
   }
 
-  /** Caches a grant whose `expiresOn` (ISO 8601) is still ahead; an unsigned URL (no expiry) is never cached. */
-  set(key: string, grant: ReadUrlGrant): void {
+  /**
+   * Caches a grant whose `expiresOn` (ISO 8601) is still ahead and reports whether it did;
+   * an unsigned URL (no expiry) is never cached.
+   */
+  set(key: string, grant: ReadUrlGrant): boolean {
     const now = this.now();
     const lifetime = lifetimeFromReceipt(grant, now);
-    if (lifetime === null) return;
+    if (lifetime === null) return false;
     this.entries.set(key, {
       url: grant.url,
       freshUntil: now + lifetime * (1 - SIGNED_URL_REFRESH_SHARE),
     });
+    return true;
+  }
+
+  delete(key: string): void {
+    this.entries.delete(key);
   }
 }
