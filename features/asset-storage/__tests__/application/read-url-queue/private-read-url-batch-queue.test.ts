@@ -257,6 +257,21 @@ describe("PrivateReadUrlBatchQueue", () => {
       expect(result.get(raw)).toBe(`${raw}?sig=after`);
     });
 
+    it("signs again after the reader evicts the grant it reused", async () => {
+      // Arrange
+      answerWith("before");
+      await resolve(queue.enqueue([raw], runtime, "richTextImages"));
+      await resolve(queue.enqueue([raw], saved, "richTextImages"));
+      answerWith("after");
+
+      // Act
+      queue.evict(raw, saved, "richTextImages");
+      const result = await resolve(queue.enqueue([raw], saved, "richTextImages"));
+
+      // Assert
+      expect(result.get(raw)).toBe(`${raw}?sig=after`);
+    });
+
     it("never serves a grant read with the submission to a reader without one", async () => {
       // Arrange
       answerWith("saved");

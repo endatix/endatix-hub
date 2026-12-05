@@ -4,7 +4,7 @@ import { fileLabel } from "./image-label";
 import { toast } from "sonner";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 import { clipboardImageFiles, ClipboardImageError } from "./clipboard-image-files";
-import { naturalSizeOf, recordNaturalSize } from "./natural-size";
+import { recordNaturalSize, storeWithNaturalSize } from "./natural-size";
 
 export const DROPPED_IMAGES_MESSAGE =
   "Some pasted images were left out: they could not be matched or are not a supported type. Paste them separately or choose an image file.";
@@ -69,7 +69,7 @@ function uploadImages(
     while (next < placements.length) {
       signal.throwIfAborted();
       const { image, file } = placements[next];
-      const [url, size] = await Promise.all([store(file), naturalSizeOf(file)]); // NOSONAR(typescript:S9382): one upload at a time, so storage is not hit all at once and Retry resumes at the failed image.
+      const [url, size] = await storeWithNaturalSize(store, file); // NOSONAR(typescript:S9382): one upload at a time, so storage is not hit all at once and Retry resumes at the failed image.
       image.src = url;
       recordNaturalSize(image, size);
       labelPastedImage(image, file);

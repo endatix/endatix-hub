@@ -139,8 +139,10 @@ it.each([
     </AssetStorageClientProvider>,
   );
 
+  const stored: number[] = [];
+
   // Act
-  const url = await store!(image, options);
+  const url = await store!(image, { ...options, storedBytes: (bytes) => stored.push(bytes.byteLength) });
 
   // Assert
   const urls = request.mock.calls.map(([called]) => String(called));
@@ -148,4 +150,5 @@ it.each([
   expect(url).toBe(src);
   expect(urls.some((called) => called.includes("resize-image"))).toBe(resized);
   expect(JSON.parse(String(grant?.body))).toMatchObject({ questionName });
+  expect(stored).toEqual([resized ? 1 : image.size]);
 });

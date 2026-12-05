@@ -137,6 +137,27 @@ describe("the rich-text projector", () => {
     unbind();
   });
 
+  it("gives an unsized held-back image its alt text back when another host's source replaces it", async () => {
+    // Arrange
+    const image = document.createElement("img");
+    image.setAttribute("data-stored-src", source);
+    image.setAttribute("data-stored-alt", "Reef");
+    image.setAttribute("alt", "");
+    viewer().append(image);
+    const pending = Promise.withResolvers<string>();
+    const unbind = bindRichTextImages(document.body, config, () => pending.promise);
+
+    // Act
+    image.setAttribute("src", "https://images.example.com/reef.png");
+    pending.resolve(firstGrant);
+
+    // Assert
+    await vi.waitFor(() => expect(image.getAttribute("alt")).toBe("Reef"));
+    expect(image.getAttribute("src")).toBe("https://images.example.com/reef.png");
+    expect([image.hasAttribute("data-stored-src"), image.hasAttribute("data-stored-alt")]).toEqual([false, false]);
+    unbind();
+  });
+
   it("keeps an outer binding's grant when an inner binding unbinds", async () => {
     // Arrange
     const outer = document.createElement("div");

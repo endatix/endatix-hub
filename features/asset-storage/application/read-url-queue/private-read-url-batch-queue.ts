@@ -123,13 +123,15 @@ export class PrivateReadUrlBatchQueue {
     return this.deps.getCache().get(grantKey(url, type, runtime));
   }
 
-  /** Drops a reader's cached grant, so the next request signs the URL again. */
+  /** Drops a reader's cached grant, and the one it reused from before its first save, so the next request signs the URL again. */
   evict(
     url: string,
     runtime: StorageReadRuntime | null,
     type: StorageReadRequestType = "urls",
   ): void {
+    const beforeSave = readerBeforeSave(type, runtime);
     this.deps.getCache().delete(grantKey(url, type, runtime));
+    if (beforeSave) this.deps.getCache().delete(grantKey(url, type, beforeSave));
   }
 
   async enqueue(

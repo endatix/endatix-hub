@@ -38,6 +38,8 @@ class DisplaySources {
   ) {}
 
   async project(image: HTMLImageElement) {
+    // A source written over a held-back image ends the hold-back: its alt text comes back.
+    if (!isHeldBack(image)) endHoldBack(image);
     const target = displayTarget(image);
     const src = target && this.sourceToProject(image, target.editable);
     if (!src) return;

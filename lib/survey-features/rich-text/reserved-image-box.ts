@@ -65,13 +65,14 @@ export function releaseImageBox(image: HTMLImageElement): void {
   image.style.removeProperty(WIDTH);
 }
 
+/** Loaded or failed from a real source; a stand-in or a source still held back has not settled. */
 function hasSettled(image: HTMLImageElement) {
-  return image.complete && image.naturalWidth > 0 && !showsPlaceholder(image);
+  return image.complete && image.hasAttribute("src") && !showsPlaceholder(image);
 }
 
 /**
  * Releases each reserved image under `container` once it loads or fails, until the returned
- * function runs. An image that loaded before the container was bound is released at once.
+ * function runs. An image that loaded or failed before the container was bound is released at once.
  */
 export function bindReservedImages(container: Element): () => void {
   container.querySelectorAll<HTMLImageElement>(`img.${PENDING_IMAGE_CLASS}`).forEach((image) => {

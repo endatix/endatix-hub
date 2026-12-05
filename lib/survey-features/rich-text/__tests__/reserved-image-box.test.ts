@@ -99,6 +99,35 @@ describe("reserveImageBox", () => {
     expect(img.classList.contains(PENDING_IMAGE_CLASS)).toBe(false);
   });
 
+  it("releases an image that failed before the container was bound", () => {
+    // Arrange
+    const root = document.createElement("div");
+    const img = image('<img src="https://example.com/missing.png" data-natural-size="400x330">');
+    reserveImageBox(img);
+    Object.defineProperties(img, { complete: { value: true }, naturalWidth: { value: 0 } });
+    root.append(img);
+
+    // Act
+    bindReservedImages(root)();
+
+    // Assert
+    expect(img.classList.contains(PENDING_IMAGE_CLASS)).toBe(false);
+  });
+
+  it("keeps the box of an image still waiting for its source when the container is bound", () => {
+    // Arrange
+    const root = document.createElement("div");
+    const img = image('<img alt="" data-natural-size="400x330">');
+    reserveImageBox(img);
+    root.append(img);
+
+    // Act
+    bindReservedImages(root)();
+
+    // Assert
+    expect(img.classList.contains(PENDING_IMAGE_CLASS)).toBe(true);
+  });
+
   it.each(["load", "error"])("lets the image take its own box once it fires %s", type => {
     // Arrange
     const root = document.createElement("div");

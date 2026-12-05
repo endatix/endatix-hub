@@ -5,7 +5,7 @@ import { acceptsImage, pastedImageContent } from "./pasted-image-content";
 import { fileLabel } from "./image-label";
 import { CHOICE_IMAGE_CAP } from "./image-settings-target";
 import { ClipboardImageError } from "./clipboard-image-files";
-import { naturalSizeOf, recordNaturalSize } from "./natural-size";
+import { recordNaturalSize, storeWithNaturalSize } from "./natural-size";
 import { toast } from "sonner";
 
 export interface ImageTransfer {
@@ -153,7 +153,7 @@ function fileContent(files: File[], store: StoreImage) {
     const content = document.createElement("template");
     for (const file of files) {
       signal.throwIfAborted();
-      const [url, size] = uploaded.get(file) ?? (await Promise.all([store(file), naturalSizeOf(file)])); // NOSONAR(typescript:S9382): one upload at a time, so storage is not hit all at once and Retry resumes at the failed file.
+      const [url, size] = uploaded.get(file) ?? (await storeWithNaturalSize(store, file)); // NOSONAR(typescript:S9382): one upload at a time, so storage is not hit all at once and Retry resumes at the failed file.
       uploaded.set(file, [url, size]);
       const alt = fileLabel(file.name);
       const image = document.createElement("img");
