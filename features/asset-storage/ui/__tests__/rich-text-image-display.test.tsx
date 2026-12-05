@@ -1,6 +1,7 @@
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { RichText, RichTextImagePolicy } from "@/components/common/rich-text";
 import { DesignerRuntimeProvider, useDesignerRuntime } from "@/lib/designer-runtime";
 import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
 import { clientStorageConfig } from "../../__tests__/test-storage-config";
@@ -127,6 +128,31 @@ it("shows a private image in an image settings thumbnail outside rich text", asy
 
   // Assert
   await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(signed));
+});
+
+function renderHubRichText(html: string) {
+  return render(
+    <DesignerRuntimeProvider initialState={{ formId: "1", submissionId: "2" }}>
+      <AssetStorageClientProvider config={config}>
+        <RichTextImagePolicy allowedHosts={[config.hostName]}>
+          <RichTextImageDisplay>
+            <RichText html={html} />
+          </RichTextImageDisplay>
+        </RichTextImagePolicy>
+      </AssetStorageClientProvider>
+    </DesignerRuntimeProvider>,
+  );
+}
+
+it("shows a private image in Hub rich text through a signed Hub read (Submission Details)", async () => {
+  // Act
+  const { getByRole } = renderHubRichText(`<img alt="Stored logo" src="${src}"> <b>Stored</b>`);
+
+  // Assert
+  await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(signed));
+  const [url, init] = fetchRead.mock.calls[0];
+  expect(String(url)).toContain("/api/hub/v0/storage/read-urls");
+  expect(JSON.parse(init.body)).toEqual({ urls: [src], formId: "1", submissionId: "2" });
 });
 
 function grantFor(lifetimeMs: number) {

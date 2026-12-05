@@ -5,54 +5,52 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { ChoiceLabelSource } from "@/lib/questions/choice-label-text";
 import { cn } from "@/lib/utils";
-import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 import { Minus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { QuestionDropdownModel } from "survey-core";
+import { ChoiceLabel } from "./choice-label";
 
 interface DropdownAnswerProps {
   question: QuestionDropdownModel;
   className?: string;
 }
 
-function resolveDisplayText(question: QuestionDropdownModel): string {
-  const selectedValue = question.value;
-  const selectedItem = question.selectedItem;
-  if (selectedItem?.text) {
-    return htmlSanitizer.toPlainText(selectedItem.text);
-  }
+/** Lets a rich label (an image up to 40px, or wrapped text) grow the trigger instead of being clipped. */
+const RICH_TRIGGER =
+  "w-auto min-w-[180px] whitespace-normal data-[size=default]:h-auto data-[size=default]:min-h-9 *:data-[slot=select-value]:line-clamp-none";
 
-  return String(selectedValue ?? "");
+function resolveSelected(question: QuestionDropdownModel): ChoiceLabelSource {
+  const { selectedItem, value } = question;
+  return { text: selectedItem?.text ?? String(value ?? ""), value };
 }
 
 const DropdownAnswer = ({ question, className }: DropdownAnswerProps) => {
-  const [displayText, setDisplayText] = useState(() =>
-    resolveDisplayText(question),
-  );
+  const [selected, setSelected] = useState(() => resolveSelected(question));
 
   useEffect(() => {
-    const syncDisplayText = () => {
-      setDisplayText(resolveDisplayText(question));
+    const syncSelected = () => {
+      setSelected(resolveSelected(question));
     };
-
-    question.onItemValuePropertyChanged.add(syncDisplayText);
+    question.onItemValuePropertyChanged.add(syncSelected);
 
     return () => {
-      question.onItemValuePropertyChanged.remove(syncDisplayText);
+      question.onItemValuePropertyChanged.remove(syncSelected);
     };
   }, [question]);
 
   const selectedValue = question.value;
 
   if (question && selectedValue) {
+    const label = <ChoiceLabel item={selected} survey={question.survey} />;
     return (
       <Select disabled>
-        <SelectTrigger className={cn("w-auto min-w-[180px]", className)}>
-          <SelectValue placeholder={displayText} />
+        <SelectTrigger className={cn(RICH_TRIGGER, className)}>
+          <SelectValue placeholder={label} />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={String(selectedValue)}>{displayText}</SelectItem>
+          <SelectItem value={String(selectedValue)}>{label}</SelectItem>
         </SelectContent>
       </Select>
     );

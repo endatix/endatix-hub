@@ -1,6 +1,8 @@
 "use client";
 
+import { RICH_TEXT_DISPLAY_ATTRIBUTE } from "@/lib/survey-features/rich-text/rich-text-surfaces";
 import { cn } from "@/lib/utils";
+import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 import {
   EMPTY_IMAGE_SOURCE_POLICY,
   type ImageSourcePolicy,
@@ -46,6 +48,8 @@ interface RichTextProps extends Omit<
 > {
   /** Author HTML: a question title, a choice label or a piped value. */
   html: string;
+  /** Text to show when the sanitized HTML shows nothing, such as an image Hub will not load. */
+  fallback?: string;
 }
 
 /**
@@ -55,24 +59,55 @@ interface RichTextProps extends Omit<
  * lazy-loaded and sized here (aspect kept, at most 40px high and 160px wide);
  * the preset drops every author size, so text keeps its line.
  *
+ * Its images sit under `data-rich-text`, so `RichTextImageDisplay` shows a
+ * private stored image through a signed read.
+ *
  * For a grid cell, the table of contents or an export, use
- * `htmlSanitizer.toPlainText` instead: those contexts show no markup.
+ * `htmlSanitizer.toPlainText` (a choice label: `choiceLabelText`) instead:
+ * those contexts show no markup.
  */
-export function RichText({ html, className, ...props }: Readonly<RichTextProps>) {
-  const policy = useContext(ImageSourcePolicyContext);
-  const sanitized = useMemo(
-    () => sanitizeInlineRichHtml(html, policy),
-    [html, policy],
-  );
+export function RichText(props: Readonly<RichTextProps>) {
+  const { html, fallback, ...spanProps } = props;
+  const { sanitized, isEmpty } = useInlineRichHtml(html);
+  if (fallback && isEmpty) {
+    return <span {...spanProps}>{fallback}</span>;
+  }
+  return <SanitizedHtml {...spanProps} sanitized={sanitized} />;
+}
 
+type SpanProps = Omit<RichTextProps, "html" | "fallback">;
+
+function SanitizedHtml({
+  sanitized,
+  className,
+  ...props
+}: Readonly<SpanProps & { sanitized: string }>) {
   return (
     <span
-      className={cn(
-        "[&_a]:mx-1 [&_a]:underline [&_a]:underline-offset-2 [&_img]:inline-block [&_img]:h-auto [&_img]:max-h-10 [&_img]:w-auto [&_img]:max-w-40 [&_img]:align-middle",
-        className,
-      )}
+      className={cn(RICH_TEXT_CLASSES, className)}
+      {...DISPLAY_MARKER}
       dangerouslySetInnerHTML={{ __html: sanitized }}
       {...props}
     />
+  );
+}
+
+const RICH_TEXT_CLASSES =
+  "[&_a]:mx-1 [&_a]:underline [&_a]:underline-offset-2 [&_img]:inline-block [&_img]:h-auto [&_img]:max-h-10 [&_img]:w-auto [&_img]:max-w-40 [&_img]:align-middle";
+
+const DISPLAY_MARKER = { [RICH_TEXT_DISPLAY_ATTRIBUTE]: "" };
+
+function useInlineRichHtml(html: string) {
+  const policy = useContext(ImageSourcePolicyContext);
+  return useMemo(() => {
+    const sanitized = sanitizeInlineRichHtml(html, policy);
+    return { sanitized, isEmpty: !showsContent(sanitized) };
+  }, [html, policy]);
+}
+
+function showsContent(sanitized: string): boolean {
+  return (
+    sanitized.includes("<img") ||
+    htmlSanitizer.toPlainText(sanitized).trim().length > 0
   );
 }

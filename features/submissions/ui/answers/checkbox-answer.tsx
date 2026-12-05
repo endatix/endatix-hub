@@ -1,7 +1,7 @@
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
-import { AuthorText } from "../details/piped-text";
 import { ItemValue, QuestionCheckboxModel } from "survey-core";
+import { ChoiceLabel } from "./choice-label";
 import { ValueTooltip } from "./value-tooltip";
 
 interface CheckboxAnswerProps {
@@ -43,7 +43,7 @@ const CheckboxAnswer = ({ question, className }: CheckboxAnswerProps) => {
               htmlFor={checkedItem.value}
               className="text-sm leading-none font-medium peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
             >
-              <AuthorText value={checkedItem.text} survey={question.survey} />
+              <ChoiceLabel item={checkedItem} survey={question.survey} />
             </Label>
             <ValueTooltip value={question} />
           </div>
