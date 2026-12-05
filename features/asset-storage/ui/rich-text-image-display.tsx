@@ -12,7 +12,6 @@ import {
 } from "./asset-storage.context";
 import { useStorageReadRuntime } from "./use-storage-read-runtime";
 
-/** Rich-text images ask by their own request type, so their grants stay apart from file reads. */
 function readImages(
   runtime: () => StorageReadRuntime | null,
   enqueue: AssetStorageContextValue["enqueuePrivateReadUrls"],

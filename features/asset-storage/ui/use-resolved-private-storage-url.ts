@@ -22,7 +22,6 @@ export type UsePrivateStorageDisplayUrlOptions = {
   enabled?: boolean;
 };
 
-/** The display URL a resolve produced for `raw`, so an answer for another URL is never shown. */
 type Resolution = { raw: string; displayUrl: string };
 
 function isPrivateStorageObject(
@@ -35,7 +34,6 @@ function isPrivateStorageObject(
   return Boolean(config?.isEnabled && config.isPrivate) && isCanonicalStorageObjectUrl(raw);
 }
 
-/** Shows the live grant at once, or the queue's answer when it arrives; returns a cancel. */
 function resolveDisplayUrl(
   { raw, runtime }: { raw: string; runtime: StorageReadRuntime | null },
   storage: Pick<AssetStorageContextValue, "getCachedPrivateReadUrl" | "enqueuePrivateReadUrls">,
@@ -55,7 +53,6 @@ function resolveDisplayUrl(
   };
 }
 
-/** Drops this runtime's grant for `raw` and counts an attempt, so the resolve runs again. */
 function useResign(
   raw: string,
   active: boolean,
@@ -71,11 +68,6 @@ function useResign(
   return { attempt, refresh };
 }
 
-/**
- * Resolves `raw` through the shared read queue while `active`. A live grant for this runtime is
- * shown before paint; otherwise the queue signs it. The last URL stays shown while `refresh`
- * signs it again.
- */
 function useQueuedDisplayUrl(raw: string, active: boolean) {
   const { getCachedPrivateReadUrl, enqueuePrivateReadUrls } = useAssetStorage();
   const getReadRuntime = useStorageReadRuntime();

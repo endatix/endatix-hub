@@ -59,11 +59,6 @@ function toGrant(entry: ReadUrlResolvedEntry | undefined): ReadUrlGrant | null {
     : { url: entry.url };
 }
 
-/**
- * One batch per request type and runtime: a grant is issued for one read-urls body and one
- * form, template, submission or token, so it never serves another. JSON keeps every field
- * apart, whatever characters an id or token holds.
- */
 function bucketKey(
   type: StorageReadRequestType,
   runtime: StorageReadRuntime | null,
@@ -264,7 +259,7 @@ export class PrivateReadUrlBatchQueue {
     }
 
     const data = await this.fetchOrNull(batch, bucket);
-    if (this.settle(bucket, batch, data)) {
+    if (this.resolveAndCache(bucket, batch, data)) {
       this.deps.onGrantsCached(bucket.type);
     }
 
@@ -273,7 +268,6 @@ export class PrivateReadUrlBatchQueue {
     }
   }
 
-  /** A fetch that throws answers nothing, so the batch's readers get null instead of waiting forever. */
   private async fetchOrNull(
     batch: string[],
     bucket: BucketState,
@@ -285,8 +279,7 @@ export class PrivateReadUrlBatchQueue {
     }
   }
 
-  /** Resolves every reader of the batch and caches its grants; true when one was cached. */
-  private settle(
+  private resolveAndCache(
     bucket: BucketState,
     batch: string[],
     data: ReadUrlsResponse | null,

@@ -265,14 +265,9 @@ type ImageItemValueAdornerProps = ConstructorParameters<
 >[0];
 
 type ProtectedImageItemValueAdornerProps = ImageItemValueAdornerProps & {
-  /** The Designer's read runtime, so the adorner only shows grants issued for it. */
   getReadRuntime: () => StorageReadRuntime | null;
 };
 
-/**
- * Shows each storage image under `root` through its live grant for `runtime`, and asks the queue
- * for the ones with none. A new grant bumps readUrlCacheVersion, which shows them again.
- */
 function showLiveGrants(
   root: HTMLElement,
   storage: AssetStorageContextValue,
@@ -335,11 +330,9 @@ class ProtectedImageItemValueAdorner extends ImageItemValueAdornerComponent {
   }
 }
 
-/** The adorner as its host renders it: Creator's props plus the read runtime. */
 const RuntimeAwareImageItemValueAdorner =
   ProtectedImageItemValueAdorner as React.ComponentClass<ProtectedImageItemValueAdornerProps>;
 
-/** Hands the class adorner the read runtime, which only a hook can read. */
 function ProtectedImageItemValueAdornerHost(props: ImageItemValueAdornerProps) {
   const getReadRuntime = useStorageReadRuntime();
   return React.createElement(RuntimeAwareImageItemValueAdorner, {
