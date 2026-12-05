@@ -88,6 +88,24 @@ it("opens a Quill value with blank lines as empty lines, and keeps them on the n
   expect(writes).toEqual(["<p>One</p><p><br /></p><p>Two!</p>"]);
 });
 
+it.each([
+  { name: "a leading run", stored: "<p>Steps:</p><p>&nbsp;&nbsp;&nbsp;&nbsp;Indented</p>", saved: "<p>Steps:</p><p>\u00a0\u00a0\u00a0\u00a0Indented!</p>" },
+  { name: "a run after a line break", stored: "<p>One<br>&nbsp;&nbsp;Two</p>", saved: "One<br />\u00a0\u00a0Two!" },
+  { name: "a run next to a plain space", stored: "<p>One</p><p>a &nbsp;b</p>", saved: "<p>One</p><p>a \u00a0b!</p>" },
+  { name: "a single indented line", stored: "&nbsp;&nbsp;Item", saved: "\u00a0\u00a0Item!" },
+  { name: "words joined by non-breaking spaces", stored: "<p>One</p><p>joined&nbsp;words&nbsp;&nbsp;here</p>", saved: "<p>One</p><p>joined words\u00a0 here!</p>" },
+])("keeps $name on the next edit", ({ stored, saved }) => {
+  // Arrange
+  const { writes } = renderField(stored);
+  const editor = mountedEditor();
+
+  // Act
+  act(() => { editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent("!").run(); });
+
+  // Assert
+  expect(writes).toEqual([saved]);
+});
+
 it("keeps Home and End on the current hard-break line", () => {
   // Arrange
   renderField("One<br />Two<br />Three");

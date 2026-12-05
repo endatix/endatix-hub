@@ -1,17 +1,17 @@
-const NON_BREAKING_SPACE_REGEX = /&nbsp;|\xA0/gi;
 const SINGLE_PARAGRAPH_REGEX = /^<p>(((?!<\/?p>).)*)<\/p>$/i;
-const WHITESPACE = " ";
+const ASCII_WHITESPACE = new Set([" ", "\t", "\n", "\r", "\f"]);
 
 /**
- * Normalizes whitespace in the text.
- * @param text - The text to normalize.
- * @returns The normalized text.
+ * Trims ASCII whitespace only, so non-breaking spaces that indent the text stay.
+ * @param text - The text to trim.
+ * @returns The trimmed text.
  */
-export function normalizeWhitespace(text: string): string {
-  if (!text || typeof text !== "string") return "";
-
-  const processed = text.replaceAll(NON_BREAKING_SPACE_REGEX, WHITESPACE);
-  return processed.trim();
+export function trimAsciiWhitespace(text: string): string {
+  let from = 0;
+  let to = text.length;
+  while (from < to && ASCII_WHITESPACE.has(text[from])) from++;
+  while (to > from && ASCII_WHITESPACE.has(text[to - 1])) to--;
+  return text.slice(from, to);
 }
 
 /**
@@ -24,7 +24,7 @@ export function unwrapSingleParagraph(htmlText: string): string {
 
   const match = SINGLE_PARAGRAPH_REGEX.exec(htmlText);
   if (match && match.length > 1) {
-    return match[1].trim();
+    return trimAsciiWhitespace(match[1]);
   }
 
   return htmlText;

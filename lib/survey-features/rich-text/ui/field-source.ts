@@ -5,7 +5,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import { Parser } from "htmlparser2";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
 import { breakBetweenWords } from "../break-between-words";
-import { normalizeWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
+import { trimAsciiWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
 
 const EMPTY_PARAGRAPH = "<p></p>";
 const STORED_BLANK_LINE = "<p><br /></p>";
@@ -14,10 +14,11 @@ const LONE_BREAK_PARAGRAPH = /<p>\s*<br\s*\/?>\s*<\/p>/gi;
 /**
  * The stored value for the editor's HTML. A single line unwraps to inline HTML (hub#501). A blank
  * line is stored as a paragraph holding a line break, as Quill stored it: an empty paragraph has
- * no height where the survey renders the value.
+ * no height where the survey renders the value. Words joined by non-breaking spaces get a break
+ * opportunity; runs that indent the text are kept.
  */
 export function normalizeAndSanitize(value: string) {
-  return unwrapSingleParagraph(htmlSanitizer.sanitize(normalizeWhitespace(value)))
+  return unwrapSingleParagraph(htmlSanitizer.sanitize(trimAsciiWhitespace(breakBetweenWords(value))))
     .replaceAll(EMPTY_PARAGRAPH, STORED_BLANK_LINE);
 }
 
