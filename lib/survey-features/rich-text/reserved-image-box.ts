@@ -49,7 +49,8 @@ export function reserveImageBox(image: HTMLImageElement): boolean {
 export function naturalSizePlaceholder(image: HTMLImageElement): string | null {
   const size = naturalSize(image);
   if (!size) return null;
-  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}"/>`)}`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}"/>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 function showsPlaceholder(image: HTMLImageElement) {
