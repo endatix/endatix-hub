@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { clientStorageConfig } from "../../../__tests__/test-storage-config";
 import { enrichImageElement } from "../enrich-image-urls";
 import { bindRichTextImages } from "../project-rich-text-images";
+import { storedImageSource } from "../image-src-projection";
 
 const config = clientStorageConfig({ isPrivate: true });
 const source = `https://${config.hostName}/content/t/2/img.png`;
@@ -13,6 +14,13 @@ function storedImage(parent: HTMLElement = document.body) {
   const image = document.createElement("img");
   image.setAttribute("src", source);
   parent.append(image);
+  return image;
+}
+
+/** Image settings thumbnails sit outside rich text, so either projector may reach one. */
+function thumbnail() {
+  const image = storedImage();
+  image.dataset.imageThumbnail = "";
   return image;
 }
 
@@ -67,7 +75,7 @@ describe("the resolver projector (file and choice images)", () => {
 
   it("leaves an image the rich-text projector shows", async () => {
     // Arrange
-    const image = storedImage(viewer());
+    const image = thumbnail();
     const unbind = bindRichTextImages(document.body, config, () => Promise.resolve(firstGrant));
     await vi.waitFor(() => expect(image.getAttribute("src")).toBe(firstGrant));
 
@@ -97,7 +105,7 @@ describe("the rich-text projector", () => {
 
   it("leaves an image the resolver projector holds back", async () => {
     // Arrange
-    const image = storedImage(viewer());
+    const image = thumbnail();
     enrichImageElement(image, (url) => url, config.hostName);
     const read = vi.fn(() => Promise.resolve(firstGrant));
 
@@ -130,5 +138,45 @@ describe("the rich-text projector", () => {
     await vi.waitFor(() => expect(image.getAttribute("src")).toBe(secondGrant));
     unbindOuter();
     expect(image.getAttribute("src")).toBe(source);
+  });
+});
+
+describe("one projector per image", () => {
+  it("leaves a rich-text image to the rich-text projector", () => {
+    // Arrange
+    const image = storedImage(viewer());
+
+    // Act
+    const changed = enrichImageElement(image, grants(firstGrant), config.hostName);
+
+    // Assert
+    expect(changed).toBe(false);
+    expect(image.getAttribute("src")).toBe(source);
+  });
+
+  it("holds the src back once a shown grant leaves the cache", () => {
+    // Arrange
+    const image = storedImage();
+    enrichImageElement(image, grants(firstGrant), config.hostName);
+
+    // Act
+    enrichImageElement(image, (url) => url, config.hostName);
+
+    // Assert
+    expect(image.hasAttribute("src")).toBe(false);
+    expect(storedImageSource(image)).toBe(source);
+  });
+
+  it("puts the source back when a shown grant leaves the cache and the host is unknown", () => {
+    // Arrange
+    const image = storedImage();
+    enrichImageElement(image, grants(firstGrant));
+
+    // Act
+    enrichImageElement(image, (url) => url);
+    enrichImageElement(image, grants(secondGrant));
+
+    // Assert
+    expect(image.getAttribute("src")).toBe(secondGrant);
   });
 });

@@ -6,12 +6,7 @@ import {
 } from "@/lib/survey-features/rich-text/rich-text-surfaces";
 import { showEditorImage } from "./editor-image-preview";
 import {
-  claimImage,
-  isCurrentProjection,
-  projectionOf,
-  releaseImage,
-  restoreImageSources,
-  showProjection,
+  ImageSrcProjector,
   type ImageProjection,
 } from "./image-src-projection";
 
@@ -33,6 +28,7 @@ function displayTarget(image: HTMLImageElement) {
 
 class DisplaySources {
   private active = true;
+  private readonly projector = new ImageSrcProjector();
 
   constructor(
     private readonly config: ClientStorageConfig,
@@ -42,32 +38,31 @@ class DisplaySources {
   async project(image: HTMLImageElement) {
     const target = displayTarget(image);
     const src = target && this.sourceToProject(image, target.editable);
-    const projection = src && claimImage(image, this, src);
+    if (!src) return;
+    const projection = this.projector.claim(image, src);
     if (!projection) return;
-    const signed = await this.read(projection.source);
+    const signed = await this.read(src);
     if (!this.isCurrent(image, projection)) return;
-    if (!signed) { releaseImage(image, this); return; }
-    if (target.editable) {
-      projection.display = signed;
-      showEditorImage(target.editor, projection.source, signed);
-    } else showProjection(image, projection, signed);
+    if (!signed) this.projector.release(image);
+    else if (target.editable) showEditorImage(target.editor, src, signed);
+    else this.projector.show(image, signed);
   }
 
   /** An editable editor image keeps its stylesheet preview, so its source is never re-read while unchanged. */
   private sourceToProject(image: HTMLImageElement, editable: boolean): string | null {
     if (!this.active) return null;
     const src = canonicalContentImage(image.getAttribute("src") ?? "", this.config);
-    const previous = projectionOf(image, this);
+    const previous = this.projector.current(image);
     return src && !(previous?.source === src && (editable || !previous.display)) ? src : null;
   }
 
   private isCurrent(image: HTMLImageElement, projection: ImageProjection) {
-    return this.active && isCurrentProjection(image, projection) && image.getAttribute("src") === projection.source;
+    return this.active && this.projector.isPending(image, projection);
   }
 
   /** Creator reads innerHTML on focus. Restore its canonical markup first. */
   restore(root: Element) {
-    restoreImageSources(root, this);
+    this.projector.restoreUnder(root);
   }
 
   stop(container: Element) {

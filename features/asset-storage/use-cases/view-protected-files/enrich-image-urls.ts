@@ -1,26 +1,17 @@
 import { isStorageHostUrl } from "@/features/asset-storage/utils";
-import {
-  claimImage,
-  releaseImage,
-  showProjection,
-  storedImageSource,
-} from "./image-src-projection";
+import { RICH_TEXT_DISPLAY_SELECTOR } from "@/lib/survey-features/rich-text/rich-text-surfaces";
+import { ImageSrcProjector, storedImageSource } from "./image-src-projection";
 
 type UrlResolverFn = (url: string) => string;
 
-/** Owns the projections made through the asset-storage context's cached read URLs. */
-const RESOLVER_PROJECTOR = {};
+/** Projects through the asset-storage context's cached read URLs. */
+const projector = new ImageSrcProjector();
 
-const StoragePresignDatasetMarker = {
-  Managed: "storagePresignManaged",
-  Pending: "storagePresignPending",
-} as const;
-
-/** StoragePresignedImage renders these and refreshes its own src. */
-function isReactManagedStorageImage(img: HTMLImageElement): boolean {
+/** StoragePresignedImage refreshes its own src, and rich text has its own projector (project-rich-text-images). */
+function isOwnedElsewhere(img: HTMLImageElement) {
   return (
-    StoragePresignDatasetMarker.Managed in img.dataset ||
-    img.closest("[data-storage-presign-pending]") !== null
+    img.matches("[data-storage-presign-managed]") ||
+    img.closest(`[data-storage-presign-pending], ${RICH_TEXT_DISPLAY_SELECTOR}`) !== null
   );
 }
 
@@ -28,27 +19,26 @@ function isReactManagedStorageImage(img: HTMLImageElement): boolean {
  * Shows an image's stored source through `resolveStorageUrl`. A storage URL with no grant yet
  * has its src held back, so the browser never loads it unsigned.
  *
- * @returns true when the image's src changed
+ * @returns true when the image's src changed to a display URL or was held back
  */
 function enrichImageElement(
   img: HTMLImageElement,
   resolveStorageUrl: UrlResolverFn,
   storageHostName?: string,
 ): boolean {
-  if (!img || !resolveStorageUrl || isReactManagedStorageImage(img)) {
+  if (isOwnedElsewhere(img)) return false;
+
+  const source = storedImageSource(img);
+  if (!source) return false;
+
+  const resolved = resolveStorageUrl(source);
+  const holdBack = resolved === source && isStorageHostUrl(source, storageHostName);
+  if (resolved === source && !holdBack) {
+    projector.release(img);
     return false;
   }
 
-  const source = storedImageSource(img);
-  const projection = source && claimImage(img, RESOLVER_PROJECTOR, source);
-  if (!projection) return false;
-
-  const resolved = resolveStorageUrl(source);
-  if (resolved !== source) return showProjection(img, projection, resolved);
-  if (isStorageHostUrl(source, storageHostName)) return showProjection(img, projection, "");
-
-  releaseImage(img, RESOLVER_PROJECTOR);
-  return false;
+  return projector.claim(img, source) !== null && projector.show(img, holdBack ? "" : resolved);
 }
 
 /** Shows every image under `container` through `resolveStorageUrl` (see {@link enrichImageElement}). */
@@ -57,9 +47,7 @@ function enrichImagesInContainer(
   resolveStorageUrl: UrlResolverFn,
   storageHostName?: string,
 ): void {
-  if (!container || !resolveStorageUrl) return;
-
-  container.querySelectorAll("img").forEach((img) => {
+  container?.querySelectorAll("img").forEach((img) => {
     enrichImageElement(img, resolveStorageUrl, storageHostName);
   });
 }

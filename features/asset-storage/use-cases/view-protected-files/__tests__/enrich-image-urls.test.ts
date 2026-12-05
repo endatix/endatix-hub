@@ -3,8 +3,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   enrichImageElement,
   enrichImagesInContainer,
-} from "@/features/asset-storage/use-cases/view-protected-files/enrich-image-urls";
-import { storedImageSource } from "@/features/asset-storage/use-cases/view-protected-files/image-src-projection";
+} from "../enrich-image-urls";
+import { storedImageSource } from "../image-src-projection";
 
 describe("enrich-image-urls", () => {
   const mockResolveStorageUrl = vi.fn((url: string) => `${url}?token=abc123`);
@@ -14,17 +14,6 @@ describe("enrich-image-urls", () => {
   });
 
   describe("enrichImageElement", () => {
-    it("should return false if img is null", () => {
-      const result = enrichImageElement(null as any, mockResolveStorageUrl);
-      expect(result).toBe(false);
-    });
-
-    it("should return false if resolveStorageUrl is not provided", () => {
-      const img = document.createElement("img");
-      const result = enrichImageElement(img, null as any);
-      expect(result).toBe(false);
-    });
-
     it("should enrich image src when no original src attribute exists", () => {
       const img = document.createElement("img");
       img.src = "https://example.com/image.jpg";
@@ -93,12 +82,6 @@ describe("enrich-image-urls", () => {
   describe("enrichImagesInContainer", () => {
     it("should return early if container is null", () => {
       enrichImagesInContainer(null, mockResolveStorageUrl);
-      expect(mockResolveStorageUrl).not.toHaveBeenCalled();
-    });
-
-    it("should return early if resolveStorageUrl is not provided", () => {
-      const container = document.createElement("div");
-      enrichImagesInContainer(container, null as any);
       expect(mockResolveStorageUrl).not.toHaveBeenCalled();
     });
 
