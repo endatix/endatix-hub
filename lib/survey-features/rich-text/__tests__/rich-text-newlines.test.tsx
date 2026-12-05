@@ -88,6 +88,24 @@ it("opens a Quill value with blank lines as empty lines, and keeps them on the n
   expect(writes).toEqual(["<p>One</p><p><br /></p><p>Two!</p>"]);
 });
 
+it.each([
+  { name: "a leading run", stored: "<p>Steps:</p><p>&nbsp;&nbsp;&nbsp;&nbsp;Indented</p>", saved: "<p>Steps:</p><p>\u00a0\u00a0\u00a0\u00a0Indented!</p>" },
+  { name: "a run after a line break", stored: "<p>One<br>&nbsp;&nbsp;Two</p>", saved: "One<br />\u00a0\u00a0Two!" },
+  { name: "a run next to a plain space", stored: "<p>One</p><p>a &nbsp;b</p>", saved: "<p>One</p><p>a \u00a0b!</p>" },
+  { name: "a single indented line", stored: "&nbsp;&nbsp;Item", saved: "\u00a0\u00a0Item!" },
+  { name: "words joined by non-breaking spaces", stored: "<p>One</p><p>joined&nbsp;words&nbsp;&nbsp;here</p>", saved: "<p>One</p><p>joined words\u00a0 here!</p>" },
+])("keeps $name on the next edit", ({ stored, saved }) => {
+  // Arrange
+  const { writes } = renderField(stored);
+  const editor = mountedEditor();
+
+  // Act
+  act(() => { editor.chain().setTextSelection(editor.state.doc.content.size - 1).insertContent("!").run(); });
+
+  // Assert
+  expect(writes).toEqual([saved]);
+});
+
 it("keeps Home and End on the current hard-break line", () => {
   // Arrange
   renderField("One<br />Two<br />Three");
@@ -252,6 +270,47 @@ it("keeps non-breaking spaces after a newline in source text", () => {
 
   // Assert
   expect(mountedEditor().getText()).toBe("one \u00a0\u00a0two");
+});
+
+it("opens words joined by non-breaking spaces so they wrap, without writing the field", () => {
+  // Arrange
+  const stored = "<p>existing\u00a0insurance&nbsp;policy</p><p>&nbsp;&nbsp;indented</p>";
+
+  // Act
+  const { writes } = renderField(stored);
+
+  // Assert
+  expect(mountedEditor().getText({ blockSeparator: "|" })).toBe("existing insurance policy|\u00a0\u00a0indented");
+  expect(writes).toEqual([]);
+});
+
+it("opens words joined across inline tags so they wrap", () => {
+  // Act
+  const { writes } = renderField("<p>existing&nbsp;<strong>insurance</strong>&nbsp;policy</p>");
+
+  // Assert
+  expect(mountedEditor().getText()).toBe("existing insurance policy");
+  expect(writes).toEqual([]);
+});
+
+it.each([
+  { name: "literal entity text", stored: "<p>a&amp;nbsp;b</p>", text: "a&nbsp;b" },
+  { name: "inline code", stored: "<p>x <code>a&nbsp;b</code> y</p>", text: "x a\u00a0b y" },
+  { name: "code block", stored: "<pre><code>a&nbsp;b</code></pre>", text: "a\u00a0b" },
+])("opens $name unchanged", ({ stored, text }) => {
+  // Act
+  const { writes } = renderField(stored);
+
+  // Assert
+  expect(mountedEditor().getText()).toBe(text);
+  expect(writes).toEqual([]);
+});
+
+it.each([
+  { stored: "existing&nbsp;<strong>insurance</strong>&nbsp;policy", html: "existing <strong>insurance</strong> policy" },
+  { stored: "[link](https://x.com/a&nbsp;b)", html: '<a href="https://x.com/a%C2%A0b" rel="noopener noreferrer" target="_blank">link</a>' },
+])("renders $stored with the survey's sanitizer", ({ stored, html }) => {
+  expect(rendered(stored)).toBe(html);
 });
 
 it("opens a long run of spaces without quadratic work", () => {
