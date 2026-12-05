@@ -268,6 +268,11 @@ type ProtectedImageItemValueAdornerProps = ImageItemValueAdornerProps & {
   getReadRuntime: () => StorageReadRuntime | null;
 };
 
+function showBatch(root: HTMLElement, hostName: string | undefined) {
+  return (batch: Map<string, string | null>) =>
+    enrichImagesInContainer(root, (url) => batch.get(url) ?? url, hostName);
+}
+
 function showLiveGrants(
   root: HTMLElement,
   storage: AssetStorageContextValue,
@@ -285,7 +290,7 @@ function showLiveGrants(
     hostName,
   );
   if (unsigned.length > 0) {
-    void storage.enqueuePrivateReadUrls(unsigned, runtime);
+    void storage.enqueuePrivateReadUrls(unsigned, runtime).then(showBatch(root, hostName));
   }
 }
 

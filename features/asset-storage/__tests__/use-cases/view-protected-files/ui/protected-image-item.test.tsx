@@ -295,4 +295,29 @@ describe("ProtectedImageItemValueAdorner", () => {
     // Assert
     expect(enqueuePrivateReadUrls).toHaveBeenCalledWith([raw], designerRuntime);
   });
+
+  it("shows a signed URL the queue returns even when the cache cannot keep it", async () => {
+    // Arrange
+    const raw = "https://testaccount.blob.core.windows.net/content/x.jpg";
+    const signed = `${raw}?sig=uncached`;
+    const itemsRoot = document.createElement("div");
+    const img = document.createElement("img");
+    img.src = raw;
+    itemsRoot.appendChild(img);
+    const instance = new ProtectedImageItemValueAdorner(adornerProps());
+    (instance as { context: AssetStorageContextValue }).context =
+      createAssetStorageContextValue({
+        config: clientStorageConfig({ isPrivate: true }),
+        enqueuePrivateReadUrls: vi.fn(async () => new Map([[raw, signed]])),
+        readUrlCacheVersion: 1,
+      });
+    (instance as { model: { itemsRoot: HTMLElement } }).model = { itemsRoot };
+
+    // Act
+    instance.componentDidUpdate({}, {});
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    // Assert
+    expect(img.getAttribute("src")).toBe(signed);
+  });
 });
