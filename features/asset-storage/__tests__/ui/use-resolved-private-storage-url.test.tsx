@@ -1,4 +1,4 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { READ_URL_FLUSH_DEBOUNCE_MS } from "../../application/read-url-queue";
@@ -23,6 +23,29 @@ function wrapperFor(isPrivate: boolean) {
         {children}
       </AssetStorageClientProvider>
     );
+  };
+}
+
+function Probe({ seen }: { seen: string[] }) {
+  const { displayUrl } = usePrivateStorageDisplayUrl(blobUrl);
+  if (displayUrl) seen.push(displayUrl);
+  return null;
+}
+
+/** One provider kept while the image mounts and unmounts, the way a page keeps it. */
+function renderToggledProbe(seen: string[]) {
+  const config = clientStorageConfig({ isPrivate: true });
+  const page = (show: boolean) => (
+    <AssetStorageClientProvider config={config}>
+      {show ? <Probe seen={seen} /> : null}
+    </AssetStorageClientProvider>
+  );
+  const view = render(page(true));
+  return {
+    remount: () => {
+      view.rerender(page(false));
+      view.rerender(page(true));
+    },
   };
 }
 
@@ -78,5 +101,41 @@ describe("usePrivateStorageDisplayUrl refresh", () => {
 
     expect(result.current.displayUrl).toBe(blobUrl);
     expect(fetchStorageReadUrls).not.toHaveBeenCalled();
+  });
+
+  it("uses a live grant on remount and signs again once it is due for renewal", async () => {
+    // Arrange
+    const lifetimeSeconds = 900;
+    const grant = (tag: string) => ({
+      resolved: {
+        [blobUrl]: {
+          url: `${blobUrl}?sig=${tag}`,
+          expiresOn: new Date(Date.now() + lifetimeSeconds * 1_000).toISOString(),
+          expiresInSeconds: lifetimeSeconds,
+        },
+      },
+    });
+    vi.mocked(fetchStorageReadUrls)
+      .mockReset()
+      .mockResolvedValueOnce(grant("first"))
+      .mockResolvedValueOnce(grant("second"));
+    const seen: string[] = [];
+    const flush = () =>
+      act(async () => {
+        await vi.advanceTimersByTimeAsync(READ_URL_FLUSH_DEBOUNCE_MS);
+      });
+
+    // Act
+    const { remount } = renderToggledProbe(seen);
+    await flush();
+    remount();
+    await flush();
+    vi.advanceTimersByTime(lifetimeSeconds * 750);
+    remount();
+    await flush();
+
+    // Assert
+    expect([...new Set(seen)]).toEqual([`${blobUrl}?sig=first`, `${blobUrl}?sig=second`]);
+    expect(fetchStorageReadUrls).toHaveBeenCalledTimes(2);
   });
 });

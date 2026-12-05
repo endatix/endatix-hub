@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { DesignerRuntimeProvider, useDesignerRuntime } from "@/lib/designer-runtime";
@@ -6,6 +6,7 @@ import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
 import { clientStorageConfig } from "../../__tests__/test-storage-config";
 import { AssetStorageClientProvider } from "../asset-storage.context";
 import { RichTextImageDisplay } from "../rich-text-image-display";
+import { usePrivateStorageDisplayUrl } from "../use-resolved-private-storage-url";
 
 const config = clientStorageConfig({ isPrivate: true });
 const src = `https://${config.hostName}/content/t/2/img.png`;
@@ -259,4 +260,46 @@ it("keeps the editor preview and its canonical source after focus leaves the edi
   expect(getByRole("img").getAttribute("src")).toBe(src);
   expect(previewStyle(container)).toContain("temporary");
   expect(fetchRead).toHaveBeenCalledTimes(1);
+});
+
+it("shares one grant between rich-text displays under the same storage provider", async () => {
+  // Arrange
+  const granted = grantFor(60_000);
+
+  // Act
+  const { getAllByRole } = renderDisplay(
+    <>
+      {viewer("first")}
+      <RichTextImageDisplay>{viewer("second")}</RichTextImageDisplay>
+    </>,
+  );
+
+  // Assert
+  await waitFor(() =>
+    expect(getAllByRole("img").map((image) => image.getAttribute("src"))).toEqual([granted, granted]),
+  );
+  expect(fetchRead).toHaveBeenCalledTimes(1);
+});
+
+it("never serves a rich-text grant to a file reader of the same image", async () => {
+  // Arrange
+  grantFor(60_000);
+  const { getByRole } = await renderViewerShowing(`${src}?grant=live`);
+
+  // Act
+  const { result } = renderHook(() => usePrivateStorageDisplayUrl(src), {
+    wrapper: ({ children }) => (
+      <FormRuntimeProvider initialState={{ formId: "1" }}>
+        <AssetStorageClientProvider config={config}>{children}</AssetStorageClientProvider>
+      </FormRuntimeProvider>
+    ),
+  });
+
+  // Assert
+  await waitFor(() => expect(result.current.isResolving).toBe(false));
+  expect(getByRole("img").getAttribute("src")).toBe(`${src}?grant=live`);
+  expect(fetchRead.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([
+    { formId: "1", richTextImages: [src] },
+    { formId: "1", urls: [src] },
+  ]);
 });

@@ -10,14 +10,25 @@ import {
 import {
   PrivateReadUrlBatchQueue,
   READ_URL_FLUSH_DEBOUNCE_MS,
+  SignedReadUrlCache,
   type FetchReadUrlBatch,
 } from "@/features/asset-storage/application/read-url-queue";
 import type { StorageReadRuntime } from "@/features/asset-storage/infrastructure/fetch-storage-read-urls";
 
+const receivedAt = Date.parse("2026-12-02T10:00:00Z");
+const expiresOn = "2026-12-02T10:04:00.000Z";
+/** Fresh until three quarters of the four-minute lifetime have passed. */
+const freshForMs = 180_000;
+
+function grant(url: string, tag = "1") {
+  return { url: `${url}?sig=${tag}`, expiresOn, expiresInSeconds: 240 };
+}
+
 describe("PrivateReadUrlBatchQueue", () => {
-  let cache: Record<string, string>;
+  let clock: { now: number };
+  let cache: SignedReadUrlCache;
   let fetchBatch: Mock<FetchReadUrlBatch>;
-  let onBatchResolved: Mock<(entries: Record<string, string>) => void>;
+  let onGrantsCached: Mock<(type: string) => void>;
   let queue: PrivateReadUrlBatchQueue;
 
   const runtime: StorageReadRuntime = {
@@ -27,15 +38,14 @@ describe("PrivateReadUrlBatchQueue", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
-    cache = {};
+    clock = { now: receivedAt };
+    cache = new SignedReadUrlCache(() => clock.now);
     fetchBatch = vi.fn<FetchReadUrlBatch>();
-    onBatchResolved = vi.fn((entries: Record<string, string>) => {
-      Object.assign(cache, entries);
-    });
+    onGrantsCached = vi.fn();
     queue = new PrivateReadUrlBatchQueue({
       getCache: () => cache,
       fetchBatch,
-      onBatchResolved,
+      onGrantsCached,
     });
   });
 
@@ -43,116 +53,180 @@ describe("PrivateReadUrlBatchQueue", () => {
     vi.useRealTimers();
   });
 
-  async function flushDebounce(): Promise<void> {
+  async function resolve<T>(pending: Promise<T>): Promise<T> {
     await vi.advanceTimersByTimeAsync(READ_URL_FLUSH_DEBOUNCE_MS);
+    return pending;
+  }
+
+  function answerWith(tag = "1") {
+    fetchBatch.mockImplementation(async (urls) => ({
+      resolved: Object.fromEntries(urls.map((url) => [url, grant(url, tag)])),
+    }));
   }
 
   it("batches multiple enqueues within debounce into one fetch", async () => {
+    // Arrange
     const urlA = "http://localhost:9000/content-vault/f/1/a.svg";
     const urlB = "http://localhost:9000/content-vault/f/1/b.jpg";
     const urlC = "http://localhost:9000/content-vault/f/1/c.png";
+    answerWith();
 
-    fetchBatch.mockResolvedValue({
-      resolved: {
-        [urlA]: { url: `${urlA}?sig=1` },
-        [urlB]: { url: `${urlB}?sig=1` },
-        [urlC]: { url: `${urlC}?sig=1` },
-      },
-    });
-
-    const p1 = queue.enqueue([urlA], runtime);
-    const p2 = queue.enqueue([urlB], runtime);
-    const p3 = queue.enqueue([urlC], runtime);
-
-    await flushDebounce();
-    await Promise.all([p1, p2, p3]);
-
-    expect(fetchBatch).toHaveBeenCalledTimes(1);
-    expect(fetchBatch.mock.calls[0][0]).toEqual(
-      expect.arrayContaining([urlA, urlB, urlC]),
+    // Act
+    await resolve(
+      Promise.all([
+        queue.enqueue([urlA], runtime),
+        queue.enqueue([urlB], runtime),
+        queue.enqueue([urlC], runtime),
+      ]),
     );
-    expect(fetchBatch.mock.calls[0][0]).toHaveLength(3);
+
+    // Assert
+    expect(fetchBatch).toHaveBeenCalledTimes(1);
+    expect(fetchBatch.mock.calls[0][0]).toEqual([urlA, urlB, urlC]);
   });
 
   it("dedupes concurrent enqueue for the same raw URL", async () => {
+    // Arrange
     const raw = "http://localhost:9000/content-vault/f/1/a.jpg";
-    const presigned = `${raw}?sig=1`;
+    answerWith();
 
-    fetchBatch.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          setTimeout(
-            () => resolve({ resolved: { [raw]: { url: presigned } } }),
-            10,
-          );
-        }),
+    // Act
+    const [mapA, mapB] = await resolve(
+      Promise.all([queue.enqueue([raw], runtime), queue.enqueue([raw], runtime)]),
     );
 
-    const first = queue.enqueue([raw], runtime);
-    const second = queue.enqueue([raw], runtime);
-
-    await vi.advanceTimersByTimeAsync(READ_URL_FLUSH_DEBOUNCE_MS);
-    await vi.advanceTimersByTimeAsync(10);
-
-    const [mapA, mapB] = await Promise.all([first, second]);
-
-    expect(mapA.get(raw)).toBe(presigned);
-    expect(mapB.get(raw)).toBe(presigned);
+    // Assert
+    expect([mapA.get(raw), mapB.get(raw)]).toEqual([`${raw}?sig=1`, `${raw}?sig=1`]);
     expect(fetchBatch).toHaveBeenCalledTimes(1);
   });
 
-  it("does not fetch when URL is already in cache", async () => {
-    const raw = "http://localhost:9000/content-vault/f/1/cached.png";
-    cache[raw] = `${raw}?sig=cached`;
-
-    const result = await queue.enqueue([raw], runtime);
-
-    expect(fetchBatch).not.toHaveBeenCalled();
-    expect(result.get(raw)).toBe(cache[raw]);
-  });
-
-  it("resolves grants with the expiry the response carries", async () => {
+  it("serves a grant from the cache until it is due for renewal, then signs again", async () => {
     // Arrange
-    const signed = "http://localhost:9000/content-vault/f/1/signed.png";
-    const unsigned = "http://localhost:9000/content-vault/f/1/unsigned.png";
-    const expiresOn = "2026-12-02T10:15:00.000Z";
-    fetchBatch.mockResolvedValue({
-      resolved: {
-        [signed]: { url: `${signed}?sig=1`, expiresOn, expiresInSeconds: 900 },
-        [unsigned]: { url: unsigned },
-      },
-    });
+    const raw = "http://localhost:9000/content-vault/f/1/cached.png";
+    answerWith("first");
+    await resolve(queue.enqueue([raw], runtime));
+    answerWith("second");
 
     // Act
-    const pending = queue.enqueueGrants([signed, unsigned], runtime);
-    await flushDebounce();
-    const grants = await pending;
+    clock.now = receivedAt + freshForMs - 1;
+    const reused = await queue.enqueue([raw], runtime);
+    clock.now = receivedAt + freshForMs;
+    const renewed = await resolve(queue.enqueue([raw], runtime));
 
     // Assert
-    expect(Object.fromEntries(grants)).toEqual({
-      [signed]: { url: `${signed}?sig=1`, expiresOn, expiresInSeconds: 900 },
-      [unsigned]: { url: unsigned },
-    });
-    expect(cache).toEqual({
-      [signed]: `${signed}?sig=1`,
-      [unsigned]: unsigned,
-    });
+    expect([reused.get(raw), renewed.get(raw)]).toEqual([
+      `${raw}?sig=first`,
+      `${raw}?sig=second`,
+    ]);
+    expect(fetchBatch).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns a grant without an expiry but never caches it", async () => {
+    // Arrange
+    const unsigned = "http://localhost:9000/content-vault/f/1/unsigned.png";
+    fetchBatch.mockResolvedValue({ resolved: { [unsigned]: { url: unsigned } } });
+
+    // Act
+    const first = await resolve(queue.enqueue([unsigned], runtime));
+    const second = await resolve(queue.enqueue([unsigned], runtime));
+
+    // Assert
+    expect([first.get(unsigned), second.get(unsigned)]).toEqual([unsigned, unsigned]);
+    expect(queue.getCached(unsigned, runtime)).toBeUndefined();
+    expect(fetchBatch).toHaveBeenCalledTimes(2);
+    expect(onGrantsCached).not.toHaveBeenCalled();
+  });
+
+  it("asks for each request type in its own batch and never shares a grant between them", async () => {
+    // Arrange
+    const raw = "http://localhost:9000/content-vault/f/1/shared.png";
+    fetchBatch.mockImplementation(async (urls, _runtime, type) => ({
+      resolved: Object.fromEntries(urls.map((url) => [url, grant(url, type)])),
+    }));
+
+    // Act
+    const [file, richText] = await resolve(
+      Promise.all([
+        queue.enqueue([raw], runtime),
+        queue.enqueue([raw], runtime, "richTextImages"),
+      ]),
+    );
+
+    // Assert
+    expect([file.get(raw), richText.get(raw)]).toEqual([
+      `${raw}?sig=urls`,
+      `${raw}?sig=richTextImages`,
+    ]);
+    expect(fetchBatch.mock.calls.map(([urls, , type]) => [urls, type])).toEqual([
+      [[raw], "urls"],
+      [[raw], "richTextImages"],
+    ]);
+    expect(queue.getCached(raw, runtime)).toBe(`${raw}?sig=urls`);
+    expect(queue.getCached(raw, runtime, "richTextImages")).toBe(
+      `${raw}?sig=richTextImages`,
+    );
+  });
+
+  it.each<[string, StorageReadRuntime]>([
+    ["another form", { policyName: "public", formId: "2" }],
+    ["a submission", { policyName: "public", formId: "1503838931194478592", submissionId: "9" }],
+    ["a token", { policyName: "public", formId: "1503838931194478592", token: "t", tokenType: "AccessToken" }],
+    ["the Hub", { policyName: "hub", formId: "1503838931194478592" }],
+  ])("never serves one runtime's grant to %s", async (_label, other) => {
+    // Arrange
+    const raw = "http://localhost:9000/content-vault/f/1/scoped.png";
+    answerWith("first");
+    await resolve(queue.enqueue([raw], runtime));
+    answerWith("other");
+
+    // Act
+    const result = await resolve(queue.enqueue([raw], other));
+
+    // Assert
+    expect(result.get(raw)).toBe(`${raw}?sig=other`);
+    expect(fetchBatch.mock.calls[1][1]).toEqual(other);
+  });
+
+  it("signs a URL again after it is evicted for its runtime", async () => {
+    // Arrange
+    const raw = "http://localhost:9000/content-vault/f/1/evicted.png";
+    answerWith("first");
+    await resolve(queue.enqueue([raw], runtime));
+    answerWith("second");
+
+    // Act
+    queue.evict(raw, runtime);
+    const result = await resolve(queue.enqueue([raw], runtime));
+
+    // Assert
+    expect(result.get(raw)).toBe(`${raw}?sig=second`);
+  });
+
+  it("reports each request type whose batch cached a grant", async () => {
+    // Arrange
+    const raw = "http://localhost:9000/content-vault/f/1/notify.png";
+    answerWith();
+
+    // Act
+    await resolve(queue.enqueue([raw], runtime, "richTextImages"));
+    await resolve(queue.enqueue([raw], runtime));
+
+    // Assert
+    expect(onGrantsCached.mock.calls).toEqual([["richTextImages"], ["urls"]]);
   });
 
   it("flushes immediately when pending reaches batch size limit", async () => {
+    // Arrange
     const urls = Array.from(
       { length: 50 },
       (_, i) => `http://localhost:9000/content-vault/f/1/file-${i}.png`,
     );
-    const resolved: Record<string, { url: string }> = {};
-    for (const url of urls) {
-      resolved[url] = { url: `${url}?sig=1` };
-    }
-    fetchBatch.mockResolvedValue({ resolved });
+    answerWith();
 
-    const pending = queue.enqueue(urls, runtime);
-    await pending;
+    // Act
+    await queue.enqueue(urls, runtime);
 
+    // Assert
     expect(fetchBatch).toHaveBeenCalledTimes(1);
     expect(fetchBatch.mock.calls[0][0]).toHaveLength(50);
   });

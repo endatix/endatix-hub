@@ -198,6 +198,8 @@ describe("ProtectedImagePickerItem", () => {
 });
 
 describe("ProtectedImageItemValueAdorner", () => {
+  const designerRuntime = { policyName: "hub", formId: "1" } as const;
+
   beforeEach(() => {
     document.body.innerHTML = "";
   });
@@ -217,6 +219,7 @@ describe("ProtectedImageItemValueAdorner", () => {
         isItemInList: () => true,
       } as never,
       item: {} as never,
+      getReadRuntime: () => designerRuntime,
     });
     (instance as { context: AssetStorageContextValue }).context =
       createAssetStorageContextValue({
@@ -234,7 +237,7 @@ describe("ProtectedImageItemValueAdorner", () => {
     expect(mockResolveStorageUrl).not.toHaveBeenCalled();
   });
 
-  it("should update images when cache version changes", async () => {
+  it("updates images from the Designer runtime's grants when the cache version changes", async () => {
     const privateConfig: ClientStorageConfig = clientStorageConfig({
       isPrivate: true,
     });
@@ -253,6 +256,7 @@ describe("ProtectedImageItemValueAdorner", () => {
         isItemInList: () => true,
       } as never,
       item: {} as never,
+      getReadRuntime: () => designerRuntime,
     });
     (instance as { context: AssetStorageContextValue }).context =
       createAssetStorageContextValue({
@@ -266,6 +270,9 @@ describe("ProtectedImageItemValueAdorner", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 10));
 
-    expect(mockResolveStorageUrl).toHaveBeenCalled();
+    expect(mockResolveStorageUrl).toHaveBeenCalledWith(
+      "https://testaccount.blob.core.windows.net/content/x.jpg",
+      designerRuntime,
+    );
   });
 });

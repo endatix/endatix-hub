@@ -21,6 +21,8 @@ import {
   toCssObjectFit,
 } from "./protected-storage-media";
 import { StoragePresignedImage } from "@/features/asset-storage/ui/storage-presigned-image";
+import { useStorageReadRuntime } from "@/features/asset-storage/ui/use-storage-read-runtime";
+import type { StorageReadRuntime } from "@/features/asset-storage/infrastructure/fetch-storage-read-urls";
 
 let isRegistered = false;
 
@@ -254,8 +256,22 @@ class ProtectedSurveyQuestionImagePicker extends SurveyQuestionImagePicker {
   }
 }
 
+type ImageItemValueAdornerProps = ConstructorParameters<
+  typeof ImageItemValueAdornerComponent
+>[0];
+
+type ProtectedImageItemValueAdornerProps = ImageItemValueAdornerProps & {
+  /** The Designer's read runtime, so the adorner only shows grants issued for it. */
+  getReadRuntime: () => StorageReadRuntime | null;
+};
+
 class ProtectedImageItemValueAdorner extends ImageItemValueAdornerComponent {
   declare context: React.ContextType<typeof AssetStorageContext>;
+  declare props: ProtectedImageItemValueAdornerProps;
+
+  constructor(props: ProtectedImageItemValueAdornerProps) {
+    super(props);
+  }
 
   private readUrlCacheVersionSeen = 0;
 
@@ -288,14 +304,24 @@ class ProtectedImageItemValueAdorner extends ImageItemValueAdornerComponent {
       const config = context.config;
 
       if (config?.isEnabled && config.isPrivate) {
+        const runtime = this.props.getReadRuntime();
         enrichImagesInContainer(
           root,
-          (url) => context.getCachedPrivateReadUrl(url) ?? url,
+          (url) => context.getCachedPrivateReadUrl(url, runtime) ?? url,
           config.hostName,
         );
       }
     }, 0);
   }
+}
+
+/** Hands the class adorner the read runtime, which only a hook can read. */
+function ProtectedImageItemValueAdornerHost(props: ImageItemValueAdornerProps) {
+  const getReadRuntime = useStorageReadRuntime();
+  return React.createElement(ProtectedImageItemValueAdorner, {
+    ...props,
+    getReadRuntime,
+  });
 }
 
 function registerProtectedImageItem(): void {
@@ -310,7 +336,7 @@ function registerProtectedImageItem(): void {
   ReactElementFactory.Instance.registerElement(
     "svc-image-item-value",
     (props) => {
-      return React.createElement(ProtectedImageItemValueAdorner, props);
+      return React.createElement(ProtectedImageItemValueAdornerHost, props);
     },
   );
 

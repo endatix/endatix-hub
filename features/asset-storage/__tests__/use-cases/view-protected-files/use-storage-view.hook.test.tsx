@@ -122,13 +122,19 @@ describe("useStorageView", () => {
   });
 
   describe("prefetchPrivateReadUrlsForModel", () => {
-    it("lets the queue skip cached URLs across models", async () => {
+    it("lets the queue skip URLs with a live grant across models", async () => {
       vi.useFakeTimers();
       const blobUrl =
         "https://testaccount.blob.core.windows.net/content/logo.png";
       const presigned = `${blobUrl}?sig=from-read-urls`;
       vi.mocked(fetchStorageReadUrls).mockResolvedValue({
-        resolved: { [blobUrl]: { url: presigned } },
+        resolved: {
+          [blobUrl]: {
+            url: presigned,
+            expiresOn: new Date(Date.now() + 900_000).toISOString(),
+            expiresInSeconds: 900,
+          },
+        },
       });
 
       const { result } = renderHook(

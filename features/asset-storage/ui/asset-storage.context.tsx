@@ -7,10 +7,12 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
-import { PrivateReadUrlBatchQueue } from "../application/read-url-queue";
+import {
+  PrivateReadUrlBatchQueue,
+  SignedReadUrlCache,
+} from "../application/read-url-queue";
 import { registerProtectedFileItem } from "../use-cases/view-protected-files/ui/protected-file-item";
 import { registerProtectedFilePreview } from "../use-cases/view-protected-files/ui/protected-file-preview";
 import { registerProtectedImages } from "../use-cases/view-protected-files/ui/protected-image";
@@ -18,26 +20,34 @@ import { registerProtectedImageItem } from "../use-cases/view-protected-files/ui
 import { registerProtectedLogoImage } from "../use-cases/view-protected-files/ui/protected-logo-image";
 import { registerProtectedSignaturePad } from "../use-cases/view-protected-files/ui/protected-singaturepad";
 import { fetchStorageReadUrls } from "../infrastructure/fetch-storage-read-urls";
-import type { StorageReadRuntime } from "../infrastructure/fetch-storage-read-urls";
+import type {
+  StorageReadRequestType,
+  StorageReadRuntime,
+} from "../infrastructure/fetch-storage-read-urls";
 
 export interface AssetStorageContextValue {
   config: ClientStorageConfig | null;
   /**
-   * Batches private read-url resolution (debounced). Prefer over direct fetchStorageReadUrls.
+   * Batches private read-url resolution (debounced) and reuses each reader's grant until it is
+   * due for renewal. Prefer over direct fetchStorageReadUrls. `type` picks the read-urls body
+   * (`richTextImages` for authored rich-text images); grants never cross types or runtimes.
    */
   enqueuePrivateReadUrls: (
     urls: string[],
     runtime: StorageReadRuntime | null,
+    type?: StorageReadRequestType,
   ) => Promise<Map<string, string | null>>;
-  /** Merges presigned GET URLs (e.g. external batch results). */
-  mergePrivateReadUrlCache: (entries: Record<string, string>) => void;
-  getCachedPrivateReadUrl: (url: string) => string | null;
+  /** The live grant this runtime was issued for the URL, or null. */
+  getCachedPrivateReadUrl: (
+    url: string,
+    runtime: StorageReadRuntime | null,
+  ) => string | null;
   /**
-   * Drops a cached presigned URL so the next resolve signs it again
+   * Drops this runtime's grant for the URL so the next resolve signs it again
    * (e.g. after the media element fails because the read token expired).
    */
-  evictPrivateReadUrl: (url: string) => void;
-  /** Bumped when the private read-url cache gains new raw keys. */
+  evictPrivateReadUrl: (url: string, runtime: StorageReadRuntime | null) => void;
+  /** Bumped when a file read (not a rich-text image) caches a new grant. */
   readUrlCacheVersion: number;
 }
 
@@ -48,33 +58,6 @@ export const AssetStorageContext = createContext<
 interface AssetStorageClientProviderProps {
   children: React.ReactNode;
   config: ClientStorageConfig | Promise<ClientStorageConfig> | null;
-}
-
-function mergeIntoReadUrlCacheRef(
-  cacheRef: React.RefObject<Record<string, string>>,
-  entries: Record<string, string>,
-  bumpVersion: () => void,
-): void {
-  if (Object.keys(entries).length === 0) {
-    return;
-  }
-
-  const cache = cacheRef.current;
-  let hasNew = false;
-  for (const [rawUrl, presigned] of Object.entries(entries)) {
-    if (presigned.length === 0) {
-      continue;
-    }
-    if (!(rawUrl in cache)) {
-      cache[rawUrl] = presigned;
-      hasNew = true;
-    } else if (cache[rawUrl] !== presigned) {
-      cache[rawUrl] = presigned;
-    }
-  }
-  if (hasNew) {
-    bumpVersion();
-  }
 }
 
 /**
@@ -100,40 +83,31 @@ export function AssetStorageClientProvider({
     registerProtectedFileItem();
   }, [resolvedConfig?.isPrivate]);
 
-  const cacheRef = useRef<Record<string, string>>({});
   const [readUrlCacheVersion, setReadUrlCacheVersion] = useState(0);
-
-  const bumpReadUrlCacheVersion = useCallback(() => {
-    setReadUrlCacheVersion((version) => version + 1);
-  }, []);
-
-  const queueRef = useRef<PrivateReadUrlBatchQueue | null>(null);
-  if (queueRef.current === null) {
-    queueRef.current = new PrivateReadUrlBatchQueue({
-      getCache: () => cacheRef.current,
+  const [queue] = useState(() => {
+    const grants = new SignedReadUrlCache();
+    return new PrivateReadUrlBatchQueue({
+      getCache: () => grants,
       fetchBatch: fetchStorageReadUrls,
-      onBatchResolved: (entries) => {
-        mergeIntoReadUrlCacheRef(cacheRef, entries, bumpReadUrlCacheVersion);
+      onGrantsCached: (type) => {
+        if (type === "urls") {
+          setReadUrlCacheVersion((version) => version + 1);
+        }
       },
     });
-  }
-
-  const mergePrivateReadUrlCache = useCallback(
-    (entries: Record<string, string>) => {
-      mergeIntoReadUrlCacheRef(cacheRef, entries, bumpReadUrlCacheVersion);
-    },
-    [bumpReadUrlCacheVersion],
-  );
+  });
 
   const enqueuePrivateReadUrls = useCallback(
-    (urls: string[], runtime: StorageReadRuntime | null) => {
-      return queueRef.current!.enqueue(urls, runtime);
-    },
-    [],
+    (
+      urls: string[],
+      runtime: StorageReadRuntime | null,
+      type?: StorageReadRequestType,
+    ) => queue.enqueue(urls, runtime, type),
+    [queue],
   );
 
   const getCachedPrivateReadUrl = useCallback(
-    (url: string) => {
+    (url: string, runtime: StorageReadRuntime | null) => {
       if (!resolvedConfig?.isEnabled || !resolvedConfig?.isPrivate || !url) {
         return null;
       }
@@ -142,25 +116,22 @@ export function AssetStorageClientProvider({
         return null;
       }
 
-      const cached = cacheRef.current[url];
-      if (cached !== undefined && cached.length > 0) {
-        return cached;
-      }
-
-      return null;
+      return queue.getCached(url, runtime) ?? null;
     },
-    [resolvedConfig],
+    [resolvedConfig, queue],
   );
 
-  const evictPrivateReadUrl = useCallback((url: string) => {
-    delete cacheRef.current[url];
-  }, []);
+  const evictPrivateReadUrl = useCallback(
+    (url: string, runtime: StorageReadRuntime | null) => {
+      queue.evict(url, runtime);
+    },
+    [queue],
+  );
 
   const contextVal = useMemo(
     () => ({
       config: resolvedConfig,
       enqueuePrivateReadUrls,
-      mergePrivateReadUrlCache,
       getCachedPrivateReadUrl,
       evictPrivateReadUrl,
       readUrlCacheVersion,
@@ -168,7 +139,6 @@ export function AssetStorageClientProvider({
     [
       resolvedConfig,
       enqueuePrivateReadUrls,
-      mergePrivateReadUrlCache,
       getCachedPrivateReadUrl,
       evictPrivateReadUrl,
       readUrlCacheVersion,

@@ -39,7 +39,7 @@ describe("fetchStorageReadUrls request body", () => {
 
   it("sends a public rich-text read as richTextImages with the gate fields", async () => {
     // Act
-    const body = await sentBody([url], publicRuntime, "rich-text");
+    const body = await sentBody([url], publicRuntime, "richTextImages");
 
     // Assert
     expect(body).toEqual({
@@ -65,12 +65,12 @@ describe("fetchStorageReadUrls request body", () => {
     });
   });
 
-  it("sends a hub read as urls whatever the purpose", async () => {
+  it("sends a hub read as urls whatever the request type", async () => {
     // Act
     const body = await sentBody(
       [url],
       { policyName: "hub", formId: "1" },
-      "rich-text",
+      "richTextImages",
     );
 
     // Assert

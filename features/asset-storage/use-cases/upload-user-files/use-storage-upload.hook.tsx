@@ -36,7 +36,6 @@ export function useStorageUpload({
   const {
     config: storageConfig,
     enqueuePrivateReadUrls,
-    getCachedPrivateReadUrl,
   } = useAssetStorage();
 
   const onUploadFiles = useMemo(() => {
@@ -169,25 +168,19 @@ export function useStorageUpload({
 
       if (storageConfig?.isPrivate) {
         try {
-          const cached = getCachedPrivateReadUrl(options.content);
-          if (cached === null) {
-            const runtime = getReadRuntime();
-            const batch = await enqueuePrivateReadUrls(
-              [options.content],
-              runtime,
-            );
-            const presigned = batch.get(options.content);
+          const batch = await enqueuePrivateReadUrls(
+            [options.content],
+            getReadRuntime(),
+          );
+          const presigned = batch.get(options.content);
 
-            if (!presigned) {
-              console.error("Failed to resolve read URL for download");
-              options.callback("error");
-              return;
-            }
-
-            url = presigned;
-          } else {
-            url = cached;
+          if (!presigned) {
+            console.error("Failed to resolve read URL for download");
+            options.callback("error");
+            return;
           }
+
+          url = presigned;
         } catch (error) {
           console.error("Error getting read token:", error);
           options.callback("error");
@@ -216,7 +209,6 @@ export function useStorageUpload({
       storageConfig,
       getReadRuntime,
       enqueuePrivateReadUrls,
-      getCachedPrivateReadUrl,
     ],
   );
 
