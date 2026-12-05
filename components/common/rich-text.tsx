@@ -68,8 +68,8 @@ interface RichTextProps extends Omit<
  */
 export function RichText(props: Readonly<RichTextProps>) {
   const { html, fallback, ...spanProps } = props;
-  const sanitized = useInlineRichHtml(html);
-  if (fallback && !showsContent(sanitized)) {
+  const { sanitized, isEmpty } = useInlineRichHtml(html);
+  if (fallback && isEmpty) {
     return <span {...spanProps}>{fallback}</span>;
   }
   return <SanitizedHtml {...spanProps} sanitized={sanitized} />;
@@ -97,9 +97,12 @@ const RICH_TEXT_CLASSES =
 
 const DISPLAY_MARKER = { [RICH_TEXT_DISPLAY_ATTRIBUTE]: "" };
 
-function useInlineRichHtml(html: string): string {
+function useInlineRichHtml(html: string) {
   const policy = useContext(ImageSourcePolicyContext);
-  return useMemo(() => sanitizeInlineRichHtml(html, policy), [html, policy]);
+  return useMemo(() => {
+    const sanitized = sanitizeInlineRichHtml(html, policy);
+    return { sanitized, isEmpty: !showsContent(sanitized) };
+  }, [html, policy]);
 }
 
 function showsContent(sanitized: string): boolean {

@@ -5,6 +5,7 @@ import type {
   QuestionTagboxModel,
 } from "survey-core";
 import { describe, expect, it } from "vitest";
+import BooleanAnswer from "../boolean-answer";
 import CheckboxAnswer from "../checkbox-answer";
 import DropdownAnswer from "../dropdown-answer";
 import MatrixAnswer from "../matrix-answer";
@@ -31,6 +32,8 @@ type Case = {
   render: (picked: string) => ReturnType<typeof render>;
   /** What the dropped-image label reads as: the choice value. */
   fallback?: string;
+  /** Where the label sits, when the rest of the answer could also show the fallback. */
+  label?: (container: HTMLElement) => Element | null;
 };
 
 const cases: Case[] = [
@@ -125,12 +128,14 @@ const cases: Case[] = [
         />,
       ),
     fallback: "3",
+    label: (container) =>
+      container.querySelector("p")?.previousElementSibling ?? null,
   },
 ];
 
 describe.each(cases)(
   "$name answer with a rich choice label",
-  ({ render: renderPicked, fallback = "gone" }) => {
+  ({ render: renderPicked, fallback = "gone", label = (c) => c }) => {
     it("keeps the label's formatting and shows no markup", () => {
       // Act
       const { container } = renderPicked("rich");
@@ -159,7 +164,7 @@ describe.each(cases)(
       // Assert
       expect(container.querySelector('img[src^="http"]')).toBeNull();
       expect(container.textContent).not.toMatch(/<|http/);
-      expect(container.textContent).toContain(fallback);
+      expect(label(container)?.textContent).toContain(fallback);
     });
   },
 );
@@ -208,5 +213,27 @@ describe("matrix dropdown answer titles", () => {
       "Donde",
     );
     expect(container.textContent).not.toMatch(/<|&lt;/);
+  });
+});
+
+describe("boolean answer labels", () => {
+  it("shows HTML labels as text, never as markup", () => {
+    // Arrange
+    const question = questionIn(
+      {
+        type: "boolean",
+        labelTrue: "<b>Yes</b> &amp; on",
+        labelFalse: "<i>No</i>",
+      },
+      true,
+    );
+
+    // Act
+    const { container } = render(
+      <BooleanAnswer question={question as never} />,
+    );
+
+    // Assert
+    expect(container.textContent).toBe("NoYes & on");
   });
 });
