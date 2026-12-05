@@ -64,8 +64,18 @@ export function releaseImageBox(image: HTMLImageElement): void {
   image.style.removeProperty(WIDTH);
 }
 
-/** Releases each reserved image under `container` once it loads or fails, until the returned function runs. */
+function hasSettled(image: HTMLImageElement) {
+  return image.complete && image.naturalWidth > 0 && !showsPlaceholder(image);
+}
+
+/**
+ * Releases each reserved image under `container` once it loads or fails, until the returned
+ * function runs. An image that loaded before the container was bound is released at once.
+ */
 export function bindReservedImages(container: Element): () => void {
+  container.querySelectorAll<HTMLImageElement>(`img.${PENDING_IMAGE_CLASS}`).forEach((image) => {
+    if (hasSettled(image)) releaseImageBox(image);
+  });
   const settle = (event: Event) => {
     if (event.target instanceof HTMLImageElement && !showsPlaceholder(event.target)) releaseImageBox(event.target);
   };

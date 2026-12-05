@@ -84,6 +84,21 @@ describe("reserveImageBox", () => {
     expect(img.outerHTML).toBe(before);
   });
 
+  it("releases an image that loaded before the container was bound", () => {
+    // Arrange
+    const root = document.createElement("div");
+    const img = image('<img src="https://example.com/a.png" data-natural-size="400x330">');
+    reserveImageBox(img);
+    Object.defineProperties(img, { complete: { value: true }, naturalWidth: { value: 400 } });
+    root.append(img);
+
+    // Act
+    bindReservedImages(root)();
+
+    // Assert
+    expect(img.classList.contains(PENDING_IMAGE_CLASS)).toBe(false);
+  });
+
   it.each(["load", "error"])("lets the image take its own box once it fires %s", type => {
     // Arrange
     const root = document.createElement("div");

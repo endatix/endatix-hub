@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SurveyCreatorModel } from "survey-creator-core";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { ChoiceImageSettings } from "../ui/choice-image-settings";
 import { createFieldEditor } from "../ui/field-editor";
 import { bindImageTransfers } from "../ui/image-transfers";
@@ -8,17 +8,29 @@ import { RichTextField } from "../ui/rich-text-field";
 import { mountedEditor, paste } from "./field-fixture";
 
 const canonical = "https://storage.test/content/f/1/reef.png";
-const file = () => new File(["pixels"], "Reef.png", { type: "image/png" });
-const decode = vi.fn(async () => ({ width: 400, height: 330, close: vi.fn() }));
+/** A PNG header for a `width` by `height` image: the signature and the IHDR chunk. */
+function png(width: number, height: number) {
+  const bytes = new DataView(new ArrayBuffer(33));
+  [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52].forEach((byte, i) => bytes.setUint8(i, byte));
+  bytes.setUint32(16, width);
+  bytes.setUint32(20, height);
+  return bytes.buffer;
+}
 
+/** A JPEG header for a `width` by `height` frame, with an EXIF orientation when given (6 is a quarter turn). */
+function jpeg(width: number, height: number, orientation?: number) {
+  const exif = orientation === undefined ? [] : [
+    0xff, 0xe1, 0, 34, 0x45, 0x78, 0x69, 0x66, 0, 0,
+    0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0,
+  ];
+  const frame = [0xff, 0xc0, 0, 11, 8, height >> 8, height & 255, width >> 8, width & 255, 1, 1, 0x11, 0];
+  return new Uint8Array([0xff, 0xd8, ...exif, ...frame, 0xff, 0xd9]).buffer;
+}
+
+const file = (bytes: ArrayBuffer = png(400, 330), type = "image/png") => new File([bytes], "Reef.png", { type });
 beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
-  vi.stubGlobal("createImageBitmap", decode);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 function uploadingEditor() {
@@ -43,7 +55,6 @@ it("records an uploaded image's natural size in the stored markup", async () => 
 
   // Assert
   await vi.waitFor(() => expect(editor.getHTML()).toContain('data-natural-size="400x330"'));
-  expect(decode).toHaveBeenCalledWith(expect.any(File));
   stop();
 });
 
@@ -59,13 +70,28 @@ it("records the natural size of an image pasted from another app", async () => {
   stop();
 });
 
-it("stores an upload without a size when the browser cannot decode it", async () => {
+it.each([
+  { shown: "a JPEG", bytes: jpeg(640, 360), size: "640x360" },
+  { shown: "a photo taken upright (EXIF quarter turn)", bytes: jpeg(4032, 3024, 6), size: "3024x4032" },
+  { shown: "a photo with a plain EXIF orientation", bytes: jpeg(4032, 3024, 1), size: "4032x3024" },
+])("records the size $shown shows at", async ({ bytes, size }) => {
   // Arrange
-  decode.mockRejectedValueOnce(new DOMException("undecodable"));
   const { editor, stop } = uploadingEditor();
 
   // Act
-  paste(editor, "", [file()]);
+  paste(editor, "", [file(bytes, "image/jpeg")]);
+
+  // Assert
+  await vi.waitFor(() => expect(editor.getHTML()).toContain(`data-natural-size="${size}"`));
+  stop();
+});
+
+it("stores an upload without a size when its header cannot be read", async () => {
+  // Arrange
+  const { editor, stop } = uploadingEditor();
+
+  // Act
+  paste(editor, "", [file(new TextEncoder().encode("not an image").buffer as ArrayBuffer, "image/jpeg")]);
 
   // Assert
   await vi.waitFor(() => expect(editor.getHTML()).toContain(`src="${canonical}"`));
@@ -111,10 +137,9 @@ it("keeps the record when the author resizes the image in the dialog", () => {
 
 it("records the new size when the author replaces the image's file", async () => {
   // Arrange
-  decode.mockResolvedValueOnce({ width: 120, height: 90, close: vi.fn() });
   const { open, writes } = field(`<p>${recorded} Reef</p>`);
   open();
-  fireEvent.change(screen.getByLabelText("Replace image file"), { target: { files: [file()] } });
+  fireEvent.change(screen.getByLabelText("Replace image file"), { target: { files: [file(png(120, 90))] } });
 
   // Act
   await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Apply" })); });

@@ -142,6 +142,16 @@ it("holds a recorded image's box with a transparent stand-in of its natural size
   expect(requested).not.toContain(stored);
 });
 
+it("holds back a stored image's candidate sources too, so none is requested unsigned", async () => {
+  // Act
+  const { container } = renderLabel(`<img src="${stored}" srcset="${stored} 2x" alt="Reef">`);
+
+  // Assert
+  await waitFor(() => expect(container.querySelector("img")?.getAttribute("src")).toBe(signed));
+  expect(container.querySelector("img")?.hasAttribute("srcset")).toBe(false);
+  expect(requested).not.toContain(stored);
+});
+
 it("reserves a recorded image's box until it loads", async () => {
   // Arrange
   const { container } = renderLabel(`<img src="${stored}" alt="Reef" data-natural-size="400x330">`);

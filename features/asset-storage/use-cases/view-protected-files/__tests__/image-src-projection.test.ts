@@ -118,6 +118,25 @@ describe("the rich-text projector", () => {
     expect(image.hasAttribute("src")).toBe(false);
   });
 
+  it("shows the source written over a held-back image while its read is pending", async () => {
+    // Arrange
+    const other = `https://${config.hostName}/content/t/2/other.png`;
+    const image = document.createElement("img");
+    image.setAttribute("data-stored-src", source);
+    image.setAttribute("src", "data:image/svg+xml,%3Csvg%2F%3E");
+    viewer().append(image);
+    const pending = Promise.withResolvers<string>();
+    const unbind = bindRichTextImages(document.body, config, (url) => (url === source ? pending.promise : Promise.resolve(`${url}?grant=other`)));
+
+    // Act
+    image.setAttribute("src", other);
+    pending.resolve(firstGrant);
+
+    // Assert
+    await vi.waitFor(() => expect(image.getAttribute("src")).toBe(`${other}?grant=other`));
+    unbind();
+  });
+
   it("keeps an outer binding's grant when an inner binding unbinds", async () => {
     // Arrange
     const outer = document.createElement("div");
