@@ -31,7 +31,7 @@ function changedImages(change: MutationRecord): HTMLImageElement[] {
 function recordRequestedSources() {
   requested = [];
   recorder = new MutationObserver((changes) => {
-    const sources = changes.flatMap(changedImages).map((image) => image.getAttribute("src") ?? "");
+    const sources = changes.flatMap((change) => changedImages(change)).map((image) => image.getAttribute("src") ?? "");
     requested.push(...sources.filter((src) => src && !src.startsWith("data:")));
   });
   recorder.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
