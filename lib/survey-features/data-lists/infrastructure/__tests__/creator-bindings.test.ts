@@ -35,9 +35,7 @@ function createMockCreator() {
   };
   const createSurvey = (area: string) => {
     const survey = { editingObj: null };
-    handlers.forEach((handler) =>
-      handler(creator, { survey, area } as never),
-    );
+    handlers.forEach((handler) => handler(creator, { survey, area } as never));
     return survey;
   };
   return { creator, createSurvey };

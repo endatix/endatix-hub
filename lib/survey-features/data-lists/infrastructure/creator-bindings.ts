@@ -25,6 +25,11 @@ const LAZY_REFRESH_PROPERTY_NAMES = new Set<string>(
   PROPERTY_GRID_LAZY_REFRESH_PROPERTY_NAMES,
 );
 
+/** Theme settings hold no data-list questions. The Themes preview ("theme-tab") is bound like Preview. */
+function isUnboundCreatorArea(area: string): boolean {
+  return area === THEME_SETTINGS_GRID_SURVEY_AREA;
+}
+
 export function bindDataListsToCreator(
   creator: SurveyCreatorModel,
   deps: ExtensionRuntimeDeps,
@@ -78,8 +83,7 @@ export function bindDataListsToCreator(
     _: unknown,
     options: SurveyInstanceCreatedEvent,
   ) => {
-    // Theme settings hold no data-list questions. The Themes preview ("theme-tab") is bound like Preview.
-    if (options.area === THEME_SETTINGS_GRID_SURVEY_AREA) {
+    if (isUnboundCreatorArea(options.area)) {
       return;
     }
 
