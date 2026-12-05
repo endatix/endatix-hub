@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
 import { clientStorageConfig } from "../../__tests__/test-storage-config";
 import { AssetStorageClientProvider } from "../asset-storage.context";
@@ -13,6 +13,10 @@ beforeEach(() => {
     "fetch",
     vi.fn(() => new Promise(() => {})),
   );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 it("keeps the image's final box while its read grant is pending", () => {
@@ -36,6 +40,8 @@ it("keeps the image's final box while its read grant is pending", () => {
   );
 
   // Assert
-  expect(placeholder?.style.width).toBe("150px");
-  expect(placeholder?.style.height).toBe("100px");
+  expect(placeholder?.tagName).toBe("IMG");
+  expect(placeholder?.hasAttribute("src")).toBe(false);
+  expect(placeholder?.getAttribute("width")).toBe("150");
+  expect(placeholder?.getAttribute("height")).toBe("100");
 });

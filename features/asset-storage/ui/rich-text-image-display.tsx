@@ -35,13 +35,20 @@ function useReadImages(): ReadImage {
   );
 }
 
-function loadImage(url: string) {
-  new Image().src = url;
+/** Loads each display URL into the browser's image cache once. */
+function imageLoader() {
+  const loaded = new Set<string>();
+  return (url: string) => {
+    if (loaded.has(url)) return;
+    loaded.add(url);
+    new Image().src = url;
+  };
 }
 
 /**
- * Preloads the rich-text images of the current and next page whenever the page changes, so
- * moving on shows them at their final size instead of shifting the layout as each one arrives.
+ * Preloads the rich-text images of the current and next page, so moving on shows them at their
+ * final size instead of shifting the layout as each one arrives. It runs again on every page
+ * change and answer: grants are per runtime, and the first partial save changes the runtime.
  */
 function usePreloadUpcomingImages(
   model: SurveyModel | undefined,
@@ -50,15 +57,16 @@ function usePreloadUpcomingImages(
   const { config } = useAssetStorage();
   useEffect(() => {
     if (!model) return;
+    const options = { config, read, load: imageLoader() };
     const preload = () =>
-      void preloadImages(upcomingImageSources(model), {
-        config,
-        read,
-        load: loadImage,
-      });
+      void preloadImages(upcomingImageSources(model), options);
     preload();
     model.onCurrentPageChanged.add(preload);
-    return () => model.onCurrentPageChanged.remove(preload);
+    model.onValueChanged.add(preload);
+    return () => {
+      model.onCurrentPageChanged.remove(preload);
+      model.onValueChanged.remove(preload);
+    };
   }, [model, config, read]);
 }
 

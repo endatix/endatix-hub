@@ -1,61 +1,69 @@
 "use client";
 
-import type { CSSProperties, ImgHTMLAttributes } from "react";
+import type { ImgHTMLAttributes } from "react";
 import { usePrivateStorageDisplayUrl } from "./use-resolved-private-storage-url";
 
 export type StoragePresignedImageProps = ImgHTMLAttributes<HTMLImageElement> & {
   src: string;
 };
 
-/** The pending placeholder keeps the image's width and height, so nothing moves when it arrives. */
-function pendingStyle({
-  width,
-  height,
-  style,
-}: StoragePresignedImageProps): CSSProperties {
-  return {
-    width,
-    height,
-    ...style,
-    display: "inline-block",
-    verticalAlign: "top",
-    minHeight: "1.5rem",
-    minWidth: "1.5rem",
-  };
+/** The image element's attributes while its grant is pending, and once it has a display URL. */
+function stateProps(
+  displayUrl: string | null,
+  { alt = "", onLoad, onError }: StoragePresignedImageProps,
+) {
+  return displayUrl
+    ? {
+        alt,
+        src: displayUrl,
+        onLoad,
+        onError,
+        "data-storage-presign-managed": "true",
+      }
+    : { alt: "", "aria-hidden": true, "data-storage-presign-pending": "true" };
+}
+
+/** A placeholder for an image whose size is not known. */
+function PendingSpan({ className, style }: StoragePresignedImageProps) {
+  return (
+    <span
+      className={className}
+      style={{
+        ...style,
+        display: "inline-block",
+        minHeight: "1.5rem",
+        minWidth: "1.5rem",
+      }}
+      aria-hidden
+      data-storage-presign-pending="true"
+    />
+  );
 }
 
 /**
  * Renders storage images without ever assigning an unsigned blob URL to {@code src}.
  * Resolves presigned GET URLs via cache + POST read-urls (per-object, Azure or S3).
+ * An image with a width and height waits as the same element without a src, so the browser
+ * reserves exactly its final box and nothing moves when the URL arrives.
  */
-export function StoragePresignedImage({
-  src,
-  alt = "",
-  className,
-  style,
-  ...rest
-}: Readonly<StoragePresignedImageProps>) {
+export function StoragePresignedImage(
+  props: Readonly<StoragePresignedImageProps>,
+) {
+  const { src, alt, className, style, onLoad, onError, ...rest } = props;
   const { displayUrl, isResolving } = usePrivateStorageDisplayUrl(src);
-
-  if (isResolving || displayUrl.length === 0) {
-    return (
-      <span
-        className={className}
-        style={pendingStyle({ src, style, ...rest })}
-        aria-hidden
-        data-storage-presign-pending="true"
-      />
-    );
+  const shown = isResolving ? null : displayUrl || null;
+  const state = stateProps(shown, props);
+  if (!shown && (rest.width === undefined || rest.height === undefined)) {
+    return <PendingSpan {...props} />;
   }
 
   return (
     <img
-      src={displayUrl}
-      alt={alt}
+      {...rest}
       className={className}
       style={style}
-      data-storage-presign-managed="true"
-      {...rest}
+      {...state}
+      alt={state.alt}
     />
   );
 }

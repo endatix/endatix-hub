@@ -39,6 +39,7 @@ function imageSources(html: string): string[] {
  * later questions are still to come.
  */
 export function upcomingImageSources(model: SurveyModel): string[] {
+  if (model.state !== "running") return [];
   const pages: (PageModel | undefined)[] = [
     model.currentPage,
     model.visiblePages[model.currentPageNo + 1],
@@ -63,7 +64,7 @@ export interface ImagePreload {
 /**
  * Loads each source before it is shown, so it renders at its final size with no layout shift.
  * A stored private image is signed through `read` (the shared read queue); any other source is
- * loaded as it is.
+ * loaded as it is. Preloading is best effort: a source that cannot be signed is skipped.
  */
 export async function preloadImages(
   sources: readonly string[],
@@ -74,7 +75,7 @@ export async function preloadImages(
     sources.map(async (src) => {
       const signed =
         isPrivate && config && canonicalContentImage(src, config)
-          ? await read(src)
+          ? await read(src).catch(() => null)
           : src;
       if (signed) load(signed);
     }),

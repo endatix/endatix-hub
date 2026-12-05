@@ -1,7 +1,11 @@
 import { render, waitFor } from "@testing-library/react";
+import { createElement, type ReactNode } from "react";
 import { Model } from "survey-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
+import {
+  FormRuntimeProvider,
+  useFormRuntime,
+} from "@/lib/form-runtime/form-runtime.context";
 import { clientStorageConfig } from "../../__tests__/test-storage-config";
 import { AssetStorageClientProvider } from "../asset-storage.context";
 import { RichTextImageDisplay } from "../rich-text-image-display";
@@ -12,6 +16,10 @@ const stored = (name: string) =>
 const signed = (url: string) => `${url}?signature=temporary`;
 const inline = "data:image/png;base64,iVBORw0KGgo=";
 const fetchRead = vi.fn();
+const grantLifetime = () => ({
+  expiresOn: new Date(Date.now() + 900_000).toISOString(),
+  expiresInSeconds: 900,
+});
 const loaded: string[] = [];
 
 class RecordingImage {
@@ -42,14 +50,29 @@ function survey(pages: number) {
   });
 }
 
-function renderPreloader(model: Model) {
-  return render(
+let saveSubmission: (submissionId: string) => void = () => {};
+
+function SubmissionSaver() {
+  const { updateState } = useFormRuntime();
+  saveSubmission = (submissionId) => updateState({ submissionId });
+  return null;
+}
+
+function preloadTree(model: Model, children: ReactNode = null) {
+  return (
     <FormRuntimeProvider initialState={{ formId: "1" }}>
       <AssetStorageClientProvider config={config}>
-        <RichTextImageDisplay preloadFrom={model}>{null}</RichTextImageDisplay>
+        <SubmissionSaver />
+        <RichTextImageDisplay preloadFrom={model}>
+          {children}
+        </RichTextImageDisplay>
       </AssetStorageClientProvider>
-    </FormRuntimeProvider>,
+    </FormRuntimeProvider>
   );
+}
+
+function renderPreloader(model: Model) {
+  return render(preloadTree(model));
 }
 
 const readRequests = () =>
@@ -62,7 +85,7 @@ beforeEach(() => {
     return Promise.resolve(
       Response.json({
         resolved: Object.fromEntries(
-          urls.map((url) => [url, { url: signed(url) }]),
+          urls.map((url) => [url, { url: signed(url), ...grantLifetime() }]),
         ),
       }),
     );
@@ -122,4 +145,47 @@ it("loads a public storage image as it is", async () => {
   // Assert
   await waitFor(() => expect(loaded).toContain(stored("page2")));
   expect(fetchRead).not.toHaveBeenCalled();
+});
+
+it("shows a preloaded image with its grant, without a second read", async () => {
+  // Arrange
+  const model = survey(2);
+  const { rerender, getByRole } = renderPreloader(model);
+  await waitFor(() => expect(loaded).toContain(signed(stored("page2"))));
+
+  // Act
+  rerender(
+    preloadTree(
+      model,
+      <span className="sv-string-viewer">
+        {createElement("img", { alt: "Brand", src: stored("page2") })}
+      </span>,
+    ),
+  );
+
+  // Assert
+  await waitFor(() =>
+    expect(getByRole("img").getAttribute("src")).toBe(signed(stored("page2"))),
+  );
+  expect(fetchRead).toHaveBeenCalledTimes(1);
+});
+
+it("signs the upcoming images again once the first partial save names the submission", async () => {
+  // Arrange
+  const model = survey(2);
+  renderPreloader(model);
+  await waitFor(() => expect(loaded).toContain(signed(stored("page2"))));
+  saveSubmission("9");
+
+  // Act
+  model.setValue("brands1", ["a"]);
+
+  // Assert
+  await waitFor(() =>
+    expect(readRequests()).toContainEqual({
+      formId: "1",
+      submissionId: "9",
+      richTextImages: [stored("page1"), stored("page2")],
+    }),
+  );
 });
