@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import type { SurveyModel } from "survey-core";
 import type { StorageReadRuntime } from "../infrastructure/fetch-storage-read-urls";
+import {
+  preloadImages,
+  upcomingImageSources,
+} from "../use-cases/view-protected-files/preload-upcoming-images";
 import {
   bindRichTextImages,
   type ReadImage,
@@ -20,20 +25,73 @@ function readImages(
     (await enqueue([src], runtime(), "richTextImages")).get(src) ?? null;
 }
 
+/** One reader per runtime, so the display and the preload sign through the same grants. */
+function useReadImages(): ReadImage {
+  const { enqueuePrivateReadUrls } = useAssetStorage();
+  const runtime = useStorageReadRuntime();
+  return useMemo(
+    () => readImages(runtime, enqueuePrivateReadUrls),
+    [runtime, enqueuePrivateReadUrls],
+  );
+}
+
+/**
+ * Loads each display URL once and keeps the image for the survey's lifetime, so the browser
+ * neither cancels the download nor drops the decoded image before the page shows it.
+ */
+function imageLoader() {
+  const images = new Map<string, HTMLImageElement>();
+  return (url: string) => {
+    if (images.has(url)) return;
+    const image = new Image();
+    image.src = url;
+    images.set(url, image);
+  };
+}
+
+/**
+ * Preloads the rich-text images of the current and next page, so moving on shows them at their
+ * final size instead of shifting the layout as each one arrives. It runs again on start (which
+ * changes no page), on every page change and on every answer: grants are per runtime, and the
+ * first partial save changes the runtime.
+ */
+function usePreloadUpcomingImages(
+  model: SurveyModel | undefined,
+  read: ReadImage,
+) {
+  const { config } = useAssetStorage();
+  useEffect(() => {
+    if (!model) return;
+    const options = { config, read, load: imageLoader() };
+    const preload = () =>
+      void preloadImages(upcomingImageSources(model), options);
+    preload();
+    const events = [
+      model.onStarted,
+      model.onCurrentPageChanged,
+      model.onValueChanged,
+    ];
+    events.forEach((event) => event.add(preload));
+    return () => events.forEach((event) => event.remove(preload));
+  }, [model, config, read]);
+}
+
+/**
+ * Shows stored private rich-text images under `children` through the shared read queue. With
+ * `preloadFrom`, it also preloads the survey's upcoming rich-text images.
+ */
 export function RichTextImageDisplay({
   children,
-}: Readonly<{ children: ReactNode }>) {
+  preloadFrom,
+}: Readonly<{ children: ReactNode; preloadFrom?: SurveyModel }>) {
   const root = useRef<HTMLDivElement>(null);
-  const { config, enqueuePrivateReadUrls } = useAssetStorage();
-  const runtime = useStorageReadRuntime();
+  const { config } = useAssetStorage();
+  const read = useReadImages();
+  usePreloadUpcomingImages(preloadFrom, read);
   useEffect(() => {
     if (!root.current || !config?.isPrivate || !config.isEnabled) return;
-    return bindRichTextImages(
-      root.current,
-      config,
-      readImages(runtime, enqueuePrivateReadUrls),
-    );
-  }, [config, runtime, enqueuePrivateReadUrls]);
+    return bindRichTextImages(root.current, config, read);
+  }, [config, read]);
   return (
     <div ref={root} style={{ display: "contents" }}>
       {children}
