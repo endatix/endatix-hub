@@ -165,5 +165,6 @@ describe("DragCategorizeAnswer", () => {
     // Assert
     expect(container.textContent).toBe("Zone ADonde & esta");
     expect(container.textContent).not.toContain("item_2");
+    expect(container.querySelector("b, strong, img")).toBeNull();
   });
 });
