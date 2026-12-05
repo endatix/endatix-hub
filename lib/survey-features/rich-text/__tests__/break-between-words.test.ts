@@ -18,6 +18,14 @@ describe("breakBetweenWords", () => {
   });
 
   it.each([
+    { html: "a&nbsp;<strong>&nbsp;b</strong>", expected: "a&nbsp;<strong> b</strong>" },
+    { html: "<em>a&nbsp;</em>&nbsp;b", expected: "<em>a&nbsp;</em> b" },
+    { html: "a&nbsp;<code>&nbsp;b</code>", expected: "a <code>&nbsp;b</code>" },
+  ])("should break a run that spans inline tags once, at its last breakable space: $html", ({ html, expected }) => {
+    expect(breakBetweenWords(html)).toBe(expected);
+  });
+
+  it.each([
     { name: "leading run", text: "\u00A0\u00A0Item" },
     { name: "run after a block tag", text: "<p>&nbsp;&nbsp;Item</p>" },
     { name: "run before a block tag", text: "<p>Item&nbsp;&nbsp;</p>" },
