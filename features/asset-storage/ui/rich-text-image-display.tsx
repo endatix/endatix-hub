@@ -35,13 +35,17 @@ function useReadImages(): ReadImage {
   );
 }
 
-/** Loads each display URL into the browser's image cache once. */
+/**
+ * Loads each display URL once and keeps the image for the survey's lifetime, so the browser
+ * neither cancels the download nor drops the decoded image before the page shows it.
+ */
 function imageLoader() {
-  const loaded = new Set<string>();
+  const images = new Map<string, HTMLImageElement>();
   return (url: string) => {
-    if (loaded.has(url)) return;
-    loaded.add(url);
-    new Image().src = url;
+    if (images.has(url)) return;
+    const image = new Image();
+    image.src = url;
+    images.set(url, image);
   };
 }
 

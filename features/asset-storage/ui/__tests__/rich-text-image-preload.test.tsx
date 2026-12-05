@@ -189,3 +189,33 @@ it("signs the upcoming images again once the first partial save names the submis
     }),
   );
 });
+
+it("leaves piped text on the next page current after reading it early", async () => {
+  // Arrange
+  const model = new Model({
+    pages: [
+      { name: "page1", elements: [{ type: "text", name: "name" }] },
+      {
+        name: "page2",
+        elements: [
+          {
+            type: "checkbox",
+            name: "pick",
+            title: "Hi {name}",
+            choices: ["a"],
+          },
+        ],
+      },
+    ],
+  });
+  renderPreloader(model);
+  await waitFor(() => expect(fetchRead).not.toHaveBeenCalled());
+
+  // Act
+  model.setValue("name", "Ann");
+
+  // Assert
+  expect(model.getQuestionByName("pick").locTitle.renderedHtml).toContain(
+    "Hi Ann",
+  );
+});
