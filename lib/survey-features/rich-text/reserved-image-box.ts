@@ -40,6 +40,22 @@ export function reserveImageBox(image: HTMLImageElement): boolean {
   return true;
 }
 
+/**
+ * A transparent image of the recorded natural size, for an image whose source must wait. Unlike a
+ * missing src, it gives the image its natural size wherever layout asks for one (a percentage
+ * width inside a shrink-to-fit label, say), so the box is the loaded image's in every layout.
+ * A `data:` URL: nothing is requested.
+ */
+export function naturalSizePlaceholder(image: HTMLImageElement): string | null {
+  const size = naturalSize(image);
+  if (!size) return null;
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${size.width}" height="${size.height}"/>`)}`;
+}
+
+function showsPlaceholder(image: HTMLImageElement) {
+  return image.getAttribute("src") === naturalSizePlaceholder(image);
+}
+
 /** Ends the reservation: the image takes the box its own markup gives it. */
 export function releaseImageBox(image: HTMLImageElement): void {
   if (!image.classList.contains(PENDING_IMAGE_CLASS)) return;
@@ -51,7 +67,7 @@ export function releaseImageBox(image: HTMLImageElement): void {
 /** Releases each reserved image under `container` once it loads or fails, until the returned function runs. */
 export function bindReservedImages(container: Element): () => void {
   const settle = (event: Event) => {
-    if (event.target instanceof HTMLImageElement) releaseImageBox(event.target);
+    if (event.target instanceof HTMLImageElement && !showsPlaceholder(event.target)) releaseImageBox(event.target);
   };
   // load and error do not bubble, so listen while they travel down.
   container.addEventListener("load", settle, true);

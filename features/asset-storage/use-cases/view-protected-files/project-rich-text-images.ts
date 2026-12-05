@@ -6,7 +6,7 @@ import {
 } from "@/lib/survey-features/rich-text/rich-text-surfaces";
 import { releaseImageBox } from "@/lib/survey-features/rich-text/reserved-image-box";
 import { showEditorImage } from "./editor-image-preview";
-import { isHeldBack, restoreHeldAlt, storedImageSrc } from "./held-back-images";
+import { endHoldBack, isHeldBack, storedImageSrc } from "./held-back-images";
 import {
   ImageSrcProjector,
   type ImageProjection,
@@ -43,7 +43,7 @@ class DisplaySources {
     if (!src) return;
     const projection = this.projector.claim(image, src);
     if (!projection) return;
-    if (isHeldBack(image)) this.projector.holdBack(image);
+    if (isHeldBack(image)) this.projector.holdBack(image, image.getAttribute("src") ?? "");
     const signed = await this.read(src);
     if (!this.isCurrent(image, projection)) return;
     if (!signed) this.deny(image);
@@ -53,13 +53,16 @@ class DisplaySources {
 
   private show(image: HTMLImageElement, signed: string) {
     this.projector.show(image, signed);
-    restoreHeldAlt(image);
+    endHoldBack(image);
   }
 
-  /** A held-back image that may not be read stays without a source: it shows its alt text, in its own box. */
+  /** A held-back image that may not be read gets no source: it shows its alt text, in its own box. */
   private deny(image: HTMLImageElement) {
+    const heldBack = isHeldBack(image);
     this.projector.release(image);
-    restoreHeldAlt(image);
+    if (!heldBack) return;
+    image.removeAttribute("src");
+    endHoldBack(image);
     releaseImageBox(image);
   }
 
@@ -68,7 +71,7 @@ class DisplaySources {
     if (!this.active) return null;
     const src = canonicalContentImage(storedImageSrc(image), this.config);
     const previous = this.projector.current(image);
-    return src && !(previous?.source === src && (editable || !previous.display)) ? src : null;
+    return src && !(previous?.source === src && (editable || !previous.display || previous.heldBack)) ? src : null;
   }
 
   private isCurrent(image: HTMLImageElement, projection: ImageProjection) {

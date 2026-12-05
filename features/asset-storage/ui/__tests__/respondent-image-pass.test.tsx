@@ -27,7 +27,8 @@ function recordRequestedSources() {
       for (const node of added) {
         if (!(node instanceof Element)) continue;
         const images = node instanceof HTMLImageElement ? [node] : [...node.querySelectorAll("img")];
-        images.forEach((image) => image.hasAttribute("src") && requested.push(image.getAttribute("src")!));
+        // A data: URL is never requested.
+        images.forEach((image) => image.getAttribute("src")?.startsWith("data:") === false && requested.push(image.getAttribute("src")!));
       }
     }
   });
@@ -95,8 +96,8 @@ it.each([["another host", external], ["inline data", inline]])("renders an image
   const { container } = renderLabel(`<img src="${src}" alt="Reef">`);
 
   // Assert
-  await waitFor(() => expect([...new Set(requested)]).toEqual([src]));
-  expect(container.querySelector("img")?.outerHTML).toBe(`<img src="${src}" alt="Reef">`);
+  await waitFor(() => expect(container.querySelector("img")?.outerHTML).toBe(`<img src="${src}" alt="Reef">`));
+  expect(new Set(requested)).toEqual(new Set(src.startsWith("data:") ? [] : [src]));
   expect(fetchRead).not.toHaveBeenCalled();
 });
 
@@ -108,9 +109,35 @@ it("leaves a stored image that may not be read without a source, showing its alt
   const { container } = renderLabel(`<img src="${stored}" alt="Reef" data-natural-size="400x330">`);
 
   // Assert
-  await waitFor(() => expect(container.querySelector("img")?.getAttribute("alt")).toBe("Reef"));
+  await waitFor(() => expect(container.querySelector("img")?.hasAttribute("data-stored-src")).toBe(false));
+  expect(container.querySelector("img")?.hasAttribute("src")).toBe(false);
+  expect(container.querySelector("img")?.getAttribute("alt")).toBe("Reef");
   expect(requested).toEqual([]);
   expect(container.querySelector("img")?.classList.contains(PENDING_IMAGE_CLASS)).toBe(false);
+});
+
+it("holds a recorded image's box with a transparent stand-in of its natural size, never its unsigned source", async () => {
+  // Arrange
+  const grant = Promise.withResolvers<void>();
+  const answer = fetchRead.getMockImplementation()!;
+  fetchRead.mockImplementation(async (...call: [string, { body: string }]) => {
+    await grant.promise;
+    return answer(...call);
+  });
+  const { container } = renderLabel(`<img src="${stored}" alt="Reef" data-natural-size="400x330">`);
+  const image = () => container.querySelector("img")!;
+  await waitFor(() => expect(fetchRead).toHaveBeenCalled());
+  const standIn = decodeURIComponent(image().getAttribute("src") ?? "");
+
+  // Act
+  grant.resolve();
+
+  // Assert
+  expect(standIn).toBe('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="330"/>');
+  expect(image().getAttribute("alt")).toBe("Reef");
+  await waitFor(() => expect(image().getAttribute("src")).toBe(signed));
+  expect(image().hasAttribute("data-stored-src")).toBe(false);
+  expect(requested).not.toContain(stored);
 });
 
 it("reserves a recorded image's box until it loads", async () => {

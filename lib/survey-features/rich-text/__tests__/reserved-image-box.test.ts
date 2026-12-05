@@ -7,6 +7,7 @@ import { registerMarkdownRenderer } from "../markdown-renderer";
 import {
   PENDING_IMAGE_CLASS,
   bindReservedImages,
+  naturalSizePlaceholder,
   reserveImageBox,
 } from "../reserved-image-box";
 import { setRenderedImagePass } from "../rendered-image-pass";
@@ -98,6 +99,31 @@ describe("reserveImageBox", () => {
     // Assert
     expect(img.classList.contains(PENDING_IMAGE_CLASS)).toBe(false);
     expect([ratio(img), width(img)]).toEqual(["", ""]);
+  });
+});
+
+describe("naturalSizePlaceholder", () => {
+  it("is a transparent image of the recorded natural size, which keeps the box reserved when it loads", () => {
+    // Arrange
+    const root = document.createElement("div");
+    const img = image('<img alt="Reef" data-natural-size="400x330">');
+    reserveImageBox(img);
+    root.append(img);
+    const unbind = bindReservedImages(root);
+    const placeholder = naturalSizePlaceholder(img)!;
+
+    // Act
+    img.setAttribute("src", placeholder);
+    img.dispatchEvent(new Event("load"));
+    unbind();
+
+    // Assert
+    expect(decodeURIComponent(placeholder)).toBe('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="400" height="330"/>');
+    expect(img.classList.contains(PENDING_IMAGE_CLASS)).toBe(true);
+  });
+
+  it("is none for an image without a record", () => {
+    expect(naturalSizePlaceholder(image('<img src="https://example.com/a.png">'))).toBeNull();
   });
 });
 
