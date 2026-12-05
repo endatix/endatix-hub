@@ -50,11 +50,5 @@ export { useStorageWithSurvey } from "./ui/hooks/use-storage-with-survey.hook";
 export { useStorageWithCreator } from "./ui/hooks/use-storage-with-creator.hook";
 export { useStorageView } from "./use-cases/view-protected-files/use-storage-view.hook";
 
-export {
-  enrichImageInJSX,
-  enrichImagesInContainer,
-  enrichImageElement,
-  ORIGINAL_SRC_ATTRIBUTE,
-} from "./use-cases/view-protected-files/enrich-image-urls";
 export { RichTextImageDisplay } from "./ui/rich-text-image-display";
 export { CreatorImageStorage } from "./ui/creator-image-storage";

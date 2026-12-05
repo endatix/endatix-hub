@@ -1,32 +1,15 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import * as React from "react";
-
-const mockStoragePresignedImage = vi.fn(({ src, ...props }: { src: string }) =>
-  React.createElement("img", { ...props, src, "data-presigned": "true" }),
-);
-
-vi.mock("@/features/asset-storage/ui/storage-presigned-image", () => ({
-  StoragePresignedImage: (props: { src: string }) =>
-    mockStoragePresignedImage(props),
-}));
-
 import {
   enrichImageElement,
   enrichImagesInContainer,
-  enrichImageBySrc,
-  enrichImageInJSX,
-  ORIGINAL_SRC_ATTRIBUTE,
 } from "@/features/asset-storage/use-cases/view-protected-files/enrich-image-urls";
-import { StoragePresignedImage } from "@/features/asset-storage/ui/storage-presigned-image";
+import { storedImageSource } from "@/features/asset-storage/use-cases/view-protected-files/image-src-projection";
 
 describe("enrich-image-urls", () => {
   const mockResolveStorageUrl = vi.fn((url: string) => `${url}?token=abc123`);
 
   beforeEach(() => {
-    mockStoragePresignedImage.mockImplementation(({ src, ...props }) =>
-      React.createElement("img", { ...props, src, "data-presigned": "true" }),
-    );
     document.body.innerHTML = "";
   });
 
@@ -53,9 +36,7 @@ describe("enrich-image-urls", () => {
 
       expect(result).toBe(true);
       expect(img.src).toBe("https://example.com/image.jpg?token=abc123");
-      expect(img.getAttribute(ORIGINAL_SRC_ATTRIBUTE)).toBe(
-        "https://example.com/image.jpg",
-      );
+      expect(storedImageSource(img)).toBe("https://example.com/image.jpg");
       expect(mockResolveStorageUrl).toHaveBeenCalledWith(
         "https://example.com/image.jpg",
       );
@@ -74,11 +55,12 @@ describe("enrich-image-urls", () => {
 
     it("should use stored original src if current src matches previously resolved URL", () => {
       const img = document.createElement("img");
-      img.src = "https://example.com/image.jpg?token=abc123";
-      img.setAttribute(ORIGINAL_SRC_ATTRIBUTE, "https://example.com/image.jpg");
+      img.src = "https://example.com/image.jpg";
       mockResolveStorageUrl.mockReturnValue(
         "https://example.com/image.jpg?token=abc123",
       );
+      enrichImageElement(img, mockResolveStorageUrl);
+      mockResolveStorageUrl.mockClear();
 
       const result = enrichImageElement(img, mockResolveStorageUrl);
 
@@ -90,11 +72,12 @@ describe("enrich-image-urls", () => {
 
     it("should update original src if current src has changed", () => {
       const img = document.createElement("img");
-      img.src = "https://example.com/new-image.jpg";
-      img.setAttribute(
-        ORIGINAL_SRC_ATTRIBUTE,
-        "https://example.com/old-image.jpg",
+      img.src = "https://example.com/old-image.jpg";
+      mockResolveStorageUrl.mockReturnValue(
+        "https://example.com/old-image.jpg?token=abc123",
       );
+      enrichImageElement(img, mockResolveStorageUrl);
+      img.src = "https://example.com/new-image.jpg";
       mockResolveStorageUrl.mockReturnValue(
         "https://example.com/new-image.jpg?token=abc123",
       );
@@ -103,9 +86,7 @@ describe("enrich-image-urls", () => {
 
       expect(result).toBe(true);
       expect(img.src).toBe("https://example.com/new-image.jpg?token=abc123");
-      expect(img.getAttribute(ORIGINAL_SRC_ATTRIBUTE)).toBe(
-        "https://example.com/new-image.jpg",
-      );
+      expect(storedImageSource(img)).toBe("https://example.com/new-image.jpg");
     });
   });
 
@@ -158,247 +139,22 @@ describe("enrich-image-urls", () => {
       expect(mockResolveStorageUrl).toHaveBeenCalledTimes(1);
     });
   });
+});
 
-  describe("enrichImageBySrc", () => {
-    it("should return early if imageSrc is empty", () => {
-      const container = document.createElement("div");
-      enrichImageBySrc(container, "", mockResolveStorageUrl);
-      expect(mockResolveStorageUrl).not.toHaveBeenCalled();
-    });
+describe("images StoragePresignedImage renders", () => {
+  it.each([
+    ["a managed image", '<img data-storage-presign-managed="true" src="https://example.com/a.jpg">'],
+    ["an image under a pending placeholder", '<span data-storage-presign-pending="true"><img src="https://example.com/a.jpg"></span>'],
+  ])("leaves %s to the component", (_case, markup) => {
+    // Arrange
+    document.body.innerHTML = markup;
+    const img = document.querySelector("img")!;
 
-    it("should return early if container is null", () => {
-      enrichImageBySrc(
-        null,
-        "https://example.com/image.jpg",
-        mockResolveStorageUrl,
-      );
-      expect(mockResolveStorageUrl).not.toHaveBeenCalled();
-    });
+    // Act
+    const changed = enrichImageElement(img, (url) => `${url}?token=abc123`);
 
-    it("should return early if resolveStorageUrl is not provided", () => {
-      const container = document.createElement("div");
-      enrichImageBySrc(container, "https://example.com/image.jpg", null as any);
-      expect(mockResolveStorageUrl).not.toHaveBeenCalled();
-    });
-
-    it("should enrich image matching the src", () => {
-      const container = document.createElement("div");
-      const img = document.createElement("img");
-      img.src = "https://example.com/image.jpg";
-      container.appendChild(img);
-
-      mockResolveStorageUrl.mockReturnValue(
-        "https://example.com/image.jpg?token=abc123",
-      );
-
-      enrichImageBySrc(
-        container,
-        "https://example.com/image.jpg",
-        mockResolveStorageUrl,
-      );
-
-      expect(img.src).toBe("https://example.com/image.jpg?token=abc123");
-      expect(img.getAttribute(ORIGINAL_SRC_ATTRIBUTE)).toBe(
-        "https://example.com/image.jpg",
-      );
-    });
-
-    it("should not enrich if image already has original src attribute", () => {
-      const container = document.createElement("div");
-      const img = document.createElement("img");
-      img.src = "https://example.com/image.jpg";
-      img.setAttribute(
-        ORIGINAL_SRC_ATTRIBUTE,
-        "https://example.com/original.jpg",
-      );
-      container.appendChild(img);
-
-      enrichImageBySrc(
-        container,
-        "https://example.com/image.jpg",
-        mockResolveStorageUrl,
-      );
-
-      expect(mockResolveStorageUrl).not.toHaveBeenCalled();
-    });
-
-    it("should not enrich if resolved URL is the same as original", () => {
-      const container = document.createElement("div");
-      const img = document.createElement("img");
-      img.src = "https://example.com/image.jpg";
-      container.appendChild(img);
-
-      mockResolveStorageUrl.mockReturnValue("https://example.com/image.jpg");
-
-      enrichImageBySrc(
-        container,
-        "https://example.com/image.jpg",
-        mockResolveStorageUrl,
-      );
-
-      expect(img.src).toBe("https://example.com/image.jpg");
-      expect(img.getAttribute(ORIGINAL_SRC_ATTRIBUTE)).toBeNull();
-    });
-
-    it("should not enrich if image with matching src is not found", () => {
-      const container = document.createElement("div");
-      const img = document.createElement("img");
-      img.src = "https://example.com/other-image.jpg";
-      container.appendChild(img);
-
-      enrichImageBySrc(
-        container,
-        "https://example.com/image.jpg",
-        mockResolveStorageUrl,
-      );
-
-      expect(mockResolveStorageUrl).not.toHaveBeenCalled();
-      expect(img.src).toBe("https://example.com/other-image.jpg");
-    });
-  });
-
-  describe("enrichImageInJSX", () => {
-    it("should return node if it is null", () => {
-      const result = enrichImageInJSX(null as any, mockResolveStorageUrl);
-      expect(result).toBeNull();
-    });
-
-    it("should return node if it is not a valid React element", () => {
-      const node = "not a react element" as any;
-      const result = enrichImageInJSX(node, mockResolveStorageUrl);
-      expect(result).toBe(node);
-    });
-
-    it("should wrap img element with StoragePresignedImage", () => {
-      const imgElement = React.createElement("img", {
-        src: "https://example.com/image.jpg",
-      });
-
-      const result = enrichImageInJSX(imgElement, mockResolveStorageUrl);
-
-      expect(result).not.toBe(imgElement);
-      expect((result as React.ReactElement).type).toBe(StoragePresignedImage);
-      expect((result as React.ReactElement<{ src: string }>).props.src).toBe(
-        "https://example.com/image.jpg",
-      );
-    });
-
-    it("should not enrich img element if it already has original src attribute", () => {
-      mockResolveStorageUrl.mockReturnValue(
-        "https://example.com/image.jpg?token=abc123",
-      );
-      const imgElement = React.createElement("img", {
-        src: "https://example.com/image.jpg?token=abc123",
-        [ORIGINAL_SRC_ATTRIBUTE]: "https://example.com/image.jpg",
-      });
-
-      const result = enrichImageInJSX(imgElement, mockResolveStorageUrl);
-
-      expect(result).toBe(imgElement);
-    });
-
-    it("should not enrich img element if src is not provided", () => {
-      const imgElement = React.createElement("img", {});
-
-      const result = enrichImageInJSX(imgElement, mockResolveStorageUrl);
-
-      expect(result).toBe(imgElement);
-      expect(mockResolveStorageUrl).not.toHaveBeenCalled();
-    });
-
-    it("should still wrap img when resolve returns the same URL (async presign)", () => {
-      mockResolveStorageUrl.mockReturnValue("https://example.com/image.jpg");
-      const imgElement = React.createElement("img", {
-        src: "https://example.com/image.jpg",
-      });
-
-      const result = enrichImageInJSX(imgElement, mockResolveStorageUrl);
-
-      expect(result).not.toBe(imgElement);
-      expect((result as React.ReactElement).type).toBe(StoragePresignedImage);
-    });
-
-    it("should wrap img element in nested children", () => {
-      const divElement = React.createElement(
-        "div",
-        {},
-        React.createElement("img", { src: "https://example.com/image.jpg" }),
-      );
-
-      const result = enrichImageInJSX(divElement, mockResolveStorageUrl);
-
-      expect(result).not.toBe(divElement);
-      const child = (result as React.ReactElement<{ children?: unknown }>).props
-        .children;
-      const wrapped = React.isValidElement(child)
-        ? child
-        : (React.Children.toArray(
-            child as React.ReactNode,
-          )[0] as React.ReactElement);
-      expect(wrapped.type).toBe(StoragePresignedImage);
-    });
-
-    it("should wrap multiple img elements in children", () => {
-      const divElement = React.createElement(
-        "div",
-        {},
-        React.createElement("img", { src: "https://example.com/image1.jpg" }),
-        React.createElement("img", { src: "https://example.com/image2.jpg" }),
-      );
-
-      const result = enrichImageInJSX(divElement, mockResolveStorageUrl);
-
-      expect(result).not.toBe(divElement);
-      const children = React.Children.toArray(
-        (result as React.ReactElement<{ children?: React.ReactNode }>).props
-          .children as React.ReactNode,
-      );
-      expect(children.length).toBe(2);
-      expect((children[0] as React.ReactElement).type).toBe(
-        StoragePresignedImage,
-      );
-      expect((children[1] as React.ReactElement).type).toBe(
-        StoragePresignedImage,
-      );
-    });
-
-    it("should return original element if no changes were made", () => {
-      const divElement = React.createElement("div", {}, "No images here");
-
-      const result = enrichImageInJSX(divElement, mockResolveStorageUrl);
-
-      expect(result).toBe(divElement);
-    });
-
-    it("should return original element if urlResolverFn is not provided", () => {
-      const imgElement = React.createElement("img", {
-        src: "https://example.com/image.jpg",
-      });
-
-      const result = enrichImageInJSX(imgElement, null as any);
-
-      expect(result).toBe(imgElement);
-    });
-
-    it("should handle mixed children (elements and non-elements)", () => {
-      const divElement = React.createElement(
-        "div",
-        {},
-        "Text node",
-        React.createElement("img", { src: "https://example.com/image.jpg" }),
-        123,
-      );
-
-      const result = enrichImageInJSX(divElement, mockResolveStorageUrl);
-
-      expect(result).not.toBe(divElement);
-      const children = React.Children.toArray(
-        (result as React.ReactElement<{ children?: React.ReactNode }>).props
-          .children as React.ReactNode,
-      );
-      expect((children[1] as React.ReactElement).type).toBe(
-        StoragePresignedImage,
-      );
-    });
+    // Assert
+    expect(changed).toBe(false);
+    expect(img.getAttribute("src")).toBe("https://example.com/a.jpg");
   });
 });

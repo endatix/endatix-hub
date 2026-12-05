@@ -5,6 +5,15 @@ import {
   RICH_TEXT_EDITING_SELECTOR,
 } from "@/lib/survey-features/rich-text/rich-text-surfaces";
 import { showEditorImage } from "./editor-image-preview";
+import {
+  claimImage,
+  isCurrentProjection,
+  projectionOf,
+  releaseImage,
+  restoreImageSources,
+  showProjection,
+  type ImageProjection,
+} from "./image-src-projection";
 
 /** Resolves a canonical content image to a signed display URL, or null when it may not be read. */
 export type ReadImage = (src: string) => Promise<string | null>;
@@ -18,16 +27,11 @@ function isDisplayImage(image: HTMLImageElement) {
 /** An editor image is shown through a stylesheet outside the editable HTML; any other display image by its src. */
 function displayTarget(image: HTMLImageElement) {
   const editor = image.closest(".tiptap")?.closest<HTMLElement>(".rich-text-editor[id]");
-  if (editor) return { editable: true, show: (src: string, signed: string) => showEditorImage(editor, src, signed) };
-  if (isDisplayImage(image)) return { editable: false, show: (_src: string, signed: string) => { image.src = signed; } };
+  if (editor) return { editable: true as const, editor };
+  if (isDisplayImage(image)) return { editable: false as const };
 }
 
-// Not enrich-image-urls.ts: that one rewrites src through the cached `urls` resolver; this one asks for
-// `richTextImages` grants (definition-checked) and restores canonical markup before the Creator edits it.
-type Projection = { source: string; display?: string };
-
 class DisplaySources {
-  private readonly projections = new WeakMap<HTMLImageElement, Projection>();
   private active = true;
 
   constructor(
@@ -38,35 +42,32 @@ class DisplaySources {
   async project(image: HTMLImageElement) {
     const target = displayTarget(image);
     const src = target && this.sourceToProject(image, target.editable);
-    if (!src) return;
-    const projection: Projection = { source: src };
-    this.projections.set(image, projection);
-    const signed = await this.read(src);
+    const projection = src && claimImage(image, this, src);
+    if (!projection) return;
+    const signed = await this.read(projection.source);
     if (!this.isCurrent(image, projection)) return;
-    if (!signed) { this.projections.delete(image); return; }
-    projection.display = signed;
-    target.show(src, signed);
+    if (!signed) { releaseImage(image, this); return; }
+    if (target.editable) {
+      projection.display = signed;
+      showEditorImage(target.editor, projection.source, signed);
+    } else showProjection(image, projection, signed);
   }
 
   /** An editable editor image keeps its stylesheet preview, so its source is never re-read while unchanged. */
   private sourceToProject(image: HTMLImageElement, editable: boolean): string | null {
     if (!this.active) return null;
     const src = canonicalContentImage(image.getAttribute("src") ?? "", this.config);
-    const previous = this.projections.get(image);
+    const previous = projectionOf(image, this);
     return src && !(previous?.source === src && (editable || !previous.display)) ? src : null;
   }
 
-  private isCurrent(image: HTMLImageElement, projection: Projection) {
-    return this.active && this.projections.get(image) === projection && image.getAttribute("src") === projection.source;
+  private isCurrent(image: HTMLImageElement, projection: ImageProjection) {
+    return this.active && isCurrentProjection(image, projection) && image.getAttribute("src") === projection.source;
   }
 
   /** Creator reads innerHTML on focus. Restore its canonical markup first. */
   restore(root: Element) {
-    for (const image of root.querySelectorAll("img")) {
-      const projected = this.projections.get(image);
-      if (projected?.display === image.getAttribute("src")) image.src = projected.source;
-      this.projections.delete(image);
-    }
+    restoreImageSources(root, this);
   }
 
   stop(container: Element) {
