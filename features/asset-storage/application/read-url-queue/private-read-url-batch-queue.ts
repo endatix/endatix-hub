@@ -163,7 +163,7 @@ export class PrivateReadUrlBatchQueue {
   /** A grant for the reader that is cached or still being read, if there is one. */
   private liveGrant(
     url: string,
-    runtime: StorageReadRuntime,
+    runtime: StorageReadRuntime | null,
     type: StorageReadRequestType,
   ): Promise<ReadUrlGrant | null> | undefined {
     const cached = this.getCached(url, runtime, type);
@@ -178,17 +178,15 @@ export class PrivateReadUrlBatchQueue {
     runtime: StorageReadRuntime | null,
     type: StorageReadRequestType,
   ): Promise<ReadUrlGrant | null> {
-    const cached = this.getCached(url, runtime, type);
-    if (cached !== undefined) {
-      return Promise.resolve({ url: cached });
-    }
+    return this.liveGrant(url, runtime, type) ?? this.enqueueRead(url, runtime, type);
+  }
 
+  private enqueueRead(
+    url: string,
+    runtime: StorageReadRuntime | null,
+    type: StorageReadRequestType,
+  ): Promise<ReadUrlGrant | null> {
     const bucket = this.bucketFor(type, runtime);
-    const existing = bucket.promiseByUrl.get(url);
-    if (existing !== undefined) {
-      return existing;
-    }
-
     const promise = new Promise<ReadUrlGrant | null>((resolve) => {
       bucket.resolversByUrl.set(url, resolve);
     });

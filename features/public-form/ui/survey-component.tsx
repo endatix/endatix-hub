@@ -115,8 +115,7 @@ export default function SurveyComponent({
     useSubmissionQueue(formId, runtimeToken);
   const [isSubmitting, startSubmitting] = useTransition();
   const { theme: appliedTheme } = useSurveyTheme(theme, surveyModel);
-  const renderImage = useRespondentImagePass();
-  useRichText(surveyModel, { renderImage });
+  useRichText(surveyModel, { renderImage: useRespondentImagePass() });
   useLoopAwareSummaryTable(surveyModel);
   const { trackException } = useTrackEvent();
   const submissionUpdateGuard = useRef<boolean>(false);

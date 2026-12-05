@@ -18,19 +18,21 @@ const fetchRead = vi.fn();
 let requested: string[] = [];
 let recorder: MutationObserver;
 
-/** Every src an image under the document was given, in order, as the browser would request it. */
+/** The images a mutation added or changed. */
+function changedImages(change: MutationRecord): HTMLImageElement[] {
+  const nodes = change.type === "childList" ? [...change.addedNodes] : [change.target];
+  return nodes.flatMap((node) => {
+    if (node instanceof HTMLImageElement) return [node];
+    return node instanceof Element ? [...node.querySelectorAll("img")] : [];
+  });
+}
+
+/** Every src an image under the document was given, in order, as the browser would request it (a data: URL is never requested). */
 function recordRequestedSources() {
   requested = [];
   recorder = new MutationObserver((changes) => {
-    for (const change of changes) {
-      const added = change.type === "childList" ? [...change.addedNodes] : [change.target];
-      for (const node of added) {
-        if (!(node instanceof Element)) continue;
-        const images = node instanceof HTMLImageElement ? [node] : [...node.querySelectorAll("img")];
-        // A data: URL is never requested.
-        images.forEach((image) => image.getAttribute("src")?.startsWith("data:") === false && requested.push(image.getAttribute("src")!));
-      }
-    }
+    const sources = changes.flatMap(changedImages).map((image) => image.getAttribute("src") ?? "");
+    requested.push(...sources.filter((src) => src && !src.startsWith("data:")));
   });
   recorder.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
 }
