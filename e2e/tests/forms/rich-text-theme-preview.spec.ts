@@ -12,8 +12,9 @@ const question = {
 };
 const definition = { pages: [{ name: "page", elements: [question] }] };
 
-async function openTab(page: Page, name: string) {
-  await page.locator(".svc-tabbed-menu-item").filter({ hasText: new RegExp(`^${name}$`) }).click();
+async function openTab(page: Page, name: "Preview" | "Themes") {
+  await page.locator(".svc-tabbed-menu-item").filter({ hasText: name }).click();
+  await expect(page.locator(".svc-tabbed-menu-item--selected")).toHaveText(name);
 }
 
 async function expectRichText(page: Page) {
@@ -29,6 +30,7 @@ test("renders rich text in the Themes tab preview as in the Preview tab", async 
   const id = await publishE2eForm(api, {
     name: `Theme preview ${Date.now()}`, definitionJson: JSON.stringify(definition), isPublic: false, limitOnePerUser: false,
   });
+  test.info().annotations.push({ type: "formId", description: id });
   try {
     const { email, password } = e2eCredentials()!;
     await new SignInPage(page).performSignInFlow(email, password);

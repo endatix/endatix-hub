@@ -69,6 +69,20 @@ describe("useRichTextEditing", () => {
     },
   );
 
+  it("stops rendering on live surveys when unmounted, after a Themes rebuild", () => {
+    const { creator, createSurvey } = createMockCreator();
+    const { unmount } = renderHook(() => useRichTextEditing(creator as never));
+    const firstVisit = createSurvey("theme-tab");
+    firstVisit.dispose();
+    const secondVisit = createSurvey("theme-tab");
+    const preview = createSurvey("preview-tab");
+
+    unmount();
+
+    expect(renderedTitle(secondVisit)).toBe("**Bold** title");
+    expect(renderedTitle(preview)).toBe("**Bold** title");
+  });
+
   it.each(["property-grid", "theme-tab:property-grid"])(
     "leaves the %s survey as plain text",
     (area) => {
