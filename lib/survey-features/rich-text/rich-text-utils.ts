@@ -58,7 +58,8 @@ function neighbours(flow: Flow) {
     previous = node ? (node.text.at(-1) ?? previous) : "";
   }
   let next = "";
-  for (const node of flow.toReversed()) {
+  for (let index = flow.length - 1; index >= 0; index--) {
+    const node = flow[index];
     if (node) after.set(node, next);
     next = node ? (node.text.at(0) ?? next) : "";
   }
