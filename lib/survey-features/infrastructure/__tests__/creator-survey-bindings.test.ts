@@ -4,7 +4,10 @@ import type {
   SurveyCreatorModel,
   SurveyInstanceCreatedEvent,
 } from 'survey-creator-core';
-import { bindSurveyToCreatorAreas } from '../creator-survey-bindings';
+import {
+  bindSurveyToCreatorAreas,
+  THEME_SETTINGS_GRID_SURVEY_AREA,
+} from '../creator-survey-bindings';
 
 const BOUND_KEY = '__testCreatorSurveyBindingsBound';
 
@@ -30,7 +33,7 @@ function createMockCreator(initialSurvey?: Model) {
 }
 
 describe('bindSurveyToCreatorAreas', () => {
-  it('binds only designer-tab and preview-tab survey instances', () => {
+  it('binds the designer, Preview and Themes preview surveys, not grids or editor popups', () => {
     const bindSurvey = vi.fn<(survey: Model) => () => void>(() => vi.fn());
     const { creator, emit } = createMockCreator(new Model({ elements: [] }));
 
@@ -44,10 +47,34 @@ describe('bindSurveyToCreatorAreas', () => {
     expect(bindSurvey).toHaveBeenCalledTimes(2);
     expect(bindSurvey.mock.calls[1]?.[0]).toBe(previewSurvey);
 
+    const themeSurvey = new Model({ elements: [] });
+    emit('theme-tab', themeSurvey);
+    expect(bindSurvey).toHaveBeenCalledTimes(3);
+    expect(bindSurvey.mock.calls[2]?.[0]).toBe(themeSurvey);
+
     emit('property-grid', new Model({ elements: [] }));
+    emit(THEME_SETTINGS_GRID_SURVEY_AREA, new Model({ elements: [] }));
     emit('default-value-popup-editor', new Model({ elements: [] }));
     emit('table-values-popup-editor', new Model({ elements: [] }));
 
+    expect(bindSurvey).toHaveBeenCalledTimes(3);
+  });
+
+  it('disposes the previous Themes preview binding when Themes builds a new survey', () => {
+    const disposeFirstTheme = vi.fn();
+    const bindSurvey = vi
+      .fn()
+      .mockReturnValueOnce(disposeFirstTheme)
+      .mockReturnValue(vi.fn());
+    const { creator, emit } = createMockCreator();
+
+    bindSurveyToCreatorAreas(creator, `${BOUND_KEY}-theme-revisit`, bindSurvey);
+    emit('theme-tab', new Model({ elements: [] }));
+    expect(disposeFirstTheme).not.toHaveBeenCalled();
+
+    emit('theme-tab', new Model({ elements: [] }));
+
+    expect(disposeFirstTheme).toHaveBeenCalledTimes(1);
     expect(bindSurvey).toHaveBeenCalledTimes(2);
   });
 

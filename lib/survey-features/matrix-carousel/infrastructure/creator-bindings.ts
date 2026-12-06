@@ -57,9 +57,9 @@ export function resetMatrixCarouselCreatorHelpForTests(): void {
 }
 
 /**
- * Binds the same survey-bindings used at runtime to Creator's designer/
- * preview survey instances, via the shared bindSurveyToCreatorAreas helper
- * (designer-tab/preview-tab only — not property grids or editor popups).
+ * Binds the same survey-bindings used at runtime to Creator's designer,
+ * Preview and Themes preview survey instances, via the shared
+ * bindSurveyToCreatorAreas helper (not property grids or editor popups).
  *
  * Design-canvas rendering intentionally still uses the live scroll-snap
  * strip (no separate static-preview mode) — this keeps designer behavior
