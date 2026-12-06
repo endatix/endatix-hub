@@ -1,10 +1,14 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useEffect, useState } from "react";
 import { expect, it } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
+import { DesignerRuntimeProvider, type DesignerRuntimeState } from "@/lib/designer-runtime";
 import { formatBytes } from "@/lib/utils/formatters";
 import { getUtf8ByteLength } from "@/lib/utils/string-utils";
 import { bindDefinitionSource, definitionSource } from "../../survey-design/definition-source";
+import { getFormDiagnosticsPlugin } from "../form-diagnostics-context";
 import { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
+import { useFormDiagnostics } from "../use-form-diagnostics.hook";
 import { FormDiagnosticsView } from "../ui/form-diagnostics-tab";
 
 const questions = (count: number) => ({ elements: Array.from({ length: count }, (_, i) => ({ type: "text", name: `q${i + 1}` })) });
@@ -160,4 +164,58 @@ it("offers the choice-list copy when the designer sets the form id while the tab
 
   // Assert
   expect(screen.getByText("Optional: create a copy with data lists")).toBeTruthy();
+});
+
+function DesignerDiagnostics({ creator }: Readonly<{ creator: SurveyCreatorModel }>) {
+  const { bindToCreator } = useFormDiagnostics(creator);
+  const [plugin, setPlugin] = useState<FormDiagnosticsPlugin>();
+  useEffect(() => {
+    const unbind = bindToCreator(creator);
+    setPlugin(getFormDiagnosticsPlugin(creator));
+    return unbind;
+  }, [creator, bindToCreator]);
+  return plugin ? <FormDiagnosticsView model={plugin} /> : null;
+}
+
+it("shows the form's current access after the design page props refresh while the tab is open", async () => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  creator.JSON = questions(1);
+  const page = (state: DesignerRuntimeState) => (
+    <DesignerRuntimeProvider initialState={state}>
+      <DesignerDiagnostics creator={creator} />
+    </DesignerRuntimeProvider>
+  );
+  const { rerender } = render(page({ formId: "form-1", formName: "Games", isPublic: false }));
+  fireEvent.click(screen.getByText("All checks and settings"));
+  expect(settingValue("Form access")).toBe("Private");
+
+  // Act
+  rerender(page({ formId: "form-1", formName: "Renamed", isPublic: true }));
+
+  // Assert
+  await waitFor(() => expect(settingValue("Form access")).toBe("Public"));
+});
+
+it("names the data-lists copy after the new form name when the design page props refresh", async () => {
+  // Arrange
+  const choices = Array.from({ length: 12 }, (_, i) => `Choice ${i + 1}`);
+  const creator = new SurveyCreatorModel();
+  creator.JSON = { elements: [{ type: "dropdown", name: "d1", choices }] };
+  const page = (formName: string) => (
+    <DesignerRuntimeProvider initialState={{ formId: "form-1", formName, canConvertImages: true, canCreateListCopy: true }}>
+      <DesignerDiagnostics creator={creator} />
+    </DesignerRuntimeProvider>
+  );
+  const { rerender } = render(page("Games"));
+  fireEvent.click(screen.getByText("All checks and settings"));
+  fireEvent.click(screen.getByRole("button", { name: "Review choice lists" }));
+  fireEvent.click(screen.getByRole("button", { name: /convert with confirmation/i }));
+  expect(screen.getByText("Games - Data Lists")).toBeTruthy();
+
+  // Act
+  rerender(page("Renamed"));
+
+  // Assert
+  await waitFor(() => expect(screen.getByText("Renamed - Data Lists")).toBeTruthy());
 });

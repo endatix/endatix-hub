@@ -18,6 +18,21 @@ function createWrapper(initialState: DesignerRuntimeState) {
   };
 }
 
+/** Renders the provider with page props that `refresh` replaces, as a revalidated page does. */
+function renderWithPageProps(first: DesignerRuntimeState) {
+  let props = first;
+  const { result, rerender } = renderHook(() => useDesignerRuntime(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <DesignerRuntimeProvider initialState={props}>{children}</DesignerRuntimeProvider>
+    ),
+  });
+  const refresh = (next: DesignerRuntimeState) => {
+    props = next;
+    rerender();
+  };
+  return { result, refresh };
+}
+
 describe("DesignerRuntimeProvider", () => {
   const initialState: DesignerRuntimeState = {
     formId: "form-1",
@@ -39,6 +54,60 @@ describe("DesignerRuntimeProvider", () => {
 
     // Assert
     expect(result.current).toMatchObject({ templateId: "t-1", canConvertImages: false, canCreateListCopy: false });
+  });
+
+  it("follows new page props without remounting and keeps what only the runtime set", () => {
+    // Arrange
+    const page = renderWithPageProps({ formId: "form-1", formName: "Games", isPublic: false });
+    act(() => {
+      page.result.current.updateState({ formAccessJwt: "jwt-1" });
+    });
+
+    // Act
+    page.refresh({ formId: "form-1", formName: "Renamed", isPublic: true });
+
+    // Assert
+    const expected = { formId: "form-1", formName: "Renamed", isPublic: true, formAccessJwt: "jwt-1" };
+    expect(page.result.current.state).toEqual(expected);
+    expect(page.result.current.stateRef.current).toEqual(expected);
+  });
+
+  it("keeps a runtime update to a page field when another page field changes", () => {
+    // Arrange
+    const page = renderWithPageProps({ formId: "form-1", formName: "Games", isPublic: false });
+    act(() => {
+      page.result.current.updateState({ formName: "Renamed here" });
+    });
+
+    // Act
+    page.refresh({ formId: "form-1", formName: "Games", isPublic: true });
+
+    // Assert
+    expect(page.result.current.state).toMatchObject({ formName: "Renamed here", isPublic: true });
+  });
+
+  it("clears a field the new page props no longer carry", () => {
+    // Arrange
+    const page = renderWithPageProps({ formId: "form-1", folderId: "folder-1" });
+
+    // Act
+    page.refresh({ formId: "form-1" });
+
+    // Assert
+    expect(page.result.current.state.folderId).toBeUndefined();
+  });
+
+  it("keeps the state and revision when the page props re-render with the same values", () => {
+    // Arrange
+    const page = renderWithPageProps({ formId: "form-1", isPublic: false });
+    const before = page.result.current.state;
+
+    // Act
+    page.refresh({ formId: "form-1", isPublic: false });
+
+    // Assert
+    expect(page.result.current.revision).toBe(0);
+    expect(page.result.current.state).toBe(before);
   });
 
   it("exposes the current state on the value, following updateState", () => {
