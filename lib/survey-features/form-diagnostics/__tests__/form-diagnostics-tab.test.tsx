@@ -1,0 +1,110 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { expect, it } from "vitest";
+import { SurveyCreatorModel } from "survey-creator-core";
+import { formatBytes } from "@/lib/utils/formatters";
+import { getUtf8ByteLength } from "@/lib/utils/string-utils";
+import { bindDefinitionSource, definitionSource } from "../../survey-design/definition-source";
+import { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
+import { FormDiagnosticsView } from "../ui/form-diagnostics-tab";
+
+const questions = (count: number) => ({ elements: Array.from({ length: count }, (_, i) => ({ type: "text", name: `q${i + 1}` })) });
+
+function checkValue(label: string) {
+  const row = screen.getByText(label, { selector: "dt" }).parentElement!;
+  return within(row).getByText(/ on /, { selector: "dd" }).textContent;
+}
+
+it("shows the new size and question count when a new survey is analyzed while the tab is open", () => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  creator.JSON = questions(1);
+  const plugin = new FormDiagnosticsPlugin(creator);
+  render(<FormDiagnosticsView model={plugin} />);
+  expect(screen.getByText(`${formatBytes(plugin.stats.uncompressedSize)} definition · 1 question`)).toBeTruthy();
+
+  // Act
+  creator.JSON = questions(3);
+  act(() => plugin.update());
+
+  // Assert
+  expect(screen.getByText(`${formatBytes(plugin.stats.uncompressedSize)} definition · 3 questions`)).toBeTruthy();
+  fireEvent.click(screen.getByText("All checks and settings"));
+  expect(checkValue("Questions")).toContain("3 on 1 pages");
+});
+
+it("measures the new definition again when the Hub loads a new one while the tab is open", () => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  const first = questions(1);
+  creator.JSON = first;
+  bindDefinitionSource(creator, first);
+  const plugin = new FormDiagnosticsPlugin(creator);
+  render(<FormDiagnosticsView model={plugin} />);
+  const before = screen.getByText(/ definition · 1 question$/).textContent;
+
+  // Act
+  const next = questions(3);
+  act(() => {
+    creator.JSON = next;
+    plugin.update();
+    bindDefinitionSource(creator, next);
+  });
+
+  // Assert
+  const after = screen.getByText(/ definition · 3 questions$/).textContent!;
+  expect(after.split(" definition")[0]).not.toBe(before!.split(" definition")[0]);
+  expect(after).toBe(`${formatBytes(getUtf8ByteLength(JSON.stringify(next)))} definition · 3 questions`);
+});
+
+it("measures the canvas again when a new survey is analyzed with the same definition source", () => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  const first = questions(1);
+  creator.JSON = first;
+  bindDefinitionSource(creator, first);
+  const plugin = new FormDiagnosticsPlugin(creator);
+  render(<FormDiagnosticsView model={plugin} />);
+
+  // Act
+  creator.JSON = questions(3);
+  act(() => plugin.update());
+
+  // Assert
+  const { source } = definitionSource(creator)!.projectedSource();
+  expect(screen.getByText(`${formatBytes(getUtf8ByteLength(JSON.stringify(source)))} definition · 3 questions`)).toBeTruthy();
+});
+
+it("lists the new survey's file questions when a new survey is analyzed while the tab is open", () => {
+  // Arrange
+  const files = (...names: string[]) => ({ pages: [{ name: "p1", elements: names.map(name => ({ type: "file", name })) }] });
+  const creator = new SurveyCreatorModel();
+  creator.JSON = files("f1");
+  const plugin = new FormDiagnosticsPlugin(creator);
+  render(<FormDiagnosticsView model={plugin} />);
+  fireEvent.click(screen.getByRole("button", { name: "Review details" }));
+  expect(screen.getByText("p1 › f1 · stores files in the submission")).toBeTruthy();
+
+  // Act
+  creator.JSON = files("f1", "f2");
+  act(() => plugin.update());
+
+  // Assert
+  expect(screen.getByText("p1 › f2 · stores files in the submission")).toBeTruthy();
+});
+
+it("counts the new survey's pages when a new survey is analyzed while the tab is open", () => {
+  // Arrange
+  const pages = (count: number) => ({ pages: Array.from({ length: count }, (_, i) => ({ name: `p${i + 1}`, elements: [{ type: "text", name: `q${i + 1}` }] })) });
+  const creator = new SurveyCreatorModel();
+  creator.JSON = pages(1);
+  const plugin = new FormDiagnosticsPlugin(creator);
+  render(<FormDiagnosticsView model={plugin} />);
+  fireEvent.click(screen.getByText("All checks and settings"));
+
+  // Act
+  creator.JSON = pages(2);
+  act(() => plugin.update());
+
+  // Assert
+  expect(checkValue("Questions")).toBe("2 on 2 pagesOK");
+});

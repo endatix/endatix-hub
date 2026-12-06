@@ -113,7 +113,7 @@ function Actions({ controls, placements, session, detailsId }: Readonly<ActionPr
 function PreviewButton({ session }: Readonly<{ session: ConversionSession }>) {
   const tab = SURVEY_CREATOR_BUILT_IN_TAB.preview;
   if (!session.creator.tabs.some(item => item.id === tab)) return null;
-  return <Button variant="outline" onClick={() => { session.creator.activeTab = tab; }}>Preview</Button>;
+  return <Button variant="outline" onClick={() => session.creator.switchTab(tab)}>Preview</Button>;
 }
 
 function ImageEvidence({ session, controls }: Readonly<{ session: ConversionSession; controls: Controls }>) {

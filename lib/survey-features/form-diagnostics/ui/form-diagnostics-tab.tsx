@@ -16,21 +16,28 @@ import { FindingPanel } from "./finding-panel";
 import { Button } from "@/components/ui/button";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 import type { sizeChange } from "../definition-size";
+import type { FormDiagnosticsStats } from "../form-diagnostics-logic";
 
 type ModelProps = Readonly<{ model: FormDiagnosticsPlugin }>;
 interface FormDiagnosticsTabProps {
   data?: FormDiagnosticsPlugin | { model?: FormDiagnosticsPlugin };
 }
 
-function useAudienceCheck(model: FormDiagnosticsPlugin) {
+function usePluginValue<T>(model: FormDiagnosticsPlugin, property: "audienceCheck" | "stats", read: (model: FormDiagnosticsPlugin) => T) {
   const key = useId();
   const subscribe = useCallback((notify: () => void) => {
-    model.registerPropertyChangedHandlers(["audienceCheck"], notify, key);
-    return () => model.unregisterPropertyChangedHandlers(["audienceCheck"], key);
-  }, [model, key]);
-  const read = () => model.audienceCheck;
-  return useSyncExternalStore(subscribe, read, read);
+    model.registerPropertyChangedHandlers([property], notify, key);
+    return () => model.unregisterPropertyChangedHandlers([property], key);
+  }, [model, property, key]);
+  const snapshot = () => read(model);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
+
+const useAudienceCheck = (model: FormDiagnosticsPlugin) => usePluginValue(model, "audienceCheck", plugin => plugin.audienceCheck);
+const useStats = (model: FormDiagnosticsPlugin) => usePluginValue(model, "stats", plugin => plugin.stats);
+/** A new survey can come with a new DefinitionSource, so each analysis reads the session again. */
+const useConversionSession = (model: FormDiagnosticsPlugin) => usePluginValue(model, "stats", plugin => conversionSession(plugin.creator));
+const useAnalyzedSurvey = (model: FormDiagnosticsPlugin) => usePluginValue(model, "stats", plugin => plugin.creator.survey);
 
 function ChoiceTool({ model, check, allowed, lead }: ModelProps & { check: ReturnType<typeof choiceListCheck>; allowed: boolean; lead: boolean }) {
   const [change, setChange] = useState<ReturnType<typeof sizeChange> | null>(null);
@@ -65,9 +72,8 @@ function imageInventoryStatus(review: NonNullable<ImageState["review"]>, enabled
 }
 
 /** creator.JSON is a new object on every read, so the canvas is read once per analysis (stats). */
-function useChoiceCheck(model: FormDiagnosticsPlugin, { done, snapshot }: ImageState) {
+function useChoiceCheck(model: FormDiagnosticsPlugin, stats: FormDiagnosticsStats, { done, snapshot }: ImageState) {
   const isForm = Boolean(model.formId);
-  const stats = model.stats;
   return useMemo(() => {
     const canvas = stats ? model.creator.JSON : undefined;
     return choiceListCheck((done ? undefined : snapshot?.source) ?? canvas ?? {}, isForm);
@@ -75,15 +81,16 @@ function useChoiceCheck(model: FormDiagnosticsPlugin, { done, snapshot }: ImageS
 }
 
 function useOverview(model: FormDiagnosticsPlugin) {
-  const session = conversionSession(model.creator);
-  const images = useImageConversion(session);
-  const check = useChoiceCheck(model, images);
+  const stats = useStats(model);
+  const session = useConversionSession(model);
+  const images = useImageConversion(session, stats);
+  const check = useChoiceCheck(model, stats, images);
   const measured = images.done ? session?.measuredChange : undefined;
-  const bytes = measured?.after ?? images.snapshot?.bytes ?? model.stats.uncompressedSize;
+  const bytes = measured?.after ?? images.snapshot?.bytes ?? stats.uncompressedSize;
   const estimated = images.done ? 0 : Math.max(0, images.snapshot?.estimatedSavings ?? 0);
   // These signals can describe the same choice label. Do not subtract its bytes twice.
   const remaining = bytes - Math.max(estimated, check.recommended ? check.impact : 0);
-  return { session, images, bytes, check, remaining };
+  return { session, images, stats, bytes, check, remaining };
 }
 
 function checkNotice(status: ReturnType<typeof imageStatus>, audience: ReturnType<typeof useAudienceCheck>, pendingSave: boolean) {
@@ -103,13 +110,13 @@ function conversionCandidates(overview:ReturnType<typeof useOverview>, permissio
 
 function useDiagnosticsOverview(model: FormDiagnosticsPlugin) {
   const overview = useOverview(model);
-  const { session, images, remaining } = overview;
+  const { session, images, stats, remaining } = overview;
   const findings = useAudienceFindings(model);
   const audience = useAudienceCheck(model);
   const runtime = useOptionalDesignerRuntime();
   const canCopy = runtime?.canCreateListCopy === true;
   const pages = model.creator.survey?.pages.length ?? 0;
-  const manual = manualFindings(model.stats, {remainingBytes:remaining, pages, audience:findings.length});
+  const manual = manualFindings(stats, {remainingBytes:remaining, pages, audience:findings.length});
   const status = imageStatus(images, session, Boolean(runtime?.canConvertImages));
   const candidates = conversionCandidates(overview,{canCopy,editable:runtime?.canConvertImages === true});
   const lead = images.done || images.busy || images.retry ? "images" : leadConversion(candidates);
@@ -122,12 +129,12 @@ function ManualReview({ model, finding, children }: ModelProps & {finding: Findi
   const tab = manualTab(finding.id);
   return <FindingPanel finding={finding} cta={finding.id === "audience" ? "Review personalization" : "Review details"}>
     {children ?? <><ManualLocations model={model} id={finding.id} /><p className="text-sm">Nothing is changed automatically. Inspect the relevant settings in the editor.</p>
-      {model.creator.tabs.some(item => item.id === tab) && <Button variant="outline" onClick={() => {model.creator.activeTab = tab;}}>Open {TAB_LABELS[tab] ?? "Designer"}</Button>}</>}
+      {model.creator.tabs.some(item => item.id === tab) && <Button variant="outline" onClick={() => model.creator.switchTab(tab)}>Open {TAB_LABELS[tab] ?? "Designer"}</Button>}</>}
   </FindingPanel>;
 }
 
 function ManualLocations({model,id}: ModelProps & {id:string}) {
-  const survey = model.creator.survey;
+  const survey = useAnalyzedSurvey(model);
   if (id === "length") return <ul className="max-h-48 overflow-auto text-sm">{survey.pages.map(page =>
     <li key={page.name}>{page.name} · {page.questions.length} questions</li>)}</ul>;
   if (id !== "files") return null;
@@ -148,18 +155,18 @@ function findingPanels(model: FormDiagnosticsPlugin, overview: ReturnType<typeof
 }
 function DiagnosticsOverview({ model }: ModelProps) {
   const overview = useDiagnosticsOverview(model);
-  const {bytes,check,actions,notice,lead,canCopy,status,audience,pages} = overview;
+  const {stats,bytes,check,actions,notice,lead,canCopy,status,audience,pages} = overview;
   const panels = findingPanels(model, overview);
   const optional = !check.recommended && check.count > 0 ? <ChoiceTool model={model} check={check} allowed={canCopy} lead={false} /> : undefined;
   const image: CheckInputs["image"] = ["Embedded images", status.label, status.status];
   return <div className="h-full w-full min-w-0 flex-1 overflow-y-auto bg-background px-3 py-5 sm:p-8">
     <div className="mx-auto max-w-3xl space-y-4">
-      <OverviewHeader actions={actions} notice={notice} bytes={bytes} questions={model.stats.totalQuestions} />
+      <OverviewHeader actions={actions} notice={notice} bytes={bytes} questions={stats.totalQuestions} />
       {panels.map(({id,node}, index) => <div key={id} className={id !== lead && index > Number(Boolean(lead)) ? "!mt-0" : ""}>
         {id !== lead && index === Number(Boolean(lead)) && <h3 className="mb-2 text-sm font-semibold">{lead ? "Also worth a look" : "Review findings and options"}</h3>}
         <div className={id === lead ? "" : compactRowClass(index - Number(Boolean(lead)), index === panels.length - 1)}>{node}</div>
       </div>)}
-      <AllChecks model={model} image={image} audience={audience} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} />
+      <AllChecks model={model} stats={stats} image={image} audience={audience} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} />
     </div>
   </div>;
 }

@@ -4,21 +4,21 @@ import type { FormDiagnosticsPlugin, AudienceCheck } from "../form-diagnostics-p
 import { formatBytes } from "@/lib/utils/formatters";
 import { Badge } from "@/components/ui/badge";
 import type { choiceListCheck } from "../diagnostic-recommendations";
+import type { FormDiagnosticsStats } from "../form-diagnostics-logic";
 
 const audienceLabels: Record<AudienceCheck, string> = {
   unavailable: "Not available", failed: "Could not complete check", checking: "Checking…", checked: "Checked",
 };
 export type CheckStatus = "OK" | "Needs review" | "Unavailable" | "Pending" | "Setting";
 type Check = [string, string, CheckStatus];
-export type CheckInputs = { model: FormDiagnosticsPlugin; image: Check; audience: AudienceCheck; bytes: number; pages: number; choices: ReturnType<typeof choiceListCheck> };
+export type CheckInputs = { model: FormDiagnosticsPlugin; stats: FormDiagnosticsStats; image: Check; audience: AudienceCheck; bytes: number; pages: number; choices: ReturnType<typeof choiceListCheck> };
 const audited = (flagged: boolean): CheckStatus => flagged ? "Needs review" : "OK";
 function audienceStatus(model: FormDiagnosticsPlugin, audience: AudienceCheck): CheckStatus {
   if (audience === "checking") return "Pending";
   if (audience !== "checked") return "Unavailable";
   return audited(model.audienceFindings.length > 0);
 }
-function checkRows({model, image, audience, bytes, pages, choices}: CheckInputs): Check[] {
-  const s = model.stats;
+function checkRows({model, stats: s, image, audience, bytes, pages, choices}: CheckInputs): Check[] {
   return [
     ["Form definition size", formatBytes(bytes), audited(bytes > 1024 * 1024)],
     image,

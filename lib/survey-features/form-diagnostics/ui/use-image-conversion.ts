@@ -15,13 +15,14 @@ function reviewView(session: ConversionSession, store: StoreImage | null) {
   return view;
 }
 
-export function useImageConversion(session?: ConversionSession) {
+/** A new `revision` (the form analyzed again) reviews the images again when the definition changed. */
+export function useImageConversion(session?: ConversionSession, revision?: object) {
   const store = useContext(ImageUploadContext);
   const view = useMemo(() => session && reviewView(session, store), [session, store]);
   useEffect(() => {
     view?.resume();
-    return view?.stop;
-  }, [view]);
+  }, [view, revision]);
+  useEffect(() => view?.stop, [view]);
   const read = view?.read ?? readEmpty;
   const { snapshot, ...state } = useSyncExternalStore(view?.subscribe ?? subscribeEmpty, read, read);
   return {
