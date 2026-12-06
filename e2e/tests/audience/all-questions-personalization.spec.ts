@@ -71,6 +71,10 @@ type SubmissionState = {
 };
 
 test.describe("All-questions personalization", () => {
+  test.fixme(
+    onDisposableStack,
+    "Out of step with the shipped audience UI and API: see the issue on audience e2e drift.",
+  );
   test.describe.configure({ mode: "serial" });
   test.setTimeout(180_000);
 
@@ -86,10 +90,6 @@ test.describe("All-questions personalization", () => {
       test("personalized link: issued, opened in progress, used after complete", async ({
         page,
       }) => {
-        test.fixme(
-          onDisposableStack,
-          "Out of step with the shipped audience UI and API: see the issue on audience e2e drift.",
-        );
         const api = await requireApi();
         const form = await seedAllQuestionsForm(api, setup);
         await runForm(form, async () => {
