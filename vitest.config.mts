@@ -7,9 +7,9 @@ import { reactCompilerInTests } from "./test/react-compiler-plugin";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-/** Client UI whose tests must see the React Compiler's memoization (#1418, #1573). */
+/** Client UI whose tests must see the React Compiler's memoization (#1418, #1573, #1602). */
 const COMPILED_IN_TESTS =
-  /\/(components\/table|features\/submissions\/browse-submissions\/ui|lib\/survey-features\/form-diagnostics\/ui)\/[^/]+\.tsx$/;
+  /\/(components\/table|features\/submissions\/browse-submissions\/ui|lib\/survey-features\/form-diagnostics\/ui)\/[^/]+\.tsx$|\/features\/(form-templates\/ui\/survey-preview-component|submissions\/ui\/shared\/submission-survey)\.tsx$/;
 
 export default defineConfig({
   plugins: [

@@ -1,6 +1,10 @@
 "use client";
 
-import { useStorageWithSurvey } from "@/features/asset-storage/client";
+import {
+  RichTextImageDisplay,
+  useRespondentImagePass,
+  useStorageWithSurvey,
+} from "@/features/asset-storage/client";
 import { Submission } from "@/lib/endatix-api";
 import { registerAudioQuestion } from "@/lib/questions/audio-recorder";
 import addRandomizeGroupFeature from "@/lib/questions/features/group-randomization";
@@ -56,7 +60,7 @@ function SubmissionSurvey({
     formId: submission.formId,
     getSubmissionId,
   });
-  useRichText(model);
+  useRichText(model, { renderImage: useRespondentImagePass() });
   useLoopAwareSummaryTable(model);
 
   useEffect(() => {
@@ -97,7 +101,11 @@ function SubmissionSurvey({
     return <div>Submission not found</div>;
   }
 
-  return <Survey model={model} />;
+  return (
+    <RichTextImageDisplay>
+      <Survey model={model} />
+    </RichTextImageDisplay>
+  );
 }
 
 export default SubmissionSurvey;
