@@ -130,10 +130,10 @@ it("shows a private image in an image settings thumbnail outside rich text", asy
   await waitFor(() => expect(getByRole("img").getAttribute("src")).toBe(signed));
 });
 
-function renderHubRichText(html: string) {
+function renderHubRichText(html: string, storage = config) {
   return render(
     <DesignerRuntimeProvider initialState={{ formId: "1", submissionId: "2" }}>
-      <AssetStorageClientProvider config={config}>
+      <AssetStorageClientProvider config={storage}>
         <RichTextImagePolicy allowedHosts={[config.hostName]}>
           <RichTextImageDisplay>
             <RichText html={html} />
@@ -153,6 +153,73 @@ it("shows a private image in Hub rich text through a signed Hub read (Submission
   const [url, init] = fetchRead.mock.calls[0];
   expect(String(url)).toContain("/api/hub/v0/storage/read-urls");
   expect(JSON.parse(init.body)).toEqual({ urls: [src], formId: "1", submissionId: "2" });
+});
+
+it("holds a stored image in Hub rich text back in its own box until one signed read shows it (Submission Details)", async () => {
+  // Arrange
+  let grant = () => {};
+  fetchRead.mockImplementation(
+    () => new Promise((resolve) => (grant = () => resolve(Response.json({ resolved: { [src]: { url: signed } } })))),
+  );
+
+  // Act
+  const { getByRole } = renderHubRichText(`<img alt="Stored logo" src="${src}" data-natural-size="320x80"> <b>Stored</b>`);
+  const image = getByRole("img", { hidden: true });
+  const heldBack = { src: image.getAttribute("src"), stored: image.getAttribute("data-stored-src") };
+  await waitFor(() => expect(fetchRead).toHaveBeenCalled());
+  grant();
+
+  // Assert
+  expect(heldBack).toEqual({
+    src: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80"/>')}`,
+    stored: src,
+  });
+  await waitFor(() => expect(image.getAttribute("src")).toBe(signed));
+  expect(image.hasAttribute("data-stored-src")).toBe(false);
+  expect(fetchRead).toHaveBeenCalledTimes(1);
+});
+
+it("holds a stored image without a recorded size back with no source and no alt text until it is signed", async () => {
+  // Arrange
+  fetchRead.mockImplementation(() => new Promise(() => {}));
+
+  // Act
+  const { container } = renderHubRichText(`<img alt="Stored logo" src="${src}">`);
+
+  // Assert
+  const image = container.querySelector("img");
+  expect(image?.hasAttribute("src")).toBe(false);
+  expect(image?.getAttribute("alt")).toBe("");
+  expect(image?.getAttribute("data-stored-src")).toBe(src);
+  await waitFor(() => expect(fetchRead).toHaveBeenCalled());
+});
+
+it.each([
+  { name: "shows a stored image without a recorded size signed, with its alt text back", size: "", response: { resolved: { [src]: { url: signed } } }, shown: signed },
+  { name: "leaves a denied stored image without a source, showing its alt text", size: ' data-natural-size="320x80"', response: { resolved: {} }, shown: null },
+])("$name in Hub rich text", async ({ size, response, shown }) => {
+  // Arrange
+  fetchRead.mockImplementation(() => Promise.resolve(Response.json(response)));
+
+  // Act
+  const { container } = renderHubRichText(`<img alt="Stored logo" src="${src}"${size}>`);
+
+  // Assert
+  const image = container.querySelector("img") as HTMLImageElement;
+  await waitFor(() => expect(image.hasAttribute("data-stored-src")).toBe(false));
+  expect(image.getAttribute("src")).toBe(shown);
+  expect(image.getAttribute("alt")).toBe("Stored logo");
+  expect(fetchRead).toHaveBeenCalledTimes(1);
+});
+
+it("loads an image from public storage in Hub rich text as authored, with no read", () => {
+  // Act & Assert
+  const { getByRole } = renderHubRichText(
+    `<img alt="Stored logo" src="${src}" data-natural-size="320x80">`,
+    clientStorageConfig({ isPrivate: false }),
+  );
+  expect(getByRole("img").getAttribute("src")).toBe(src);
+  expect(fetchRead).not.toHaveBeenCalled();
 });
 
 function grantFor(lifetimeMs: number) {

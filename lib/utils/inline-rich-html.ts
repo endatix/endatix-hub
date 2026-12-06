@@ -4,6 +4,7 @@ import {
   EMPTY_IMAGE_SOURCE_POLICY,
   type ImageSourcePolicy,
 } from "./image-source-policy";
+import { NATURAL_SIZE_ATTRIBUTE, parseNaturalSize } from "./natural-size";
 
 /**
  * Inline rich text: the sanitizer for author text (question titles, the
@@ -15,7 +16,9 @@ import {
  *   raster image loads (lazy, no referrer); another https host becomes a link
  *   showing its hostname; an inline image over 100 KB becomes a placeholder;
  *   anything else is dropped. No author `style`, `width` or `height`: Hub
- *   sizes images (`RichText`).
+ *   sizes images (`RichText`). A kept image keeps a valid recorded
+ *   `data-natural-size` (`natural-size.ts`), so its box can be reserved
+ *   before it loads.
  * - Links: https, mailto and tel only, always a new tab with
  *   `rel="noopener noreferrer"`; any other `href` (relative included) leaves
  *   its text.
@@ -81,6 +84,7 @@ const BASE_OPTIONS: IOptions = {
       "loading",
       "decoding",
       "referrerpolicy",
+      NATURAL_SIZE_ATTRIBUTE,
     ].concat(LINK_HREF, LINK_HOST, TOO_LARGE),
   },
   allowedSchemes: ["https", "mailto", "tel"],
@@ -116,7 +120,7 @@ function imageAttributes(
   const decision = decideImageSource(attribs.src, policy);
   switch (decision.kind) {
     case "keep":
-      return loadingImage(decision.src, attribs.alt);
+      return loadingImage(decision.src, attribs.alt, attribs[NATURAL_SIZE_ATTRIBUTE]);
     case "link":
       return { [LINK_HREF]: decision.href, [LINK_HOST]: decision.host };
     case "too-large":
@@ -129,10 +133,12 @@ function imageAttributes(
 function loadingImage(
   src: string,
   alt: string | undefined,
+  naturalSize: string | undefined,
 ): Record<string, string> {
   return {
     src,
     ...(alt ? { alt } : {}),
+    ...(parseNaturalSize(naturalSize) ? { [NATURAL_SIZE_ATTRIBUTE]: naturalSize } : {}),
     loading: "lazy",
     decoding: "async",
     referrerpolicy: "no-referrer",

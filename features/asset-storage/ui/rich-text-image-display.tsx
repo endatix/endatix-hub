@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { SurveyModel } from "survey-core";
+import { RichTextImagePass } from "@/components/common/rich-text";
 import {
   bindReservedImages,
   reserveImageBox,
@@ -84,7 +85,9 @@ function usePreloadUpcomingImages(
 
 /**
  * Shows stored private rich-text images under `children` through the shared read queue. With
- * `preloadFrom`, it also preloads the survey's upcoming rich-text images.
+ * private storage, Hub `RichText` below it holds each stored image back until it is signed: a
+ * placeholder of the recorded natural size keeps its box. With `preloadFrom`, it also preloads
+ * the survey's upcoming rich-text images.
  */
 export function RichTextImageDisplay({
   children,
@@ -93,6 +96,7 @@ export function RichTextImageDisplay({
   const root = useRef<HTMLDivElement>(null);
   const { config } = useAssetStorage();
   const read = useReadImages();
+  const holdBack = useStoredImageHoldBack();
   usePreloadUpcomingImages(preloadFrom, read);
   useEffect(() => {
     if (!root.current || !config?.isPrivate || !config.isEnabled) return;
@@ -101,8 +105,18 @@ export function RichTextImageDisplay({
   useEffect(() => (root.current ? bindReservedImages(root.current) : undefined), []);
   return (
     <div ref={root} style={{ display: "contents" }}>
-      {children}
+      <RichTextImagePass pass={holdBack}>{children}</RichTextImagePass>
     </div>
+  );
+}
+
+function useStoredImageHoldBack(): RenderedImagePass {
+  const { config } = useAssetStorage();
+  return useCallback(
+    (image: HTMLImageElement) => {
+      if (config) holdBackStoredImage(image, config);
+    },
+    [config],
   );
 }
 
@@ -113,12 +127,12 @@ export function RichTextImageDisplay({
  * survey, which signs and shows the held-back images.
  */
 export function useRespondentImagePass(): RenderedImagePass {
-  const { config } = useAssetStorage();
+  const holdBack = useStoredImageHoldBack();
   return useCallback(
     (image: HTMLImageElement) => {
       reserveImageBox(image);
-      if (config) holdBackStoredImage(image, config);
+      holdBack(image);
     },
-    [config],
+    [holdBack],
   );
 }

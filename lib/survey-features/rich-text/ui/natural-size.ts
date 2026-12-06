@@ -1,4 +1,4 @@
-import { NATURAL_SIZE_ATTRIBUTE } from "../reserved-image-box";
+import { NATURAL_SIZE_ATTRIBUTE } from "@/lib/utils/natural-size";
 import type { StoreImage } from "./image-upload-context";
 
 type Size = { width: number; height: number };
