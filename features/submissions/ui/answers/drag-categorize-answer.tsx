@@ -11,7 +11,8 @@ interface RichDragCategorizeAnswerProps {
  * A drag-categorize answer with each label as the respondent saw it: the
  * author's zone titles and item captions as sanitized rich text, stored images
  * through signed reads. An item carried forward from another answer is the
- * respondent's own text, so `AuthorText` shows it as plain text, never as HTML.
+ * respondent's own text, so `AuthorText` shows it as plain text, never as HTML;
+ * a value that is only markup shows as typed rather than as an empty badge.
  */
 export function RichDragCategorizeAnswer({
   question,
@@ -23,7 +24,12 @@ export function RichDragCategorizeAnswer({
       question={question}
       className={className}
       renderLabel={({ text, fallback }) => (
-        <AuthorText value={text} survey={survey} fallback={fallback} />
+        <AuthorText
+          value={text}
+          survey={survey}
+          fallback={fallback}
+          typedWhenBlank
+        />
       )}
     />
   );

@@ -200,8 +200,13 @@ describe("drag-categorize answer on Submission Details", () => {
     // author set would pick them up without the carry-forward skip
     expect(carried.map((item) => item.value)).toEqual(RESPONDENT_VALUES);
     const badges = [...container.querySelectorAll("[data-slot='badge']")];
-    // Tags stripped, as for every piped respondent value on the page
-    expect(badges.map((badge) => badge.textContent)).toEqual(["x", "", ""]);
+    // Tags stripped, as for every respondent value on the page; a value that
+    // is only markup shows as typed, inert, instead of an empty badge
+    expect(badges.map((badge) => badge.textContent)).toEqual([
+      "x",
+      "<img src=x onerror=alert(1)>",
+      "<script>alert(1)</script>",
+    ]);
     expect(container.querySelector("b, img, script")).toBeNull();
   });
 

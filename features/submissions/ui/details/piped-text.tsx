@@ -38,6 +38,11 @@ interface AuthorTextProps extends Omit<
   survey: ISurvey | null;
   /** Text to show when the value shows nothing (an image alone that cannot load). */
   fallback?: string;
+  /**
+   * Show a value that is only markup (`<img onerror=…>`) as typed, inert text
+   * instead of a blank, when it is not the author's and there is no fallback.
+   */
+  typedWhenBlank?: boolean;
 }
 
 /**
@@ -49,13 +54,15 @@ export function AuthorText({
   value,
   survey,
   fallback,
+  typedWhenBlank = false,
   ...props
 }: Readonly<AuthorTextProps>) {
   if (authorTextsOf(survey).has(value)) {
     return <RichText html={value} fallback={fallback} {...props} />;
   }
   const text = htmlSanitizer.toPlainText(value);
-  return <span {...props}>{text.trim() ? text : fallback}</span>;
+  const blank = typedWhenBlank ? value : undefined;
+  return <span {...props}>{text.trim() ? text : fallback || blank}</span>;
 }
 
 /**
