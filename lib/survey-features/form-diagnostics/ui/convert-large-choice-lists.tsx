@@ -37,7 +37,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Model } from "survey-core";
 import { collectReservedDataListNames } from "../collect-reserved-data-list-names";
 import type { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
-import { usePluginValue } from "./use-plugin-value";
+import { CopyName } from "./copy-name";
 
 const PREVIEW_LIMIT = 12;
 const CONCURRENCY = 4;
@@ -415,7 +415,6 @@ export function ConvertLargeChoiceLists({
   >([]);
   const [createdFormId, setCreatedFormId] = useState<string | null>(null);
 
-  const formName = usePluginValue(model, "formName", (plugin) => plugin.formName);
   const surveyText = model.creator?.text ?? "";
   const creatorJson = (model.creator as { JSON?: unknown } | undefined)?.JSON;
 
@@ -737,9 +736,7 @@ export function ConvertLargeChoiceLists({
                   </p>
                   <p>
                     After processing, a new form named like{" "}
-                    <strong>
-                      {(formName || "Form") + " - Data Lists"}
-                    </strong>{" "}
+                    <CopyName model={model} />{" "}
                     will be created with successful conversions applied. Failed
                     conversions stay as inline choices in that copy.
                   </p>

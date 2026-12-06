@@ -82,17 +82,7 @@ export function DesignerRuntimeProvider({
     setState(stateRef.current);
     setRevision((current) => current + 1);
   }, []);
-
-  // The page can send new props without a remount (a rename revalidates it). Values that changed
-  // win; what only the runtime set stays.
-  const propsRef = useRef(initialState);
-  useEffect(() => {
-    const changed = changedFields(propsRef.current, initialState);
-    propsRef.current = initialState;
-    if (changed) {
-      updateState(changed);
-    }
-  }, [initialState, updateState]);
+  useFollowPageProps(initialState, updateState);
 
   // Read during render, so they come from props, not the ref.
   const { definitionId, templateId, canConvertImages, canCreateListCopy } = initialState;
@@ -106,6 +96,24 @@ export function DesignerRuntimeProvider({
       {children}
     </DesignerRuntimeContext.Provider>
   );
+}
+
+/**
+ * The page can send new props without a remount (a rename revalidates it). Values that changed
+ * win; what only the runtime set stays.
+ */
+function useFollowPageProps(
+  initialState: DesignerRuntimeState,
+  updateState: (partial: Partial<DesignerRuntimeState>) => void,
+) {
+  const propsRef = useRef(initialState);
+  useEffect(() => {
+    const changed = changedFields(propsRef.current, initialState);
+    propsRef.current = initialState;
+    if (changed) {
+      updateState(changed);
+    }
+  }, [initialState, updateState]);
 }
 
 /** The fields whose value differs, with the new value (undefined when `next` dropped it), or null. */
