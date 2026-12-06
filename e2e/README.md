@@ -16,6 +16,20 @@ e2e/
 └── README.md        # This file
 ```
 
+## Nightly CI
+
+[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the `chromium` project every night on `main`, on pull requests that carry the `e2e` label, and on demand (**Actions → Run e2e tests → Run workflow**). Each run starts its own stack and drops it when the job ends:
+
+- PostgreSQL 16 as a service container
+- the API, built from the public [endatix/endatix](https://github.com/endatix/endatix) `main` branch (the `api_ref` input picks another ref) and seeded with an e2e user and the sample forms
+- this Hub, built with `pnpm build` and served with `pnpm start`
+
+The user's password is generated per run and masked. The API runs on `http://localhost:5000`, so the specs need no dev certificate.
+
+On a failure the run uploads the `playwright-report-*` artifact: the HTML report, traces, and the API and Hub logs. Every run writes a job summary.
+
+A failed nightly or manual run opens the issue **Nightly e2e run is failing**. A later failure comments on it, and the next green run closes it. Pull request runs only show their own check. The `force_failure` input fails a manual run after the tests, to try the issue flow. When the repository has an `E2E_SLACK_WEBHOOK_URL` secret, the run also posts to Slack on each failure and on the recovery.
+
 ## Running Tests
 
 ### All Tests (Excludes Smoke Tests)

@@ -45,10 +45,12 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       contains(github.event.pull_request.labels.*.name, 'e2e')
-    runs-on: ubuntu-latest
+    # The one place the runner is chosen: the E2E_RUNNER repository variable, else GitHub-hosted.
+    # The job needs Docker for the postgres service container.
+    runs-on: ${{ vars.E2E_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
     outputs:
-      api_sha: ${{ steps.api-source.outputs.sha }}
+      api_sha: ${{ steps.stack.outputs.api-sha }}
     services:
       postgres:
         image: postgres:16-alpine
@@ -69,93 +71,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: 🔑 Generate the e2e user
-        run: |
-          password="E2e-$(openssl rand -hex 16)!"
-          echo "::add-mask::$password"
-          {
-            echo "E2E_EMAIL=e2e@example.com"
-            echo "E2E_PASSWORD=$password"
-            echo "AUTH_SECRET=$(openssl rand -base64 32)"
-            echo "SESSION_SECRET=$(openssl rand -base64 32)"
-          } >> "$GITHUB_ENV"
-
-      - name: 📥 Fetch the API source
-        id: api-source
-        env:
-          API_REF: ${{ inputs.api_ref || 'main' }}
-        run: |
-          git init -q "$RUNNER_TEMP/api"
-          cd "$RUNNER_TEMP/api"
-          git remote add origin https://github.com/endatix/endatix.git
-          git fetch -q --depth 1 origin "$API_REF"
-          git checkout -q FETCH_HEAD
-          sha=$(git rev-parse HEAD)
-          echo "API_SHA=$sha" >> "$GITHUB_ENV"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
-      - name: 🧰 Setup .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      - name: 🧱 Start the API and the Hub
+        id: stack
+        uses: ./.github/actions/e2e-stack
         with:
-          global-json-file: ${{ runner.temp }}/api/global.json
-
-      - name: 🏗️ Build the API
-        working-directory: ${{ runner.temp }}/api
-        run: dotnet build src/Endatix.WebHost/Endatix.WebHost.csproj -c Release -v quiet
-
-      - name: 🚀 Start the API
-        working-directory: ${{ runner.temp }}/api
-        env:
-          ASPNETCORE_ENVIRONMENT: Development
-          ASPNETCORE_URLS: ${{ env.API_URL }}
-          ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=endatix;Username=e2e;Password=e2e
-          ConnectionStrings__DefaultConnection_DbProvider: postgresql
-          Endatix__Data__EnableAutoMigrations: "true"
-          Endatix__Data__SeedSampleData: "true"
-          Endatix__Data__SeedSampleForms: "true"
-          Endatix__Data__InitialUser__Email: ${{ env.E2E_EMAIL }}
-          Endatix__Data__InitialUser__Password: ${{ env.E2E_PASSWORD }}
-          Endatix__Hub__HubBaseUrl: ${{ env.HUB_URL }}
-          Endatix__FeatureFlags__PersonalizationModule: "true"
-          Endatix__FeatureFlags__JobsModule: "true"
-          Endatix__FeatureFlags__ReportingModule: "true"
-        run: |
-          nohup dotnet run --project src/Endatix.WebHost/Endatix.WebHost.csproj -c Release \
-            --no-build --no-launch-profile > "$RUNNER_TEMP/api.log" 2>&1 &
-
-      - name: 🧰 Setup Node & pnpm and install dependencies
-        uses: ./.github/actions/setup-node-pnpm
-
-      - name: 🏗️ Build the Hub
-        run: pnpm build
-
-      - name: 🚀 Start the Hub
-        env:
-          PORT: "3000"
-          ENDATIX_BASE_URL: ${{ env.API_URL }}
-          ENDATIX_API_PREFIX: /api
-          AUTH_URL: ${{ env.HUB_URL }}
-          AUTH_TRUST_HOST: "true"
-          FLAG_PERSONALIZATION: "true"
-          FLAG_REPORTING_EXPORT: "true"
-          ENDATIX_ENABLE_EXTENSIONS: "true"
-        run: nohup pnpm start > "$RUNNER_TEMP/hub.log" 2>&1 &
-
-      - name: 🌐 Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: ⏳ Wait for the API and the Hub
-        run: |
-          wait_for() {
-            for _ in $(seq 1 90); do
-              curl -fsS -o /dev/null "$2" && { echo "$1 is up"; return 0; }
-              sleep 2
-            done
-            echo "::error::$1 did not answer $2 within 3 minutes"
-            return 1
-          }
-          wait_for API "$API_URL/health/live"
-          wait_for Hub "$HUB_URL/signin"
+          api-ref: ${{ inputs.api_ref || 'main' }}
 
       - name: 🧪 Run Playwright tests
         env:
@@ -176,6 +96,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           OUTCOME: ${{ job.status }}
+          API_SHA: ${{ steps.stack.outputs.api-sha }}
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/e2e-results.json
         run: node scripts/e2e-summary.mjs >> "$GITHUB_STEP_SUMMARY"
 
