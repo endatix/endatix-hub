@@ -18,19 +18,15 @@ e2e/
 
 ## Nightly CI
 
-[`.github/workflows/e2e.yml`](../.github/workflows/e2e.yml) runs the `chromium` project every night on `main`, on pull requests that carry the `e2e` label, and on demand (**Actions → Run e2e tests → Run workflow**). Each run starts its own stack and drops it when the job ends:
+The Endatix team runs the `chromium` project every night against Hub `main` on a throwaway stack, which is dropped when the job ends:
 
-- PostgreSQL 16 as a service container
-- the API, built from the public [endatix/endatix](https://github.com/endatix/endatix) `main` branch (the `api_ref` input picks another ref) and seeded with an e2e user and the sample forms
-- this Hub, built with `pnpm build` and served with `pnpm start`
+- a fresh PostgreSQL 16 database
+- the API, built from [endatix/endatix](https://github.com/endatix/endatix) `main`, seeded with an e2e user and the sample forms
+- this Hub, built with `pnpm build` and served with `pnpm start`, in the Playwright container that matches the locked `@playwright/test`
 
-The user's password is generated per run and masked. The API runs on `http://localhost:5000`, so the specs need no dev certificate.
+The API runs on `http://localhost:5000`, so the specs need no dev certificate. `E2E_EMAIL` and `E2E_PASSWORD` are generated per run.
 
 The run sets `E2E_DISPOSABLE_STACK=1`. A spec that cannot pass on that stack yet calls `test.fixme(onDisposableStack, reason)` from `utils/disposable-stack.ts`, and the reason names the issue that tracks it. Local runs still run it.
-
-On a failure the run uploads the `playwright-report-*` artifact: the HTML report, traces, and the API and Hub logs. Every run writes a job summary.
-
-A failed run on `main` opens the issue **Nightly e2e run is failing**. A later failure comments on it, and the next green run on `main` closes it. A manual run on another branch does the same with its own issue, **E2E runs on `<branch>` are failing**. Pull request runs only show their own check. The `force_failure` input fails a manual run after the tests, to try the issue flow. When the repository has an `E2E_SLACK_WEBHOOK_URL` secret, runs on `main` also post to Slack on each failure and on the recovery.
 
 ## Running Tests
 
