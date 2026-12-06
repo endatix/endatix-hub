@@ -41,7 +41,7 @@ function oneRowOverTheCap(): Buffer {
 test.describe("Participants panel CSV", () => {
   test.fixme(
     onDisposableStack,
-    "Out of step with the shipped audience UI and API: see the issue on audience e2e drift.",
+    "The wizard copy changed: endatix/endatix-hub#1327.",
   );
   test.describe.configure({ mode: "serial" });
   test.setTimeout(180_000);
