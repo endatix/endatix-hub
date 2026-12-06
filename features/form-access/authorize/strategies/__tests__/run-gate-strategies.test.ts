@@ -153,9 +153,14 @@ describe("runFormStorageGateStrategies", () => {
         { hubAccessToken: "hub-jwt", withDefinition: true },
       );
 
-      expect(Result.isSuccess(result) && result.value.definitionJson).toEqual({
-        loadError: new Error("API down"),
+      const definitionJson = Result.isSuccess(result) && result.value.definitionJson;
+      expect(definitionJson).toEqual({
+        loadError: new Error("Failed to fetch form definition for formId 100"),
       });
+      expect(definitionJson).toHaveProperty(
+        "loadError.cause",
+        expect.objectContaining({ message: "API down" }),
+      );
     });
 
     it("does not load the definition without the flag", async () => {

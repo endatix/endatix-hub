@@ -233,7 +233,7 @@ it("reports a definition load failure instead of a missing image", async () => {
   expect(sign).not.toHaveBeenCalled();
   expect(logError).toHaveBeenCalledExactlyOnceWith(
     "Failed to load the form definition for rich-text images",
-    new Error("API unavailable"),
+    new Error(`Failed to fetch form definition for formId ${formId}`),
     { formId },
     "asset-storage.read-urls",
   );
