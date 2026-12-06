@@ -13,7 +13,8 @@ vi.mock("@/lib/endatix-api", async (original) => ({
   EndatixApi: class {
     constructor(private readonly token?: string) {}
     forms = {
-      getActiveDefinition: (formId: string) => activeDefinition(this.token, formId),
+      getActiveDefinition: (formId: string) =>
+        activeDefinition(this.token, formId),
     };
   },
 }));
@@ -55,12 +56,56 @@ describe("getActiveDefinitionUseCase", () => {
     // Arrange
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     session.mockResolvedValue(null);
-    activeDefinition.mockResolvedValue(ApiResult.notFoundError("Form not found"));
+    activeDefinition.mockResolvedValue(
+      ApiResult.notFoundError("Form not found"),
+    );
 
     // Act
     const result = await getActiveDefinitionUseCase({ formId: "12" });
 
     // Assert
-    expect(Result.isError(result) && result.message).toBe("Failed to load form: Form not found");
+    expect(Result.isError(result) && result.message).toBe(
+      "Failed to load form: Form not found",
+    );
+  });
+
+  it("keeps the API error code, trace id and status when the read fails", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    session.mockResolvedValue(null);
+    activeDefinition.mockResolvedValue(
+      ApiResult.notFoundError(
+        "Form not found",
+        { traceId: "trace-1", statusCode: 404 },
+        "form_not_found",
+      ),
+    );
+
+    // Act
+    const result = await getActiveDefinitionUseCase({ formId: "12" });
+
+    // Assert
+    expect(result).toMatchObject({
+      kind: Result.error("x").kind,
+      message: "Failed to load form: Form not found",
+      errorCode: "form_not_found",
+      traceId: "trace-1",
+      statusCode: 404,
+    });
+  });
+
+  it("returns an error, not a null success, when the API answers with an empty body", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    session.mockResolvedValue(null);
+    activeDefinition.mockResolvedValue(ApiResult.success(null));
+
+    // Act
+    const result = await getActiveDefinitionUseCase({ formId: "12" });
+
+    // Assert
+    expect(Result.isError(result) && result.message).toBe(
+      "Failed to load form: the form has no active definition",
+    );
   });
 });

@@ -1,6 +1,6 @@
 import { auth } from "@/auth";
-import { ApiResult, EndatixApi } from "@/lib/endatix-api";
-import { Result } from "@/lib/result";
+import { EndatixApi } from "@/lib/endatix-api";
+import { Result, toResult } from "@/lib/result";
 import { ActiveDefinition } from "@/types";
 
 export type GetDefinitionQuery = {
@@ -12,12 +12,28 @@ export const getActiveDefinitionUseCase = async ({
   formId,
 }: GetDefinitionQuery): Promise<Result<ActiveDefinition>> => {
   const session = await auth();
-  const result = await new EndatixApi(session?.accessToken).forms.getActiveDefinition(formId);
-  if (ApiResult.isSuccess(result)) {
-    return Result.success(result.data);
+  const result = toResult(
+    await new EndatixApi(session?.accessToken).forms.getActiveDefinition(
+      formId,
+    ),
+  );
+  if (Result.isSuccess(result) && result.value) {
+    return result;
   }
 
-  const errorMessage = `Failed to load form: ${result.error.message}`;
-  console.error(errorMessage);
-  return Result.error(errorMessage);
+  return loadFailure(result);
 };
+
+/** A failed read, or a success with an empty body, as an error that keeps the API's code, trace id and status. */
+function loadFailure(
+  result: Result<ActiveDefinition | null>,
+): Result<ActiveDefinition> {
+  const reason = Result.isError(result)
+    ? result.message
+    : "the form has no active definition";
+  const message = `Failed to load form: ${reason}`;
+  console.error(message);
+  return Result.isError(result)
+    ? { ...result, message }
+    : Result.error(message);
+}
