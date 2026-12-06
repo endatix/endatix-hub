@@ -39,8 +39,8 @@ overrides:
   preact: ^10.29.1
   # lodash 4.18.0 bump is to address CVE-2025-13465, CVE-2026-2950 & CVE-2026-4800. Multiple peer dependenices hold outdated versions
   lodash: ^4.18.0
-  # minimatch 10.2.5 bump is to address CVE-2026-27904 & CVE-2026-13149). Vitest 5 no longer pulls it; remove with the eslint toolchain bump
-  minimatch: ^10.2.5
+  # minimatch 11.0.8 bump is to address CVE-2026-27904, CVE-2026-13149, GHSA-g3hv-75wg-m249 & GHSA-c859-jr93-m5j4 (no patched 10.x). eslint itself declares ^11.0.5; eslint-plugin-import/jsx-a11y/react (^3.1.2), ts-morph (^10.0.1), typescript-estree & sonarjs (^10.2.x) still hold older ranges. Remove when `node scripts/review-dependency.mjs overrides minimatch` reports REMOVABLE
+  minimatch: ^11.0.8
   # immutable 5.1.8 bump is to address CVE-2026-29063, CVE-2026-59879, CVE-2026-59880. Multiple peer dependenices hold outdated versions.
   immutable: ^5.1.8
   # picomatch 2.3.2 & 4.0.4 bump is to address CVE-2026-33671 & CVE-2026-33671. Multiple peer dependenices hold outdated versions.
