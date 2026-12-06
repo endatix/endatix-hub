@@ -68,6 +68,61 @@ describe("collectAuthorChoiceTexts", () => {
     );
   });
 
+  it("collects drag-categorize zone titles", () => {
+    const texts = collectAuthorChoiceTexts({
+      elements: [
+        {
+          type: "dragcategorize",
+          name: "dc",
+          zones: [{ value: "z1", text: "<b>Keep</b>" }],
+        },
+      ],
+    });
+
+    expect(texts).toEqual(new Set(["z1", "<b>Keep</b>"]));
+  });
+
+  it("skips the choices and rows carry forward fills at runtime", () => {
+    // A carry-forward target's list holds whatever the sources gave this
+    // respondent, written into the live model before the set is built.
+    const texts = collectAuthorChoiceTexts({
+      elements: [
+        {
+          type: "dragcategorize",
+          name: "dc",
+          edxCarryForwardEnabled: true,
+          choices: ["<img src=x onerror=alert(1)>"],
+          zones: [{ value: "z1", text: "<b>Keep</b>" }],
+        },
+        {
+          type: "matrix",
+          name: "carousel",
+          edxCarryForwardEnabled: true,
+          rows: ["<script>alert(1)</script>"],
+          columns: ["<i>Col</i>"],
+        },
+      ],
+    });
+
+    expect(texts).toEqual(new Set(["z1", "<b>Keep</b>", "<i>Col</i>"]));
+  });
+
+  it("keeps the author's choices when another choice source wins over carry forward", () => {
+    const texts = collectAuthorChoiceTexts({
+      elements: [
+        {
+          type: "checkbox",
+          name: "c",
+          edxCarryForwardEnabled: true,
+          choicesFromQuestion: "other",
+          choices: ["<b>Author</b>"],
+        },
+      ],
+    });
+
+    expect(texts).toEqual(new Set(["<b>Author</b>"]));
+  });
+
   it("collects nothing from a definition without choices", () => {
     expect(
       collectAuthorChoiceTexts({ elements: [{ type: "text" }] }).size,

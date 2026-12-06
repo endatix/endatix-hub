@@ -33,8 +33,8 @@ import TagBoxAnswer from "./tagbox-answer";
 import BooleanAnswer from "./boolean-answer";
 import CustomAnswer from "./custom-answer";
 import { AudioPlayer } from "@/lib/questions/audio-recorder/audio-player";
-import { DragCategorizeAnswer } from "@/lib/questions/drag-categorize/drag-categorize.answer";
 import TextAnswer from "./text-answer";
+import { RichDragCategorizeAnswer } from "./drag-categorize-answer";
 
 export interface ViewAnswerProps extends React.HtmlHTMLAttributes<HTMLInputElement> {
   forQuestion: Question;
@@ -161,7 +161,7 @@ const AnswerViewer = ({
   );
 
   const renderDragCategorizeAnswer = () => (
-    <DragCategorizeAnswer question={forQuestion} className={className} />
+    <RichDragCategorizeAnswer question={forQuestion} className={className} />
   );
 
   const renderUnknownAnswer = () => (

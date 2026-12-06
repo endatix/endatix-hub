@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import React from "react";
+import React, { createElement } from "react";
 import { Model } from "survey-core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DRAG_CATEGORIZE_TYPE } from "../constants";
@@ -28,13 +28,18 @@ const surveyJson = {
   ],
 };
 
+const image = (props: { src: string; alt: string }) =>
+  createElement("img", props);
+
 function renderAnswer(value?: unknown) {
   const model = new Model(surveyJson);
   const question = model.getQuestionByName("q1")!;
   if (value !== undefined) {
     question.value = value;
   }
-  return render(<DragCategorizeAnswer question={question} />);
+  return render(
+    <DragCategorizeAnswer question={question} renderImage={image} />,
+  );
 }
 
 describe("DragCategorizeAnswer", () => {
@@ -122,7 +127,9 @@ describe("DragCategorizeAnswer", () => {
     question.value = { zone_a: ["item_1"] };
 
     // Act
-    const { container } = render(<DragCategorizeAnswer question={question} />);
+    const { container } = render(
+      <DragCategorizeAnswer question={question} renderImage={image} />,
+    );
 
     // Assert — the runner hides this id, so the viewer must not print it
     expect(container.querySelector("img")?.src).toBe("https://x/1.png");
@@ -160,7 +167,9 @@ describe("DragCategorizeAnswer", () => {
     question.value = { zone_a: ["item_1", "item_2"] };
 
     // Act
-    const { container } = render(<DragCategorizeAnswer question={question} />);
+    const { container } = render(
+      <DragCategorizeAnswer question={question} renderImage={image} />,
+    );
 
     // Assert
     expect(container.textContent).toBe("Zone ADonde & esta");
