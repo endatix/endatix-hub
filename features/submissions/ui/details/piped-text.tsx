@@ -1,12 +1,12 @@
 import { RichText } from "@/components/common/rich-text";
-import { collectAuthorChoiceTexts } from "@/lib/questions/author-choice-texts";
+import { isAuthorText } from "@/lib/questions/author-choice-texts";
 import {
   extractReplacedTokens,
   Token,
 } from "@/lib/questions/personalization/reverse-text-processor";
 import { Result } from "@/lib/result";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
-import { ISurvey, SurveyModel } from "survey-core";
+import { ISurvey } from "survey-core";
 
 /** A question or panel whose title can pipe values (`{var}`, `{panel.x}`). */
 export interface PipedTitleSource {
@@ -14,20 +14,6 @@ export interface PipedTitleSource {
   processedTitle: string;
   survey: ISurvey | null;
   getProcessedText(text: string): string;
-}
-
-const authorTextsBySurvey = new WeakMap<object, Set<string>>();
-
-function authorTextsOf(survey: ISurvey | null): Set<string> {
-  if (!survey) {
-    return new Set();
-  }
-  let texts = authorTextsBySurvey.get(survey);
-  if (!texts) {
-    texts = collectAuthorChoiceTexts((survey as SurveyModel).toJSON());
-    authorTextsBySurvey.set(survey, texts);
-  }
-  return texts;
 }
 
 interface AuthorTextProps extends Omit<
@@ -57,7 +43,7 @@ export function AuthorText({
   typedWhenBlank = false,
   ...props
 }: Readonly<AuthorTextProps>) {
-  if (authorTextsOf(survey).has(value)) {
+  if (isAuthorText(survey, value)) {
     return <RichText html={value} fallback={fallback} {...props} />;
   }
   const text = htmlSanitizer.toPlainText(value);
