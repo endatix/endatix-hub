@@ -1,5 +1,41 @@
 import { Page, Locator, expect } from "@playwright/test";
 
+/** The contact form the spec publishes: the fields, Send button and thank-you text below. */
+export const CONTACT_FORM_DEFINITION = {
+  completeText: "Send",
+  completedHtml:
+    "<p>Thank you for your message. We will get back to you shortly.</p>",
+  pages: [
+    {
+      name: "contact",
+      elements: [
+        { type: "text", name: "name", title: "Name", isRequired: true },
+        {
+          type: "text",
+          name: "email",
+          title: "Email",
+          inputType: "email",
+          isRequired: true,
+        },
+        {
+          type: "comment",
+          name: "message",
+          title: "Message",
+          isRequired: true,
+        },
+        { type: "text", name: "company", title: "Company" },
+        {
+          type: "dropdown",
+          name: "industry",
+          title: "Industry",
+          isRequired: true,
+          choices: ["Field Services", "Healthcare", "Retail"],
+        },
+      ],
+    },
+  ],
+};
+
 export class ContactFormPage {
   // Locators
   private readonly nameInput: Locator;
@@ -20,8 +56,8 @@ export class ContactFormPage {
     this.sendButton = page.locator("input[type='button'][value='Send']");
   }
 
-  async navigate() {
-    await this.page.goto("/share/1266039221823471616");
+  async navigate(formId: string) {
+    await this.page.goto(`/share/${formId}`);
     await this.sendButton.waitFor({ state: "visible" });
   }
 
@@ -53,7 +89,9 @@ export class ContactFormPage {
     }
     if (industry) {
       await this.industrySelect.click();
-      const option = this.industrySelect.locator(`div[title="${industry}"]`).first();
+      const option = this.industrySelect
+        .locator(`div[title="${industry}"]`)
+        .first();
       await option.waitFor({ state: "visible", timeout: 2000 });
       await option.click();
     }
