@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { SurveyCreatorModel } from "survey-creator-core";
 import { ConvertLargeChoiceLists } from "../ui/convert-large-choice-lists";
-import type { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
+import { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
 
 vi.mock("@/features/data-lists/search-data-lists-for-picker", () => ({
   searchDataListNamesForPicker: vi.fn(() =>
@@ -33,12 +34,12 @@ const surveyWithLargeDropdown = {
   ],
 };
 
-function pluginFor(survey: object): FormDiagnosticsPlugin {
-  return {
-    creator: { text: JSON.stringify(survey) },
-    availableDataListNames: [],
-    formName: "Survey",
-  } as unknown as FormDiagnosticsPlugin;
+function pluginFor(survey: object, formName = "Survey"): FormDiagnosticsPlugin {
+  const creator = new SurveyCreatorModel();
+  creator.JSON = survey;
+  const plugin = new FormDiagnosticsPlugin(creator);
+  plugin.formName = formName;
+  return plugin;
 }
 
 describe("ConvertLargeChoiceLists", () => {
@@ -53,5 +54,21 @@ describe("ConvertLargeChoiceLists", () => {
     fireEvent.click(screen.getByRole("button", { name: "Start conversion" }));
 
     expect(await screen.findByText("Network error")).toBeTruthy();
+  });
+});
+
+describe("ConvertLargeChoiceLists copy name", () => {
+  it("names the copy after the new form name when it changes while the dialog is open", () => {
+    // Arrange
+    const plugin = pluginFor(surveyWithLargeDropdown, "Games");
+    render(<ConvertLargeChoiceLists model={plugin} />);
+    fireEvent.click(screen.getByRole("button", { name: /convert with confirmation/i }));
+    expect(screen.getByText("Games - Data Lists")).toBeTruthy();
+
+    // Act
+    act(() => { plugin.formName = "Renamed"; });
+
+    // Assert
+    expect(screen.getByText("Renamed - Data Lists")).toBeTruthy();
   });
 });

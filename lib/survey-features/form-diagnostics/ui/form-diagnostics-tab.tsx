@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ReactElementFactory } from "survey-react-ui";
 import { useOptionalDesignerRuntime } from "@/lib/designer-runtime";
 import { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
@@ -11,6 +11,7 @@ import { AudienceFindings, useAudienceFindings } from "./audience-findings";
 import { ConvertLargeChoiceLists } from "./convert-large-choice-lists";
 import { EmbeddedImageCard } from "./embedded-image-card";
 import { useImageConversion } from "./use-image-conversion";
+import { usePluginValue } from "./use-plugin-value";
 import { AllChecks, OverviewHeader, type CheckInputs, type CheckStatus } from "./diagnostic-checks";
 import { FindingPanel } from "./finding-panel";
 import { Button } from "@/components/ui/button";
@@ -21,17 +22,6 @@ import type { FormDiagnosticsStats } from "../form-diagnostics-logic";
 type ModelProps = Readonly<{ model: FormDiagnosticsPlugin }>;
 interface FormDiagnosticsTabProps {
   data?: FormDiagnosticsPlugin | { model?: FormDiagnosticsPlugin };
-}
-
-type PluginProperty = "audienceCheck" | "stats" | "isPublic" | "requiresReCaptcha" | "formId";
-function usePluginValue<T>(model: FormDiagnosticsPlugin, property: PluginProperty, read: (model: FormDiagnosticsPlugin) => T) {
-  const key = useId();
-  const subscribe = useCallback((notify: () => void) => {
-    model.registerPropertyChangedHandlers([property], notify, key);
-    return () => model.unregisterPropertyChangedHandlers([property], key);
-  }, [model, property, key]);
-  const snapshot = () => read(model);
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
 const useAudienceCheck = (model: FormDiagnosticsPlugin) => usePluginValue(model, "audienceCheck", plugin => plugin.audienceCheck);
@@ -158,7 +148,7 @@ function findingPanels(model: FormDiagnosticsPlugin, overview: ReturnType<typeof
 }
 function DiagnosticsOverview({ model }: ModelProps) {
   const overview = useDiagnosticsOverview(model);
-  const {stats,bytes,check,actions,notice,lead,canCopy,status,audience,pages} = overview;
+  const {stats,bytes,check,actions,notice,lead,canCopy,status,audience,pages,findings} = overview;
   const isPublic = useIsPublic(model);
   const requiresReCaptcha = useRequiresReCaptcha(model);
   const panels = findingPanels(model, overview);
@@ -171,7 +161,7 @@ function DiagnosticsOverview({ model }: ModelProps) {
         {id !== lead && index === Number(Boolean(lead)) && <h3 className="mb-2 text-sm font-semibold">{lead ? "Also worth a look" : "Review findings and options"}</h3>}
         <div className={id === lead ? "" : compactRowClass(index - Number(Boolean(lead)), index === panels.length - 1)}>{node}</div>
       </div>)}
-      <AllChecks model={model} stats={stats} image={image} audience={audience} isPublic={isPublic} requiresReCaptcha={requiresReCaptcha} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} />
+      <AllChecks audienceFindings={findings.length} stats={stats} image={image} audience={audience} isPublic={isPublic} requiresReCaptcha={requiresReCaptcha} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} />
     </div>
   </div>;
 }
