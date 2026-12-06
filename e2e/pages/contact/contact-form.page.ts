@@ -53,7 +53,9 @@ export class ContactFormPage {
     this.industrySelect = page.locator(
       'div[data-name="industry"] div.sd-selectbase',
     );
-    this.sendButton = page.locator("input[type='button'][value='Send']");
+    this.sendButton = page
+      .locator(".sd-root-modern")
+      .getByRole("button", { name: "Send", exact: true });
   }
 
   async navigate(formId: string) {
@@ -88,12 +90,12 @@ export class ContactFormPage {
       await this.companyInput.fill(company);
     }
     if (industry) {
-      await this.industrySelect.click();
-      const option = this.industrySelect
-        .locator(`div[title="${industry}"]`)
-        .first();
-      await option.waitFor({ state: "visible", timeout: 2000 });
-      await option.click();
+      const combobox = this.page.getByRole("combobox", { name: "Industry" });
+      await combobox.focus();
+      await combobox.press("ArrowDown");
+      await this.page.keyboard.type(industry);
+      await combobox.press("Enter");
+      await expect(this.industrySelect).toContainText(industry);
     }
   }
 
