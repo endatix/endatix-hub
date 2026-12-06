@@ -7,9 +7,9 @@ import { reactCompilerInTests } from "./test/react-compiler-plugin";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-/** Shared grids whose tests must see the React Compiler's memoization (#1418). */
+/** Client UI whose tests must see the React Compiler's memoization (#1418, #1573). */
 const COMPILED_IN_TESTS =
-  /\/(components\/table|features\/submissions\/browse-submissions\/ui)\/[^/]+\.tsx$/;
+  /\/(components\/table|features\/submissions\/browse-submissions\/ui|lib\/survey-features\/form-diagnostics\/ui)\/[^/]+\.tsx$/;
 
 export default defineConfig({
   plugins: [

@@ -78,10 +78,15 @@ function useChoiceCheck(model: FormDiagnosticsPlugin, stats: FormDiagnosticsStat
   }, [done, snapshot, stats, model, isForm]);
 }
 
+/** A new survey can come with a new DefinitionSource, so the session is read again on each analysis (stats). */
+function useSession(model: FormDiagnosticsPlugin, stats: FormDiagnosticsStats) {
+  return useMemo(() => stats && conversionSession(model.creator), [stats, model]);
+}
+
 function useOverview(model: FormDiagnosticsPlugin) {
-  const session = conversionSession(model.creator);
-  const images = useImageConversion(session);
   const stats = useStats(model);
+  const session = useSession(model, stats);
+  const images = useImageConversion(session, stats);
   const check = useChoiceCheck(model, stats, images);
   const measured = images.done ? session?.measuredChange : undefined;
   const bytes = measured?.after ?? images.snapshot?.bytes ?? stats.uncompressedSize;
@@ -127,7 +132,7 @@ function ManualReview({ model, finding, children }: ModelProps & {finding: Findi
   const tab = manualTab(finding.id);
   return <FindingPanel finding={finding} cta={finding.id === "audience" ? "Review personalization" : "Review details"}>
     {children ?? <><ManualLocations model={model} id={finding.id} /><p className="text-sm">Nothing is changed automatically. Inspect the relevant settings in the editor.</p>
-      {model.creator.tabs.some(item => item.id === tab) && <Button variant="outline" onClick={() => {model.creator.activeTab = tab;}}>Open {TAB_LABELS[tab] ?? "Designer"}</Button>}</>}
+      {model.creator.tabs.some(item => item.id === tab) && <Button variant="outline" onClick={() => model.creator.switchTab(tab)}>Open {TAB_LABELS[tab] ?? "Designer"}</Button>}</>}
   </FindingPanel>;
 }
 
