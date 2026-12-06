@@ -11,7 +11,7 @@ const audienceLabels: Record<AudienceCheck, string> = {
 };
 export type CheckStatus = "OK" | "Needs review" | "Unavailable" | "Pending" | "Setting";
 type Check = [string, string, CheckStatus];
-export type CheckInputs = { model: FormDiagnosticsPlugin; stats: FormDiagnosticsStats; image: Check; audience: AudienceCheck; isPublic?: boolean; requiresReCaptcha: boolean; bytes: number; pages: number; choices: ReturnType<typeof choiceListCheck> };
+export type CheckInputs = { model: FormDiagnosticsPlugin; stats: FormDiagnosticsStats; image: Check; audience: AudienceCheck; isPublic: boolean | undefined; requiresReCaptcha: boolean; bytes: number; pages: number; choices: ReturnType<typeof choiceListCheck> };
 const audited = (flagged: boolean): CheckStatus => flagged ? "Needs review" : "OK";
 function audienceStatus(model: FormDiagnosticsPlugin, audience: AudienceCheck): CheckStatus {
   if (audience === "checking") return "Pending";
