@@ -16,21 +16,26 @@ import { FindingPanel } from "./finding-panel";
 import { Button } from "@/components/ui/button";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 import type { sizeChange } from "../definition-size";
+import type { FormDiagnosticsStats } from "../form-diagnostics-logic";
 
 type ModelProps = Readonly<{ model: FormDiagnosticsPlugin }>;
 interface FormDiagnosticsTabProps {
   data?: FormDiagnosticsPlugin | { model?: FormDiagnosticsPlugin };
 }
 
-function useAudienceCheck(model: FormDiagnosticsPlugin) {
+/** Re-renders when the plugin sets the property, so a value set while the tab is open is shown. */
+function usePluginProperty<K extends "audienceCheck" | "stats">(model: FormDiagnosticsPlugin, name: K) {
   const key = useId();
   const subscribe = useCallback((notify: () => void) => {
-    model.registerPropertyChangedHandlers(["audienceCheck"], notify, key);
-    return () => model.unregisterPropertyChangedHandlers(["audienceCheck"], key);
-  }, [model, key]);
-  const read = () => model.audienceCheck;
+    model.registerPropertyChangedHandlers([name], notify, key);
+    return () => model.unregisterPropertyChangedHandlers([name], key);
+  }, [model, name, key]);
+  const read = () => model[name];
   return useSyncExternalStore(subscribe, read, read);
 }
+
+const useAudienceCheck = (model: FormDiagnosticsPlugin) => usePluginProperty(model, "audienceCheck");
+const useStats = (model: FormDiagnosticsPlugin) => usePluginProperty(model, "stats");
 
 function ChoiceTool({ model, check, allowed, lead }: ModelProps & { check: ReturnType<typeof choiceListCheck>; allowed: boolean; lead: boolean }) {
   const [change, setChange] = useState<ReturnType<typeof sizeChange> | null>(null);
@@ -65,9 +70,8 @@ function imageInventoryStatus(review: NonNullable<ImageState["review"]>, enabled
 }
 
 /** creator.JSON is a new object on every read, so the canvas is read once per analysis (stats). */
-function useChoiceCheck(model: FormDiagnosticsPlugin, { done, snapshot }: ImageState) {
+function useChoiceCheck(model: FormDiagnosticsPlugin, stats: FormDiagnosticsStats, { done, snapshot }: ImageState) {
   const isForm = Boolean(model.formId);
-  const stats = model.stats;
   return useMemo(() => {
     const canvas = stats ? model.creator.JSON : undefined;
     return choiceListCheck((done ? undefined : snapshot?.source) ?? canvas ?? {}, isForm);
@@ -77,13 +81,14 @@ function useChoiceCheck(model: FormDiagnosticsPlugin, { done, snapshot }: ImageS
 function useOverview(model: FormDiagnosticsPlugin) {
   const session = conversionSession(model.creator);
   const images = useImageConversion(session);
-  const check = useChoiceCheck(model, images);
+  const stats = useStats(model);
+  const check = useChoiceCheck(model, stats, images);
   const measured = images.done ? session?.measuredChange : undefined;
-  const bytes = measured?.after ?? images.snapshot?.bytes ?? model.stats.uncompressedSize;
+  const bytes = measured?.after ?? images.snapshot?.bytes ?? stats.uncompressedSize;
   const estimated = images.done ? 0 : Math.max(0, images.snapshot?.estimatedSavings ?? 0);
   // These signals can describe the same choice label. Do not subtract its bytes twice.
   const remaining = bytes - Math.max(estimated, check.recommended ? check.impact : 0);
-  return { session, images, bytes, check, remaining };
+  return { session, images, stats, bytes, check, remaining };
 }
 
 function checkNotice(status: ReturnType<typeof imageStatus>, audience: ReturnType<typeof useAudienceCheck>, pendingSave: boolean) {
@@ -103,13 +108,13 @@ function conversionCandidates(overview:ReturnType<typeof useOverview>, permissio
 
 function useDiagnosticsOverview(model: FormDiagnosticsPlugin) {
   const overview = useOverview(model);
-  const { session, images, remaining } = overview;
+  const { session, images, stats, remaining } = overview;
   const findings = useAudienceFindings(model);
   const audience = useAudienceCheck(model);
   const runtime = useOptionalDesignerRuntime();
   const canCopy = runtime?.canCreateListCopy === true;
   const pages = model.creator.survey?.pages.length ?? 0;
-  const manual = manualFindings(model.stats, {remainingBytes:remaining, pages, audience:findings.length});
+  const manual = manualFindings(stats, {remainingBytes:remaining, pages, audience:findings.length});
   const status = imageStatus(images, session, Boolean(runtime?.canConvertImages));
   const candidates = conversionCandidates(overview,{canCopy,editable:runtime?.canConvertImages === true});
   const lead = images.done || images.busy || images.retry ? "images" : leadConversion(candidates);
@@ -148,18 +153,18 @@ function findingPanels(model: FormDiagnosticsPlugin, overview: ReturnType<typeof
 }
 function DiagnosticsOverview({ model }: ModelProps) {
   const overview = useDiagnosticsOverview(model);
-  const {bytes,check,actions,notice,lead,canCopy,status,audience,pages} = overview;
+  const {stats,bytes,check,actions,notice,lead,canCopy,status,audience,pages} = overview;
   const panels = findingPanels(model, overview);
   const optional = !check.recommended && check.count > 0 ? <ChoiceTool model={model} check={check} allowed={canCopy} lead={false} /> : undefined;
   const image: CheckInputs["image"] = ["Embedded images", status.label, status.status];
   return <div className="h-full w-full min-w-0 flex-1 overflow-y-auto bg-background px-3 py-5 sm:p-8">
     <div className="mx-auto max-w-3xl space-y-4">
-      <OverviewHeader actions={actions} notice={notice} bytes={bytes} questions={model.stats.totalQuestions} />
+      <OverviewHeader actions={actions} notice={notice} bytes={bytes} questions={stats.totalQuestions} />
       {panels.map(({id,node}, index) => <div key={id} className={id !== lead && index > Number(Boolean(lead)) ? "!mt-0" : ""}>
         {id !== lead && index === Number(Boolean(lead)) && <h3 className="mb-2 text-sm font-semibold">{lead ? "Also worth a look" : "Review findings and options"}</h3>}
         <div className={id === lead ? "" : compactRowClass(index - Number(Boolean(lead)), index === panels.length - 1)}>{node}</div>
       </div>)}
-      <AllChecks model={model} image={image} audience={audience} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} />
+      <AllChecks model={model} stats={stats} image={image} audience={audience} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} />
     </div>
   </div>;
 }
