@@ -8,7 +8,8 @@ export function signedUrl(url: string): string {
 /**
  * Stubs `fetch` so every storage read-URL request (prefetched `urls` and `richTextImages`) is
  * granted at `signedUrl` with a 15-minute lifetime, as the read-urls route answers: the read queue
- * caches only a grant that carries its expiry. Call it in `beforeEach`: `unstubGlobals` removes it before every test.
+ * caches only a grant that carries its expiry. Call it in `beforeEach`: `unstubGlobals` removes it
+ * before every test.
  */
 export function stubSignedReads() {
   const fetchRead = vi.fn((_url: string, init: { body: string }) => {
