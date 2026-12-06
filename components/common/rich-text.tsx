@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  applyImagePass,
+  type RenderedImagePass,
+} from "@/lib/survey-features/rich-text/rendered-image-pass";
 import { RICH_TEXT_DISPLAY_ATTRIBUTE } from "@/lib/survey-features/rich-text/rich-text-surfaces";
 import { cn } from "@/lib/utils";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
@@ -13,6 +17,20 @@ import { createContext, useContext, useMemo } from "react";
 const ImageSourcePolicyContext = createContext<ImageSourcePolicy>(
   EMPTY_IMAGE_SOURCE_POLICY,
 );
+
+const ImagePassContext = createContext<RenderedImagePass | null>(null);
+
+/**
+ * Runs `pass` on each image of every `RichText` below it, on the sanitized markup before the
+ * browser sees it, so a pass that holds an image's source back is never too late. The pass
+ * must not depend on `RichText`'s own markup changing: it runs again only when `pass` changes.
+ */
+export function RichTextImagePass({
+  pass,
+  children,
+}: Readonly<{ pass: RenderedImagePass; children: React.ReactNode }>) {
+  return <ImagePassContext.Provider value={pass}>{children}</ImagePassContext.Provider>;
+}
 
 interface RichTextImagePolicyProps {
   /** Hosts images may load from, computed on the server (`lib/hosting`). */
@@ -60,7 +78,8 @@ interface RichTextProps extends Omit<
  * the preset drops every author size, so text keeps its line.
  *
  * Its images sit under `data-rich-text`, so `RichTextImageDisplay` shows a
- * private stored image through a signed read.
+ * private stored image through a signed read; its `RichTextImagePass` holds the
+ * image's source back until then.
  *
  * For a grid cell, the table of contents or an export, use
  * `htmlSanitizer.toPlainText` (a choice label: `choiceLabelText`) instead:
@@ -99,10 +118,14 @@ const DISPLAY_MARKER = { [RICH_TEXT_DISPLAY_ATTRIBUTE]: "" };
 
 function useInlineRichHtml(html: string) {
   const policy = useContext(ImageSourcePolicyContext);
+  const pass = useContext(ImagePassContext);
   return useMemo(() => {
     const sanitized = sanitizeInlineRichHtml(html, policy);
-    return { sanitized, isEmpty: !showsContent(sanitized) };
-  }, [html, policy]);
+    return {
+      sanitized: pass ? applyImagePass(sanitized, pass) : sanitized,
+      isEmpty: !showsContent(sanitized),
+    };
+  }, [html, policy, pass]);
 }
 
 function showsContent(sanitized: string): boolean {

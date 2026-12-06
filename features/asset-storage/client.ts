@@ -50,5 +50,5 @@ export { useStorageWithSurvey } from "./ui/hooks/use-storage-with-survey.hook";
 export { useStorageWithCreator } from "./ui/hooks/use-storage-with-creator.hook";
 export { useStorageView } from "./use-cases/view-protected-files/use-storage-view.hook";
 
-export { RichTextImageDisplay, useRespondentImagePass } from "./ui/rich-text-image-display";
+export { RichTextImageDisplay, useHeldBackImagePass } from "./ui/rich-text-image-display";
 export { CreatorImageStorage } from "./ui/creator-image-storage";

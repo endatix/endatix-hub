@@ -15,7 +15,8 @@ import {
  *   raster image loads (lazy, no referrer); another https host becomes a link
  *   showing its hostname; an inline image over 100 KB becomes a placeholder;
  *   anything else is dropped. No author `style`, `width` or `height`: Hub
- *   sizes images (`RichText`).
+ *   sizes images (`RichText`). An uploaded image keeps its recorded
+ *   `data-natural-size`, so its box can be reserved before it loads.
  * - Links: https, mailto and tel only, always a new tab with
  *   `rel="noopener noreferrer"`; any other `href` (relative included) leaves
  *   its text.
@@ -53,6 +54,9 @@ const INLINE_RICH_TAGS = [
 const LINK_HOST = "data-hub-link-host";
 const LINK_HREF = "data-hub-link-href";
 const TOO_LARGE = "data-hub-too-large";
+// The uploaded image's own size (`reserved-image-box.ts`), never an author size.
+const NATURAL_SIZE = "data-natural-size";
+const NATURAL_SIZE_VALUE = /^\d{1,5}x\d{1,5}$/;
 const CONTACT_HREF = /^(?:mailto:|tel:)/i;
 const ABSOLUTE_HTTPS = /^https:\/\//i;
 
@@ -81,6 +85,7 @@ const BASE_OPTIONS: IOptions = {
       "loading",
       "decoding",
       "referrerpolicy",
+      NATURAL_SIZE,
     ].concat(LINK_HREF, LINK_HOST, TOO_LARGE),
   },
   allowedSchemes: ["https", "mailto", "tel"],
@@ -116,7 +121,7 @@ function imageAttributes(
   const decision = decideImageSource(attribs.src, policy);
   switch (decision.kind) {
     case "keep":
-      return loadingImage(decision.src, attribs.alt);
+      return loadingImage(decision.src, attribs);
     case "link":
       return { [LINK_HREF]: decision.href, [LINK_HOST]: decision.host };
     case "too-large":
@@ -128,11 +133,12 @@ function imageAttributes(
 
 function loadingImage(
   src: string,
-  alt: string | undefined,
+  { alt, [NATURAL_SIZE]: size }: Record<string, string>,
 ): Record<string, string> {
   return {
     src,
     ...(alt ? { alt } : {}),
+    ...(size && NATURAL_SIZE_VALUE.test(size) ? { [NATURAL_SIZE]: size } : {}),
     loading: "lazy",
     decoding: "async",
     referrerpolicy: "no-referrer",

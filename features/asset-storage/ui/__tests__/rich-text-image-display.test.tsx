@@ -155,6 +155,30 @@ it("shows a private image in Hub rich text through a signed Hub read (Submission
   expect(JSON.parse(init.body)).toEqual({ urls: [src], formId: "1", submissionId: "2" });
 });
 
+it("holds a stored image in Hub rich text back in its own box until one signed read shows it (Submission Details)", async () => {
+  // Arrange
+  let grant = () => {};
+  fetchRead.mockImplementation(
+    () => new Promise((resolve) => (grant = () => resolve(Response.json({ resolved: { [src]: { url: signed } } })))),
+  );
+
+  // Act
+  const { getByRole } = renderHubRichText(`<img alt="Stored logo" src="${src}" data-natural-size="320x80"> <b>Stored</b>`);
+  const image = getByRole("img", { hidden: true });
+  const heldBack = { src: image.getAttribute("src"), stored: image.getAttribute("data-stored-src") };
+  await waitFor(() => expect(fetchRead).toHaveBeenCalled());
+  grant();
+
+  // Assert
+  expect(heldBack).toEqual({
+    src: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80"/>')}`,
+    stored: src,
+  });
+  await waitFor(() => expect(image.getAttribute("src")).toBe(signed));
+  expect(image.hasAttribute("data-stored-src")).toBe(false);
+  expect(fetchRead).toHaveBeenCalledTimes(1);
+});
+
 function grantFor(lifetimeMs: number) {
   const granted = `${src}?grant=live`;
   const expiresOn = new Date(Date.now() + lifetimeMs).toISOString();

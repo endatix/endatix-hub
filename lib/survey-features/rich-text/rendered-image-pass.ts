@@ -23,7 +23,12 @@ export function setRenderedImagePass(
 /** The survey's markup after its image pass. Parsed inert, so no image loads while it runs. */
 export function applyRenderedImagePass(survey: SurveyModel, html: string): string {
   const pass = passes.get(survey);
-  if (!pass || !html.includes("<img")) return html;
+  return pass ? applyImagePass(html, pass) : html;
+}
+
+/** Sanitized markup after `pass` ran on each of its images. Parsed inert, so no image loads while it runs. */
+export function applyImagePass(html: string, pass: RenderedImagePass): string {
+  if (!html.includes("<img")) return html;
   const template = document.createElement("template");
   template.innerHTML = html;
   template.content.querySelectorAll("img").forEach((image) => pass(image));

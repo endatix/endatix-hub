@@ -7,7 +7,7 @@ import { useRichText } from "@/lib/survey-features/rich-text";
 import { PENDING_IMAGE_CLASS } from "@/lib/survey-features/rich-text/reserved-image-box";
 import { clientStorageConfig } from "../../__tests__/test-storage-config";
 import { AssetStorageClientProvider } from "../asset-storage.context";
-import { RichTextImageDisplay, useRespondentImagePass } from "../rich-text-image-display";
+import { RichTextImageDisplay, useHeldBackImagePass } from "../rich-text-image-display";
 
 const config = clientStorageConfig({ isPrivate: true });
 const stored = `https://${config.hostName}/content/f/1/reef.png`;
@@ -59,7 +59,7 @@ afterEach(() => {
 });
 
 function ChoiceLabel({ model }: Readonly<{ model: Model }>) {
-  const renderImage = useRespondentImagePass();
+  const renderImage = useHeldBackImagePass();
   useRichText(model, { renderImage });
   const [html, setHtml] = useState("");
   useEffect(() => {

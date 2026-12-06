@@ -178,6 +178,22 @@ describe("sanitizeInlineRichHtml", () => {
     );
   });
 
+  it("keeps an image's recorded natural size, so its box can be reserved", () => {
+    expect(
+      inlineRich('<img src="https://cdn.example.com/a.png" data-natural-size="640x480">'),
+    ).toContain('data-natural-size="640x480"');
+  });
+
+  it.each([
+    ["a word", "big"],
+    ["a CSS size", "640px"],
+    ["too many digits", "123456x1"],
+  ])("drops a natural size that is %s", (_name, size) => {
+    expect(
+      inlineRich(`<img src="https://cdn.example.com/a.png" data-natural-size="${size}">`),
+    ).not.toContain("data-natural-size");
+  });
+
   it("loads no remote host without a policy", () => {
     expect(
       sanitizeInlineRichHtml('<img src="https://cdn.example.com/a.png">'),

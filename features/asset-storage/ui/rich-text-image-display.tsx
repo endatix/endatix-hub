@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { SurveyModel } from "survey-core";
+import { RichTextImagePass } from "@/components/common/rich-text";
 import {
   bindReservedImages,
   reserveImageBox,
@@ -83,8 +84,9 @@ function usePreloadUpcomingImages(
 }
 
 /**
- * Shows stored private rich-text images under `children` through the shared read queue. With
- * `preloadFrom`, it also preloads the survey's upcoming rich-text images.
+ * Shows stored private rich-text images under `children` through the shared read queue. Hub
+ * `RichText` below it holds each stored image back until it is signed. With `preloadFrom`, it
+ * also preloads the survey's upcoming rich-text images.
  */
 export function RichTextImageDisplay({
   children,
@@ -93,6 +95,7 @@ export function RichTextImageDisplay({
   const root = useRef<HTMLDivElement>(null);
   const { config } = useAssetStorage();
   const read = useReadImages();
+  const holdBack = useHeldBackImagePass();
   usePreloadUpcomingImages(preloadFrom, read);
   useEffect(() => {
     if (!root.current || !config?.isPrivate || !config.isEnabled) return;
@@ -101,18 +104,19 @@ export function RichTextImageDisplay({
   useEffect(() => (root.current ? bindReservedImages(root.current) : undefined), []);
   return (
     <div ref={root} style={{ display: "contents" }}>
-      {children}
+      <RichTextImagePass pass={holdBack}>{children}</RichTextImagePass>
     </div>
   );
 }
 
 /**
- * The image pass for a respondent's survey (`useRichText`'s `renderImage`): each rich-text image
- * reserves its box until it loads, and a stored private image is held back until it is signed,
- * so the browser never requests it unsigned. Use it only where `RichTextImageDisplay` wraps the
- * survey, which signs and shows the held-back images.
+ * The image pass for rendered rich text (`useRichText`'s `renderImage`, and Hub `RichText` under
+ * `RichTextImageDisplay`): each image reserves its box until it loads, and a stored private image
+ * is held back until it is signed, so the browser never requests it unsigned. Use it only for
+ * markup that is never saved and that `RichTextImageDisplay` wraps, which signs and shows the
+ * held-back images.
  */
-export function useRespondentImagePass(): RenderedImagePass {
+export function useHeldBackImagePass(): RenderedImagePass {
   const { config } = useAssetStorage();
   return useCallback(
     (image: HTMLImageElement) => {
