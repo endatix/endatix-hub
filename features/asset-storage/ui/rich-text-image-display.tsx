@@ -110,7 +110,6 @@ export function RichTextImageDisplay({
   );
 }
 
-/** Holds each stored private image back until it is signed, so the browser never requests it unsigned. */
 function useStoredImageHoldBack(): RenderedImagePass {
   const { config } = useAssetStorage();
   return useCallback(

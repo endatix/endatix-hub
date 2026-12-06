@@ -3,7 +3,7 @@ import Image from "@tiptap/extension-image";
 import { BackgroundColor, Color, TextStyle } from "@tiptap/extension-text-style";
 import StarterKit from "@tiptap/starter-kit";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
-import { NATURAL_SIZE_ATTRIBUTE } from "../reserved-image-box";
+import { NATURAL_SIZE_ATTRIBUTE } from "@/lib/utils/natural-size";
 import { readAlign } from "./image-settings-model";
 
 function cssLength(value: unknown) {

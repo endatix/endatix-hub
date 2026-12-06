@@ -213,13 +213,11 @@ it.each([
 });
 
 it("loads an image from public storage in Hub rich text as authored, with no read", () => {
-  // Act
+  // Act & Assert
   const { getByRole } = renderHubRichText(
     `<img alt="Stored logo" src="${src}" data-natural-size="320x80">`,
     clientStorageConfig({ isPrivate: false }),
   );
-
-  // Assert
   expect(getByRole("img").getAttribute("src")).toBe(src);
   expect(fetchRead).not.toHaveBeenCalled();
 });

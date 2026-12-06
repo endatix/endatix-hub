@@ -4,8 +4,6 @@ import {
   type NaturalSize,
 } from "@/lib/utils/natural-size";
 
-export { NATURAL_SIZE_ATTRIBUTE };
-
 /** A rich-text image whose box is reserved until it loads; the public form paints it as a skeleton. */
 export const PENDING_IMAGE_CLASS = "rich-text-image-pending";
 
