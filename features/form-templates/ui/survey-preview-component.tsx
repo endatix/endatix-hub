@@ -2,6 +2,7 @@
 
 import {
   RichTextImageDisplay,
+  useRespondentImagePass,
   useStorageView,
   useStorageReadRuntime,
 } from "@/features/asset-storage/client";
@@ -43,7 +44,7 @@ export default function SurveyPreviewComponent({
       }),
     },
   });
-  useRichText(model);
+  useRichText(model, { renderImage: useRespondentImagePass() });
   useLoopAwareSummaryTable(model);
   const { initGlobals: initAnyAnsweredGlobals } = useAnyAnswered();
   const {
