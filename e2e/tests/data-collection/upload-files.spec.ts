@@ -45,7 +45,7 @@ const FILE_FORM = JSON.stringify({
 test.describe("Upload files", () => {
   test.fixme(
     onDisposableStack,
-    "Needs content storage, which the e2e stack does not start yet: see the issue on storage in the e2e stack.",
+    "Needs content storage, which the nightly stack does not start yet (tracked by the team).",
   );
   test.describe.configure({ mode: "serial" });
   test.setTimeout(120_000);

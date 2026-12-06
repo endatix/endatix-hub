@@ -150,7 +150,7 @@ test.describe("On-behalf personalization", () => {
   }) => {
     test.fixme(
       onDisposableStack,
-      "Out of step with the shipped audience UI and API: see the issue on audience e2e drift.",
+      "Out of step with the shipped audience UI and API: endatix/endatix-hub#1615.",
     );
     const api = await signInForAudience();
     if (!api) {

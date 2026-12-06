@@ -73,7 +73,7 @@ type SubmissionState = {
 test.describe("All-questions personalization", () => {
   test.fixme(
     onDisposableStack,
-    "Out of step with the shipped audience UI and API: see the issue on audience e2e drift.",
+    "Out of step with the shipped audience UI and API: endatix/endatix-hub#1615.",
   );
   test.describe.configure({ mode: "serial" });
   test.setTimeout(180_000);
