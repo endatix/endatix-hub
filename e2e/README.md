@@ -70,6 +70,16 @@ Recorded on `07719b9c`: that command exited 1. Screen-out, on-behalf personaliza
 
 **All-questions personalization.** `tests/audience/all-questions-personalization.spec.ts` seeds the all-questions definition and a three-person CSV (`e2e/fixtures/audience/all-questions-personalized-*`), private and one-per-user. Like screen-out and upload-files, it nests under `share` and `iframe` describes so each channel runs the full flow. Share opens `/share/{formId}/a/{token}`; iframe redeems via the API then opens the embed host with a Hub-minted share token. Between steps it asserts API state: link `issued`/`opened` (with `submissionId` / `openedAt`), submission `personalization`, `collectionStatus`, `isComplete`, and hex-token accept/reject. **Used** in the test name means `opened` plus `isComplete`. Run with `--workers=1` so it does not race other audience specs on the tenant match key.
 
+**Stored images and rich labels.** These specs guard behaviour that jsdom cannot see:
+
+| Spec | What it checks |
+| --- | --- |
+| `tests/forms/stored-rich-text-images.spec.ts` | Stored private images in a question title and choice labels, on the public form, Submission Details, Template preview, Hub edit, and token view and edit. Every storage read is held while the page lays out. No image is requested unsigned, each loads at a signed URL, and each box keeps its size and place once loaded. |
+| `tests/forms/rich-text-theme-preview.spec.ts` | Rich text, data-list choices included, in the designer's Themes preview as in Preview. |
+| `tests/submissions/rich-choice-labels.spec.ts` | HTML choice labels and image-only drag-categorize labels on Submission Details, and the PDF naming image-only labels by their alt text (`utils/pdf-text.ts` reads the PDF's text). |
+
+They need a Hub with `ENDATIX_ENABLE_EXTENSIONS=true` (data lists and drag-categorize are extensions). The stored-image spec also needs private content storage at a named HTTPS host, because the Hub's rich text drops a localhost or IP image host. Set `E2E_STORAGE_HOST` to that host name; without it the spec skips. Images upload through the Hub's own upload grant, so the spec needs no storage credentials. For a local stack whose storage name no DNS knows, set `E2E_STORAGE_LOOPBACK=1` so Chromium resolves it to 127.0.0.1, and resolve it in the test process too (the `verify-endatix` run's `loopback-hosts.mjs` through `NODE_OPTIONS`).
+
 ## Audience fixtures
 
 `fixtures/audience/generate.mjs` writes the generated audience fixtures from one spec with a seeded random source, so every run writes the same bytes:
