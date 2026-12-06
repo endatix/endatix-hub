@@ -7,6 +7,7 @@ import {
   signInForAudience,
 } from "../../utils/audience-import-api";
 import { e2eCredentials } from "../../utils/screen-out-api";
+import { onDisposableStack } from "../../utils/disposable-stack";
 
 const SAMPLE = "cedar-grove-pulse.csv";
 const SAMPLE_5000 = "cedar-grove-pulse-5000.csv";
@@ -38,6 +39,10 @@ function oneRowOverTheCap(): Buffer {
 }
 
 test.describe("Participants panel CSV", () => {
+  test.fixme(
+    onDisposableStack,
+    "The wizard copy changed: endatix/endatix-hub#1327.",
+  );
   test.describe.configure({ mode: "serial" });
   test.setTimeout(180_000);
 

@@ -29,6 +29,7 @@ import {
   type SurveySurface,
 } from "../../utils/survey-surface";
 import { runE2eForms } from "../../utils/run-e2e-form";
+import { onDisposableStack } from "../../utils/disposable-stack";
 
 /** Sandbox setups. Add another entry to run the same flows under a different form setup. */
 const SETUPS = [
@@ -70,6 +71,10 @@ type SubmissionState = {
 };
 
 test.describe("All-questions personalization", () => {
+  test.fixme(
+    onDisposableStack,
+    "Out of step with the shipped audience UI and API: endatix/endatix-hub#1615.",
+  );
   test.describe.configure({ mode: "serial" });
   test.setTimeout(180_000);
 

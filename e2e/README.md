@@ -16,6 +16,18 @@ e2e/
 └── README.md        # This file
 ```
 
+## Nightly CI
+
+The Endatix team runs the `chromium` project every night against Hub `main` on a throwaway stack, which is dropped when the job ends:
+
+- a fresh PostgreSQL 16 database
+- the API, built from [endatix/endatix](https://github.com/endatix/endatix) `main`, seeded with an e2e user and the sample forms
+- this Hub, built with `pnpm build` and served with `pnpm start`, in the Playwright container that matches the locked `@playwright/test`
+
+The API runs on `http://localhost:5000`, so the specs need no dev certificate. `E2E_EMAIL` and `E2E_PASSWORD` are generated per run.
+
+The run sets `E2E_DISPOSABLE_STACK=1`. A spec that cannot pass on that stack yet calls `test.fixme(onDisposableStack, reason)` from `utils/disposable-stack.ts`, and the reason names the issue that tracks it. Local runs still run it.
+
 ## Running Tests
 
 ### All Tests (Excludes Smoke Tests)
