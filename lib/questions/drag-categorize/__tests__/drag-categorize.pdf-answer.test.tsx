@@ -44,11 +44,7 @@ function collectImageSources(node: React.ReactNode): string[] {
 
 function renderPdfAnswer(questionJson: object, value?: unknown) {
   const model = new Model({
-    pages: [
-      {
-        elements: [{ type: DRAG_CATEGORIZE_TYPE, name: "q1", ...questionJson }],
-      },
-    ],
+    pages: [{ elements: [{ type: DRAG_CATEGORIZE_TYPE, name: "q1", ...questionJson }] }],
   });
   const question = model.getQuestionByName("q1")!;
   if (value !== undefined) question.value = value;

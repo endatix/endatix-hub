@@ -48,9 +48,10 @@ const plainLabel = ({ fallback }: DragCategorizeLabel) => fallback;
  * dropped into it. Unplaced items are omitted — they carry no answer.
  *
  * Zone and item resolution is shared with the PDF viewer so the two cannot
- * disagree about what an answer looks like. Labels read as plain text
- * (`zoneLabel`, `itemLabel`), as the PDF reads them, unless `renderLabel`
- * shows them richer.
+ * disagree about what an answer looks like. Labels read as their plain-text
+ * fallback (`zoneLabel`, `itemLabel`: visible text, else alt text) unless
+ * `renderLabel` shows them richer; telling a respondent's value apart needs
+ * the survey, which `renderLabel` and the PDF's `pdfLabelText` have.
  */
 export const DragCategorizeAnswer = ({
   question,

@@ -1,5 +1,7 @@
+import { isAuthorText } from "@/lib/questions/author-choice-texts";
 import { labelText } from "@/lib/questions/choice-label-text";
 import { pdfPlainText } from "@/lib/utils/pdf-plain-text";
+import type { ISurvey } from "survey-core";
 import type { AnswerItemDisplay, AnswerZoneDisplay } from "./answer-display";
 
 /** A zone title or item caption as the definition holds it, and its plain-text stand-in. */
@@ -21,18 +23,19 @@ export function itemLabel(item: AnswerItemDisplay): DragCategorizeLabel {
 }
 
 /**
- * A label as PDF text, by the rule Submission Details shows it with: its
- * visible text, else its fallback. A value the author did not write (a
- * respondent's carried-forward text) that is only markup reads as typed, so
- * it never prints as an empty row.
+ * A label as PDF text, by the rule Submission Details' `AuthorText` shows it
+ * with: its visible text, else its fallback. A value the author did not write
+ * (a respondent's carried-forward text) that is only markup reads as typed, so
+ * it never prints as an empty row. Visible text is read with `pdfPlainText`,
+ * which also decodes doubly encoded entities for the PDF.
  */
 export function pdfLabelText(
   { text, fallback }: DragCategorizeLabel,
-  isAuthor: boolean,
+  survey: ISurvey | null,
 ): string {
   const visible = pdfPlainText(text);
   if (visible.trim()) {
     return visible;
   }
-  return fallback || (isAuthor ? "" : text);
+  return fallback || (isAuthorText(survey, text) ? "" : text);
 }

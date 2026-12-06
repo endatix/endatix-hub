@@ -2,12 +2,13 @@
 import { Image, StyleSheet, Text, View } from "@react-pdf/renderer";
 import React from "react";
 import type { Question } from "survey-core";
-import { isAuthorText } from "@/lib/questions/author-choice-texts";
 import {
   itemLabel,
   pdfLabelText,
   resolveAnswerZones,
   zoneLabel,
+  type AnswerItemDisplay,
+  type AnswerZoneDisplay,
   type DragCategorizeLabel,
 } from "./utils";
 
@@ -61,8 +62,8 @@ export const PdfDragCategorizeAnswer = ({
   question,
 }: PdfDragCategorizeAnswerProps): React.ReactElement => {
   const zones = resolveAnswerZones(question);
-  const print = (label: DragCategorizeLabel) =>
-    pdfLabelText(label, isAuthorText(question.survey ?? null, label.text));
+  const print: PrintLabel = (label) =>
+    pdfLabelText(label, question.survey ?? null);
 
   if (zones.length === 0) {
     return <Text style={styles.empty}>No answer</Text>;
@@ -70,28 +71,35 @@ export const PdfDragCategorizeAnswer = ({
 
   return (
     <View style={styles.container}>
-      {zones.map((zone) => (
-        <View key={zone.value} style={styles.zone} wrap={false}>
-          <Text style={styles.zoneTitle}>{print(zoneLabel(zone))}</Text>
-          {zone.items.length === 0 ? (
-            <Text style={styles.empty}>No items</Text>
-          ) : (
-            zone.items.map((item) => {
-              const caption = print(itemLabel(item));
-              return (
-                <View key={item.value} style={styles.item}>
-                  {item.imageUrl && (
-                    <Image src={item.imageUrl} style={styles.itemImage} />
-                  )}
-                  {caption !== "" && <Text>{caption}</Text>}
-                </View>
-              );
-            })
-          )}
-        </View>
-      ))}
+      {zones.map((zone) => zoneBlock(zone, print))}
     </View>
   );
 };
+
+type PrintLabel = (label: DragCategorizeLabel) => string;
+
+// Plain functions rather than components, so the element tree stays readable
+// without rendering (see the PDF answer tests).
+function zoneBlock(zone: AnswerZoneDisplay, print: PrintLabel) {
+  return (
+    <View key={zone.value} style={styles.zone} wrap={false}>
+      <Text style={styles.zoneTitle}>{print(zoneLabel(zone))}</Text>
+      {zone.items.length === 0 ? (
+        <Text style={styles.empty}>No items</Text>
+      ) : (
+        zone.items.map((item) => itemRow(item, print(itemLabel(item))))
+      )}
+    </View>
+  );
+}
+
+function itemRow(item: AnswerItemDisplay, caption: string) {
+  return (
+    <View key={item.value} style={styles.item}>
+      {item.imageUrl && <Image src={item.imageUrl} style={styles.itemImage} />}
+      {caption !== "" && <Text>{caption}</Text>}
+    </View>
+  );
+}
 
 export default PdfDragCategorizeAnswer;
