@@ -65,7 +65,7 @@ export async function notify({ github, context, core, outcome, apiSha }) {
     });
   }
 
-  core.info(`e2e ${outcome}: ${action}${issueUrl ? ` ${issueUrl}` : ""}`);
+  core.info(["e2e", `${outcome}:`, action, issueUrl].filter(Boolean).join(" "));
   core.setOutput("transition", transition);
   core.setOutput("slack_text", slackText(transition, run, issueUrl));
 }

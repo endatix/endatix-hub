@@ -109,12 +109,13 @@ runs:
       shell: bash
       run: |
         wait_for() {
+          local name="$1" url="$2" log="$3"
           for _ in $(seq 1 90); do
-            curl -fsS -o /dev/null "$2" && { echo "$1 is up"; return 0; }
+            curl -fsS -o /dev/null "$url" && { echo "$name is up"; return 0; }
             sleep 2
           done
-          echo "::error::$1 did not answer $2 within 3 minutes"
-          tail -n 40 "$3"
+          echo "::error::$name did not answer $url within 3 minutes"
+          tail -n 40 "$log"
           return 1
         }
         wait_for API "$API_URL/ready" "$RUNNER_TEMP/api.log"
