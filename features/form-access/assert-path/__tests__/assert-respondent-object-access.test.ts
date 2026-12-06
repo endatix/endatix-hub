@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assertStorageObjectAccess } from "../assert-respondent-object-access";
 import type { FormStorageAccess } from "../../types";
-import type { ClientStorageConfig } from "@/features/asset-storage/infrastructure/providers/shared/client-storage-config";
+import type { ClientStorageConfig } from "@endatix/storage-core";
 
 const storageConfig: ClientStorageConfig = {
   isEnabled: true,

@@ -3,14 +3,12 @@ import { ApiResult } from "@/lib/endatix-api";
 import { Result } from "@/lib/result";
 
 const {
-  mockGet,
+  mockGetActiveDefinition,
   mockGetPublicFormAccess,
   mockGetByToken,
   mockGetByAccessToken,
-  mockGetActiveFormDefinition,
 } = vi.hoisted(() => ({
-  mockGetActiveFormDefinition: vi.fn(),
-  mockGet: vi.fn(),
+  mockGetActiveDefinition: vi.fn(),
   mockGetPublicFormAccess: vi.fn(),
   mockGetByToken: vi.fn(),
   mockGetByAccessToken: vi.fn(),
@@ -19,8 +17,12 @@ const {
 vi.mock("@/lib/endatix-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/endatix-api")>();
   class MockEndatixApi {
-    get = mockGet;
-    forms = { getPublicFormAccess: mockGetPublicFormAccess };
+    constructor(private readonly token?: string) {}
+    forms = {
+      getPublicFormAccess: mockGetPublicFormAccess,
+      getActiveDefinition: (formId: string) =>
+        mockGetActiveDefinition(this.token, formId),
+    };
     submissions = {
       public: {
         getByToken: mockGetByToken,
@@ -34,15 +36,11 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => {
   };
 });
 
-vi.mock("@/services/api", () => ({
-  getActiveFormDefinition: mockGetActiveFormDefinition,
-}));
-
 import { runFormStorageGateStrategies } from "../run-gate-strategies";
 
 describe("runFormStorageGateStrategies", () => {
   beforeEach(() => {
-    mockGet.mockResolvedValue(
+    mockGetActiveDefinition.mockResolvedValue(
       ApiResult.authError("Forbidden", "FORBIDDEN", { statusCode: 403 }),
     );
     mockGetPublicFormAccess.mockResolvedValue(
@@ -60,7 +58,7 @@ describe("runFormStorageGateStrategies", () => {
     mockGetPublicFormAccess.mockResolvedValue(
       ApiResult.authError("Forbidden", "FORBIDDEN", { statusCode: 403 }),
     );
-    mockGet.mockResolvedValue(ApiResult.success({}));
+    mockGetActiveDefinition.mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
 
     const result = await runFormStorageGateStrategies(
       { formId: "100" },
@@ -71,6 +69,26 @@ describe("runFormStorageGateStrategies", () => {
     if (Result.isSuccess(result)) {
       expect(result.value.isPublicForm).toBe(true);
     }
+  });
+
+  it("proves a form public with an anonymous definition read, even with a Hub session", async () => {
+    mockGetActiveDefinition.mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
+
+    await runFormStorageGateStrategies({ formId: "100" }, { hubAccessToken: "hub-jwt" });
+
+    expect(mockGetActiveDefinition).toHaveBeenCalledExactlyOnceWith(undefined, "100");
+  });
+
+  it("authorizes an anonymous public form without a Hub session", async () => {
+    mockGetActiveDefinition.mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
+
+    const result = await runFormStorageGateStrategies({ formId: "100" }, {});
+
+    expect(Result.isSuccess(result) && result.value).toMatchObject({
+      isPublicForm: true,
+      canViewFiles: true,
+      definitionJson: "{}",
+    });
   });
 
   it("returns forbidden when all strategies fail", async () => {
@@ -86,10 +104,10 @@ describe("runFormStorageGateStrategies", () => {
     const viewPolicy = { formPermissions: ["form.file.view"], submissionPermissions: [] };
 
     beforeEach(() => {
-      mockGetActiveFormDefinition.mockResolvedValue({ jsonData: "{}" });
+      mockGetActiveDefinition.mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
     });
 
-    it("form policy loads the active definition once", async () => {
+    it("form policy loads the active definition once, with the route's credential", async () => {
       mockGetPublicFormAccess.mockResolvedValue(ApiResult.success(viewPolicy));
 
       const result = await runFormStorageGateStrategies(
@@ -97,7 +115,7 @@ describe("runFormStorageGateStrategies", () => {
         { hubAccessToken: "hub-jwt", withDefinition: true },
       );
 
-      expect(mockGetActiveFormDefinition).toHaveBeenCalledExactlyOnceWith("100", true);
+      expect(mockGetActiveDefinition).toHaveBeenCalledExactlyOnceWith("hub-jwt", "100");
       expect(Result.isSuccess(result) && result.value.definitionJson).toBe("{}");
     });
 
@@ -109,13 +127,25 @@ describe("runFormStorageGateStrategies", () => {
         { withDefinition: true },
       );
 
-      expect(mockGetActiveFormDefinition).toHaveBeenCalledExactlyOnceWith("100", true);
+      expect(mockGetActiveDefinition).toHaveBeenCalledExactlyOnceWith(undefined, "100");
       expect(Result.isSuccess(result) && result.value.definitionJson).toBe("{}");
     });
 
+    it("a submission token with a Hub session reads with that session's credential", async () => {
+      mockGetByToken.mockResolvedValue(ApiResult.success({ id: "7" }));
+
+      await runFormStorageGateStrategies(
+        { formId: "100", token: "submission-token", tokenType: "SubmissionToken" },
+        { hubAccessToken: "hub-jwt", withDefinition: true },
+      );
+
+      expect(mockGetActiveDefinition).toHaveBeenCalledExactlyOnceWith("hub-jwt", "100");
+    });
+
     it("keeps a failed definition read on the access result", async () => {
-      const loadError = new Error("API down");
-      mockGetActiveFormDefinition.mockRejectedValue(loadError);
+      mockGetActiveDefinition.mockResolvedValue(
+        ApiResult.serverError("API down"),
+      );
       mockGetPublicFormAccess.mockResolvedValue(ApiResult.success(viewPolicy));
 
       const result = await runFormStorageGateStrategies(
@@ -123,7 +153,14 @@ describe("runFormStorageGateStrategies", () => {
         { hubAccessToken: "hub-jwt", withDefinition: true },
       );
 
-      expect(Result.isSuccess(result) && result.value.definitionJson).toEqual({ loadError });
+      const definitionJson = Result.isSuccess(result) && result.value.definitionJson;
+      expect(definitionJson).toEqual({
+        loadError: new Error("Failed to fetch form definition for formId 100"),
+      });
+      expect(definitionJson).toHaveProperty(
+        "loadError.cause",
+        expect.objectContaining({ message: "API down" }),
+      );
     });
 
     it("does not load the definition without the flag", async () => {
@@ -136,7 +173,7 @@ describe("runFormStorageGateStrategies", () => {
         {},
       );
 
-      expect(mockGetActiveFormDefinition).not.toHaveBeenCalled();
+      expect(mockGetActiveDefinition).not.toHaveBeenCalled();
     });
   });
 });
