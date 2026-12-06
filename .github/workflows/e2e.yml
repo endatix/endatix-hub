@@ -1,16 +1,231 @@
 name: Run e2e tests
+
+# The Playwright suite (e2e/, project `chromium`) against a disposable stack: PostgreSQL, the
+# Endatix API built from the public endatix/endatix main branch, and this Hub built for
+# production. Nothing outlives the job. How to run it and what each run proves: e2e/README.md.
+#
+# Nightly on main, on pull requests labelled `e2e`, and on demand. A failed nightly (or manual)
+# run opens or updates the "Nightly e2e run is failing" issue; the next green run closes it.
+
 on:
+  schedule:
+    - cron: "17 2 * * *" # 02:17 UTC, off the hour when GitHub's scheduler is busiest
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
   workflow_dispatch:
+    inputs:
+      api_ref:
+        description: "endatix/endatix branch, tag or SHA to build the API from"
+        required: false
+        default: main
+      force_failure:
+        description: "Fail the run after the tests, to exercise the failure notification"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
+
+env:
+  API_URL: http://localhost:5000
+  HUB_URL: http://localhost:3000
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
-  probe-light:
-    runs-on: endatix-light-hz
-    timeout-minutes: 5
+  e2e:
+    name: Playwright (chromium)
+    # A pull request runs only with the `e2e` label; adding the label starts the run.
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'e2e')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      api_sha: ${{ steps.api-source.outputs.sha }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: e2e
+          POSTGRES_PASSWORD: e2e
+          POSTGRES_DB: endatix
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U e2e -d endatix"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
-      - run: echo ok
-  probe-docker:
-    runs-on: endatix-docker-hz
+      - name: 🔍 Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🔑 Generate the e2e user
+        run: |
+          password="E2e-$(openssl rand -hex 16)!"
+          echo "::add-mask::$password"
+          {
+            echo "E2E_EMAIL=e2e@example.com"
+            echo "E2E_PASSWORD=$password"
+            echo "AUTH_SECRET=$(openssl rand -base64 32)"
+            echo "SESSION_SECRET=$(openssl rand -base64 32)"
+          } >> "$GITHUB_ENV"
+
+      - name: 📥 Fetch the API source
+        id: api-source
+        env:
+          API_REF: ${{ inputs.api_ref || 'main' }}
+        run: |
+          git init -q "$RUNNER_TEMP/api"
+          cd "$RUNNER_TEMP/api"
+          git remote add origin https://github.com/endatix/endatix.git
+          git fetch -q --depth 1 origin "$API_REF"
+          git checkout -q FETCH_HEAD
+          sha=$(git rev-parse HEAD)
+          echo "API_SHA=$sha" >> "$GITHUB_ENV"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: 🧰 Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: ${{ runner.temp }}/api/global.json
+
+      - name: 🏗️ Build the API
+        working-directory: ${{ runner.temp }}/api
+        run: dotnet build src/Endatix.WebHost/Endatix.WebHost.csproj -c Release -v quiet
+
+      - name: 🚀 Start the API
+        working-directory: ${{ runner.temp }}/api
+        env:
+          ASPNETCORE_ENVIRONMENT: Development
+          ASPNETCORE_URLS: ${{ env.API_URL }}
+          ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=endatix;Username=e2e;Password=e2e
+          ConnectionStrings__DefaultConnection_DbProvider: postgresql
+          Endatix__Data__EnableAutoMigrations: "true"
+          Endatix__Data__SeedSampleData: "true"
+          Endatix__Data__SeedSampleForms: "true"
+          Endatix__Data__InitialUser__Email: ${{ env.E2E_EMAIL }}
+          Endatix__Data__InitialUser__Password: ${{ env.E2E_PASSWORD }}
+          Endatix__Hub__HubBaseUrl: ${{ env.HUB_URL }}
+          Endatix__FeatureFlags__PersonalizationModule: "true"
+          Endatix__FeatureFlags__JobsModule: "true"
+          Endatix__FeatureFlags__ReportingModule: "true"
+        run: |
+          nohup dotnet run --project src/Endatix.WebHost/Endatix.WebHost.csproj -c Release \
+            --no-build --no-launch-profile > "$RUNNER_TEMP/api.log" 2>&1 &
+
+      - name: 🧰 Setup Node & pnpm and install dependencies
+        uses: ./.github/actions/setup-node-pnpm
+
+      - name: 🏗️ Build the Hub
+        run: pnpm build
+
+      - name: 🚀 Start the Hub
+        env:
+          PORT: "3000"
+          ENDATIX_BASE_URL: ${{ env.API_URL }}
+          ENDATIX_API_PREFIX: /api
+          AUTH_URL: ${{ env.HUB_URL }}
+          AUTH_TRUST_HOST: "true"
+          FLAG_PERSONALIZATION: "true"
+          FLAG_REPORTING_EXPORT: "true"
+          ENDATIX_ENABLE_EXTENSIONS: "true"
+        run: nohup pnpm start > "$RUNNER_TEMP/hub.log" 2>&1 &
+
+      - name: 🌐 Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: ⏳ Wait for the API and the Hub
+        run: |
+          wait_for() {
+            for _ in $(seq 1 90); do
+              curl -fsS -o /dev/null "$2" && { echo "$1 is up"; return 0; }
+              sleep 2
+            done
+            echo "::error::$1 did not answer $2 within 3 minutes"
+            return 1
+          }
+          wait_for API "$API_URL/health/live"
+          wait_for Hub "$HUB_URL/signin"
+
+      - name: 🧪 Run Playwright tests
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/e2e-results.json
+          PLAYWRIGHT_HTML_OPEN: never
+          BASE_URL: ${{ env.HUB_URL }}
+          E2E_API_URL: ${{ env.API_URL }}/api
+          E2E_EMBED_HOST_URL: ${{ env.API_URL }}
+        run: pnpm exec playwright test --project=chromium --reporter=list,html,json
+
+      - name: 💥 Forced failure
+        if: ${{ inputs.force_failure }}
+        run: |
+          echo "::error::force_failure was set on this manual run"
+          exit 1
+
+      - name: 📝 Job summary
+        if: ${{ !cancelled() }}
+        env:
+          OUTCOME: ${{ job.status }}
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/e2e-results.json
+        run: node scripts/e2e-summary.mjs >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 📊 Upload the report and traces
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+            ${{ runner.temp }}/api.log
+            ${{ runner.temp }}/hub.log
+          retention-days: 14
+
+  notify:
+    name: Notify
+    needs: e2e
+    # Nightly and manual runs only: a pull request already shows its own red check.
+    if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      SLACK_WEBHOOK_URL: ${{ secrets.E2E_SLACK_WEBHOOK_URL }}
     steps:
-      - run: docker version
+      - name: 🔍 Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - name: 🗂️ Open, update or close the failure issue
+        id: issue
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          OUTCOME: ${{ needs.e2e.result }}
+          API_SHA: ${{ needs.e2e.outputs.api_sha }}
+        with:
+          script: |
+            const { notify } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/e2e-notify.mjs`);
+            await notify({ github, context, core, outcome: process.env.OUTCOME, apiSha: process.env.API_SHA });
+
+      - name: 💬 Slack
+        # Skipped until the owner adds the E2E_SLACK_WEBHOOK_URL secret. Posts on a failure and on
+        # the recovery after one, never on an ordinary green run.
+        if: ${{ env.SLACK_WEBHOOK_URL != '' && steps.issue.outputs.transition != 'none' }}
+        env:
+          TEXT: ${{ steps.issue.outputs.slack_text }}
+        run: |
+          jq -n --arg text "$TEXT" '{text: $text}' |
+            curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" > /dev/null
