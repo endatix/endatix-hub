@@ -103,11 +103,7 @@ async function uploadGrant(
  */
 export async function expectSignedStableImages(
   page: Page,
-  {
-    open,
-    scope,
-    expected,
-  }: { open: () => Promise<unknown>; scope: string; expected: number },
+  { open, scope, expected }: Surface,
 ): Promise<void> {
   const host = storageHost();
   if (!host) throw new Error("Set E2E_STORAGE_HOST.");
@@ -115,40 +111,57 @@ export async function expectSignedStableImages(
   const reads = await holdStorageReads(page, host);
 
   await open();
-  await expect
-    .poll(reads.held, { message: `${expected} held stored-image reads` })
-    .toBeGreaterThanOrEqual(expected);
-  await expect
-    .poll(async () => (await storedBoxes(page, scope, host)).length, {
-      message: `${expected} stored images in ${scope}`,
-    })
-    .toBe(expected);
-  await nextFrames(page);
-  const pending = await storedBoxes(page, scope, host);
-  expect.soft(unsigned, "unsigned stored-image requests").toEqual([]);
+  const pending = await heldBoxes(page, reads.held, { host, scope, expected });
+  const unsignedPending = unsigned.length;
+  expect.soft(unsigned, "unsigned storage requests while pending").toEqual([]);
 
   reads.release();
-  await expect
-    .poll(() => signedLoaded(page, scope, host), {
-      message: "stored images loaded at a signed URL",
-    })
-    .toBe(expected);
-  await nextFrames(page);
-  const loaded = await storedBoxes(page, scope, host);
-  expect(
-    boxChanges(pending, loaded),
-    "stored image boxes that changed on load",
-  ).toEqual([]);
+  const loaded = await loadedBoxes(page, { host, scope, expected });
+  const changes = boxChanges(pending, loaded);
+  expect.soft(changes, "stored image boxes that changed on load").toEqual([]);
+  const late = unsigned.slice(unsignedPending);
+  expect(late, "unsigned storage requests after release").toEqual([]);
 }
 
-/** The paths of the image requests to the storage host that carry no signature. */
+type Surface = {
+  open: () => Promise<unknown>;
+  scope: string;
+  expected: number;
+};
+type Where = { host: string; scope: string; expected: number };
+
+/** The stored images' boxes once `expected` reads are held and `expected` images are in `scope`. */
+async function heldBoxes(
+  page: Page,
+  held: () => number,
+  { host, scope, expected }: Where,
+) {
+  const reads = `${expected} held stored-image reads`;
+  await expect.poll(held, { message: reads }).toBeGreaterThanOrEqual(expected);
+  const count = async () => (await storedBoxes(page, scope, host)).length;
+  await expect
+    .poll(count, { message: `${expected} stored images in ${scope}` })
+    .toBe(expected);
+  await nextFrames(page);
+  return storedBoxes(page, scope, host);
+}
+
+/** The stored images' boxes once every one has loaded at a signed URL. */
+async function loadedBoxes(page: Page, { host, scope, expected }: Where) {
+  const loaded = () => signedLoaded(page, scope, host);
+  await expect
+    .poll(loaded, { message: "stored images loaded at a signed URL" })
+    .toBe(expected);
+  await nextFrames(page);
+  return storedBoxes(page, scope, host);
+}
+
+/** The paths of the requests to the storage host (images, fetches, any kind) that carry no signature. */
 function watchUnsignedReads(page: Page, host: string): string[] {
   const unsigned: string[] = [];
   page.on("request", (request) => {
     const url = new URL(request.url());
-    const isStored =
-      request.resourceType() === "image" && url.hostname === host;
-    if (isStored && !url.searchParams.has("X-Amz-Signature"))
+    if (url.hostname === host && !url.searchParams.has("X-Amz-Signature"))
       unsigned.push(url.pathname);
   });
   return unsigned;

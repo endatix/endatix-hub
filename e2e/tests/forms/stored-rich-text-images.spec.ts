@@ -214,8 +214,11 @@ async function createSubmissionLink(api: EndatixApi, formId: string) {
   return { submissionId: submission.id, token: access.token };
 }
 
-async function setUp(api: EndatixApi, browser: Browser): Promise<Fixture> {
-  const items = await createItems(api);
+async function setUp(
+  api: EndatixApi,
+  browser: Browser,
+  items: Items,
+): Promise<Fixture> {
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
@@ -240,23 +243,33 @@ test.describe("Stored rich-text images", () => {
   test.describe.configure({ mode: "default" });
 
   let api: EndatixApi;
+  let items: Items | undefined;
   let fixture: Fixture;
   let failed = false;
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(180_000);
     api = await signInE2eApi();
-    fixture = await setUp(api, browser);
+    items = await createItems(api);
+    try {
+      fixture = await setUp(api, browser, items);
+    } catch (error) {
+      failed = true;
+      throw error;
+    }
   });
 
   test.afterEach(({}, testInfo) => {
     failed ||= testInfo.status !== testInfo.expectedStatus;
   });
 
+  // The template always goes (the templates list has no kept-data record); the form stays on a failure.
   test.afterAll(async () => {
-    if (!fixture) return;
-    if (!failed) await api.delete(`/form-templates/${fixture.templateId}`);
-    await releaseE2eForms(api, [fixture.formId], failed);
+    if (!items) return;
+    const deleted = await api.delete(`/form-templates/${items.templateId}`);
+    await releaseE2eForms(api, [items.formId], failed);
+    if (!deleted.success)
+      throw new Error(`Delete template failed: ${deleted.error.message}`);
   });
 
   for (const surface of SURFACES) {

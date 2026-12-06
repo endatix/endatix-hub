@@ -108,25 +108,50 @@ function utf16(hex: string): string {
   return String.fromCharCode(...units.map((unit) => parseInt(unit, 16)));
 }
 
-/** The strings a content stream shows: each `Tj` or `TJ` operand decoded with the current font's CMap. */
+/**
+ * The strings a content stream shows: each `Tj` or `TJ` operand decoded with the current font's CMap. Text
+ * it cannot decode (a literal string, a font with no CMap, an unmapped glyph) throws rather than vanishing,
+ * so a `not.toContain` check cannot pass on text the reader never saw.
+ */
 function showText(
   stream: string,
   cmaps: Map<string, Map<string, string>>,
 ): string[] {
+  if (/\)\s*Tj/.test(stream))
+    throw new Error(
+      "The PDF shows a literal string, which pdfText does not decode.",
+    );
   const shown: string[] = [];
-  let cmap: Map<string, string> | undefined;
+  let font = "";
   for (const op of stream.matchAll(
-    /\/(\w+)\s+[\d.]+\s+Tf|(\[(?:[^\]]*)\]|<[\da-fA-F\s]*>)\s*T[jJ]/g,
+    /\/(\w+)\s+[\d.]+\s+Tf|(\[[^\]]*\]|<[\da-fA-F\s]*>)\s*T[jJ]/g,
   )) {
-    if (op[1]) {
-      cmap = cmaps.get(op[1]);
-      continue;
-    }
-    const text = [...op[2].matchAll(/<([\da-fA-F\s]*)>/g)]
-      .flatMap((hex) => hex[1].replace(/\s/g, "").match(/.{4}/g) ?? [])
-      .map((glyph) => cmap?.get(glyph.toLowerCase()) ?? "")
-      .join("");
-    if (text) shown.push(text);
+    if (op[1]) font = op[1];
+    else shown.push(decode(op[2], font, cmaps.get(font)));
   }
-  return shown;
+  return shown.filter(Boolean);
+}
+
+function decode(
+  operand: string,
+  font: string,
+  cmap: Map<string, string> | undefined,
+): string {
+  if (operand.includes("("))
+    throw new Error(
+      `Font /${font} shows a literal string, which pdfText does not decode.`,
+    );
+  const glyphs = [...operand.matchAll(/<([\da-fA-F\s]*)>/g)].flatMap(
+    (hex) => hex[1].replace(/\s/g, "").match(/.{4}/g) ?? [],
+  );
+  if (glyphs.length > 0 && !cmap)
+    throw new Error(`Font /${font} has no ToUnicode CMap.`);
+  return glyphs
+    .map((glyph) => {
+      const text = cmap?.get(glyph.toLowerCase());
+      if (text === undefined)
+        throw new Error(`Glyph ${glyph} of font /${font} is not in its CMap.`);
+      return text;
+    })
+    .join("");
 }

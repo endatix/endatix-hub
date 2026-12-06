@@ -120,7 +120,11 @@ test.describe("Rich choice labels in a submission", () => {
     page,
   }) => {
     const main = await openDetails(page);
-    await expect(main.locator("b", { hasText: "Bold" }).first()).toBeVisible();
+    const habitat = main
+      .locator("article")
+      .filter({ has: page.getByRole("heading", { name: "Habitat" }) });
+    await expect(habitat.locator("b", { hasText: /^Bold$/ })).toBeVisible();
+    await expect(habitat.getByText("Bold kelp")).toBeVisible();
     await expect(main.getByText("<b>", { exact: false })).toHaveCount(0);
   });
 
