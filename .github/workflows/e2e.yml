@@ -25,8 +25,13 @@ on:
         type: boolean
         default: false
 
+# Adding a label other than `e2e` gets a group of its own, so its run (whose jobs skip) never
+# cancels an e2e run already going on the same pull request.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: >-
+    ${{ github.workflow }}-${{ github.ref }}${{
+    (github.event.action == 'labeled' && github.event.label.name != 'e2e')
+    && format('-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
