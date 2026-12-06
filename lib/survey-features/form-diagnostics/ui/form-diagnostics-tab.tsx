@@ -23,19 +23,20 @@ interface FormDiagnosticsTabProps {
   data?: FormDiagnosticsPlugin | { model?: FormDiagnosticsPlugin };
 }
 
-/** Re-renders when the plugin sets the property, so a value set while the tab is open is shown. */
-function usePluginProperty<K extends "audienceCheck" | "stats">(model: FormDiagnosticsPlugin, name: K) {
+function usePluginValue<T>(model: FormDiagnosticsPlugin, property: "audienceCheck" | "stats", read: (model: FormDiagnosticsPlugin) => T) {
   const key = useId();
   const subscribe = useCallback((notify: () => void) => {
-    model.registerPropertyChangedHandlers([name], notify, key);
-    return () => model.unregisterPropertyChangedHandlers([name], key);
-  }, [model, name, key]);
-  const read = () => model[name];
-  return useSyncExternalStore(subscribe, read, read);
+    model.registerPropertyChangedHandlers([property], notify, key);
+    return () => model.unregisterPropertyChangedHandlers([property], key);
+  }, [model, property, key]);
+  const snapshot = () => read(model);
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
-const useAudienceCheck = (model: FormDiagnosticsPlugin) => usePluginProperty(model, "audienceCheck");
-const useStats = (model: FormDiagnosticsPlugin) => usePluginProperty(model, "stats");
+const useAudienceCheck = (model: FormDiagnosticsPlugin) => usePluginValue(model, "audienceCheck", plugin => plugin.audienceCheck);
+const useStats = (model: FormDiagnosticsPlugin) => usePluginValue(model, "stats", plugin => plugin.stats);
+/** A new survey can come with a new DefinitionSource, so each analysis reads the session again. */
+const useConversionSession = (model: FormDiagnosticsPlugin) => usePluginValue(model, "stats", plugin => conversionSession(plugin.creator));
 
 function ChoiceTool({ model, check, allowed, lead }: ModelProps & { check: ReturnType<typeof choiceListCheck>; allowed: boolean; lead: boolean }) {
   const [change, setChange] = useState<ReturnType<typeof sizeChange> | null>(null);
@@ -78,14 +79,9 @@ function useChoiceCheck(model: FormDiagnosticsPlugin, stats: FormDiagnosticsStat
   }, [done, snapshot, stats, model, isForm]);
 }
 
-/** A new survey can come with a new DefinitionSource, so the session is read again on each analysis (stats). */
-function useSession(model: FormDiagnosticsPlugin, stats: FormDiagnosticsStats) {
-  return useMemo(() => stats && conversionSession(model.creator), [stats, model]);
-}
-
 function useOverview(model: FormDiagnosticsPlugin) {
   const stats = useStats(model);
-  const session = useSession(model, stats);
+  const session = useConversionSession(model);
   const images = useImageConversion(session, stats);
   const check = useChoiceCheck(model, stats, images);
   const measured = images.done ? session?.measuredChange : undefined;
