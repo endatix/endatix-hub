@@ -4,7 +4,7 @@ import { PublicStatusPage } from "@/components/public-status/public-status-page"
 import { useTrackEvent } from "@/features/analytics/posthog/client";
 import {
   RichTextImageDisplay,
-  useHeldBackImagePass,
+  useRespondentImagePass,
   useStorageWithSurvey,
 } from "@/features/asset-storage/client";
 import { useSurveyEmbedBehavior } from "@/features/embed-form";
@@ -115,7 +115,7 @@ export default function SurveyComponent({
     useSubmissionQueue(formId, runtimeToken);
   const [isSubmitting, startSubmitting] = useTransition();
   const { theme: appliedTheme } = useSurveyTheme(theme, surveyModel);
-  useRichText(surveyModel, { renderImage: useHeldBackImagePass() });
+  useRichText(surveyModel, { renderImage: useRespondentImagePass() });
   useLoopAwareSummaryTable(surveyModel);
   const { trackException } = useTrackEvent();
   const submissionUpdateGuard = useRef<boolean>(false);

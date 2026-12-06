@@ -1,9 +1,10 @@
-/**
- * The natural size of an uploaded image, `<width>x<height>` in pixels, recorded when an author
- * uploads it so a page can reserve its box before it loads. Never the author's size: that is
- * `width`/`height` and the style.
- */
-export const NATURAL_SIZE_ATTRIBUTE = "data-natural-size";
+import {
+  NATURAL_SIZE_ATTRIBUTE,
+  parseNaturalSize,
+  type NaturalSize,
+} from "@/lib/utils/natural-size";
+
+export { NATURAL_SIZE_ATTRIBUTE };
 
 /** A rich-text image whose box is reserved until it loads; the public form paints it as a skeleton. */
 export const PENDING_IMAGE_CLASS = "rich-text-image-pending";
@@ -11,12 +12,8 @@ export const PENDING_IMAGE_CLASS = "rich-text-image-pending";
 const RATIO = "--rich-text-image-ratio";
 const WIDTH = "--rich-text-image-width";
 
-type NaturalSize = { width: number; height: number };
-
 function naturalSize(image: HTMLImageElement): NaturalSize | null {
-  const match = /^(\d{1,5})x(\d{1,5})$/.exec(image.getAttribute(NATURAL_SIZE_ATTRIBUTE) ?? "");
-  const [width, height] = [Number(match?.[1]), Number(match?.[2])];
-  return width > 0 && height > 0 ? { width, height } : null;
+  return parseNaturalSize(image.getAttribute(NATURAL_SIZE_ATTRIBUTE));
 }
 
 /** Sized by the author as the loaded image would be: a width, a height other than auto, or density candidates. */

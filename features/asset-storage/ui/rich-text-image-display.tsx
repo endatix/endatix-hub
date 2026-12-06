@@ -84,9 +84,10 @@ function usePreloadUpcomingImages(
 }
 
 /**
- * Shows stored private rich-text images under `children` through the shared read queue. Hub
- * `RichText` below it holds each stored image back until it is signed. With `preloadFrom`, it
- * also preloads the survey's upcoming rich-text images.
+ * Shows stored private rich-text images under `children` through the shared read queue. With
+ * private storage, Hub `RichText` below it holds each stored image back until it is signed: a
+ * placeholder of the recorded natural size keeps its box. With `preloadFrom`, it also preloads
+ * the survey's upcoming rich-text images.
  */
 export function RichTextImageDisplay({
   children,
@@ -95,7 +96,7 @@ export function RichTextImageDisplay({
   const root = useRef<HTMLDivElement>(null);
   const { config } = useAssetStorage();
   const read = useReadImages();
-  const holdBack = useHeldBackImagePass();
+  const holdBack = useStoredImageHoldBack();
   usePreloadUpcomingImages(preloadFrom, read);
   useEffect(() => {
     if (!root.current || !config?.isPrivate || !config.isEnabled) return;
@@ -109,20 +110,30 @@ export function RichTextImageDisplay({
   );
 }
 
-/**
- * The image pass for rendered rich text (`useRichText`'s `renderImage`, and Hub `RichText` under
- * `RichTextImageDisplay`): each image reserves its box until it loads, and a stored private image
- * is held back until it is signed, so the browser never requests it unsigned. Use it only for
- * markup that is never saved and that `RichTextImageDisplay` wraps, which signs and shows the
- * held-back images.
- */
-export function useHeldBackImagePass(): RenderedImagePass {
+/** Holds each stored private image back until it is signed, so the browser never requests it unsigned. */
+function useStoredImageHoldBack(): RenderedImagePass {
   const { config } = useAssetStorage();
   return useCallback(
     (image: HTMLImageElement) => {
-      reserveImageBox(image);
       if (config) holdBackStoredImage(image, config);
     },
     [config],
+  );
+}
+
+/**
+ * The image pass for a respondent's survey (`useRichText`'s `renderImage`): each rich-text image
+ * reserves its box until it loads, and a stored private image is held back until it is signed,
+ * so the browser never requests it unsigned. Use it only where `RichTextImageDisplay` wraps the
+ * survey, which signs and shows the held-back images.
+ */
+export function useRespondentImagePass(): RenderedImagePass {
+  const holdBack = useStoredImageHoldBack();
+  return useCallback(
+    (image: HTMLImageElement) => {
+      reserveImageBox(image);
+      holdBack(image);
+    },
+    [holdBack],
   );
 }

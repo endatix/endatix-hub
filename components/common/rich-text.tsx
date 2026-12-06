@@ -22,8 +22,10 @@ const ImagePassContext = createContext<RenderedImagePass | null>(null);
 
 /**
  * Runs `pass` on each image of every `RichText` below it, on the sanitized markup before the
- * browser sees it, so a pass that holds an image's source back is never too late. The pass
- * must not depend on `RichText`'s own markup changing: it runs again only when `pass` changes.
+ * browser sees it, so a pass that holds an image's source back is never too late. `pass` must
+ * be stable (memoized) and deterministic: every `RichText` below rewrites its markup when it
+ * changes. The pass parses markup with the DOM, so its `RichText` must render only on the
+ * client (after mount): on the server it throws, and skipping it there would ship the source.
  */
 export function RichTextImagePass({
   pass,
