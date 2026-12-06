@@ -61,21 +61,28 @@ describe('bindSurveyToCreatorAreas', () => {
   });
 
   it('disposes the previous Themes preview binding when Themes builds a new survey', () => {
+    const disposeDesigner = vi.fn();
+    const disposePreview = vi.fn();
     const disposeFirstTheme = vi.fn();
     const bindSurvey = vi
       .fn()
+      .mockReturnValueOnce(disposeDesigner)
+      .mockReturnValueOnce(disposePreview)
       .mockReturnValueOnce(disposeFirstTheme)
       .mockReturnValue(vi.fn());
-    const { creator, emit } = createMockCreator();
+    const { creator, emit } = createMockCreator(new Model({ elements: [] }));
 
     bindSurveyToCreatorAreas(creator, `${BOUND_KEY}-theme-revisit`, bindSurvey);
+    emit('preview-tab', new Model({ elements: [] }));
     emit('theme-tab', new Model({ elements: [] }));
     expect(disposeFirstTheme).not.toHaveBeenCalled();
 
     emit('theme-tab', new Model({ elements: [] }));
 
     expect(disposeFirstTheme).toHaveBeenCalledTimes(1);
-    expect(bindSurvey).toHaveBeenCalledTimes(2);
+    expect(disposeDesigner).not.toHaveBeenCalled();
+    expect(disposePreview).not.toHaveBeenCalled();
+    expect(bindSurvey).toHaveBeenCalledTimes(4);
   });
 
   it('disposes preview bindings on cleanup', () => {

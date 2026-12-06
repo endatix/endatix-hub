@@ -5,8 +5,11 @@ import { bindStorageOnlyFileModeToSurvey } from "./survey-bindings";
 
 /**
  * Binds storage-only file mode to the surveys Creator shows the form in
- * (designer, Preview and Themes preview). Call only when a storage provider is enabled — see
- * registerStorageOnlyFileModeGlobals for the paired property-grid change.
+ * (designer, Preview and Themes preview). Call only when a storage provider
+ * is enabled — see registerStorageOnlyFileModeGlobals for the paired
+ * property-grid change. Creator's preview surveys have no upload handler, so
+ * a file picked there is never uploaded; the Themes preview is bound only so
+ * it matches Preview.
  */
 export function bindStorageOnlyFileModeToCreator(
   creator: SurveyCreatorModel,
