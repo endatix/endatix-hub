@@ -1,6 +1,7 @@
 import { EndatixEmbedMessage } from "@/features/embed-form/types";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { EndatixApi } from "@/lib/endatix-api/endatix-api";
+import embedFormDefinition from "../../fixtures/redirect-form.json";
 import {
   EMBED_FILL_CONTAINER_HEIGHT_PX,
   openEmbedHost,
@@ -15,24 +16,6 @@ declare global {
     __receivedEmbedMessages__: EndatixEmbedMessage[];
   }
 }
-
-/**
- * Two short pages with nothing required: Next sends the scroll message, the first page is shorter
- * than the fill container, and completing navigates to an external URL the host must follow.
- */
-const EMBED_FORM_DEFINITION = {
-  navigateToUrl: "https://endatix.com",
-  pages: [
-    {
-      name: "first",
-      elements: [{ type: "text", name: "firstName", title: "First name" }],
-    },
-    {
-      name: "second",
-      elements: [{ type: "comment", name: "feedback", title: "Feedback" }],
-    },
-  ],
-};
 
 type EmbedHostOptions = Omit<Parameters<typeof openEmbedHost>[1], "formId">;
 
@@ -52,7 +35,7 @@ async function withEmbedForm(
 ): Promise<void> {
   const formId = await publishE2eForm(api, {
     name: `e2e embed form ${Date.now()}`,
-    definitionJson: JSON.stringify(EMBED_FORM_DEFINITION),
+    definitionJson: JSON.stringify(embedFormDefinition),
     isPublic: true,
     limitOnePerUser: false,
   });
@@ -150,7 +133,8 @@ test.describe("Embed Form Behavior (Real Environment)", () => {
       }).toPass({ timeout: 15_000 });
       await completeButton.click();
 
-      await page.waitForURL(/endatix\.com/);
+      // The host must follow the navigation; whether the external site loads is not under test.
+      await page.waitForURL(/endatix\.com/, { waitUntil: "commit" });
 
       expect(page.url()).toContain("endatix.com");
     });
@@ -187,33 +171,7 @@ test.describe("Embed Form Height Modes (Real Environment)", () => {
         const finalHeight = (await iframeLocator.boundingBox())?.height ?? 0;
         expect(finalHeight).toBeLessThan(CONTAINER_HEIGHT_PX + 20);
 
-        const frameElement = await iframeLocator.elementHandle();
-        const frameDocument = await frameElement?.contentFrame();
-        const readColors = () =>
-          frameDocument!.evaluate(() => {
-            const card = document.querySelector(".sd-root-modern");
-            return {
-              body: getComputedStyle(document.body).backgroundColor,
-              cardSurface: card
-                ? getComputedStyle(card, "::before").backgroundColor
-                : null,
-            };
-          });
-
-        await expect
-          .poll(async () => {
-            const colors = await readColors();
-            const cardSurfacePainted =
-              Boolean(colors.cardSurface) &&
-              colors.cardSurface !== "rgba(0, 0, 0, 0)";
-            return cardSurfacePainted && colors.cardSurface === colors.body;
-          })
-          .toBe(true);
-
-        const colors = await readColors();
-        expect(colors.body).toBeTruthy();
-        expect(colors.cardSurface).toBeTruthy();
-        expect(colors.body).toBe(colors.cardSurface);
+        await expectCardSurfaceMatchesBody(iframeLocator);
       },
     );
   });
@@ -255,3 +213,34 @@ test.describe("Embed Form Height Modes (Real Environment)", () => {
     );
   });
 });
+
+/** The card surface is painted and matches the body, so the fill area has no seam. */
+async function expectCardSurfaceMatchesBody(iframeLocator: Locator) {
+  const frameElement = await iframeLocator.elementHandle();
+  const frameDocument = await frameElement?.contentFrame();
+  const readColors = () =>
+    frameDocument!.evaluate(() => {
+      const card = document.querySelector(".sd-root-modern");
+      return {
+        body: getComputedStyle(document.body).backgroundColor,
+        cardSurface: card
+          ? getComputedStyle(card, "::before").backgroundColor
+          : null,
+      };
+    });
+
+  await expect
+    .poll(async () => {
+      const colors = await readColors();
+      const cardSurfacePainted =
+        Boolean(colors.cardSurface) &&
+        colors.cardSurface !== "rgba(0, 0, 0, 0)";
+      return cardSurfacePainted && colors.cardSurface === colors.body;
+    })
+    .toBe(true);
+
+  const colors = await readColors();
+  expect(colors.body).toBeTruthy();
+  expect(colors.cardSurface).toBeTruthy();
+  expect(colors.body).toBe(colors.cardSurface);
+}

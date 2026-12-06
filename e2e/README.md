@@ -162,11 +162,11 @@ SMOKE_TEST_BASE_URL="https://hub.endatix.com"
 
 Host page vs iframe document, playground env, and fill-mode: [`AGENTS.md`](../AGENTS.md) → Embed SDK.
 
-`tests/embed/embed-form.spec.ts` and `tests/contact/contact-form.spec.ts` publish their own public form through `publishE2eForm` and delete it through `runE2eForms`, so they need `E2E_EMAIL` and `E2E_PASSWORD` and skip without them. The embed form has two short pages and `navigateToUrl`; the contact form has the fields, the Send button and the thank-you text the page object expects.
-
 - Survey questions render
 - Navigation between pages works
 - Complete button appears on the final page
+
+`tests/embed/embed-form.spec.ts` and `tests/contact/contact-form.spec.ts` publish their own public form (`fixtures/redirect-form.json`, `fixtures/contact-form.json`) through `publishE2eForm` and delete it through `runE2eForms`. They need `E2E_EMAIL` and `E2E_PASSWORD` and skip without them.
 
 ## Paged List Tests
 

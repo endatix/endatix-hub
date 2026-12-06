@@ -1,41 +1,5 @@
 import { Page, Locator, expect } from "@playwright/test";
 
-/** The contact form the spec publishes: the fields, Send button and thank-you text below. */
-export const CONTACT_FORM_DEFINITION = {
-  completeText: "Send",
-  completedHtml:
-    "<p>Thank you for your message. We will get back to you shortly.</p>",
-  pages: [
-    {
-      name: "contact",
-      elements: [
-        { type: "text", name: "name", title: "Name", isRequired: true },
-        {
-          type: "text",
-          name: "email",
-          title: "Email",
-          inputType: "email",
-          isRequired: true,
-        },
-        {
-          type: "comment",
-          name: "message",
-          title: "Message",
-          isRequired: true,
-        },
-        { type: "text", name: "company", title: "Company" },
-        {
-          type: "dropdown",
-          name: "industry",
-          title: "Industry",
-          isRequired: true,
-          choices: ["Field Services", "Healthcare", "Retail"],
-        },
-      ],
-    },
-  ],
-};
-
 export class ContactFormPage {
   // Locators
   private readonly nameInput: Locator;
@@ -43,6 +7,7 @@ export class ContactFormPage {
   private readonly messageInput: Locator;
   private readonly companyInput: Locator;
   private readonly industrySelect: Locator;
+  private readonly industryCombobox: Locator;
   private readonly sendButton: Locator;
 
   constructor(private page: Page) {
@@ -53,6 +18,7 @@ export class ContactFormPage {
     this.industrySelect = page.locator(
       'div[data-name="industry"] div.sd-selectbase',
     );
+    this.industryCombobox = page.getByRole("combobox", { name: "Industry" });
     this.sendButton = page
       .locator(".sd-root-modern")
       .getByRole("button", { name: "Send", exact: true });
@@ -90,11 +56,11 @@ export class ContactFormPage {
       await this.companyInput.fill(company);
     }
     if (industry) {
-      const combobox = this.page.getByRole("combobox", { name: "Industry" });
-      await combobox.focus();
-      await combobox.press("ArrowDown");
-      await this.page.keyboard.type(industry);
-      await combobox.press("Enter");
+      // Clicking an option races the popup's open animation; the keyboard does not.
+      await this.industryCombobox.focus();
+      await this.industryCombobox.press("ArrowDown");
+      await this.industryCombobox.pressSequentially(industry);
+      await this.industryCombobox.press("Enter");
       await expect(this.industrySelect).toContainText(industry);
     }
   }
