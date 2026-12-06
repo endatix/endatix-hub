@@ -1,6 +1,11 @@
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { Model, type Question } from "survey-core";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { RichTextImagePolicy } from "@/components/common/rich-text";
+import { clientStorageConfig } from "@/features/asset-storage/__tests__/test-storage-config";
+import { AssetStorageClientProvider } from "@/features/asset-storage/ui/asset-storage.context";
+import { RichTextImageDisplay } from "@/features/asset-storage/ui/rich-text-image-display";
+import { DesignerRuntimeProvider } from "@/lib/designer-runtime";
 import { dragCategorizeExtension } from "@/lib/questions/drag-categorize/drag-categorize.extension";
 import { syncSingleCarryForwardTarget } from "@/lib/survey-features/carry-forward/use-cases/sync-carry-forward-target";
 import AnswerViewer from "../answer-viewer";
@@ -17,6 +22,44 @@ const RESPONDENT_VALUES = [
   "<img src=x onerror=alert(1)>",
   "<script>alert(1)</script>",
 ];
+
+const storage = clientStorageConfig({ isPrivate: true });
+const STORED_SRC = `https://${storage.hostName}/content/t/2/item.png`;
+const SIGNED_SRC = `${STORED_SRC}?signature=temporary`;
+
+function storedQuestion(): Question {
+  const model = new Model({
+    elements: [
+      {
+        type: "dragcategorize",
+        name: "q",
+        choices: [
+          {
+            value: "stored",
+            text: `<img alt="Stored badge" src="${STORED_SRC}"> <b>Stored</b>`,
+          },
+        ],
+        zones: [{ value: "zone_a", text: "Zone A" }],
+      },
+    ],
+  });
+  model.data = { q: { zone_a: ["stored"] } };
+  return model.getQuestionByName("q");
+}
+
+function renderOnDetails(question: Question) {
+  return render(
+    <DesignerRuntimeProvider initialState={{ formId: "1", submissionId: "2" }}>
+      <AssetStorageClientProvider config={storage}>
+        <RichTextImagePolicy allowedHosts={[storage.hostName]}>
+          <RichTextImageDisplay>
+            <AnswerViewer forQuestion={question} />
+          </RichTextImageDisplay>
+        </RichTextImagePolicy>
+      </AssetStorageClientProvider>
+    </DesignerRuntimeProvider>,
+  );
+}
 
 function authorQuestion(): Question {
   const model = new Model({
@@ -74,6 +117,33 @@ describe("drag-categorize answer on Submission Details", () => {
       "https://example.com/terms",
     );
     expect(container.querySelector("em")?.textContent).toBe("Zone A");
+  });
+
+  it("shows a stored item image through a signed read", async () => {
+    const fetchRead = vi.fn(() =>
+      Promise.resolve(
+        Response.json({ resolved: { [STORED_SRC]: { url: SIGNED_SRC } } }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchRead);
+
+    const { getByRole } = renderOnDetails(storedQuestion());
+
+    await waitFor(() =>
+      expect(getByRole("img").getAttribute("src")).toBe(SIGNED_SRC),
+    );
+    expect(getByRole("img").getAttribute("alt")).toBe("Stored badge");
+    const [url, init] = fetchRead.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toContain("/api/hub/v0/storage/read-urls");
+    expect(JSON.parse(String(init.body))).toEqual({
+      urls: [STORED_SRC],
+      formId: "1",
+      submissionId: "2",
+    });
+    vi.unstubAllGlobals();
   });
 
   it("names an image-only item by its alt text, never its id", () => {
