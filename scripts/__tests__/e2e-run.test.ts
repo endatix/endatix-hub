@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  FAILURE_ISSUE_TITLE,
   decideIssueAction,
   failureIssueBody,
+  failureIssueTitle,
   findFailureIssue,
   recoveryComment,
   renderSummary,
@@ -21,7 +21,7 @@ const RUN = {
 
 const BOT_ISSUE = {
   number: 7,
-  title: FAILURE_ISSUE_TITLE,
+  title: "Nightly e2e run is failing",
   user: { login: "github-actions[bot]" },
 };
 
@@ -41,20 +41,35 @@ describe("decideIssueAction", () => {
 describe("findFailureIssue", () => {
   it("finds only the workflow's own issue with the exact title", () => {
     const issues = [
-      { number: 1, title: FAILURE_ISSUE_TITLE, user: { login: "someone" } },
+      {
+        number: 1,
+        title: "Nightly e2e run is failing",
+        user: { login: "someone" },
+      },
       {
         number: 2,
-        title: `${FAILURE_ISSUE_TITLE} again`,
+        title: "Nightly e2e run is failing again",
         user: { login: "github-actions[bot]" },
       },
       { ...BOT_ISSUE, number: 3, pull_request: {} },
       BOT_ISSUE,
     ];
-    expect(findFailureIssue(issues)?.number).toBe(7);
+    expect(findFailureIssue(issues, "main")?.number).toBe(7);
   });
 
   it("returns undefined when none matches", () => {
-    expect(findFailureIssue([])).toBeUndefined();
+    expect(findFailureIssue([], "main")).toBeUndefined();
+  });
+
+  it("keeps a branch's issue apart from main's", () => {
+    const branchIssue = {
+      ...BOT_ISSUE,
+      number: 9,
+      title: failureIssueTitle("ci/x"),
+    };
+    expect(failureIssueTitle("ci/x")).toBe("E2E runs on ci/x are failing");
+    expect(findFailureIssue([BOT_ISSUE, branchIssue], "ci/x")?.number).toBe(9);
+    expect(findFailureIssue([branchIssue], "main")).toBeUndefined();
   });
 });
 

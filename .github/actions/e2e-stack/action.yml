@@ -24,12 +24,17 @@ runs:
       shell: bash
       run: |
         password="E2e-$(openssl rand -hex 16)!"
-        echo "::add-mask::$password"
+        auth_secret=$(openssl rand -base64 32)
+        session_secret=$(openssl rand -base64 32)
+        # Masked before they reach $GITHUB_ENV, which later steps print in their env header.
+        for value in "$password" "$auth_secret" "$session_secret"; do
+          echo "::add-mask::$value"
+        done
         {
           echo "E2E_EMAIL=e2e@example.com"
           echo "E2E_PASSWORD=$password"
-          echo "AUTH_SECRET=$(openssl rand -base64 32)"
-          echo "SESSION_SECRET=$(openssl rand -base64 32)"
+          echo "AUTH_SECRET=$auth_secret"
+          echo "SESSION_SECRET=$session_secret"
         } >> "$GITHUB_ENV"
 
     - name: 📥 Fetch the API source

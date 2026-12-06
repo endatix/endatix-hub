@@ -1,10 +1,11 @@
 // Notify step of the e2e workflow (.github/workflows/e2e.yml), loaded by actions/github-script.
 // Opens, comments on or closes the failure issue, and sets the outputs the Slack step reads:
-// `transition` (failure, repeat, recovery or none) and `slack_text`.
+// `transition` (failure, repeat, recovery or none) and `slack_text`. Each branch has its own
+// issue (failureIssueTitle), so only runs on main touch the nightly one.
 import {
-  FAILURE_ISSUE_TITLE,
   decideIssueAction,
   failureIssueBody,
+  failureIssueTitle,
   findFailureIssue,
   recoveryComment,
   repeatComment,
@@ -29,7 +30,7 @@ export async function notify({ github, context, core, outcome, apiSha }) {
     state: "open",
     per_page: 100,
   });
-  const issue = findFailureIssue(open);
+  const issue = findFailureIssue(open, run.ref);
   const { action, transition } = decideIssueAction(outcome, issue);
   let issueUrl = issue?.html_url ?? "";
 
@@ -37,7 +38,7 @@ export async function notify({ github, context, core, outcome, apiSha }) {
     const created = await github.rest.issues.create({
       owner,
       repo,
-      title: FAILURE_ISSUE_TITLE,
+      title: failureIssueTitle(run.ref),
       body: failureIssueBody(run),
     });
     issueUrl = created.data.html_url;

@@ -30,7 +30,7 @@ The run sets `E2E_DISPOSABLE_STACK=1`. A spec that cannot pass on that stack yet
 
 On a failure the run uploads the `playwright-report-*` artifact: the HTML report, traces, and the API and Hub logs. Every run writes a job summary.
 
-A failed nightly or manual run opens the issue **Nightly e2e run is failing**. A later failure comments on it, and the next green run closes it. Pull request runs only show their own check. The `force_failure` input fails a manual run after the tests, to try the issue flow. When the repository has an `E2E_SLACK_WEBHOOK_URL` secret, the run also posts to Slack on each failure and on the recovery.
+A failed run on `main` opens the issue **Nightly e2e run is failing**. A later failure comments on it, and the next green run on `main` closes it. A manual run on another branch does the same with its own issue, **E2E runs on `<branch>` are failing**. Pull request runs only show their own check. The `force_failure` input fails a manual run after the tests, to try the issue flow. When the repository has an `E2E_SLACK_WEBHOOK_URL` secret, runs on `main` also post to Slack on each failure and on the recovery.
 
 ## Running Tests
 

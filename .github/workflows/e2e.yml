@@ -4,8 +4,9 @@ name: Run e2e tests
 # Endatix API built from the public endatix/endatix main branch, and this Hub built for
 # production. Nothing outlives the job. How to run it and what each run proves: e2e/README.md.
 #
-# Nightly on main, on pull requests labelled `e2e`, and on demand. A failed nightly (or manual)
-# run opens or updates the "Nightly e2e run is failing" issue; the next green run closes it.
+# Nightly on main, on pull requests labelled `e2e`, and on demand. A failed run on main opens or
+# updates the "Nightly e2e run is failing" issue; the next green run on main closes it. A manual
+# run on another branch does the same with an issue named after that branch.
 
 on:
   schedule:
@@ -41,10 +42,12 @@ env:
 jobs:
   e2e:
     name: Playwright (chromium)
-    # A pull request runs only with the `e2e` label; adding the label starts the run.
+    # A pull request runs only with the `e2e` label; adding that label starts the run, and adding
+    # any other label does not restart it.
     if: >-
       github.event_name != 'pull_request' ||
-      contains(github.event.pull_request.labels.*.name, 'e2e')
+      (contains(github.event.pull_request.labels.*.name, 'e2e') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'e2e'))
     # The one place the runner is chosen: the E2E_RUNNER repository variable, else GitHub-hosted.
     # The job needs Docker for the postgres service container.
     runs-on: ${{ vars.E2E_RUNNER || 'ubuntu-latest' }}
@@ -143,9 +146,11 @@ jobs:
             await notify({ github, context, core, outcome: process.env.OUTCOME, apiSha: process.env.API_SHA });
 
       - name: 💬 Slack
-        # Skipped until the owner adds the E2E_SLACK_WEBHOOK_URL secret. Posts on a failure and on
-        # the recovery after one, never on an ordinary green run.
-        if: ${{ env.SLACK_WEBHOOK_URL != '' && steps.issue.outputs.transition != 'none' }}
+        # Skipped until the owner adds the E2E_SLACK_WEBHOOK_URL secret. Posts on a failure on main
+        # and on the recovery after one, never on an ordinary green run or another branch's run.
+        if: >-
+          env.SLACK_WEBHOOK_URL != '' && github.ref == 'refs/heads/main' &&
+          steps.issue.outputs.transition != 'none'
         env:
           TEXT: ${{ steps.issue.outputs.slack_text }}
         run: |

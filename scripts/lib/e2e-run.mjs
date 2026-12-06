@@ -1,8 +1,19 @@
 // The nightly e2e run's bookkeeping (.github/workflows/e2e.yml): the job summary it writes and
 // the failure issue it opens, updates and closes. Pure functions; the callers do the I/O.
 
-/** The one issue a failing nightly keeps open. Matched by exact title, so no label is needed. */
-export const FAILURE_ISSUE_TITLE = "Nightly e2e run is failing";
+/** The branch the nightly runs on. Its failure issue is the one the team watches. */
+export const NIGHTLY_REF = "main";
+
+/**
+ * The one issue a failing ref keeps open, matched by exact title, so no label is needed. A manual
+ * run on another branch gets an issue of its own and never opens, comments on or closes main's.
+ * @param {string} ref the branch name, without refs/heads/
+ */
+export function failureIssueTitle(ref) {
+  return ref === NIGHTLY_REF
+    ? "Nightly e2e run is failing"
+    : `E2E runs on ${ref} are failing`;
+}
 
 /**
  * What a finished run does to the failure issue.
@@ -27,15 +38,17 @@ export function decideIssueAction(outcome, openIssue) {
 }
 
 /**
- * The open failure issue, if any. Only an issue the workflow itself opened counts, so a person's
- * issue with the same title is never closed by a green run.
+ * The ref's open failure issue, if any. Only an issue the workflow itself opened counts, so a
+ * person's issue with the same title is never closed by a green run.
  * @param {Array<{ number: number, title: string, user?: { login?: string }, pull_request?: unknown }>} issues
+ * @param {string} ref the branch name, without refs/heads/
  */
-export function findFailureIssue(issues) {
+export function findFailureIssue(issues, ref) {
+  const title = failureIssueTitle(ref);
   return issues.find(
     (issue) =>
       !issue.pull_request &&
-      issue.title === FAILURE_ISSUE_TITLE &&
+      issue.title === title &&
       issue.user?.login === "github-actions[bot]",
   );
 }
@@ -54,7 +67,7 @@ function runLine(run) {
 /** @param {RunFacts} run */
 export function failureIssueBody(run) {
   return [
-    "The nightly Playwright run against a disposable API and Hub failed.",
+    "The e2e workflow's Playwright run against a disposable API and Hub failed.",
     "",
     `- First failure: ${runLine(run)}`,
     "- The run's `playwright-report-*` artifact holds the HTML report, traces and the API and Hub logs.",
