@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import {
@@ -16,6 +16,21 @@ function createWrapper(initialState: DesignerRuntimeState) {
       </DesignerRuntimeProvider>
     );
   };
+}
+
+/** Renders the provider with page props that `refresh` replaces, as a revalidated page does. */
+function renderWithPageProps(first: DesignerRuntimeState) {
+  let props = first;
+  const { result, rerender } = renderHook(() => useDesignerRuntime(), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <DesignerRuntimeProvider initialState={props}>{children}</DesignerRuntimeProvider>
+    ),
+  });
+  const refresh = (next: DesignerRuntimeState) => {
+    props = next;
+    rerender();
+  };
+  return { result, refresh };
 }
 
 describe("DesignerRuntimeProvider", () => {
@@ -41,62 +56,58 @@ describe("DesignerRuntimeProvider", () => {
     expect(result.current).toMatchObject({ templateId: "t-1", canConvertImages: false, canCreateListCopy: false });
   });
 
-  it("follows new page props without remounting and keeps what only the runtime set", async () => {
+  it("follows new page props without remounting and keeps what only the runtime set", () => {
     // Arrange
-    let props: DesignerRuntimeState = { formId: "form-1", formName: "Games", isPublic: false };
-    const { result, rerender } = renderHook(() => useDesignerRuntime(), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <DesignerRuntimeProvider initialState={props}>{children}</DesignerRuntimeProvider>
-      ),
-    });
+    const page = renderWithPageProps({ formId: "form-1", formName: "Games", isPublic: false });
     act(() => {
-      result.current.updateState({ formAccessJwt: "jwt-1" });
+      page.result.current.updateState({ formAccessJwt: "jwt-1" });
     });
 
     // Act
-    props = { formId: "form-1", formName: "Renamed", isPublic: true };
-    rerender();
+    page.refresh({ formId: "form-1", formName: "Renamed", isPublic: true });
 
     // Assert
     const expected = { formId: "form-1", formName: "Renamed", isPublic: true, formAccessJwt: "jwt-1" };
-    await waitFor(() => expect(result.current.state).toEqual(expected));
-    expect(result.current.stateRef.current).toEqual(expected);
+    expect(page.result.current.state).toEqual(expected);
+    expect(page.result.current.stateRef.current).toEqual(expected);
   });
 
-  it("clears a field the new page props no longer carry", async () => {
+  it("keeps a runtime update to a page field when another page field changes", () => {
     // Arrange
-    let props: DesignerRuntimeState = { formId: "form-1", folderId: "folder-1" };
-    const { result, rerender } = renderHook(() => useDesignerRuntime(), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <DesignerRuntimeProvider initialState={props}>{children}</DesignerRuntimeProvider>
-      ),
+    const page = renderWithPageProps({ formId: "form-1", formName: "Games", isPublic: false });
+    act(() => {
+      page.result.current.updateState({ formName: "Renamed here" });
     });
 
     // Act
-    props = { formId: "form-1" };
-    rerender();
+    page.refresh({ formId: "form-1", formName: "Games", isPublic: true });
 
     // Assert
-    await waitFor(() => expect(result.current.state.folderId).toBeUndefined());
+    expect(page.result.current.state).toMatchObject({ formName: "Renamed here", isPublic: true });
+  });
+
+  it("clears a field the new page props no longer carry", () => {
+    // Arrange
+    const page = renderWithPageProps({ formId: "form-1", folderId: "folder-1" });
+
+    // Act
+    page.refresh({ formId: "form-1" });
+
+    // Assert
+    expect(page.result.current.state.folderId).toBeUndefined();
   });
 
   it("keeps the state and revision when the page props re-render with the same values", () => {
     // Arrange
-    let props: DesignerRuntimeState = { formId: "form-1", isPublic: false };
-    const { result, rerender } = renderHook(() => useDesignerRuntime(), {
-      wrapper: ({ children }: { children: ReactNode }) => (
-        <DesignerRuntimeProvider initialState={props}>{children}</DesignerRuntimeProvider>
-      ),
-    });
-    const before = result.current.state;
+    const page = renderWithPageProps({ formId: "form-1", isPublic: false });
+    const before = page.result.current.state;
 
     // Act
-    props = { formId: "form-1", isPublic: false };
-    rerender();
+    page.refresh({ formId: "form-1", isPublic: false });
 
     // Assert
-    expect(result.current.revision).toBe(0);
-    expect(result.current.state).toBe(before);
+    expect(page.result.current.revision).toBe(0);
+    expect(page.result.current.state).toBe(before);
   });
 
   it("exposes the current state on the value, following updateState", () => {

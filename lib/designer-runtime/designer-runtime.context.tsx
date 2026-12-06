@@ -100,7 +100,7 @@ export function DesignerRuntimeProvider({
 
 /**
  * The page can send new props without a remount (a rename revalidates it). Values that changed
- * win; what only the runtime set stays.
+ * win, one commit after the props arrive; what only the runtime set stays.
  */
 function useFollowPageProps(
   initialState: DesignerRuntimeState,

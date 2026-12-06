@@ -196,3 +196,26 @@ it("shows the form's current access after the design page props refresh while th
   // Assert
   await waitFor(() => expect(settingValue("Form access")).toBe("Public"));
 });
+
+it("names the data-lists copy after the new form name when the design page props refresh", async () => {
+  // Arrange
+  const choices = Array.from({ length: 12 }, (_, i) => `Choice ${i + 1}`);
+  const creator = new SurveyCreatorModel();
+  creator.JSON = { elements: [{ type: "dropdown", name: "d1", choices }] };
+  const page = (formName: string) => (
+    <DesignerRuntimeProvider initialState={{ formId: "form-1", formName, canConvertImages: true, canCreateListCopy: true }}>
+      <DesignerDiagnostics creator={creator} />
+    </DesignerRuntimeProvider>
+  );
+  const { rerender } = render(page("Games"));
+  fireEvent.click(screen.getByText("All checks and settings"));
+  fireEvent.click(screen.getByRole("button", { name: "Review choice lists" }));
+  fireEvent.click(screen.getByRole("button", { name: /convert with confirmation/i }));
+  expect(screen.getByText("Games - Data Lists")).toBeTruthy();
+
+  // Act
+  rerender(page("Renamed"));
+
+  // Assert
+  await waitFor(() => expect(screen.getByText("Renamed - Data Lists")).toBeTruthy());
+});
