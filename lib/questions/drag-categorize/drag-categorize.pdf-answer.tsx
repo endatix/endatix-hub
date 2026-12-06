@@ -78,8 +78,6 @@ export const PdfDragCategorizeAnswer = ({
 
 type PrintLabel = (label: DragCategorizeLabel) => string;
 
-// Plain functions rather than components, so the element tree stays readable
-// without rendering (see the PDF answer tests).
 function zoneBlock(zone: AnswerZoneDisplay, print: PrintLabel) {
   return (
     <View key={zone.value} style={styles.zone} wrap={false}>
