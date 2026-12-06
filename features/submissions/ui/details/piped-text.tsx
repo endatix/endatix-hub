@@ -30,11 +30,6 @@ function authorTextsOf(survey: ISurvey | null): Set<string> {
   return texts;
 }
 
-/** True when the form author wrote this text (a choice, row or zone label in the definition). */
-export function isAuthorText(value: string, survey: ISurvey | null): boolean {
-  return authorTextsOf(survey).has(value);
-}
-
 interface AuthorTextProps extends Omit<
   React.HTMLAttributes<HTMLElement>,
   "children" | "dangerouslySetInnerHTML"
@@ -56,7 +51,7 @@ export function AuthorText({
   fallback,
   ...props
 }: Readonly<AuthorTextProps>) {
-  if (isAuthorText(value, survey)) {
+  if (authorTextsOf(survey).has(value)) {
     return <RichText html={value} fallback={fallback} {...props} />;
   }
   const text = htmlSanitizer.toPlainText(value);

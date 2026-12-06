@@ -107,6 +107,22 @@ describe("collectAuthorChoiceTexts", () => {
     expect(texts).toEqual(new Set(["z1", "<b>Keep</b>", "<i>Col</i>"]));
   });
 
+  it("keeps the author's choices when another choice source wins over carry forward", () => {
+    const texts = collectAuthorChoiceTexts({
+      elements: [
+        {
+          type: "checkbox",
+          name: "c",
+          edxCarryForwardEnabled: true,
+          choicesFromQuestion: "other",
+          choices: ["<b>Author</b>"],
+        },
+      ],
+    });
+
+    expect(texts).toEqual(new Set(["<b>Author</b>"]));
+  });
+
   it("collects nothing from a definition without choices", () => {
     expect(
       collectAuthorChoiceTexts({ elements: [{ type: "text" }] }).size,

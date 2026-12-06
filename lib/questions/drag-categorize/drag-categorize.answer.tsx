@@ -18,10 +18,14 @@ export interface DragCategorizeLabel {
   fallback: string;
 }
 
+export type RenderDragCategorizeLabel = (
+  label: DragCategorizeLabel,
+) => React.ReactNode;
+
 interface DragCategorizeAnswerProps extends React.HtmlHTMLAttributes<HTMLDivElement> {
   question: Question;
   /** Renders a label; plain text (`fallback`) unless the caller can tell author text apart. */
-  renderLabel?: (label: DragCategorizeLabel) => React.ReactNode;
+  renderLabel?: RenderDragCategorizeLabel;
 }
 
 const plainLabel = ({ fallback }: DragCategorizeLabel) => fallback;
@@ -58,10 +62,10 @@ export const DragCategorizeAnswer = ({
 
 interface ZoneAnswerProps {
   zone: AnswerZoneDisplay;
-  renderLabel: NonNullable<DragCategorizeAnswerProps["renderLabel"]>;
+  renderLabel: RenderDragCategorizeLabel;
 }
 
-const ZoneAnswer = ({ zone, renderLabel }: ZoneAnswerProps) => (
+const ZoneAnswer = ({ zone, renderLabel }: Readonly<ZoneAnswerProps>) => (
   <div className="flex flex-col gap-1.5">
     <p className="text-sm font-medium text-muted-foreground">
       {renderLabel({
@@ -83,10 +87,10 @@ const ZoneAnswer = ({ zone, renderLabel }: ZoneAnswerProps) => (
 
 interface ItemBadgeProps {
   item: AnswerItemDisplay;
-  renderLabel: ZoneAnswerProps["renderLabel"];
+  renderLabel: RenderDragCategorizeLabel;
 }
 
-const ItemBadge = ({ item, renderLabel }: ItemBadgeProps) => (
+const ItemBadge = ({ item, renderLabel }: Readonly<ItemBadgeProps>) => (
   <Badge
     variant="outline"
     className="flex flex-row items-center gap-2 text-sm font-medium"

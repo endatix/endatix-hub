@@ -1,6 +1,6 @@
 import { render, waitFor } from "@testing-library/react";
 import { Model, type Question } from "survey-core";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { RichTextImagePolicy } from "@/components/common/rich-text";
 import { clientStorageConfig } from "@/features/asset-storage/__tests__/test-storage-config";
 import { AssetStorageClientProvider } from "@/features/asset-storage/ui/asset-storage.context";
@@ -97,9 +97,29 @@ function carriedQuestion(): Question {
   });
   model.data = { src: RESPONDENT_VALUES };
   const question = model.getQuestionByName("q");
-  syncSingleCarryForwardTarget(model, question as never);
+  syncSingleCarryForwardTarget(
+    model,
+    question as Parameters<typeof syncSingleCarryForwardTarget>[1],
+  );
   question.value = { zone_a: RESPONDENT_VALUES };
   return question;
+}
+
+/** An author label that pipes a respondent's answer: SurveyJS hands it out processed. */
+function pipedQuestion(): Question {
+  const model = new Model({
+    elements: [
+      { type: "text", name: "name" },
+      {
+        type: "dragcategorize",
+        name: "q",
+        choices: [{ value: "bin", text: "<b>Bin for {name}</b>" }],
+        zones: [{ value: "zone_a", text: "Zone A" }],
+      },
+    ],
+  });
+  model.data = { name: "Alice", q: { zone_a: ["bin"] } };
+  return model.getQuestionByName("q");
 }
 
 describe("drag-categorize answer on Submission Details", () => {
@@ -107,11 +127,17 @@ describe("drag-categorize answer on Submission Details", () => {
     dragCategorizeExtension.onInit?.();
   });
 
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("renders the author's item and zone labels as rich text", () => {
+    // Act
     const { container } = render(
       <AnswerViewer forQuestion={authorQuestion()} />,
     );
 
+    // Assert
     expect(container.querySelector("strong")?.textContent).toBe("Bold");
     expect(container.querySelector("a")?.getAttribute("href")).toBe(
       "https://example.com/terms",
@@ -120,6 +146,7 @@ describe("drag-categorize answer on Submission Details", () => {
   });
 
   it("shows a stored item image through a signed read", async () => {
+    // Arrange
     const fetchRead = vi.fn(() =>
       Promise.resolve(
         Response.json({ resolved: { [STORED_SRC]: { url: SIGNED_SRC } } }),
@@ -127,8 +154,10 @@ describe("drag-categorize answer on Submission Details", () => {
     );
     vi.stubGlobal("fetch", fetchRead);
 
+    // Act
     const { getByRole } = renderOnDetails(storedQuestion());
 
+    // Assert
     await waitFor(() =>
       expect(getByRole("img").getAttribute("src")).toBe(SIGNED_SRC),
     );
@@ -143,27 +172,47 @@ describe("drag-categorize answer on Submission Details", () => {
       formId: "1",
       submissionId: "2",
     });
-    vi.unstubAllGlobals();
   });
 
   it("names an image-only item by its alt text, never its id", () => {
+    // Act
     const { container } = render(
       <AnswerViewer forQuestion={authorQuestion()} />,
     );
 
+    // Assert
     const text = container.textContent ?? "";
     expect(text).toContain("Sunrise");
     expect(text).not.toContain("item_img");
     expect(text).not.toContain("item_bare");
   });
 
-  it("shows carried-forward respondent text literally", () => {
+  it("never renders carried-forward respondent text as HTML", () => {
+    // Arrange
+    const question = carriedQuestion();
+    const carried = (question as unknown as { choices: { value: unknown }[] })
+      .choices;
+
+    // Act
+    const { container } = render(<AnswerViewer forQuestion={question} />);
+
+    // Assert: carry forward put the values in the live choices, where the
+    // author set would pick them up without the carry-forward skip
+    expect(carried.map((item) => item.value)).toEqual(RESPONDENT_VALUES);
+    const badges = [...container.querySelectorAll("[data-slot='badge']")];
+    // Tags stripped, as for every piped respondent value on the page
+    expect(badges.map((badge) => badge.textContent)).toEqual(["x", "", ""]);
+    expect(container.querySelector("b, img, script")).toBeNull();
+  });
+
+  it("shows a piped author label as plain text, not raw markup", () => {
+    // Act
     const { container } = render(
-      <AnswerViewer forQuestion={carriedQuestion()} />,
+      <AnswerViewer forQuestion={pipedQuestion()} />,
     );
 
-    const badges = [...container.querySelectorAll("[data-slot='badge']")];
-    expect(badges.map((badge) => badge.textContent)).toEqual(RESPONDENT_VALUES);
-    expect(container.querySelector("b, img, script")).toBeNull();
+    // Assert
+    const badge = container.querySelector("[data-slot='badge']");
+    expect(badge?.textContent).toBe("Bin for Alice");
   });
 });
