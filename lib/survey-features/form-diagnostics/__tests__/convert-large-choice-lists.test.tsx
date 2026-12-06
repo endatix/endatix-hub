@@ -34,12 +34,14 @@ const surveyWithLargeDropdown = {
   ],
 };
 
-function pluginFor(survey: object, formName = "Survey"): FormDiagnosticsPlugin {
-  const creator = new SurveyCreatorModel();
-  creator.JSON = survey;
-  const plugin = new FormDiagnosticsPlugin(creator);
-  plugin.formName = formName;
-  return plugin;
+function pluginFor(survey: object): FormDiagnosticsPlugin {
+  return {
+    creator: { text: JSON.stringify(survey) },
+    availableDataListNames: [],
+    formName: "Survey",
+    registerPropertyChangedHandlers: () => {},
+    unregisterPropertyChangedHandlers: () => {},
+  } as unknown as FormDiagnosticsPlugin;
 }
 
 describe("ConvertLargeChoiceLists", () => {
@@ -60,7 +62,10 @@ describe("ConvertLargeChoiceLists", () => {
 describe("ConvertLargeChoiceLists copy name", () => {
   it("names the copy after the new form name when it changes while the dialog is open", () => {
     // Arrange
-    const plugin = pluginFor(surveyWithLargeDropdown, "Games");
+    const creator = new SurveyCreatorModel();
+    creator.JSON = surveyWithLargeDropdown;
+    const plugin = new FormDiagnosticsPlugin(creator);
+    plugin.formName = "Games";
     render(<ConvertLargeChoiceLists model={plugin} />);
     fireEvent.click(screen.getByRole("button", { name: /convert with confirmation/i }));
     expect(screen.getByText("Games - Data Lists")).toBeTruthy();
