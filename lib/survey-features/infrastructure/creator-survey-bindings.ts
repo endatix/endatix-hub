@@ -6,6 +6,7 @@ import type {
 
 const DESIGNER_TAB_SURVEY_AREA = "designer-tab";
 const PREVIEW_TAB_SURVEY_AREA = "preview-tab";
+const THEME_TAB_SURVEY_AREA = "theme-tab";
 
 /** The Themes tab's settings grid. The Themes preview survey itself is `"theme-tab"`. */
 export const THEME_SETTINGS_GRID_SURVEY_AREA = "theme-tab:property-grid";
@@ -13,11 +14,13 @@ export const THEME_SETTINGS_GRID_SURVEY_AREA = "theme-tab:property-grid";
 const CREATOR_PREVIEW_SURVEY_AREAS = new Set([
   DESIGNER_TAB_SURVEY_AREA,
   PREVIEW_TAB_SURVEY_AREA,
+  THEME_TAB_SURVEY_AREA,
 ]);
 
 /**
- * Binds a survey-level feature handler to Creator preview instances only
- * (designer and preview tabs), not property grids or internal editor popups.
+ * Binds a survey-level feature handler to the surveys Creator shows the form in
+ * (the designer, Preview and Themes preview), not property grids, the Themes
+ * settings grid or internal editor popups.
  */
 export function bindSurveyToCreatorAreas(
   creator: SurveyCreatorModel,
