@@ -1,5 +1,6 @@
+import { Model } from "survey-core";
 import { describe, expect, it } from "vitest";
-import { collectAuthorChoiceTexts } from "../author-choice-texts";
+import { collectAuthorChoiceTexts, isAuthorText } from "../author-choice-texts";
 
 describe("collectAuthorChoiceTexts", () => {
   it("collects string choices, values and localized texts at any depth", () => {
@@ -127,5 +128,26 @@ describe("collectAuthorChoiceTexts", () => {
     expect(
       collectAuthorChoiceTexts({ elements: [{ type: "text" }] }).size,
     ).toBe(0);
+  });
+});
+
+describe("isAuthorText", () => {
+  it("is true for a choice text the survey's definition holds", () => {
+    const survey = new Model({
+      elements: [
+        {
+          type: "radiogroup",
+          name: "a",
+          choices: [{ value: "x", text: "<b>X</b>" }],
+        },
+      ],
+    });
+
+    expect(isAuthorText(survey, "<b>X</b>")).toBe(true);
+    expect(isAuthorText(survey, "<img src=x onerror=alert(1)>")).toBe(false);
+  });
+
+  it("treats every value as not the author's without a survey", () => {
+    expect(isAuthorText(null, "<b>X</b>")).toBe(false);
   });
 });

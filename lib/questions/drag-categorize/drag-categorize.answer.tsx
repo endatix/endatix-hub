@@ -5,18 +5,13 @@ import { Minus } from "lucide-react";
 import React from "react";
 import type { Question } from "survey-core";
 import {
+  itemLabel,
   resolveAnswerZones,
+  zoneLabel,
   type AnswerItemDisplay,
   type AnswerZoneDisplay,
+  type DragCategorizeLabel,
 } from "./utils";
-
-/** A zone title or item caption as the definition holds it, and its plain-text stand-in. */
-export interface DragCategorizeLabel {
-  /** The label as stored: may hold author HTML, or a respondent's carried-forward text. */
-  text: string;
-  /** What to show when `text` shows nothing: its text, else its alt text. */
-  fallback: string;
-}
 
 export type RenderDragCategorizeLabel = (
   label: DragCategorizeLabel,
@@ -53,9 +48,10 @@ const plainLabel = ({ fallback }: DragCategorizeLabel) => fallback;
  * dropped into it. Unplaced items are omitted — they carry no answer.
  *
  * Zone and item resolution is shared with the PDF viewer so the two cannot
- * disagree about what an answer looks like. Labels read as plain text
- * (`labelText`), as the PDF reads them through `pdfPlainText`, unless
- * `renderLabel` shows them richer.
+ * disagree about what an answer looks like. Labels read as their plain-text
+ * fallback (`zoneLabel`, `itemLabel`: visible text, else alt text) unless
+ * `renderLabel` shows them richer; telling a respondent's value apart needs
+ * the survey, which `renderLabel` and the PDF's `pdfLabelText` have.
  */
 export const DragCategorizeAnswer = ({
   question,
@@ -91,10 +87,7 @@ interface ZoneAnswerProps {
 const ZoneAnswer = ({ zone, render }: Readonly<ZoneAnswerProps>) => (
   <div className="flex flex-col gap-1.5">
     <p className="text-sm font-medium text-muted-foreground">
-      {render.label({
-        text: zone.title,
-        fallback: labelText(zone.title) || zone.value,
-      })}
+      {render.label(zoneLabel(zone))}
     </p>
     {zone.items.length === 0 ? (
       <Minus className="h-4 w-4" />
@@ -124,7 +117,7 @@ const ItemBadge = ({ item, render }: Readonly<ItemBadgeProps>) => (
         alt: labelText(item.text),
         className: "h-6 w-6 object-contain",
       })}
-    {render.label({ text: item.text, fallback: labelText(item.text) })}
+    {render.label(itemLabel(item))}
   </Badge>
 );
 
