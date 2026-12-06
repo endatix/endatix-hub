@@ -44,10 +44,10 @@ it("measures the new definition again when the Hub loads a new one while the tab
 
   // Act
   const next = questions(3);
-  creator.JSON = next;
   act(() => {
-    bindDefinitionSource(creator, next);
+    creator.JSON = next;
     plugin.update();
+    bindDefinitionSource(creator, next);
   });
 
   // Assert
@@ -72,4 +72,39 @@ it("measures the canvas again when a new survey is analyzed with the same defini
   // Assert
   const { source } = definitionSource(creator)!.projectedSource();
   expect(screen.getByText(`${formatBytes(getUtf8ByteLength(JSON.stringify(source)))} definition · 3 questions`)).toBeTruthy();
+});
+
+it("lists the new survey's file questions when a new survey is analyzed while the tab is open", () => {
+  // Arrange
+  const files = (...names: string[]) => ({ pages: [{ name: "p1", elements: names.map(name => ({ type: "file", name })) }] });
+  const creator = new SurveyCreatorModel();
+  creator.JSON = files("f1");
+  const plugin = new FormDiagnosticsPlugin(creator);
+  render(<FormDiagnosticsView model={plugin} />);
+  fireEvent.click(screen.getByRole("button", { name: "Review details" }));
+  expect(screen.getByText("p1 › f1 · stores files in the submission")).toBeTruthy();
+
+  // Act
+  creator.JSON = files("f1", "f2");
+  act(() => plugin.update());
+
+  // Assert
+  expect(screen.getByText("p1 › f2 · stores files in the submission")).toBeTruthy();
+});
+
+it("counts the new survey's pages when a new survey is analyzed while the tab is open", () => {
+  // Arrange
+  const pages = (count: number) => ({ pages: Array.from({ length: count }, (_, i) => ({ name: `p${i + 1}`, elements: [{ type: "text", name: `q${i + 1}` }] })) });
+  const creator = new SurveyCreatorModel();
+  creator.JSON = pages(1);
+  const plugin = new FormDiagnosticsPlugin(creator);
+  render(<FormDiagnosticsView model={plugin} />);
+  fireEvent.click(screen.getByText("All checks and settings"));
+
+  // Act
+  creator.JSON = pages(2);
+  act(() => plugin.update());
+
+  // Assert
+  expect(checkValue("Questions")).toBe("2 on 2 pagesOK");
 });

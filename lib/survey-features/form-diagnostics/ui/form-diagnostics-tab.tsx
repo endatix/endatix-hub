@@ -37,6 +37,7 @@ const useAudienceCheck = (model: FormDiagnosticsPlugin) => usePluginValue(model,
 const useStats = (model: FormDiagnosticsPlugin) => usePluginValue(model, "stats", plugin => plugin.stats);
 /** A new survey can come with a new DefinitionSource, so each analysis reads the session again. */
 const useConversionSession = (model: FormDiagnosticsPlugin) => usePluginValue(model, "stats", plugin => conversionSession(plugin.creator));
+const useAnalyzedSurvey = (model: FormDiagnosticsPlugin) => usePluginValue(model, "stats", plugin => plugin.creator.survey);
 
 function ChoiceTool({ model, check, allowed, lead }: ModelProps & { check: ReturnType<typeof choiceListCheck>; allowed: boolean; lead: boolean }) {
   const [change, setChange] = useState<ReturnType<typeof sizeChange> | null>(null);
@@ -133,7 +134,7 @@ function ManualReview({ model, finding, children }: ModelProps & {finding: Findi
 }
 
 function ManualLocations({model,id}: ModelProps & {id:string}) {
-  const survey = model.creator.survey;
+  const survey = useAnalyzedSurvey(model);
   if (id === "length") return <ul className="max-h-48 overflow-auto text-sm">{survey.pages.map(page =>
     <li key={page.name}>{page.name} · {page.questions.length} questions</li>)}</ul>;
   if (id !== "files") return null;
