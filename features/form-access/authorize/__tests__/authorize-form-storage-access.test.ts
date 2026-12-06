@@ -6,12 +6,12 @@ import { Result } from "@/lib/result";
 const { Form, Submission } = PublicFormPermissions;
 
 const {
-  mockGet,
+  mockGetActiveDefinition,
   mockGetPublicFormAccess,
   mockGetByToken,
   mockGetByAccessToken,
 } = vi.hoisted(() => ({
-  mockGet: vi.fn(),
+  mockGetActiveDefinition: vi.fn(),
   mockGetPublicFormAccess: vi.fn(),
   mockGetByToken: vi.fn(),
   mockGetByAccessToken: vi.fn(),
@@ -20,8 +20,10 @@ const {
 vi.mock("@/lib/endatix-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/endatix-api")>();
   class MockEndatixApi {
-    get = mockGet;
-    forms = { getPublicFormAccess: mockGetPublicFormAccess };
+    forms = {
+      getPublicFormAccess: mockGetPublicFormAccess,
+      getActiveDefinition: mockGetActiveDefinition,
+    };
     submissions = {
       public: {
         getByToken: mockGetByToken,
@@ -39,7 +41,7 @@ import { authorizeFormStorageAccess } from "../authorize-form-storage-access";
 
 describe("authorizeFormStorageAccess", () => {
   it("allows public forms via anonymous definition", async () => {
-    mockGet.mockResolvedValue(ApiResult.success({}));
+    mockGetActiveDefinition.mockResolvedValue(ApiResult.success({}));
 
     const result = await authorizeFormStorageAccess({ formId: "100" });
 
@@ -52,7 +54,7 @@ describe("authorizeFormStorageAccess", () => {
   });
 
   it("denies private form without session when definition fails", async () => {
-    mockGet.mockResolvedValue(
+    mockGetActiveDefinition.mockResolvedValue(
       ApiResult.authError("Forbidden", "FORBIDDEN", { statusCode: 403 }),
     );
 
@@ -63,7 +65,7 @@ describe("authorizeFormStorageAccess", () => {
   });
 
   it("uses hub policy when definition fails and hub session is present", async () => {
-    mockGet.mockResolvedValue(
+    mockGetActiveDefinition.mockResolvedValue(
       ApiResult.authError("Forbidden", "FORBIDDEN", { statusCode: 403 }),
     );
     mockGetPublicFormAccess.mockResolvedValue(
@@ -92,7 +94,7 @@ describe("authorizeFormStorageAccess", () => {
   });
 
   it("allows file delete for logged-in submitter with file upload policy", async () => {
-    mockGet.mockResolvedValue(
+    mockGetActiveDefinition.mockResolvedValue(
       ApiResult.authError("Forbidden", "access_forbidden", { statusCode: 403 }),
     );
     mockGetPublicFormAccess.mockResolvedValue(
@@ -121,7 +123,7 @@ describe("authorizeFormStorageAccess", () => {
   });
 
   it("prefers hub policy over anonymous public form for file delete", async () => {
-    mockGet.mockResolvedValue(ApiResult.success({}));
+    mockGetActiveDefinition.mockResolvedValue(ApiResult.success({}));
     mockGetPublicFormAccess.mockResolvedValue(
       ApiResult.success({
         formId: "100",
@@ -160,7 +162,7 @@ describe("authorizeFormStorageAccess", () => {
     if (Result.isSuccess(result)) {
       expect(result.value.submissionId).toBe("200");
     }
-    expect(mockGet).not.toHaveBeenCalled();
+    expect(mockGetActiveDefinition).not.toHaveBeenCalled();
     expect(mockGetPublicFormAccess).not.toHaveBeenCalled();
   });
 

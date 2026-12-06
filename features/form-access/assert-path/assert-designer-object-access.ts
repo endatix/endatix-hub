@@ -1,4 +1,4 @@
-import type { ClientStorageConfig } from "@/features/asset-storage/infrastructure/providers/shared/client-storage-config";
+import type { ClientStorageConfig } from "@endatix/storage-core";
 import type { ParsedStorageObjectUrl } from "@/features/asset-storage/utils";
 import { DesignerScope } from "@/lib/designer-runtime";
 import { assertStorageObjectPathAccess } from "./assert-storage-object-path";

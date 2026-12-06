@@ -12,12 +12,10 @@ const {
   partial,
   personalized,
   definition,
-  publicDefinition,
   sign,
 } = vi.hoisted(() => ({
   cookie: vi.fn(),
   session: vi.fn(),
-  publicDefinition: vi.fn(),
   policy: vi.fn(),
   partial: vi.fn(),
   personalized: vi.fn(),
@@ -26,12 +24,14 @@ const {
 }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: cookie }) }));
 vi.mock("@/auth", () => ({ auth: session }));
-vi.mock("@/services/api", () => ({ getActiveFormDefinition: definition }));
 vi.mock("@/lib/endatix-api", async (original) => ({
   ...(await original<typeof import("@/lib/endatix-api")>()),
   EndatixApi: class {
-    get = publicDefinition;
-    forms = { getPublicFormAccess: policy };
+    constructor(private readonly token?: string) {}
+    forms = {
+      getPublicFormAccess: policy,
+      getActiveDefinition: (id: string) => definition(this.token, id),
+    };
     submissions = {
       public: { getByToken: partial, getByAccessToken: personalized },
     };
@@ -76,10 +76,7 @@ beforeEach(() => {
       submissionPermissions: [],
     }),
   );
-  definition.mockResolvedValue({
-    jsonData: JSON.stringify({ title: `<img src="${src}">` }),
-  });
-  publicDefinition.mockResolvedValue(
+  definition.mockResolvedValue(
     ApiResult.success({
       jsonData: JSON.stringify({ title: `<img src="${src}">` }),
     }),
@@ -98,7 +95,7 @@ it("reads the active definition under the signed-in form policy without the resu
   });
   expect(partial).not.toHaveBeenCalled();
   expect(policy).toHaveBeenCalledOnce();
-  expect(definition).toHaveBeenCalledExactlyOnceWith(formId, true);
+  expect(definition).toHaveBeenCalledExactlyOnceWith("session", formId);
 });
 
 const explicitContexts = [
@@ -147,17 +144,13 @@ it("reads an anonymous active public definition only after file-view permission"
     resolved: { [src]: { url: `${src}?grant`, expiresOn, expiresInSeconds: 900 } },
   });
   expect(policy).toHaveBeenCalledOnce();
-  expect(publicDefinition).toHaveBeenCalledExactlyOnceWith(
-    `/forms/${formId}/definition`,
-    { requireAuth: false },
-  );
-  expect(definition).not.toHaveBeenCalled();
+  expect(definition).toHaveBeenCalledExactlyOnceWith(undefined, formId);
 });
 
 it("requires an active public definition for an anonymous resume", async () => {
   // Arrange
   session.mockResolvedValue(null);
-  publicDefinition.mockResolvedValue(ApiResult.notFoundError("Unavailable"));
+  definition.mockResolvedValue(ApiResult.notFoundError("Unavailable"));
   // Act & Assert
   expect((await request()).status).toBe(403);
   expect(sign).not.toHaveBeenCalled();
@@ -166,7 +159,7 @@ it("requires an active public definition for an anonymous resume", async () => {
 it("only signs images referenced in the active public definition selected for a resume", async () => {
   // Arrange
   session.mockResolvedValue(null);
-  publicDefinition.mockResolvedValue(
+  definition.mockResolvedValue(
     ApiResult.success({ jsonData: '{"title":"A survey"}' }),
   );
   // Act
@@ -230,8 +223,7 @@ it("reports a definition load failure instead of a missing image", async () => {
   const logError = vi
     .spyOn(TelemetryLogger, "error")
     .mockImplementation(() => undefined);
-  const failure = new Error("API unavailable");
-  definition.mockRejectedValue(failure);
+  definition.mockResolvedValue(ApiResult.serverError("API unavailable"));
   // Act
   const response = await request();
   // Assert
@@ -241,7 +233,7 @@ it("reports a definition load failure instead of a missing image", async () => {
   expect(sign).not.toHaveBeenCalled();
   expect(logError).toHaveBeenCalledExactlyOnceWith(
     "Failed to load the form definition for rich-text images",
-    failure,
+    new Error("API unavailable"),
     { formId },
     "asset-storage.read-urls",
   );

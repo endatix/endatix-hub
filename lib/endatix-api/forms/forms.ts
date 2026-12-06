@@ -7,7 +7,7 @@ import {
 import { EndatixApi } from "../endatix-api";
 import { ApiResult } from "../shared/api-result";
 import type { PagedResponse } from "../shared/types";
-import { Form } from "@/types";
+import { ActiveDefinition, Form } from "@/types";
 import { Result } from "@/lib/result";
 import { validateEndatixId } from "@/lib/utils/type-validators";
 import {
@@ -64,6 +64,19 @@ export class Forms {
       return ApiResult.validationError(validateFormIdResult.message);
     }
     return this.endatix.delete<void>(`/forms/${validateFormIdResult.value}`);
+  }
+
+  /**
+   * Gets the form's active definition. Sends the client's credential when it has one, else reads anonymously.
+   */
+  async getActiveDefinition(
+    formId: string,
+  ): Promise<ApiResult<ActiveDefinition>> {
+    const id = validateEndatixId(formId, "formId");
+    if (Result.isError(id)) return ApiResult.validationError(id.message);
+    return this.endatix.get<ActiveDefinition>(`/forms/${id.value}/definition`, {
+      requireAuth: false,
+    });
   }
 
   async getSettings(formId: string): Promise<ApiResult<FormPdfSettings>> {
