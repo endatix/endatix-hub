@@ -5,12 +5,14 @@ import { formatBytes } from "@/lib/utils/formatters";
 import { Badge } from "@/components/ui/badge";
 import type { choiceListCheck } from "../diagnostic-recommendations";
 import type { FormDiagnosticsStats } from "../form-diagnostics-logic";
+import { usePluginValue } from "./use-plugin-value";
 
 const audienceLabels: Record<AudienceCheck, string> = {
   unavailable: "Not available", failed: "Could not complete check", checking: "Checking…", checked: "Checked",
 };
 export type CheckStatus = "OK" | "Needs review" | "Unavailable" | "Pending" | "Setting";
 type Check = [string, string, CheckStatus];
+type Settings = { isPublic?: boolean; requiresReCaptcha: boolean };
 export type CheckInputs = { model: FormDiagnosticsPlugin; stats: FormDiagnosticsStats; image: Check; audience: AudienceCheck; bytes: number; pages: number; choices: ReturnType<typeof choiceListCheck> };
 const audited = (flagged: boolean): CheckStatus => flagged ? "Needs review" : "OK";
 function audienceStatus(model: FormDiagnosticsPlugin, audience: AudienceCheck): CheckStatus {
@@ -18,7 +20,7 @@ function audienceStatus(model: FormDiagnosticsPlugin, audience: AudienceCheck): 
   if (audience !== "checked") return "Unavailable";
   return audited(model.audienceFindings.length > 0);
 }
-function checkRows({model, stats: s, image, audience, bytes, pages, choices}: CheckInputs): Check[] {
+function checkRows({model, stats: s, image, audience, bytes, pages, choices}: CheckInputs, settings: Settings): Check[] {
   return [
     ["Form definition size", formatBytes(bytes), audited(bytes > 1024 * 1024)],
     image,
@@ -27,14 +29,16 @@ function checkRows({model, stats: s, image, audience, bytes, pages, choices}: Ch
     ["Choice lists", `${s.dropdownCount} dropdowns · largest dropdown ${s.maxDropdownChoicesCount} choices · ${s.totalChoicesJsonSize.toLocaleString()} inline characters (largest ${s.maxChoicesJsonSize.toLocaleString()})`, audited(choices.recommended)],
     ["File uploads", `${s.fileUploadCount} questions · ${s.fileUploadWithoutBlobCount} store answers inline`, audited(s.fileUploadWithoutBlobCount > 0)],
     ["Personalization", audienceLabels[audience], audienceStatus(model, audience)],
-    ["Form access", formAccessLabel(model.isPublic), "Setting"],
-    ["reCAPTCHA", model.requiresReCaptcha ? "Enabled" : "Disabled", "Setting"],
+    ["Form access", formAccessLabel(settings.isPublic), "Setting"],
+    ["reCAPTCHA", settings.requiresReCaptcha ? "Enabled" : "Disabled", "Setting"],
   ];
 }
 const variants = { OK: "success", "Needs review": "warning", Unavailable: "secondary", Pending: "info", Setting: "outline" } as const;
 export function AllChecks({healthy, optional, ...inputs}: Readonly<CheckInputs & {healthy: boolean; optional?: React.ReactNode}>) {
   const [choice, setChoice] = useState<boolean>();
-  const rows = checkRows(inputs);
+  const isPublic = usePluginValue(inputs.model, "isPublic", plugin => plugin.isPublic);
+  const requiresReCaptcha = usePluginValue(inputs.model, "requiresReCaptcha", plugin => plugin.requiresReCaptcha);
+  const rows = checkRows(inputs, { isPublic, requiresReCaptcha });
   const open = choice ?? healthy;
   return <section className="rounded-lg border bg-card p-4">
     <button type="button" aria-expanded={open} onClick={() => setChoice(!open)} className="flex w-full flex-wrap items-center gap-2 text-left">

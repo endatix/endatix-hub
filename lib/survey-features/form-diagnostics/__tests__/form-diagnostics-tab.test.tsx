@@ -108,3 +108,56 @@ it("counts the new survey's pages when a new survey is analyzed while the tab is
   // Assert
   expect(checkValue("Questions")).toBe("2 on 2 pagesOK");
 });
+
+function settingValue(label: string) {
+  const row = screen.getByText(label, { selector: "dt" }).parentElement!;
+  return row.querySelector("dd")!.firstChild!.textContent;
+}
+
+it("shows the new form access when the designer sets it while the tab is open", () => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  creator.JSON = questions(1);
+  const plugin = new FormDiagnosticsPlugin(creator);
+  render(<FormDiagnosticsView model={plugin} />);
+  fireEvent.click(screen.getByText("All checks and settings"));
+  expect(settingValue("Form access")).toBe("Not available");
+
+  // Act
+  act(() => { plugin.isPublic = true; });
+
+  // Assert
+  expect(settingValue("Form access")).toBe("Public");
+});
+
+it("shows the new reCAPTCHA setting when it changes while the tab is open", () => {
+  // Arrange
+  const creator = new SurveyCreatorModel();
+  creator.JSON = questions(1);
+  const plugin = new FormDiagnosticsPlugin(creator);
+  render(<FormDiagnosticsView model={plugin} />);
+  fireEvent.click(screen.getByText("All checks and settings"));
+  expect(settingValue("reCAPTCHA")).toBe("Disabled");
+
+  // Act
+  act(() => { plugin.requiresReCaptcha = true; });
+
+  // Assert
+  expect(settingValue("reCAPTCHA")).toBe("Enabled");
+});
+
+it("offers the choice-list copy when the designer sets the form id while the tab is open", () => {
+  // Arrange
+  const choices = Array.from({ length: 12 }, (_, i) => `Choice ${i + 1}`);
+  const creator = new SurveyCreatorModel();
+  creator.JSON = { elements: [{ type: "dropdown", name: "d1", choices }] };
+  const plugin = new FormDiagnosticsPlugin(creator);
+  render(<FormDiagnosticsView model={plugin} />);
+  expect(screen.queryByText("Optional: create a copy with data lists")).toBeNull();
+
+  // Act
+  act(() => { plugin.formId = "form-1"; });
+
+  // Assert
+  expect(screen.getByText("Optional: create a copy with data lists")).toBeTruthy();
+});

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ReactElementFactory } from "survey-react-ui";
 import { useOptionalDesignerRuntime } from "@/lib/designer-runtime";
 import { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
@@ -11,6 +11,7 @@ import { AudienceFindings, useAudienceFindings } from "./audience-findings";
 import { ConvertLargeChoiceLists } from "./convert-large-choice-lists";
 import { EmbeddedImageCard } from "./embedded-image-card";
 import { useImageConversion } from "./use-image-conversion";
+import { usePluginValue } from "./use-plugin-value";
 import { AllChecks, OverviewHeader, type CheckInputs, type CheckStatus } from "./diagnostic-checks";
 import { FindingPanel } from "./finding-panel";
 import { Button } from "@/components/ui/button";
@@ -21,16 +22,6 @@ import type { FormDiagnosticsStats } from "../form-diagnostics-logic";
 type ModelProps = Readonly<{ model: FormDiagnosticsPlugin }>;
 interface FormDiagnosticsTabProps {
   data?: FormDiagnosticsPlugin | { model?: FormDiagnosticsPlugin };
-}
-
-function usePluginValue<T>(model: FormDiagnosticsPlugin, property: "audienceCheck" | "stats", read: (model: FormDiagnosticsPlugin) => T) {
-  const key = useId();
-  const subscribe = useCallback((notify: () => void) => {
-    model.registerPropertyChangedHandlers([property], notify, key);
-    return () => model.unregisterPropertyChangedHandlers([property], key);
-  }, [model, property, key]);
-  const snapshot = () => read(model);
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
 }
 
 const useAudienceCheck = (model: FormDiagnosticsPlugin) => usePluginValue(model, "audienceCheck", plugin => plugin.audienceCheck);
@@ -73,7 +64,7 @@ function imageInventoryStatus(review: NonNullable<ImageState["review"]>, enabled
 
 /** creator.JSON is a new object on every read, so the canvas is read once per analysis (stats). */
 function useChoiceCheck(model: FormDiagnosticsPlugin, stats: FormDiagnosticsStats, { done, snapshot }: ImageState) {
-  const isForm = Boolean(model.formId);
+  const isForm = usePluginValue(model, "formId", plugin => Boolean(plugin.formId));
   return useMemo(() => {
     const canvas = stats ? model.creator.JSON : undefined;
     return choiceListCheck((done ? undefined : snapshot?.source) ?? canvas ?? {}, isForm);
