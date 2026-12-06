@@ -22,10 +22,28 @@ export type RenderDragCategorizeLabel = (
   label: DragCategorizeLabel,
 ) => React.ReactNode;
 
+/** An item's `imageUrl`, with the alt text and box the badge gives it. */
+export interface DragCategorizeImage {
+  src: string;
+  alt: string;
+  className: string;
+}
+
+export type RenderDragCategorizeImage = (
+  image: DragCategorizeImage,
+) => React.ReactNode;
+
 interface DragCategorizeAnswerProps extends React.HtmlHTMLAttributes<HTMLDivElement> {
   question: Question;
   /** Renders a label; plain text (`fallback`) unless the caller can tell author text apart. */
   renderLabel?: RenderDragCategorizeLabel;
+  /** Renders an item image, so the caller decides how a stored image is read. */
+  renderImage: RenderDragCategorizeImage;
+}
+
+interface Renderers {
+  label: RenderDragCategorizeLabel;
+  image: RenderDragCategorizeImage;
 }
 
 const plainLabel = ({ fallback }: DragCategorizeLabel) => fallback;
@@ -43,6 +61,7 @@ export const DragCategorizeAnswer = ({
   question,
   className,
   renderLabel = plainLabel,
+  renderImage,
   ...props
 }: DragCategorizeAnswerProps) => {
   const zones = resolveAnswerZones(question);
@@ -54,7 +73,11 @@ export const DragCategorizeAnswer = ({
   return (
     <div className={cn("flex w-full flex-col gap-3", className)} {...props}>
       {zones.map((zone) => (
-        <ZoneAnswer key={zone.value} zone={zone} renderLabel={renderLabel} />
+        <ZoneAnswer
+          key={zone.value}
+          zone={zone}
+          render={{ label: renderLabel, image: renderImage }}
+        />
       ))}
     </div>
   );
@@ -62,13 +85,13 @@ export const DragCategorizeAnswer = ({
 
 interface ZoneAnswerProps {
   zone: AnswerZoneDisplay;
-  renderLabel: RenderDragCategorizeLabel;
+  render: Renderers;
 }
 
-const ZoneAnswer = ({ zone, renderLabel }: Readonly<ZoneAnswerProps>) => (
+const ZoneAnswer = ({ zone, render }: Readonly<ZoneAnswerProps>) => (
   <div className="flex flex-col gap-1.5">
     <p className="text-sm font-medium text-muted-foreground">
-      {renderLabel({
+      {render.label({
         text: zone.title,
         fallback: labelText(zone.title) || zone.value,
       })}
@@ -78,7 +101,7 @@ const ZoneAnswer = ({ zone, renderLabel }: Readonly<ZoneAnswerProps>) => (
     ) : (
       <div className="flex flex-row flex-wrap gap-2">
         {zone.items.map((item) => (
-          <ItemBadge key={item.value} item={item} renderLabel={renderLabel} />
+          <ItemBadge key={item.value} item={item} render={render} />
         ))}
       </div>
     )}
@@ -87,23 +110,21 @@ const ZoneAnswer = ({ zone, renderLabel }: Readonly<ZoneAnswerProps>) => (
 
 interface ItemBadgeProps {
   item: AnswerItemDisplay;
-  renderLabel: RenderDragCategorizeLabel;
+  render: Renderers;
 }
 
-const ItemBadge = ({ item, renderLabel }: Readonly<ItemBadgeProps>) => (
+const ItemBadge = ({ item, render }: Readonly<ItemBadgeProps>) => (
   <Badge
     variant="outline"
     className="flex flex-row items-center gap-2 text-sm font-medium"
   >
-    {item.imageUrl && (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={item.imageUrl}
-        alt={labelText(item.text)}
-        className="h-6 w-6 object-contain"
-      />
-    )}
-    {renderLabel({ text: item.text, fallback: labelText(item.text) })}
+    {item.imageUrl &&
+      render.image({
+        src: item.imageUrl,
+        alt: labelText(item.text),
+        className: "h-6 w-6 object-contain",
+      })}
+    {render.label({ text: item.text, fallback: labelText(item.text) })}
   </Badge>
 );
 

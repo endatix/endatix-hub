@@ -174,6 +174,44 @@ describe("drag-categorize answer on Submission Details", () => {
     });
   });
 
+  it("shows a stored item imageUrl through a signed read, never unsigned", async () => {
+    // Arrange
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          Response.json({ resolved: { [STORED_SRC]: { url: SIGNED_SRC } } }),
+        ),
+      ),
+    );
+    const model = new Model({
+      elements: [
+        {
+          type: "dragcategorize",
+          name: "q",
+          choices: [{ value: "pic", text: "Picture", imageUrl: STORED_SRC }],
+          zones: [{ value: "zone_a", text: "Zone A" }],
+        },
+      ],
+    });
+    model.data = { q: { zone_a: ["pic"] } };
+    const sources: (string | null)[] = [];
+
+    // Act
+    const { container } = renderOnDetails(model.getQuestionByName("q"));
+    const firstImage = container.querySelector("img");
+    sources.push(firstImage?.getAttribute("src") ?? null);
+
+    // Assert
+    await waitFor(() =>
+      expect(container.querySelector("img")?.getAttribute("src")).toBe(
+        SIGNED_SRC,
+      ),
+    );
+    expect(sources).not.toContain(STORED_SRC);
+    expect(container.querySelector("img")?.getAttribute("alt")).toBe("Picture");
+  });
+
   it("names an image-only item by its alt text, never its id", () => {
     // Act
     const { container } = render(
