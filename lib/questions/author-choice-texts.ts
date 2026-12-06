@@ -1,5 +1,6 @@
 import { CARRY_FORWARD_ENABLED_PROPERTY } from "@/lib/survey-features/carry-forward/constants";
 import { isChoiceSourceSectionAvailable } from "@/lib/survey-features/infrastructure/choice-source-mutual-exclusion";
+import type { ISurvey, SurveyModel } from "survey-core";
 
 /**
  * Every choice text and string choice value written in a form definition:
@@ -31,6 +32,25 @@ const CARRIED_LISTS: ReadonlySet<string> = new Set(["choices", "rows"]);
 export function collectAuthorChoiceTexts(definition: unknown): Set<string> {
   const texts = new Set<string>();
   visit(definition, texts);
+  return texts;
+}
+
+const authorTextsBySurvey = new WeakMap<object, Set<string>>();
+
+/** True when the survey's definition holds `value` as a choice text the author wrote. */
+export function isAuthorText(survey: ISurvey | null, value: string): boolean {
+  return authorTextsOf(survey).has(value);
+}
+
+function authorTextsOf(survey: ISurvey | null): Set<string> {
+  if (!survey) {
+    return new Set();
+  }
+  let texts = authorTextsBySurvey.get(survey);
+  if (!texts) {
+    texts = collectAuthorChoiceTexts((survey as SurveyModel).toJSON());
+    authorTextsBySurvey.set(survey, texts);
+  }
   return texts;
 }
 
