@@ -7,9 +7,11 @@ import { reactCompilerInTests } from "./test/react-compiler-plugin";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-/** Client UI whose tests must see the React Compiler's memoization (#1418, #1573, #1602). */
-const COMPILED_IN_TESTS =
-  /\/(components\/table|features\/submissions\/browse-submissions\/ui|lib\/survey-features\/form-diagnostics\/ui)\/[^/]+\.tsx$|\/features\/(form-templates\/ui\/survey-preview-component|submissions\/ui\/shared\/submission-survey)\.tsx$/;
+/** Client UI whose tests must see the React Compiler's memoization (#1418, #1573). */
+const COMPILED_FOLDERS = /\/(components\/table|features\/submissions\/browse-submissions\/ui|lib\/survey-features\/form-diagnostics\/ui)\/[^/]+\.tsx$/;
+/** Surfaces whose stored-image tests run as the app builds them (#1602). Their folders hold modules the compiler skips. */
+const COMPILED_FILES = /\/features\/(form-templates\/ui\/survey-preview-component|submissions\/ui\/shared\/submission-survey)\.tsx$/;
+const COMPILED_IN_TESTS = new RegExp(`${COMPILED_FOLDERS.source}|${COMPILED_FILES.source}`);
 
 export default defineConfig({
   plugins: [
