@@ -23,7 +23,8 @@ interface FormDiagnosticsTabProps {
   data?: FormDiagnosticsPlugin | { model?: FormDiagnosticsPlugin };
 }
 
-function usePluginValue<T>(model: FormDiagnosticsPlugin, property: "audienceCheck" | "stats", read: (model: FormDiagnosticsPlugin) => T) {
+type PluginProperty = "audienceCheck" | "stats" | "isPublic" | "requiresReCaptcha" | "formId";
+function usePluginValue<T>(model: FormDiagnosticsPlugin, property: PluginProperty, read: (model: FormDiagnosticsPlugin) => T) {
   const key = useId();
   const subscribe = useCallback((notify: () => void) => {
     model.registerPropertyChangedHandlers([property], notify, key);
@@ -38,6 +39,8 @@ const useStats = (model: FormDiagnosticsPlugin) => usePluginValue(model, "stats"
 /** A new survey can come with a new DefinitionSource, so each analysis reads the session again. */
 const useConversionSession = (model: FormDiagnosticsPlugin) => usePluginValue(model, "stats", plugin => conversionSession(plugin.creator));
 const useAnalyzedSurvey = (model: FormDiagnosticsPlugin) => usePluginValue(model, "stats", plugin => plugin.creator.survey);
+const useIsPublic = (model: FormDiagnosticsPlugin) => usePluginValue(model, "isPublic", plugin => plugin.isPublic);
+const useRequiresReCaptcha = (model: FormDiagnosticsPlugin) => usePluginValue(model, "requiresReCaptcha", plugin => plugin.requiresReCaptcha);
 
 function ChoiceTool({ model, check, allowed, lead }: ModelProps & { check: ReturnType<typeof choiceListCheck>; allowed: boolean; lead: boolean }) {
   const [change, setChange] = useState<ReturnType<typeof sizeChange> | null>(null);
@@ -73,7 +76,7 @@ function imageInventoryStatus(review: NonNullable<ImageState["review"]>, enabled
 
 /** creator.JSON is a new object on every read, so the canvas is read once per analysis (stats). */
 function useChoiceCheck(model: FormDiagnosticsPlugin, stats: FormDiagnosticsStats, { done, snapshot }: ImageState) {
-  const isForm = Boolean(model.formId);
+  const isForm = usePluginValue(model, "formId", plugin => Boolean(plugin.formId));
   return useMemo(() => {
     const canvas = stats ? model.creator.JSON : undefined;
     return choiceListCheck((done ? undefined : snapshot?.source) ?? canvas ?? {}, isForm);
@@ -156,6 +159,8 @@ function findingPanels(model: FormDiagnosticsPlugin, overview: ReturnType<typeof
 function DiagnosticsOverview({ model }: ModelProps) {
   const overview = useDiagnosticsOverview(model);
   const {stats,bytes,check,actions,notice,lead,canCopy,status,audience,pages} = overview;
+  const isPublic = useIsPublic(model);
+  const requiresReCaptcha = useRequiresReCaptcha(model);
   const panels = findingPanels(model, overview);
   const optional = !check.recommended && check.count > 0 ? <ChoiceTool model={model} check={check} allowed={canCopy} lead={false} /> : undefined;
   const image: CheckInputs["image"] = ["Embedded images", status.label, status.status];
@@ -166,7 +171,7 @@ function DiagnosticsOverview({ model }: ModelProps) {
         {id !== lead && index === Number(Boolean(lead)) && <h3 className="mb-2 text-sm font-semibold">{lead ? "Also worth a look" : "Review findings and options"}</h3>}
         <div className={id === lead ? "" : compactRowClass(index - Number(Boolean(lead)), index === panels.length - 1)}>{node}</div>
       </div>)}
-      <AllChecks model={model} stats={stats} image={image} audience={audience} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} />
+      <AllChecks model={model} stats={stats} image={image} audience={audience} isPublic={isPublic} requiresReCaptcha={requiresReCaptcha} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} />
     </div>
   </div>;
 }

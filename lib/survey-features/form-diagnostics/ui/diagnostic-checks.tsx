@@ -11,14 +11,14 @@ const audienceLabels: Record<AudienceCheck, string> = {
 };
 export type CheckStatus = "OK" | "Needs review" | "Unavailable" | "Pending" | "Setting";
 type Check = [string, string, CheckStatus];
-export type CheckInputs = { model: FormDiagnosticsPlugin; stats: FormDiagnosticsStats; image: Check; audience: AudienceCheck; bytes: number; pages: number; choices: ReturnType<typeof choiceListCheck> };
+export type CheckInputs = { model: FormDiagnosticsPlugin; stats: FormDiagnosticsStats; image: Check; audience: AudienceCheck; isPublic: boolean | undefined; requiresReCaptcha: boolean; bytes: number; pages: number; choices: ReturnType<typeof choiceListCheck> };
 const audited = (flagged: boolean): CheckStatus => flagged ? "Needs review" : "OK";
 function audienceStatus(model: FormDiagnosticsPlugin, audience: AudienceCheck): CheckStatus {
   if (audience === "checking") return "Pending";
   if (audience !== "checked") return "Unavailable";
   return audited(model.audienceFindings.length > 0);
 }
-function checkRows({model, stats: s, image, audience, bytes, pages, choices}: CheckInputs): Check[] {
+function checkRows({model, stats: s, image, audience, isPublic, requiresReCaptcha, bytes, pages, choices}: CheckInputs): Check[] {
   return [
     ["Form definition size", formatBytes(bytes), audited(bytes > 1024 * 1024)],
     image,
@@ -27,8 +27,8 @@ function checkRows({model, stats: s, image, audience, bytes, pages, choices}: Ch
     ["Choice lists", `${s.dropdownCount} dropdowns · largest dropdown ${s.maxDropdownChoicesCount} choices · ${s.totalChoicesJsonSize.toLocaleString()} inline characters (largest ${s.maxChoicesJsonSize.toLocaleString()})`, audited(choices.recommended)],
     ["File uploads", `${s.fileUploadCount} questions · ${s.fileUploadWithoutBlobCount} store answers inline`, audited(s.fileUploadWithoutBlobCount > 0)],
     ["Personalization", audienceLabels[audience], audienceStatus(model, audience)],
-    ["Form access", formAccessLabel(model.isPublic), "Setting"],
-    ["reCAPTCHA", model.requiresReCaptcha ? "Enabled" : "Disabled", "Setting"],
+    ["Form access", formAccessLabel(isPublic), "Setting"],
+    ["reCAPTCHA", requiresReCaptcha ? "Enabled" : "Disabled", "Setting"],
   ];
 }
 const variants = { OK: "success", "Needs review": "warning", Unavailable: "secondary", Pending: "info", Setting: "outline" } as const;
