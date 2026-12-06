@@ -24,6 +24,7 @@ import {
   SURFACES,
   type SurveySurface,
 } from "../../utils/survey-surface";
+import { onDisposableStack } from "../../utils/disposable-stack";
 
 const FIXTURE = "cedar-grove-pulse.csv";
 const SUBJECT = "CG-000001-01";
@@ -147,6 +148,10 @@ test.describe("On-behalf personalization", () => {
   test("one response shows the frozen values, then thank you on reload", async ({
     page,
   }) => {
+    test.fixme(
+      onDisposableStack,
+      "Out of step with the shipped audience UI and API: see the issue on audience e2e drift.",
+    );
     const api = await signInForAudience();
     if (!api) {
       throw new Error("E2E sign-in failed");

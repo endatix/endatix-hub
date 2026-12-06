@@ -42,10 +42,26 @@ export async function notify({ github, context, core, outcome, apiSha }) {
     });
     issueUrl = created.data.html_url;
   } else if (action === "comment") {
-    await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: repeatComment(run) });
+    await github.rest.issues.createComment({
+      owner,
+      repo,
+      issue_number: issue.number,
+      body: repeatComment(run),
+    });
   } else if (action === "close") {
-    await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: recoveryComment(run) });
-    await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: "closed", state_reason: "completed" });
+    await github.rest.issues.createComment({
+      owner,
+      repo,
+      issue_number: issue.number,
+      body: recoveryComment(run),
+    });
+    await github.rest.issues.update({
+      owner,
+      repo,
+      issue_number: issue.number,
+      state: "closed",
+      state_reason: "completed",
+    });
   }
 
   core.info(`e2e ${outcome}: ${action}${issueUrl ? ` ${issueUrl}` : ""}`);

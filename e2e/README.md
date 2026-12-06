@@ -26,6 +26,8 @@ e2e/
 
 The user's password is generated per run and masked. The API runs on `http://localhost:5000`, so the specs need no dev certificate.
 
+The run sets `E2E_DISPOSABLE_STACK=1`. A spec that cannot pass on that stack yet calls `test.fixme(onDisposableStack, reason)` from `utils/disposable-stack.ts`, and the reason names the issue that tracks it. Local runs still run it.
+
 On a failure the run uploads the `playwright-report-*` artifact: the HTML report, traces, and the API and Hub logs. Every run writes a job summary.
 
 A failed nightly or manual run opens the issue **Nightly e2e run is failing**. A later failure comments on it, and the next green run closes it. Pull request runs only show their own check. The `force_failure` input fails a manual run after the tests, to try the issue flow. When the repository has an `E2E_SLACK_WEBHOOK_URL` secret, the run also posts to Slack on each failure and on the recovery.

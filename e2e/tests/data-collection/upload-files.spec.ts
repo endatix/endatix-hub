@@ -16,6 +16,7 @@ import {
   SURFACES,
   type SurfaceKind,
 } from "../../utils/survey-surface";
+import { onDisposableStack } from "../../utils/disposable-stack";
 
 const FIXTURE_PATH = path.join(
   process.cwd(),
@@ -42,6 +43,10 @@ const FILE_FORM = JSON.stringify({
 });
 
 test.describe("Upload files", () => {
+  test.fixme(
+    onDisposableStack,
+    "Needs content storage, which the e2e stack does not start yet: see the issue on storage in the e2e stack.",
+  );
   test.describe.configure({ mode: "serial" });
   test.setTimeout(120_000);
   let api: EndatixApi;

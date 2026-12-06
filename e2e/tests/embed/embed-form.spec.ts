@@ -4,6 +4,7 @@ import {
   EMBED_FILL_CONTAINER_HEIGHT_PX,
   openEmbedHost,
 } from "../../utils/open-embed-host";
+import { onDisposableStack } from "../../utils/disposable-stack";
 
 declare global {
   interface Window {
@@ -12,6 +13,10 @@ declare global {
 }
 
 test.describe("Embed Form Behavior (Real Environment)", () => {
+  test.fixme(
+    onDisposableStack,
+    "Needs a form from a developer database: see the issue on e2e specs bound to developer data.",
+  );
   const TEST_FORM_ID = process.env.E2E_EMBED_FORM_ID || "0";
 
   test.beforeEach(async ({ page, baseURL }) => {
@@ -98,6 +103,10 @@ test.describe("Embed Form Behavior (Real Environment)", () => {
 });
 
 test.describe("Embed Form Height Modes (Real Environment)", () => {
+  test.fixme(
+    onDisposableStack,
+    "Needs a form from a developer database: see the issue on e2e specs bound to developer data.",
+  );
   const TEST_FORM_ID = process.env.E2E_EMBED_FORM_ID || "0";
   const CONTAINER_HEIGHT_PX = EMBED_FILL_CONTAINER_HEIGHT_PX;
 

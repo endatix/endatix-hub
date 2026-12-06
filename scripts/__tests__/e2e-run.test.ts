@@ -42,7 +42,11 @@ describe("findFailureIssue", () => {
   it("finds only the workflow's own issue with the exact title", () => {
     const issues = [
       { number: 1, title: FAILURE_ISSUE_TITLE, user: { login: "someone" } },
-      { number: 2, title: `${FAILURE_ISSUE_TITLE} again`, user: { login: "github-actions[bot]" } },
+      {
+        number: 2,
+        title: `${FAILURE_ISSUE_TITLE} again`,
+        user: { login: "github-actions[bot]" },
+      },
       { ...BOT_ISSUE, number: 3, pull_request: {} },
       BOT_ISSUE,
     ];
@@ -77,7 +81,13 @@ describe("messages", () => {
 });
 
 const REPORT = {
-  stats: { expected: 10, unexpected: 1, flaky: 2, skipped: 3, duration: 90_000 },
+  stats: {
+    expected: 10,
+    unexpected: 1,
+    flaky: 2,
+    skipped: 3,
+    duration: 90_000,
+  },
   suites: [
     {
       title: "forms/json-tab-save.spec.ts",
@@ -86,8 +96,16 @@ const REPORT = {
         {
           title: "JSON tab",
           specs: [
-            { title: "saves", file: "forms/json-tab-save.spec.ts", tests: [{ status: "unexpected" }] },
-            { title: "loads", file: "forms/json-tab-save.spec.ts", tests: [{ status: "expected" }] },
+            {
+              title: "saves",
+              file: "forms/json-tab-save.spec.ts",
+              tests: [{ status: "unexpected" }],
+            },
+            {
+              title: "loads",
+              file: "forms/json-tab-save.spec.ts",
+              tests: [{ status: "expected" }],
+            },
           ],
         },
       ],
@@ -104,7 +122,10 @@ describe("summarizeReport", () => {
       skipped: 3,
       minutes: 1.5,
       failedTests: [
-        { title: "forms/json-tab-save.spec.ts › JSON tab › saves", file: "forms/json-tab-save.spec.ts" },
+        {
+          title: "forms/json-tab-save.spec.ts › JSON tab › saves",
+          file: "forms/json-tab-save.spec.ts",
+        },
       ],
     });
   });
@@ -117,18 +138,31 @@ describe("summarizeReport", () => {
 
 describe("renderSummary", () => {
   it("renders the counts table and the failed tests", () => {
-    const text = renderSummary(summarizeReport(REPORT), { ...RUN, outcome: "failure" });
+    const text = renderSummary(summarizeReport(REPORT), {
+      ...RUN,
+      outcome: "failure",
+    });
     expect(text).toContain("## E2E: failure");
     expect(text).toContain("| 10 | 1 | 2 | 3 | 1.5 |");
-    expect(text).toContain("- forms/json-tab-save.spec.ts › JSON tab › saves (`forms/json-tab-save.spec.ts`)");
+    expect(text).toContain(
+      "- forms/json-tab-save.spec.ts › JSON tab › saves (`forms/json-tab-save.spec.ts`)",
+    );
   });
 
   it("omits the failed list on a green run", () => {
-    const green = { ...REPORT, stats: { ...REPORT.stats, unexpected: 0 }, suites: [] };
-    expect(renderSummary(summarizeReport(green), { ...RUN, outcome: "success" })).not.toContain("### Failed");
+    const green = {
+      ...REPORT,
+      stats: { ...REPORT.stats, unexpected: 0 },
+      suites: [],
+    };
+    expect(
+      renderSummary(summarizeReport(green), { ...RUN, outcome: "success" }),
+    ).not.toContain("### Failed");
   });
 
   it("says the tests never ran when there is no report", () => {
-    expect(renderSummary(undefined, { ...RUN, outcome: "failure" })).toContain("The tests did not run");
+    expect(renderSummary(undefined, { ...RUN, outcome: "failure" })).toContain(
+      "The tests did not run",
+    );
   });
 });

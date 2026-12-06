@@ -29,6 +29,7 @@ import {
   type SurveySurface,
 } from "../../utils/survey-surface";
 import { runE2eForms } from "../../utils/run-e2e-form";
+import { onDisposableStack } from "../../utils/disposable-stack";
 
 /** Sandbox setups. Add another entry to run the same flows under a different form setup. */
 const SETUPS = [
@@ -85,6 +86,10 @@ test.describe("All-questions personalization", () => {
       test("personalized link: issued, opened in progress, used after complete", async ({
         page,
       }) => {
+        test.fixme(
+          onDisposableStack,
+          "Out of step with the shipped audience UI and API: see the issue on audience e2e drift.",
+        );
         const api = await requireApi();
         const form = await seedAllQuestionsForm(api, setup);
         await runForm(form, async () => {

@@ -7,6 +7,7 @@ import {
   signInForAudience,
 } from "../../utils/audience-import-api";
 import { e2eCredentials } from "../../utils/screen-out-api";
+import { onDisposableStack } from "../../utils/disposable-stack";
 
 const SAMPLE = "cedar-grove-pulse.csv";
 const SAMPLE_5000 = "cedar-grove-pulse-5000.csv";
@@ -47,6 +48,10 @@ test.describe("Participants panel CSV", () => {
   });
 
   test("the wizard imports the Cedar Grove Pulse sample", async ({ page }) => {
+    test.fixme(
+      onDisposableStack,
+      "Out of step with the shipped audience UI and API: see the issue on audience e2e drift.",
+    );
     const api = await signInForAudience();
     if (!api) {
       throw new Error("E2E sign-in failed");

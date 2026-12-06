@@ -81,6 +81,7 @@ jobs:
         env:
           PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/e2e-results.json
           PLAYWRIGHT_HTML_OPEN: never
+          E2E_DISPOSABLE_STACK: "1"
           BASE_URL: ${{ env.HUB_URL }}
           E2E_API_URL: ${{ env.API_URL }}/api
           E2E_EMBED_HOST_URL: ${{ env.API_URL }}

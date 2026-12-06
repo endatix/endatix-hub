@@ -106,15 +106,31 @@ export function summarizeReport(report) {
     for (const spec of suite.specs ?? []) {
       for (const test of spec.tests ?? []) {
         if (test.status === "unexpected") {
-          failed.push({ title: [...path, spec.title].join(" › "), file: spec.file });
+          failed.push({
+            title: [...path, spec.title].join(" › "),
+            file: spec.file,
+          });
         }
       }
     }
     for (const child of suite.suites ?? []) walk(child, path);
   };
   for (const suite of report.suites ?? []) walk(suite, []);
-  const { expected = 0, unexpected = 0, flaky = 0, skipped = 0, duration = 0 } = report.stats;
-  return { passed: expected, failed: unexpected, flaky, skipped, minutes: duration / 60000, failedTests: failed };
+  const {
+    expected = 0,
+    unexpected = 0,
+    flaky = 0,
+    skipped = 0,
+    duration = 0,
+  } = report.stats;
+  return {
+    passed: expected,
+    failed: unexpected,
+    flaky,
+    skipped,
+    minutes: duration / 60000,
+    failedTests: failed,
+  };
 }
 
 /**
@@ -125,7 +141,11 @@ export function summarizeReport(report) {
 export function renderSummary(summary, run) {
   const head = [`## E2E: ${run.outcome}`, "", runLine(run), ""];
   if (!summary) {
-    return [...head, "The tests did not run: a setup step failed. Its log says why.", ""].join("\n");
+    return [
+      ...head,
+      "The tests did not run: a setup step failed. Its log says why.",
+      "",
+    ].join("\n");
   }
   const lines = [
     ...head,
@@ -136,8 +156,13 @@ export function renderSummary(summary, run) {
   ];
   if (summary.failedTests.length > 0) {
     lines.push("### Failed", "");
-    for (const test of summary.failedTests) lines.push(`- ${test.title} (\`${test.file}\`)`);
-    lines.push("", "The `playwright-report-*` artifact holds the HTML report and traces.", "");
+    for (const test of summary.failedTests)
+      lines.push(`- ${test.title} (\`${test.file}\`)`);
+    lines.push(
+      "",
+      "The `playwright-report-*` artifact holds the HTML report and traces.",
+      "",
+    );
   }
   return lines.join("\n");
 }

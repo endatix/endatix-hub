@@ -5,8 +5,13 @@ import {
   takeDebugScreenshot,
   getFpskCookie,
 } from "../../utils/test-helpers";
+import { onDisposableStack } from "../../utils/disposable-stack";
 
 test.describe("Contact Form Submission", () => {
+  test.fixme(
+    onDisposableStack,
+    "Needs a form from a developer database: see the issue on e2e specs bound to developer data.",
+  );
   let contactFormPage: ContactFormPage;
 
   test.beforeEach(async ({ page }) => {
