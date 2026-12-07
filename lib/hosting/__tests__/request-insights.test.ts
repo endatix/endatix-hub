@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  PHASE_ANALYZE,
   PHASE_DEVELOPMENT_SERVER,
   PHASE_PRODUCTION_BUILD,
   PHASE_PRODUCTION_SERVER,
@@ -13,7 +14,7 @@ describe("resolveRequestInsights", () => {
     });
   });
 
-  it.each([PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER])(
+  it.each([PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER, PHASE_ANALYZE])(
     "leaves the Next.js default for %s",
     (phase) => {
       expect(resolveRequestInsights(phase)).toEqual({});

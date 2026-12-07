@@ -450,8 +450,8 @@ Single-context. `GLOSSARY.md` and `docs/adr/` at the root are created lazily by 
 - Lint: `pnpm lint`
 - Check (types): `pnpm typecheck` (`tsc` over app and test files with `tsconfig.vitest.json`; Vitest and `next build` never type-check tests)
 - Run: `pnpm dev` (http://localhost:3000)
-- Debug (slow request): `pnpm dev` turns on Next.js Request Insights (`lib/hosting/request-insights.ts`, `next dev` only). Open the Next.js Dev Tools badge → Request Insights for a request's timeline, server fetches and cache hits; agents read the same data with the Next MCP server's `get_request_insights` tool
-- Bundle size: `pnpm build:analyze` (`next build --analyze`) writes the production build plus the interactive report to `.next/diagnostics/analyze` (a static folder; serve it to browse). `pnpm next analyze` analyzes and serves on port 4000 without a build
+- Debug (slow request): `pnpm dev` turns on Next.js Request Insights (`lib/hosting/request-insights.ts`, `next dev` only). Open the Next.js Dev Tools badge → Request Insights for a request's timeline, server fetches and cache hits. Agents read the same data while `pnpm dev` runs with `pnpm next experimental-request-insights list --json` or the Next MCP server's `get_request_insights` tool
+- Bundle size: `pnpm build:analyze` (`next build --analyze`) also writes the bundle report to `.next/diagnostics/analyze` (a static folder; serve it to browse). It skips the linked-externals check, so it does not replace `pnpm build`. `pnpm next analyze` analyzes without a build and serves the report on port 4000
 - PR title scope: `h[0-9]+|deps|deps-dev` (the full title and branch rules are in [CONTRIBUTING.md](CONTRIBUTING.md))
 - Branch name: `<type>/h<issue>-<slug>`
 
