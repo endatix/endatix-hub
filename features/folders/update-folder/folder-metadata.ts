@@ -9,11 +9,10 @@ function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
 }
 
 /** The folder's metadata as the author edits it: pretty-printed, or as stored when it is not valid JSON. */
-export function formatMetadataForEditing(metadata: string | null | undefined): string {
-  const text = metadata ?? "";
-  if (!text.trim()) return text;
-  const parsed = parseJson(text);
-  return parsed.ok ? JSON.stringify(parsed.value, null, INDENT) : text;
+export function formatMetadataForEditing(metadata: string | null = ""): string {
+  if (!metadata?.trim()) return metadata ?? "";
+  const parsed = parseJson(metadata);
+  return parsed.ok ? JSON.stringify(parsed.value, null, INDENT) : metadata;
 }
 
 /**
