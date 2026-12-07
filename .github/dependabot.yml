@@ -36,6 +36,12 @@ updates:
         versions: [">=0.34.0"]
       - dependency-name: "@opentelemetry/*"
         versions: [">=3.0.0", ">=0.300.0 <1.0.0"]
+      # SurveyJS stays on 3.2.7: 3.2.8 and later skip a dynamic panel nested in a
+      # dynamic panel when its panels are created after load, in input-per-page mode
+      # (Hub question loops; hub#1625). Remove when the upstream fix ships and the
+      # hub#1385 regression test passes on it.
+      - dependency-name: "survey-*"
+        versions: [">=3.2.8"]
 
   - package-ecosystem: "github-actions"
     labels: ["dependencies"]

@@ -209,20 +209,20 @@ importers:
         specifier: ^2.0.8
         version: 2.0.8(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       survey-analytics:
-        specifier: ^3.3.0
-        version: 3.3.0(@types/plotly.js-dist-min@2.3.4)(@types/tabulator-tables@6.3.1)(survey-core@3.3.0)
+        specifier: 3.2.7
+        version: 3.2.7(@types/plotly.js-dist-min@2.3.4)(@types/tabulator-tables@6.3.1)(survey-core@3.2.7)
       survey-core:
-        specifier: ^3.3.0
-        version: 3.3.0
+        specifier: 3.2.7
+        version: 3.2.7
       survey-creator-core:
-        specifier: ^3.3.0
-        version: 3.3.0(ace-builds@1.45.2)(survey-core@3.3.0)
+        specifier: 3.2.7
+        version: 3.2.7(ace-builds@1.45.2)(survey-core@3.2.7)
       survey-creator-react:
-        specifier: ^3.3.0
-        version: 3.3.0(ace-builds@1.45.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.3.0)(survey-creator-core@3.3.0(ace-builds@1.45.2)(survey-core@3.3.0))(survey-react-ui@3.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.3.0))
+        specifier: 3.2.7
+        version: 3.2.7(ace-builds@1.45.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.2.7)(survey-creator-core@3.2.7(ace-builds@1.45.2)(survey-core@3.2.7))(survey-react-ui@3.2.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.2.7))
       survey-react-ui:
-        specifier: ^3.3.0
-        version: 3.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.3.0)
+        specifier: 3.2.7
+        version: 3.2.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.2.7)
       tailwind-merge:
         specifier: ^3.7.3
         version: 3.7.3
@@ -5669,50 +5669,50 @@ packages:
     resolution: {integrity: sha512-ot0WnXS9fgdkgIcePe6RHNk1WA8+muPa6cSjeR3V8K27q9BB1rTE3R1p7Hv0z1ZyAc8s6Vvv8DIyWf681MAt0w==}
     engines: {node: '>= 0.4'}
 
-  survey-analytics@3.3.0:
-    resolution: {integrity: sha512-LHQimSBshn2Dy75Lutcy0oll4OM2JR6GS9BLbbCauHgUp7K8JPGF9H0zmfmbfVyAHr6tWewNqb7auONQtdkQug==}
+  survey-analytics@3.2.7:
+    resolution: {integrity: sha512-fUB3HXeLoJ9H5oSnGCuUfumm1Dt1hEX3ArLju83xfHKNSBGsi1IYLp29RAEDhWW2lT5ORlKN9595L5awwPrg5Q==}
     peerDependencies:
       '@types/plotly.js-dist-min': ^2.3.0
       '@types/tabulator-tables': ^6.2.3
       mongodb: ^6.20.0
-      survey-core: 3.3.0
+      survey-core: 3.2.7
     peerDependenciesMeta:
       mongodb:
         optional: true
 
-  survey-core@3.3.0:
-    resolution: {integrity: sha512-eQdJxiuxI4Cs3kpSX/IBCjPtdd4rHzOEUjLetVL68PSMMjUjUpVK+VLCQ8PfI3D9ZlAKBPFymwqFunXbL0xVsA==}
+  survey-core@3.2.7:
+    resolution: {integrity: sha512-ruZmm+I50yUmMLxoG2QwuSC+39zSKPfj/SFgozgzB6cIehnw9gsBOeMEs6XonPuNcxM8ZTqZyCQWRDI7mDoexg==}
 
-  survey-creator-core@3.3.0:
-    resolution: {integrity: sha512-W69z6YRejDR1GAYTyXl62sWrBTlWaYs3RZYTW03X+xjSn2tIzrgFtpBbXMvAuVLh8QF8hNtu2wg+OxPLEv3AZg==}
+  survey-creator-core@3.2.7:
+    resolution: {integrity: sha512-TuCFqLhWXdPRf8lrwAZIx2kGEcl4a3nzEusBUY3pv4shLslvxxmkJgXDyyEbZrVMav9XcsWvJiey5PxS6wj9sQ==}
     engines: {node: '>=0.10.0'}
     peerDependencies:
       ace-builds: ^1.4.12
-      survey-core: 3.3.0
+      survey-core: 3.2.7
     peerDependenciesMeta:
       ace-builds:
         optional: true
 
-  survey-creator-react@3.3.0:
-    resolution: {integrity: sha512-1Lapf4MouRfASnG7oO/vu+hz91oRutC6glhOflm7p/XypCz5jAWoR22wDssKQsK4YkDypniLJiQcGy8MNyYXrQ==}
+  survey-creator-react@3.2.7:
+    resolution: {integrity: sha512-4rW3JOf91drjrENGE4t+3aLn9r9w+mT5yfpFzzzO1yZ6DmTMJ0dzed4iZ0nh1on4VW4O1WBTQTJptYDToo2wPQ==}
     engines: {node: '>=0.10.0'}
     peerDependencies:
       ace-builds: ^1.4.12
       react: ^16.5.0 || ^17.0.1 || ^18.1.0 || ^19.0.0
       react-dom: ^16.5.0 || ^17.0.1 || ^18.1.0 || ^19.0.0
-      survey-core: 3.3.0
-      survey-creator-core: 3.3.0
-      survey-react-ui: 3.3.0
+      survey-core: 3.2.7
+      survey-creator-core: 3.2.7
+      survey-react-ui: 3.2.7
     peerDependenciesMeta:
       ace-builds:
         optional: true
 
-  survey-react-ui@3.3.0:
-    resolution: {integrity: sha512-IdjsnUKf2QC/TQ9M7h/EoOzoZU/A8EUqIA7LqPDaNxf6JKNqm8dhmVTUKUTp5eQd2R20i12sclyTnauZ8RsX6w==}
+  survey-react-ui@3.2.7:
+    resolution: {integrity: sha512-zJYNRQduAV8LNvlKnH4mxUUnmWrhNK5sa6LuP6XbrdpD5clNI5Rldh/PrdCxJQOVV2iYOFtKXNOaw12yEg0c1w==}
     peerDependencies:
       react: ^16.5.0 || ^17.0.1 || ^18.1.0 || ^19.0.0
       react-dom: ^16.5.0 || ^17.0.1 || ^18.1.0 || ^19.0.0
-      survey-core: 3.3.0
+      survey-core: 3.2.7
 
   svg-arc-to-cubic-bezier@3.2.0:
     resolution: {integrity: sha512-djbJ/vZKZO+gPoSDThGNpKDO+o+bAeA4XQKovvkNCqnIS2t+S4qnLAGQhyyrulhCFRl1WWzAp0wUDV8PpTVU3g==}
@@ -11897,7 +11897,7 @@ snapshots:
 
   supports-preserve-symlinks-flag@1.0.0: {}
 
-  survey-analytics@3.3.0(@types/plotly.js-dist-min@2.3.4)(@types/tabulator-tables@6.3.1)(survey-core@3.3.0):
+  survey-analytics@3.2.7(@types/plotly.js-dist-min@2.3.4)(@types/tabulator-tables@6.3.1)(survey-core@3.2.7):
     dependencies:
       '@types/plotly.js-dist-min': 2.3.4
       '@types/tabulator-tables': 6.3.1
@@ -11906,32 +11906,32 @@ snapshots:
       chartjs-plugin-datalabels: 2.2.0(chart.js@4.5.1)
       muuri: 0.8.0
       plotly.js-dist-min: 2.35.3
-      survey-core: 3.3.0
+      survey-core: 3.2.7
       tabulator-tables: 6.3.1
 
-  survey-core@3.3.0: {}
+  survey-core@3.2.7: {}
 
-  survey-creator-core@3.3.0(ace-builds@1.45.2)(survey-core@3.3.0):
+  survey-creator-core@3.2.7(ace-builds@1.45.2)(survey-core@3.2.7):
     dependencies:
-      survey-core: 3.3.0
+      survey-core: 3.2.7
     optionalDependencies:
       ace-builds: 1.45.2
 
-  survey-creator-react@3.3.0(ace-builds@1.45.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.3.0)(survey-creator-core@3.3.0(ace-builds@1.45.2)(survey-core@3.3.0))(survey-react-ui@3.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.3.0)):
+  survey-creator-react@3.2.7(ace-builds@1.45.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.2.7)(survey-creator-core@3.2.7(ace-builds@1.45.2)(survey-core@3.2.7))(survey-react-ui@3.2.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.2.7)):
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      survey-core: 3.3.0
-      survey-creator-core: 3.3.0(ace-builds@1.45.2)(survey-core@3.3.0)
-      survey-react-ui: 3.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.3.0)
+      survey-core: 3.2.7
+      survey-creator-core: 3.2.7(ace-builds@1.45.2)(survey-core@3.2.7)
+      survey-react-ui: 3.2.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.2.7)
     optionalDependencies:
       ace-builds: 1.45.2
 
-  survey-react-ui@3.3.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.3.0):
+  survey-react-ui@3.2.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(survey-core@3.2.7):
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
-      survey-core: 3.3.0
+      survey-core: 3.2.7
 
   svg-arc-to-cubic-bezier@3.2.0: {}
 
