@@ -57,6 +57,20 @@ function encodeAs(transformer: Sharp, contentType: string, quality: number) {
   }
 }
 
+type ResizeOptions = { contentType: string; quality: number; width: number };
+
+/** Applies the EXIF orientation, then scales down to `width` (never up) and re-encodes. */
+function resizeToWidth(
+  imageBuffer: Buffer,
+  { contentType, quality, width }: ResizeOptions,
+): Promise<Buffer> {
+  const transformer = sharp(imageBuffer)
+    .timeout({ seconds: RESIZE_TIMEOUT_SECONDS })
+    .rotate()
+    .resize(width, undefined, { withoutEnlargement: true });
+  return encodeAs(transformer, contentType, quality).toBuffer();
+}
+
 /**
  * Optimizes an image by resizing and compressing it
  * @param imageBuffer - The buffer containing the image data
@@ -88,17 +102,11 @@ async function optimizeImageSize(
 
   const STEP_IMAGE_RESIZE_START = performance.now();
 
-  const transformer = sharp(imageBuffer)
-    .timeout({ seconds: RESIZE_TIMEOUT_SECONDS })
-    .rotate()
-    .resize(width ?? IMAGE_SERVICE_CONFIG.defaultResizeWidth, undefined, {
-      withoutEnlargement: true,
-    });
-  const optimizedImageBuffer = await encodeAs(
-    transformer,
+  const optimizedImageBuffer = await resizeToWidth(imageBuffer, {
     contentType,
     quality,
-  ).toBuffer();
+    width: width ?? IMAGE_SERVICE_CONFIG.defaultResizeWidth,
+  });
 
   const STEP_IMAGE_RESIZE_END = performance.now();
   console.log(
