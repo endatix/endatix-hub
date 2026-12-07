@@ -46,7 +46,6 @@ describe("PostHogFlagFactory", () => {
     process.env = { ...originalEnv };
     process.env.POSTHOG_PROJECT_TOKEN = "phc_from_project_token";
     process.env.POSTHOG_HOST = "https://eu.i.posthog.com";
-    delete process.env.POSTHOG_SECRET_KEY;
   });
 
   afterEach(() => {
@@ -90,34 +89,6 @@ describe("PostHogFlagFactory", () => {
         postHogOptions: expect.objectContaining({
           featureFlagsRequestTimeoutMs: 400,
           featureFlagsRequestMaxRetries: 0,
-        }),
-      }),
-    );
-  });
-
-  it("evaluates remotely when no secret key is set", () => {
-    // Act
-    new PostHogFlagFactory();
-
-    // Assert
-    const { postHogOptions } = createPostHogAdapter.mock.calls[0]?.[0];
-    expect(postHogOptions).toMatchObject({ enableLocalEvaluation: false });
-    expect(postHogOptions).not.toHaveProperty("secretKey");
-  });
-
-  it("evaluates locally with POSTHOG_SECRET_KEY", () => {
-    // Arrange
-    vi.stubEnv("POSTHOG_SECRET_KEY", " phs_from_secret_key ");
-
-    // Act
-    new PostHogFlagFactory();
-
-    // Assert
-    expect(createPostHogAdapter).toHaveBeenCalledWith(
-      expect.objectContaining({
-        postHogOptions: expect.objectContaining({
-          secretKey: "phs_from_secret_key",
-          enableLocalEvaluation: true,
         }),
       }),
     );

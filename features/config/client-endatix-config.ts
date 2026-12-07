@@ -36,8 +36,7 @@ type ForbiddenClientConfigKeys =
   | "surveyLicenseKey"
   | "sessionSecret"
   | "authSecret"
-  | "keycloakClientSecret"
-  | "posthogSecretKey";
+  | "keycloakClientSecret";
 
 /**
  * Compile-time guard. Type-only, so it emits no runtime code: the default type argument

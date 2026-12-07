@@ -18,7 +18,6 @@ describe("FlagDecisionGuard", () => {
     guard = new FlagDecisionGuard({
       timeoutMs: TIMEOUT_MS,
       cooldownMs: COOLDOWN_MS,
-      cooldownTimeoutMs: () => 0,
     });
   });
 
@@ -27,11 +26,8 @@ describe("FlagDecisionGuard", () => {
   });
 
   /** Starts a decision and lets the guard's timer run out. */
-  async function decideAfterTimeout(
-    decision: () => Promise<boolean>,
-    on = guard,
-  ) {
-    const result = on.decide("white-labeling", false, decision);
+  async function decideAfterTimeout(decision: () => Promise<boolean>) {
+    const result = guard.decide("white-labeling", false, decision);
     await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
     return result;
   }
@@ -80,55 +76,6 @@ describe("FlagDecisionGuard", () => {
     // Assert
     expect(value).toBe(false);
     expect(decision).not.toHaveBeenCalled();
-  });
-
-  // With local evaluation, posthog-node still knows the last values while PostHog is down.
-  describe("with a cooldown budget", () => {
-    let local: FlagDecisionGuard;
-
-    beforeEach(() => {
-      local = new FlagDecisionGuard({
-        timeoutMs: TIMEOUT_MS,
-        cooldownMs: COOLDOWN_MS,
-        cooldownTimeoutMs: () => 50,
-      });
-    });
-
-    it("still serves an answer the provider has at hand", async () => {
-      // Arrange
-      await decideAfterTimeout(never, local);
-
-      // Act
-      const value = await local.decide("ai-features", false, async () => true);
-
-      // Assert
-      expect(value).toBe(true);
-    });
-
-    it("waits only the budget for a provider that does not answer", async () => {
-      // Arrange
-      local.reportFailure("error", "HTTP 503");
-      const value = local.decide("ai-features", false, never);
-
-      // Act
-      await vi.advanceTimersByTimeAsync(50);
-
-      // Assert
-      await expect(value).resolves.toBe(false);
-    });
-
-    it("keeps the cooldown after an answer at hand", async () => {
-      // Arrange
-      local.reportFailure("error", "HTTP 503");
-      await local.decide("ai-features", false, async () => true);
-      const value = local.decide("white-labeling", false, never);
-
-      // Act
-      await vi.advanceTimersByTimeAsync(50);
-
-      // Assert
-      await expect(value).resolves.toBe(false);
-    });
   });
 
   it("asks the provider again once the cooldown has passed", async () => {
@@ -185,8 +132,9 @@ describe("FlagDecisionGuard", () => {
       "endatix-hub.feature-flags",
     );
   });
-  // posthog-node answers without the flag after a failed `/flags` request, and answers
-  // locally evaluated flags while PostHog is down: neither is a recovery.
+
+  // posthog-node answers without the flag after a failed `/flags` request: that is not a
+  // recovery.
   it("does not count an answer as a recovery", async () => {
     // Arrange
     await decideAfterTimeout(never);

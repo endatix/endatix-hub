@@ -35,8 +35,6 @@ declare namespace NodeJS {
     POSTHOG_PROJECT_ID?: string;
     /** Server-only. Read-only personal API key (`person:read`, `query:read`).https://posthog.com/docs/api/personal-api-keys. */
     POSTHOG_PERSONAL_API_KEY?: string;
-    /** Server-only. Project secret API key (`phs_…`): local feature-flag evaluation. */
-    POSTHOG_SECRET_KEY?: string;
     ENDATIX_IS_DEBUG_MODE?: string;
     ENDATIX_SUBMITTER_PRIMARY_FILTER_LABEL?: string;
     ENDATIX_SUBMITTER_GRID_PROFILE_FIELDS?: string;

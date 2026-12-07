@@ -1,5 +1,4 @@
 import { once } from "node:events";
-import { createServer as createHttpServer } from "node:http";
 import { createServer, type Socket } from "node:net";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -42,7 +41,6 @@ describe("PostHogFlagFactory when PostHog fails", () => {
     flagCalls.length = 0;
     vi.stubEnv("POSTHOG_PROJECT_TOKEN", "phc_dummy_not_a_real_key");
     vi.stubEnv("POSTHOG_HOST", "https://eu.i.posthog.com");
-    vi.stubEnv("POSTHOG_SECRET_KEY", "");
   });
 
   // The 2026-12-07 incident: PostHog accepted connections and never answered, and every
@@ -111,39 +109,22 @@ describe("PostHogFlagFactory when PostHog fails", () => {
       expect(elapsedMs).toBeLessThan(1000);
     });
 
-    // posthog-node waits for the first flag definitions before it evaluates, and that
-    // request has no working timeout: without the Hub's own deadline it never settles.
-    it("returns the default on a cold start with a secret key", async () => {
+    // A page awaits several flags in a row: after the first times out, the rest take
+    // their defaults without waiting for PostHog.
+    it("does not ask posthog-node during the cooldown", async () => {
       // Arrange
-      vi.stubEnv("POSTHOG_SECRET_KEY", "phs_dummy_not_a_real_key");
-
-      // Act
-      const { value, elapsedMs } = await decide({
-        key: "white-labeling",
-        defaultValue: false,
-      });
-
-      // Assert
-      expect(value).toBe(false);
-      expect(elapsedMs).toBeLessThan(1000);
-    });
-
-    // An evaluation left waiting on the first definitions load would send `/flags` once
-    // that load gives up, so during the cooldown posthog-node is not asked at all.
-    it("does not ask posthog-node during the cooldown before definitions load", async () => {
-      // Arrange
-      vi.stubEnv("POSTHOG_SECRET_KEY", "phs_dummy_not_a_real_key");
       const evaluations = countEvaluations();
       await decide({ key: "white-labeling", defaultValue: false });
 
       // Act
-      const { value } = await decide({
+      const { value, elapsedMs } = await decide({
         key: "ai-features",
         defaultValue: false,
       });
 
       // Assert
       expect(value).toBe(false);
+      expect(elapsedMs).toBeLessThan(50);
       expect(evaluations).toHaveBeenCalledTimes(1);
     });
 
@@ -242,30 +223,18 @@ describe("PostHogFlagFactory when PostHog fails", () => {
       );
     });
 
-    // Local evaluation keeps the last definitions while a poll fails.
-    it("does not report a failed definitions poll", async () => {
+    it("ends the outage on a successful /flags request", async () => {
+      // Arrange
+      const observed = observedFetch();
+      await observed("https://eu.i.posthog.com/flags/?v=2", {});
+      fetchStub.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+      await observed("https://eu.i.posthog.com/flags/?v=2", {});
+
       // Act
-      await observedFetch()(
-        "https://eu.i.posthog.com/flags/definitions?token=phc&send_cohorts",
-        {},
-      );
+      await observed("https://eu.i.posthog.com/flags/?v=2", {});
 
       // Assert
-      expect(warn).not.toHaveBeenCalled();
-    });
-
-    // posthog-node 5.45 clears its own abort timer before the request settles.
-    it("gives a definitions poll a deadline of its own", async () => {
-      // Act
-      await observedFetch()(
-        "https://eu.i.posthog.com/flags/definitions?token=phc&send_cohorts",
-        { signal: new AbortController().signal },
-      );
-
-      // Assert
-      const init = fetchStub.mock.calls[0]?.[1] as RequestInit;
-      expect(init.signal).toBeInstanceOf(AbortSignal);
-      expect(init.signal?.aborted).toBe(false);
+      expect(warn).toHaveBeenCalledTimes(2);
     });
 
     it("leaves other PostHog requests alone", async () => {
@@ -278,66 +247,6 @@ describe("PostHogFlagFactory when PostHog fails", () => {
         "https://eu.i.posthog.com/batch/",
         {},
       );
-    });
-  });
-
-  // With the secret key, a render makes no `/flags` request, and the last values stay
-  // while PostHog fails.
-  describe("with local evaluation", () => {
-    let flagRequests: number;
-
-    beforeEach(async () => {
-      vi.spyOn(TelemetryLogger, "warn").mockImplementation(() => {});
-      vi.stubEnv("POSTHOG_SECRET_KEY", "phs_dummy_not_a_real_key");
-      flagRequests = 0;
-      const host = await definitionsHost(() => {
-        flagRequests += 1;
-      });
-      vi.stubEnv("POSTHOG_HOST", host);
-    });
-
-    async function decide(key: string) {
-      const factory = new PostHogFlagFactory();
-      factory.createFlag({ key, defaultValue: false });
-      const adapter = flagCalls.at(-1)?.adapter as {
-        decide: (params: Record<string, unknown>) => Promise<boolean>;
-      };
-      const decideAgain = async (otherKey: string) => {
-        factory.createFlag({ key: otherKey, defaultValue: false });
-        const other = flagCalls.at(-1)?.adapter as typeof adapter;
-        return other.decide({
-          key: otherKey,
-          entities: { distinctId: "anonymous" },
-          defaultValue: false,
-        });
-      };
-      const value = await adapter.decide({
-        key,
-        entities: { distinctId: "anonymous" },
-        defaultValue: false,
-      });
-      return { value, decideAgain };
-    }
-
-    it("decides from the definitions without a /flags request", async () => {
-      // Act
-      const { value } = await decide("white-labeling");
-
-      // Assert
-      expect(value).toBe(true);
-      expect(flagRequests).toBe(0);
-    });
-
-    it("keeps serving known values after a /flags request failed", async () => {
-      // Arrange: a person-property flag needs /flags, which answers 503.
-      const { decideAgain } = await decide("needs-person-properties");
-
-      // Act
-      const value = await decideAgain("white-labeling");
-
-      // Assert
-      expect(flagRequests).toBe(1);
-      expect(value).toBe(true);
     });
   });
 });
@@ -359,49 +268,4 @@ async function hangingHost(): Promise<string> {
   if (!address || typeof address === "string")
     throw new Error("Expected a TCP listener");
   return `http://127.0.0.1:${address.port}`;
-}
-
-/**
- * A local PostHog that serves flag definitions (`white-labeling` on for everyone, and a
- * flag that needs person properties) and answers every `/flags` request with HTTP 503.
- */
-async function definitionsHost(onFlagRequest: () => void): Promise<string> {
-  const definitions = {
-    flags: [
-      flagDefinition(1, "white-labeling", []),
-      flagDefinition(2, "needs-person-properties", [
-        { key: "email", type: "person", value: "a@b.c", operator: "exact" },
-      ]),
-    ],
-    group_type_mapping: {},
-    cohorts: {},
-  };
-  const server = createHttpServer((req, res) => {
-    if (req.url?.startsWith("/flags/definitions")) {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(definitions));
-      return;
-    }
-    if (req.url?.startsWith("/flags/")) onFlagRequest();
-    res.writeHead(503).end();
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  onTestFinished(() => {
-    server.closeAllConnections();
-    server.close();
-  });
-  const address = server.address();
-  if (!address || typeof address === "string")
-    throw new Error("Expected a TCP listener");
-  return `http://127.0.0.1:${address.port}`;
-}
-
-function flagDefinition(id: number, key: string, properties: unknown[]) {
-  return {
-    id,
-    key,
-    active: true,
-    filters: { groups: [{ properties, rollout_percentage: 100 }] },
-  };
 }

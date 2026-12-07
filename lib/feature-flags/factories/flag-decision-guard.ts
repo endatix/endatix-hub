@@ -5,14 +5,8 @@ export type FlagFailureReason = "timeout" | "error";
 export interface FlagDecisionGuardOptions {
   /** How long a render waits for one flag before it takes the default. */
   readonly timeoutMs: number;
-  /** How long the cooldown after a failure lasts. */
+  /** How long flags take their default without asking the provider after a failure. */
   readonly cooldownMs: number;
-  /**
-   * How long a render waits for one flag during the cooldown, asked at each decision.
-   * 0 takes the default without asking the provider. Above 0 suits a provider that can
-   * still answer from memory.
-   */
-  readonly cooldownTimeoutMs: () => number;
 }
 
 const LOGGER = "endatix-hub.feature-flags";
@@ -21,8 +15,8 @@ const TIMED_OUT = Symbol("flag-decision.timed-out");
 /**
  * Keeps a slow or unreachable flag provider from holding up a render. A decision that
  * does not settle within `timeoutMs`, or that fails, gives the flag's `defaultValue`.
- * A failure starts a cooldown with the shorter `cooldownTimeoutMs`, so a page that awaits
- * several flags in a row does not wait out each one. One warning per outage: an outage
+ * A failure starts a cooldown in which flags take their default without asking the
+ * provider, so a page that awaits several flags in a row does not wait out each one. One warning per outage: an outage
  * ends when the provider reports a successful request.
  */
 export class FlagDecisionGuard {
@@ -36,8 +30,8 @@ export class FlagDecisionGuard {
     defaultValue: T,
     decision: () => Promise<T>,
   ): Promise<T> {
-    const timeoutMs = this.currentTimeoutMs();
-    if (timeoutMs === 0) return defaultValue;
+    if (Date.now() < this.cooldownUntil) return defaultValue;
+    const { timeoutMs } = this.options;
     try {
       const value = await withDeadline(decision(), timeoutMs);
       if (value !== TIMED_OUT) return value;
@@ -64,12 +58,6 @@ export class FlagDecisionGuard {
   /** A provider request succeeded: the next failure is a new outage. */
   reportRecovery(): void {
     this.inOutage = false;
-  }
-
-  private currentTimeoutMs(): number {
-    return Date.now() < this.cooldownUntil
-      ? this.options.cooldownTimeoutMs()
-      : this.options.timeoutMs;
   }
 }
 

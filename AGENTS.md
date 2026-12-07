@@ -84,10 +84,9 @@ prefix, not `"use client"`, is what decides.
   Do not call `getFactory()` at module load. First `getFactory()` freezes PostHog vs env
   for the process (config is 12-factor; restart to switch). PostHog:
   `FLAG_PROVIDER=posthog` **and** `POSTHOG_PROJECT_TOKEN`; else `FLAG_*` / `defaultValue`.
-  Adapter is `createPostHogAdapter` (callable / `.payload`), not `isFeatureEnabled`; every
-  decision goes through `FlagDecisionGuard`, so PostHog never holds a render (README).
-  `POSTHOG_SECRET_KEY` (server-only) turns on local evaluation; not on SWA.
-  Never `NEXT_PUBLIC_POSTHOG_*`. Product flags live here, not `features/analytics/posthog`. Admin → Environment shows the resolved provider.
+  Adapter is `createPostHogAdapter` (callable / `.payload`), not `isFeatureEnabled`.
+  Do not set `POSTHOG_SECRET_KEY` on SWA. Never `NEXT_PUBLIC_POSTHOG_*`. Product flags live
+  here, not `features/analytics/posthog`. Admin → Environment shows the resolved provider.
   `flags` / `flags/next` types: Hub `types/flags-sdk.d.ts`. The npm package only lists
   types in `typesVersions`, which `moduleResolution: bundler` skips ([vercel/flags](https://github.com/vercel/flags)
   `packages/flags/package.json`). Remove the shim when `exports` includes a `types` condition.

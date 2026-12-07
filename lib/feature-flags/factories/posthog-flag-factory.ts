@@ -19,12 +19,8 @@ const PAYLOAD_MISS = Symbol("posthog.payload.miss");
 export const FLAG_DECISION_TIMEOUT_MS = 500;
 /** posthog-node's own `/flags` timeout, under the decision timeout so it can be logged. */
 export const FLAG_REQUEST_TIMEOUT_MS = 400;
-/** After a failure, flags wait only {@link LOCAL_ANSWER_TIMEOUT_MS} (or not at all) this long. */
+/** After a failure, flags take their default without asking PostHog this long. */
 export const FLAG_OUTAGE_COOLDOWN_MS = 30_000;
-/** During the cooldown, time for an answer from the definitions in memory. */
-export const LOCAL_ANSWER_TIMEOUT_MS = 50;
-/** posthog-node 5.45 never aborts its definitions request, so a hung one would block it. */
-export const DEFINITIONS_REQUEST_TIMEOUT_MS = 10_000;
 
 type PostHogAdapter = ReturnType<typeof createPostHogAdapter>;
 interface Decider<T, P> {
@@ -34,38 +30,23 @@ interface Decider<T, P> {
 /**
  * Hub env + host default. Package `postHogAdapter` latches env on first decide.
  *
- * With `POSTHOG_SECRET_KEY`, posthog-node evaluates flags locally from definitions it
- * polls every 30 s and keeps serving the last ones while PostHog is down. Every decision
- * goes through a {@link FlagDecisionGuard}, so PostHog being slow or down never holds a
+ * Every decision goes through a {@link FlagDecisionGuard}, so PostHog being slow or down never holds a
  * render longer than {@link FLAG_DECISION_TIMEOUT_MS}.
  */
 export class PostHogFlagFactory implements FlagFactory {
   private readonly adapter: PostHogAdapter;
-  /** A definitions poll has succeeded, so posthog-node can answer from memory. */
-  private definitionsLoaded = false;
   private readonly guard = new FlagDecisionGuard({
     timeoutMs: FLAG_DECISION_TIMEOUT_MS,
     cooldownMs: FLAG_OUTAGE_COOLDOWN_MS,
-    // Without definitions in memory there is nothing to answer from while PostHog is
-    // down, and an evaluation left waiting on the first load would send `/flags` later.
-    cooldownTimeoutMs: () =>
-      this.definitionsLoaded ? LOCAL_ANSWER_TIMEOUT_MS : 0,
   });
 
   constructor() {
     const { posthogProjectToken, posthogHost } = readPublicEndatixEnv();
-    // Server-only: never part of the public env projection.
-    const secretKey = process.env.POSTHOG_SECRET_KEY?.trim();
     // Runtime + published .d.cts take `postHogKey`. ESM .d.ts in 1.0.1 still names
     // the field `posthogProjectToken`, so assert to the resolved parameter type.
     this.adapter = createPostHogAdapter({
       postHogKey: posthogProjectToken,
-      postHogOptions: postHogOptions(posthogHost, secretKey, {
-        guard: this.guard,
-        onDefinitionsLoaded: () => {
-          this.definitionsLoaded = true;
-        },
-      }),
+      postHogOptions: postHogOptions(posthogHost, this.guard),
     } as unknown as Parameters<typeof createPostHogAdapter>[0]);
   }
 
@@ -131,68 +112,33 @@ export class PostHogFlagFactory implements FlagFactory {
   }
 }
 
-interface FlagRequestObserver {
-  readonly guard: FlagDecisionGuard;
-  readonly onDefinitionsLoaded: () => void;
-}
-
-function postHogOptions(
-  host: string,
-  secretKey: string | undefined,
-  observer: FlagRequestObserver,
-) {
+function postHogOptions(host: string, guard: FlagDecisionGuard) {
   return {
     host: resolvePostHogNodeHost(host),
     disableGeoip: true,
     featureFlagsRequestTimeoutMs: FLAG_REQUEST_TIMEOUT_MS,
     featureFlagsRequestMaxRetries: 0,
-    enableLocalEvaluation: Boolean(secretKey),
-    ...(secretKey ? { secretKey } : {}),
-    fetch: observeFlagRequests(observer),
+    fetch: observeFlagRequests(guard),
   };
 }
 
 /**
  * posthog-node answers without the flag when a `/flags` request fails, so the request
- * itself is where the failure shows. A failed definitions poll starts no cooldown: flags
- * evaluated locally keep the last definitions. Any successful flag request ends an outage.
+ * itself is where the failure shows. A successful `/flags` request ends an outage.
  */
-function observeFlagRequests(observer: FlagRequestObserver) {
+function observeFlagRequests(guard: FlagDecisionGuard) {
   return async (url: string, options: RequestInit): Promise<Response> => {
-    const remote = isRemoteEvaluation(url);
-    if (!remote && !isDefinitionsPoll(url)) return fetch(url, options);
+    if (!isRemoteEvaluation(url)) return fetch(url, options);
     try {
-      const response = await fetch(url, remote ? options : bounded(options));
-      reportStatus(observer, remote, response.status);
+      const response = await fetch(url, options);
+      if (response.ok) guard.reportRecovery();
+      else guard.reportFailure("error", `HTTP ${response.status}`);
       return response;
     } catch (error) {
-      if (remote)
-        observer.guard.reportFailure(failureReason(error), errorMessage(error));
+      guard.reportFailure(failureReason(error), errorMessage(error));
       throw error;
     }
   };
-}
-
-/** 2xx and 304 (definitions not modified) are successes. */
-function reportStatus(
-  { guard, onDefinitionsLoaded }: FlagRequestObserver,
-  remote: boolean,
-  status: number,
-): void {
-  if (status < 400) {
-    guard.reportRecovery();
-    if (!remote) onDefinitionsLoaded();
-  } else if (remote) {
-    guard.reportFailure("error", `HTTP ${status}`);
-  }
-}
-
-function bounded(options: RequestInit): RequestInit {
-  const timeout = AbortSignal.timeout(DEFINITIONS_REQUEST_TIMEOUT_MS);
-  const signal = options.signal
-    ? AbortSignal.any([options.signal, timeout])
-    : timeout;
-  return { ...options, signal };
 }
 
 function failureReason(error: unknown): FlagFailureReason {
@@ -205,9 +151,4 @@ function failureReason(error: unknown): FlagFailureReason {
 /** `${host}/flags/?v=…` */
 function isRemoteEvaluation(url: string): boolean {
   return new URL(url).pathname.endsWith("/flags/");
-}
-
-/** `${host}/flags/definitions?token=…` */
-function isDefinitionsPoll(url: string): boolean {
-  return new URL(url).pathname.endsWith("/flags/definitions");
 }

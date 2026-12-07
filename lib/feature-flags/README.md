@@ -79,23 +79,9 @@ const ai = await aiFeatures(); // { enabled: boolean, assistant: {...} }
 FLAG_PROVIDER=posthog
 POSTHOG_PROJECT_TOKEN=your_posthog_key
 POSTHOG_HOST=https://us.i.posthog.com
-# Optional, server-only. Turns on local evaluation (see below).
-POSTHOG_SECRET_KEY=
 ```
 
-`POSTHOG_HOST` must be an absolute origin — server flag evaluation cannot use Hub's browser-only `/ingest` rewrite.
-
-### Local evaluation (`POSTHOG_SECRET_KEY`)
-
-`POSTHOG_SECRET_KEY` is a PostHog project secret API key (`phs_…`). It is server-only: never put it in the public config projection.
-
-|                                                                                                 | Without the secret key                                     | With the secret key                                                                                   |
-| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| How a flag is decided                                                                           | A `/flags` request to PostHog for each flag on each render | In memory, from flag definitions posthog-node fetches at start and then polls (every 30 s by default) |
-| PostHog down                                                                                    | The flag's `defaultValue`                                  | The last definitions it fetched, so the last known values                                             |
-| Flags PostHog cannot decide in memory (a condition on person properties, experience continuity) | `/flags`                                                   | `/flags`                                                                                              |
-
-Set it where the Hub runs as a long-lived server, such as the container image. Leave it unset on hosts that start a new process for many requests (Azure Static Web Apps): each start would fetch the definitions again.
+`POSTHOG_HOST` must be an absolute origin — server flag evaluation cannot use Hub's browser-only `/ingest` rewrite. Do not set `POSTHOG_SECRET_KEY` on Azure Static Web Apps (keeps remote `/flags` eval).
 
 ### When PostHog is slow or down
 
@@ -103,9 +89,8 @@ Set it where the Hub runs as a long-lived server, such as the container image. L
 
 - Each flag decision has a 500 ms deadline. A decision that misses it, or fails, gives the flag's `defaultValue`; posthog-node's request is left to finish or time out on its own.
 - `/flags` requests time out after 400 ms and are not retried. A `/flags` request that fails (an HTTP error status, a timeout, a network error) counts as a failure too: posthog-node itself would answer without the flag.
-- A failure starts a 30 s cooldown. Flags take their `defaultValue` straight away during it, unless posthog-node holds flag definitions (the secret key is set and a definitions poll has succeeded). Then a flag waits at most 50 ms, enough for an answer from the definitions in memory, so the last known values are still served.
-- One warning per outage goes to `TelemetryLogger` (logger `endatix-hub.feature-flags`). The outage ends at the next successful flag request (`/flags` or a definitions poll).
-- On a cold start with the secret key, flags take their defaults until the first definitions arrive. A definitions request has its own 10 s deadline (posthog-node does not time it out), after which posthog-node asks again.
+- A failure starts a 30 s cooldown. Flags take their `defaultValue` straight away during it, without asking PostHog.
+- One warning per outage goes to `TelemetryLogger` (logger `endatix-hub.feature-flags`). The outage ends at the next successful `/flags` request.
 
 ## 🚀 Usage (Server-Side Only)
 
