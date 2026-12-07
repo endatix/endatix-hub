@@ -2,6 +2,7 @@ import { PanelModel, QuestionPanelDynamicModel } from "survey-core";
 import { Text, View, StyleSheet } from "@react-pdf/renderer";
 import PdfAnswerViewer, { VIEWER_STYLES } from "../pdf-answer-viewer";
 import { pdfPlainText } from "@/lib/utils/pdf-plain-text";
+import { StartGridTogether } from "./pdf-matrix-table";
 
 interface PanelDynamicAnswerProps {
   question: QuestionPanelDynamicModel;
@@ -25,9 +26,12 @@ const styles = StyleSheet.create({
   },
 });
 
-const QuestionLabel = ({ question }: PanelDynamicAnswerProps) => (
+// The title and the first panel's opening lines start on the same page.
+const TITLE_PRESENCE_AHEAD = 72;
+
+const PanelDynamicTitle = ({ question }: PanelDynamicAnswerProps) => (
   <Text style={VIEWER_STYLES.questionLabel}>
-    {pdfPlainText(question.title)}:
+    {pdfPlainText(question.processedTitle ?? question.title)}:
   </Text>
 );
 
@@ -36,7 +40,7 @@ const PdfPanelDynamicAnswer = ({ question }: PanelDynamicAnswerProps) => {
   if (!panels || panels.length === 0) {
     return (
       <View style={VIEWER_STYLES.answerContainer}>
-        <QuestionLabel question={question} />
+        <PanelDynamicTitle question={question} />
         <Text style={styles.noPanelsText}>There are no panels filled</Text>
       </View>
     );
@@ -44,7 +48,8 @@ const PdfPanelDynamicAnswer = ({ question }: PanelDynamicAnswerProps) => {
 
   return (
     <View>
-      <QuestionLabel question={question} />
+      <StartGridTogether presence={TITLE_PRESENCE_AHEAD} />
+      <PanelDynamicTitle question={question} />
       {panels.map((panel, index) => (
         <Panel
           key={panel.id}
