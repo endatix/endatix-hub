@@ -29,7 +29,6 @@ import {
   type SurveySurface,
 } from "../../utils/survey-surface";
 import { runE2eForms } from "../../utils/run-e2e-form";
-import { onDisposableStack } from "../../utils/disposable-stack";
 
 /** Sandbox setups. Add another entry to run the same flows under a different form setup. */
 const SETUPS = [
@@ -71,10 +70,6 @@ type SubmissionState = {
 };
 
 test.describe("All-questions personalization", () => {
-  test.fixme(
-    onDisposableStack,
-    "Out of step with the shipped audience UI and API: endatix/endatix-hub#1615.",
-  );
   test.describe.configure({ mode: "serial" });
   test.setTimeout(180_000);
 
@@ -87,7 +82,7 @@ test.describe("All-questions personalization", () => {
     test.describe(setup.label, () => {
       for (const surface of SURFACES) {
         test.describe(surface, () => {
-      test("personalized link: issued, opened in progress, used after complete", async ({
+      test("personalized link: issued, viewed on open, used after complete", async ({
         page,
       }) => {
         const api = await requireApi();
@@ -130,7 +125,7 @@ test.describe("All-questions personalization", () => {
           );
           await expectSubmissionState(api, form.formId, opened.submissionId, {
             isComplete: false,
-            collectionStatus: "in_progress",
+            collectionStatus: "viewed",
             personalization: JOHN_VARS,
           });
           await expectHexTokenAccepts(api, form.formId, opened.submissionId);
@@ -207,9 +202,10 @@ test.describe("All-questions personalization", () => {
             shareToken,
           );
           await expectMinorPersonalization(survey);
-          // Opening with a share token does not move collection status by itself.
+          // The open moves the on-behalf submission from not_started to viewed.
           await expectSubmissionState(api, form.formId, created.submissionId, {
             isComplete: false,
+            collectionStatus: "viewed",
             personalization: GRACE_VARS,
           });
 
@@ -231,7 +227,7 @@ test.describe("All-questions personalization", () => {
           );
           await expectSubmissionState(api, form.formId, created.submissionId, {
             isComplete: false,
-            collectionStatus: "in_progress",
+            collectionStatus: "viewed",
             personalization: GRACE_VARS,
           });
 
