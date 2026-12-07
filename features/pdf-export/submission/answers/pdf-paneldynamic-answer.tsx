@@ -25,14 +25,18 @@ const styles = StyleSheet.create({
   },
 });
 
+const QuestionLabel = ({ question }: PanelDynamicAnswerProps) => (
+  <Text style={VIEWER_STYLES.questionLabel}>
+    {pdfPlainText(question.title)}:
+  </Text>
+);
+
 const PdfPanelDynamicAnswer = ({ question }: PanelDynamicAnswerProps) => {
   const panels: PanelModel[] = question.panels;
   if (!panels || panels.length === 0) {
     return (
       <View style={VIEWER_STYLES.answerContainer}>
-        <Text style={VIEWER_STYLES.questionLabel}>
-          {pdfPlainText(question.title)}:
-        </Text>
+        <QuestionLabel question={question} />
         <Text style={styles.noPanelsText}>There are no panels filled</Text>
       </View>
     );
@@ -40,6 +44,7 @@ const PdfPanelDynamicAnswer = ({ question }: PanelDynamicAnswerProps) => {
 
   return (
     <View>
+      <QuestionLabel question={question} />
       {panels.map((panel, index) => (
         <Panel
           key={panel.id}
