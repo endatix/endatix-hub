@@ -45,21 +45,19 @@ function fakeMonaco() {
     onDidContentSizeChange: () => ({ dispose: vi.fn() }),
     dispose: vi.fn(),
   };
-  const created: Record<string, unknown>[] = [];
   const monaco = {
     MarkerSeverity: { Error: 8, Warning: 4 },
     editor: {
-      create: (_: unknown, options: { value: string }) => {
-        created.push(options);
+      create: vi.fn((_: unknown, options: { value: string }) => {
         value = options.value;
         return instance;
-      },
+      }),
       setTheme: vi.fn(),
       setModelMarkers: vi.fn(),
       EditorOption: { lineHeight: 1 },
     },
   };
-  return { monaco, instance, created };
+  return { monaco, instance };
 }
 
 describe("JsonEditor", () => {
@@ -178,12 +176,13 @@ describe("JsonEditor", () => {
 
   it("shows line numbers and wraps long lines", async () => {
     vi.useRealTimers();
-    const { monaco, created } = fakeMonaco();
+    const { monaco } = fakeMonaco();
     loadMonaco.mockResolvedValueOnce(monaco as never);
     render(<JsonEditor value='{"a":1}' onChange={vi.fn()} />);
-    await waitFor(() => expect(created).toHaveLength(1));
-    expect(created[0]).not.toHaveProperty("lineNumbers", "off");
-    expect(created[0]).toHaveProperty("wordWrap", "on");
+    await waitFor(() => expect(monaco.editor.create).toHaveBeenCalledOnce());
+    const options = monaco.editor.create.mock.calls[0][1];
+    expect(options).not.toHaveProperty("lineNumbers", "off");
+    expect(options).toHaveProperty("wordWrap", "on");
   });
 
   it("reports the author's edits but not a value the parent sets", async () => {
