@@ -86,6 +86,32 @@ describe("anyAnsweredByPrefix with a variable prefix", () => {
     // Assert
     expect(resultsOf(survey)).toEqual(allTrue);
   });
+
+  it("fires a setvalue trigger when a matching question is answered", () => {
+    // Arrange
+    const survey = new Model({
+      elements: [
+        { type: "text", name: "prefix" },
+        { type: "text", name: "qA_1" },
+        { type: "text", name: "flag" },
+      ],
+      triggers: [
+        {
+          type: "setvalue",
+          expression: PREFIX_EXPRESSION,
+          setToName: "flag",
+          setValue: "on",
+        },
+      ],
+    });
+    survey.setValue("prefix", "qA_");
+
+    // Act
+    survey.setValue("qA_1", "yes");
+
+    // Assert
+    expect(survey.getValue("flag")).toBe("on");
+  });
 });
 
 describe("alwaysRerunFunction", () => {
@@ -132,14 +158,15 @@ describe("alwaysRerunFunction", () => {
     expect(runs[COUNTED_SKIPPED] - before[COUNTED_SKIPPED]).toBe(0);
   });
 
-  it("fails loudly when survey-core no longer has the skip check it patches", () => {
+  it("leaves survey-core untouched when it no longer has the skip check it patches", () => {
     // Arrange
     const prototype = {};
 
     // Act
-    const install = () => alwaysRerunFunction(COUNTED_RERUN, prototype);
+    const marked = alwaysRerunFunction(COUNTED_RERUN, prototype);
 
     // Assert
-    expect(install).toThrow(TypeError);
+    expect(marked).toBe(false);
+    expect(prototype).toEqual({});
   });
 });
