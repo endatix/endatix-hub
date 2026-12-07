@@ -7,6 +7,7 @@ import {
   ANY_ANSWERED_BY_PREFIX_FUNCTION_NAME,
   ANY_ANSWERED_FUNCTION_NAME,
 } from "../types";
+import { alwaysRerunFunction } from "./always-rerun";
 
 let areGlobalsRegistered = false;
 
@@ -30,6 +31,7 @@ export function registerAnyAnsweredGlobals() {
     false,
     false,
   );
+  alwaysRerunFunction(ANY_ANSWERED_BY_PREFIX_FUNCTION_NAME);
 
   areGlobalsRegistered = true;
 }
