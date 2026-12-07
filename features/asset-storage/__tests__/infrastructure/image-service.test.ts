@@ -199,29 +199,39 @@ describe("Image Service", () => {
       expect(meta.orientation).toBeUndefined();
     });
 
-    it("compresses harder at a lower quality", async () => {
-      const imageModule = await loadWithResize(true);
-      const source = await sharp({
-        create: {
-          width: 800,
-          height: 600,
-          channels: 3,
-          background: { r: 0, g: 0, b: 0 },
-          noise: { type: "gaussian", mean: 128, sigma: 40 },
-        },
-      })
-        .jpeg({ quality: 100 })
-        .toBuffer();
+    // sharp keeps the input format on its own, so only the quality setting shows
+    // that each format's encoder was applied.
+    it.each(["jpeg", "png", "webp", "avif"] as const)(
+      "applies the requested quality to a %s",
+      async (format) => {
+        const imageModule = await loadWithResize(true);
+        const source = await sharp({
+          create: {
+            width: 400,
+            height: 300,
+            channels: 3,
+            background: { r: 0, g: 0, b: 0 },
+            noise: { type: "gaussian", mean: 128, sigma: 40 },
+          },
+        })
+          .toFormat(format, { quality: 100 })
+          .toBuffer();
+        const contentType = `image/${format}`;
 
-      const high = await imageModule.optimizeImageSize(
-        source,
-        "image/jpeg",
-        90,
-      );
-      const low = await imageModule.optimizeImageSize(source, "image/jpeg", 30);
+        const high = await imageModule.optimizeImageSize(
+          source,
+          contentType,
+          90,
+        );
+        const low = await imageModule.optimizeImageSize(
+          source,
+          contentType,
+          30,
+        );
 
-      expect(low.length).toBeLessThan(high.length);
-    });
+        expect(low.length).toBeLessThan(high.length);
+      },
+    );
 
     it("resizes a GIF without changing its format", async () => {
       const imageModule = await loadWithResize(true);
