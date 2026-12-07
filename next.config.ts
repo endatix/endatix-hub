@@ -6,6 +6,7 @@ import {
 } from "./lib/hosting/hub-build.mjs";
 import { getHubDeploymentId } from "./lib/hosting/hub-version";
 import { resolveDevIndicators } from "./lib/hosting/dev-indicators";
+import { resolveRequestInsights } from "./lib/hosting/request-insights";
 import { getRewriteRuleFor } from "./lib/hosting/next-config-helper";
 import { Rewrite } from "next/dist/lib/load-custom-routes";
 import { withEndatix } from "@/features/config";
@@ -158,4 +159,13 @@ const nextConfig: NextConfig = {
   skipTrailingSlashRedirect: true,
 };
 
-export default withEndatix(nextConfig);
+// Next.js calls this with the phase; only `next dev` gets Request Insights.
+export default function hubNextConfig(phase: string): NextConfig {
+  return withEndatix({
+    ...nextConfig,
+    experimental: {
+      ...nextConfig.experimental,
+      ...resolveRequestInsights(phase),
+    },
+  });
+}

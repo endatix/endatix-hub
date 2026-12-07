@@ -450,6 +450,8 @@ Single-context. `GLOSSARY.md` and `docs/adr/` at the root are created lazily by 
 - Lint: `pnpm lint`
 - Check (types): `pnpm typecheck` (`tsc` over app and test files with `tsconfig.vitest.json`; Vitest and `next build` never type-check tests)
 - Run: `pnpm dev` (http://localhost:3000)
+- Debug (slow request): `pnpm dev` turns on Next.js Request Insights (`lib/hosting/request-insights.ts`, `next dev` only). Open the Next.js Dev Tools badge → Request Insights for a request's timeline, server fetches and cache hits; agents read the same data with the Next MCP server's `get_request_insights` tool
+- Bundle size: `pnpm build:analyze` (`next build --analyze`) writes the production build plus the interactive report to `.next/diagnostics/analyze` (a static folder; serve it to browse). `pnpm next analyze` analyzes and serves on port 4000 without a build
 - PR title scope: `h[0-9]+|deps|deps-dev` (the full title and branch rules are in [CONTRIBUTING.md](CONTRIBUTING.md))
 - Branch name: `<type>/h<issue>-<slug>`
 
@@ -474,3 +476,11 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
