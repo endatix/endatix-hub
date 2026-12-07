@@ -9,6 +9,9 @@ const KNOWN_KINDS = new Set([...INITIAL_KINDS, "async"]);
 
 export const MAX_GROWTH_BYTES = 20_000;
 export const MAX_GROWTH_RATIO = 0.05;
+// Node's zlib picks CPU-specific code paths, so the same chunk gzips a few bytes apart on
+// different machines (up to 19 bytes per route between macOS arm64 and the Linux runner).
+export const GZIP_NOISE_BYTES = 1_000;
 const METRICS = ["initial", "total"];
 
 /**
@@ -70,7 +73,7 @@ export function measureRoutes(routes, sizeOf) {
 
 /**
  * One row per route and metric. A route fails when it grows by more than 20 kB or 5%, when it
- * shrank (the budget only goes down, in the PR that earns it), or when the budget and the build
+ * shrank by more than gzip noise (the budget only goes down, in the PR that earns it), or when the budget and the build
  * disagree on which routes exist.
  */
 export function compareToBudget(budget, measured) {
@@ -107,7 +110,8 @@ function compareRow(route, metric, budget, head) {
 
 function statusOfDelta(delta) {
   if (delta > 0) return "grew";
-  return delta < 0 ? "shrank" : "same";
+  if (delta < -GZIP_NOISE_BYTES) return "shrank";
+  return delta < 0 ? "noise" : "same";
 }
 
 /** The budget file: routes sorted, one per line, so a raise or a cut is a one-line diff. */
@@ -124,6 +128,7 @@ export function formatBudget(measured) {
 const STATUS_LABELS = {
   same: "✅ on budget",
   grew: "✅ within limit",
+  noise: "✅ on budget (gzip noise)",
   over: "❌ over budget",
   shrank: "❌ smaller: lower the budget",
   new: "❌ not in the budget",
@@ -158,7 +163,7 @@ export function renderSummary({ rows, passed }) {
     ? `✅ ${rows.length} of ${rows.length} checks passed.`
     : `❌ ${failed} of ${rows.length} checks failed.`;
   const changed = rows
-    .filter((row) => row.status !== "same")
+    .filter((row) => row.status !== "same" && row.status !== "noise")
     .sort((a, b) => Number(b.failed) - Number(a.failed));
   const routes = new Set(rows.map((row) => row.route)).size;
   return [
@@ -168,7 +173,7 @@ export function renderSummary({ rows, passed }) {
     "",
     "Gzipped bytes of client JavaScript per route, from `next analyze export`, against `bundle-budget.json`. " +
       "**initial** loads with the route; **total** adds its dynamic imports. A route fails when it grows by more " +
-      `than ${number.format(MAX_GROWTH_BYTES)} bytes or ${MAX_GROWTH_RATIO * 100}%, or when it got smaller and the budget did not come down.`,
+      `than ${number.format(MAX_GROWTH_BYTES)} bytes or ${MAX_GROWTH_RATIO * 100}%, or when it got smaller by more than ${number.format(GZIP_NOISE_BYTES)} bytes and the budget did not come down.`,
     ...(changed.length > 0 ? ["", "### Changed", "", table(changed)] : []),
     "",
     `<details><summary>All ${routes} routes</summary>`,

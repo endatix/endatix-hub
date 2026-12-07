@@ -161,10 +161,17 @@ describe("compareToBudget", () => {
     );
   });
 
-  it("fails a route that shrank until the budget comes down to it", () => {
-    expect(statusOf({ initial: 999_999, total: 1_000_000 })).toEqual({
+  it("fails a route that shrank by more than 1,000 bytes until the budget comes down to it", () => {
+    expect(statusOf({ initial: 998_999, total: 1_000_000 })).toEqual({
       passed: false,
       status: "shrank",
+    });
+  });
+
+  it("passes a route 1,000 bytes or less under budget, since gzip output varies by CPU", () => {
+    expect(statusOf({ initial: 999_000, total: 1_000_000 })).toEqual({
+      passed: true,
+      status: "noise",
     });
   });
 
@@ -245,11 +252,11 @@ describe("renderSummary", () => {
     );
   });
 
-  it("says every route is on budget when nothing changed", () => {
+  it("says every route is on budget when nothing changed beyond gzip noise", () => {
     // Arrange
     const result = compareToBudget(
-      { "/a": { initial: 1, total: 1 } },
-      { "/a": { initial: 1, total: 1 } },
+      { "/a": { initial: 5_000, total: 5_000 } },
+      { "/a": { initial: 5_000, total: 4_990 } },
     );
 
     // Act
