@@ -2,13 +2,16 @@ import { renderHook } from "@testing-library/react";
 import {
   MonacoJsonEditorModel,
   SurveyCreatorModel,
-  TextareaJsonEditorModel,
   type TabJsonEditorMonacoPlugin,
   type TabJsonEditorTextareaPlugin,
 } from "survey-creator-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 import { bindHubJsonTab, stubMonaco } from "@/test/stubs/monaco";
+import {
+  HubMonacoJsonEditorModel,
+  HubTextareaJsonEditorModel,
+} from "../hub-json-editor-models";
 import { Result } from "@/lib/result";
 import { getJsonModel, useJsonEditor } from "../use-json-editor.hook";
 import { conversionSession } from "../../form-diagnostics/conversion-session";
@@ -32,8 +35,8 @@ function openEditor() {
   const unregister = result.current.registerJsonEditor(creator);
   creator.activeTab = "json";
   const { model } = creator.getPlugin<TabJsonEditorMonacoPlugin>("json");
-  if (!(model instanceof MonacoJsonEditorModel))
-    throw new Error("Expected the Monaco JSON tab");
+  if (!(model instanceof HubMonacoJsonEditorModel))
+    throw new Error("Expected the Hub's Monaco JSON tab");
   model.init(document.createElement("div"));
   const editor = monaco.lastEditor();
   const dispose = () => {
@@ -259,8 +262,8 @@ it("reports an edit in the textarea the JSON tab falls back to without Monaco", 
   creator.activeTab = "json";
   await vi.waitFor(() => expect(creator.activeTab).toBe("json"));
   const { model } = creator.getPlugin<TabJsonEditorTextareaPlugin>("json");
-  if (!(model instanceof TextareaJsonEditorModel))
-    throw new Error("Expected the textarea JSON tab");
+  if (!(model instanceof HubTextareaJsonEditorModel))
+    throw new Error("Expected the Hub's textarea JSON tab");
   await Promise.resolve();
   expect(publish).not.toHaveBeenCalledWith(
     expect.objectContaining({ isJsonModified: true }),
@@ -277,6 +280,22 @@ it("reports an edit in the textarea the JSON tab falls back to without Monaco", 
   const prepared = result.current.prepareSave(creator);
   if (Result.isError(prepared)) throw new Error(prepared.message);
   expect(prepared.value.payload).toMatchObject({ title: "Typed" });
+  unregister();
+  creator.dispose();
+});
+
+it("reports a JSON tab whose edits it cannot see", () => {
+  // Arrange: Creator's stock tab, built without the Hub's binding.
+  const creator = new SurveyCreatorModel();
+  const onEditsNotTracked = vi.fn();
+  const { result } = renderHook(() => useJsonEditor({ onEditsNotTracked }));
+  const unregister = result.current.registerJsonEditor(creator);
+
+  // Act
+  creator.activeTab = "json";
+
+  // Assert
+  expect(onEditsNotTracked).toHaveBeenCalledTimes(1);
   unregister();
   creator.dispose();
 });

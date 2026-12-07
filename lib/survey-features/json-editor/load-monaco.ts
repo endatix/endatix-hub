@@ -1,15 +1,11 @@
 "use client";
 
 import type * as MonacoApi from "monaco-editor/editor";
+import { monacoThemeName } from "./monaco-theme";
 
 export type Monaco = typeof MonacoApi;
 
 type MonacoWindow = Window & { monaco?: Monaco };
-
-export const MONACO_THEME = {
-  light: "endatix-light",
-  dark: "endatix-dark",
-} as const;
 
 let loading: Promise<Monaco> | null = null;
 
@@ -22,7 +18,8 @@ async function importMonaco(): Promise<Monaco> {
 /**
  * Loads Monaco once, from the Hub's own chunks, and sets `window.monaco`,
  * which Survey Creator reads when it builds the JSON Editor tab. A failed
- * load is not cached, so the next call tries again.
+ * load is not cached, so a later call tries again; a Designer whose JSON tab
+ * already fell back to the textarea keeps it.
  */
 export function loadMonaco(): Promise<Monaco> {
   if (typeof window === "undefined") {
@@ -56,11 +53,6 @@ export function warmMonaco(): () => void {
   }
   const handle = globalThis.setTimeout(preloadMonaco, 1);
   return () => globalThis.clearTimeout(handle);
-}
-
-/** Every editor on a page shares one Monaco theme, so it follows the Hub theme alone. */
-export function monacoThemeName(palette: string | undefined) {
-  return palette === "dark" ? MONACO_THEME.dark : MONACO_THEME.light;
 }
 
 export function applyMonacoTheme(palette: string | undefined) {

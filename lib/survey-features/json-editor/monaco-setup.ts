@@ -2,7 +2,7 @@
 import * as monaco from "monaco-editor/editor";
 import "monaco-editor/features/register.all";
 import "monaco-editor/languages/features/json/register";
-import { MONACO_THEME } from "./load-monaco";
+import { MONACO_THEME } from "./monaco-theme";
 
 // Turbopack bundles `new Worker(new URL(...))`, so the workers come from the Hub's build.
 (self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = {

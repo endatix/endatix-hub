@@ -13,11 +13,52 @@ vi.mock("next-themes", () => ({
 const loadMonaco = vi.hoisted(() => vi.fn(() => new Promise<never>(() => {})));
 vi.mock("@/lib/survey-features/json-editor/load-monaco", () => ({
   loadMonaco,
-  monacoThemeName: (theme: string) => `endatix-${theme}`,
 }));
 vi.mock("@/features/telemetry", () => ({
   TelemetryLogger: { error: vi.fn() },
 }));
+
+/** The slice of Monaco the folder editor uses, with an editor whose text the test can type. */
+function fakeMonaco() {
+  let value = "";
+  const changed = new Set<() => void>();
+  const textModel = {
+    getLineCount: () => value.split("\n").length,
+    getLineMaxColumn: () => 4,
+  };
+  const instance = {
+    getValue: () => value,
+    setValue: (next: string) => {
+      value = next;
+      changed.forEach((fn) => fn());
+    },
+    onDidChangeModelContent: (fn: () => void) => {
+      changed.add(fn);
+      return { dispose: () => changed.delete(fn) };
+    },
+    getSelection: () => null,
+    setSelection: vi.fn(),
+    updateOptions: vi.fn(),
+    getModel: () => textModel,
+    getOption: () => 18,
+    getContentHeight: () => 100,
+    onDidContentSizeChange: () => ({ dispose: vi.fn() }),
+    dispose: vi.fn(),
+  };
+  const monaco = {
+    MarkerSeverity: { Error: 8, Warning: 4 },
+    editor: {
+      create: (_: unknown, options: { value: string }) => {
+        value = options.value;
+        return instance;
+      },
+      setTheme: vi.fn(),
+      setModelMarkers: vi.fn(),
+      EditorOption: { lineHeight: 1 },
+    },
+  };
+  return { monaco, instance };
+}
 
 describe("JsonEditor", () => {
   beforeEach(() => {
@@ -130,6 +171,45 @@ describe("JsonEditor", () => {
     expect(TelemetryLogger.error).toHaveBeenCalledWith(
       "Failed to load the JSON editor",
       expect.any(Error),
+    );
+  });
+
+  it("reports the author's edits but not a value the parent sets", async () => {
+    vi.useRealTimers();
+    const { monaco, instance } = fakeMonaco();
+    loadMonaco.mockResolvedValueOnce(monaco as never);
+    const onChange = vi.fn();
+    const { rerender } = render(<JsonEditor value='{"a":1}' onChange={onChange} />);
+    await waitFor(() => expect(instance.getValue()).toBe('{"a":1}'));
+
+    instance.setValue('{"a":2}');
+    expect(onChange).toHaveBeenLastCalledWith('{"a":2}');
+
+    onChange.mockClear();
+    rerender(<JsonEditor value='{"b":1}' onChange={onChange} />);
+    await waitFor(() => expect(instance.getValue()).toBe('{"b":1}'));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("marks errors and follows readOnly once Monaco has loaded", async () => {
+    vi.useRealTimers();
+    const { monaco, instance } = fakeMonaco();
+    loadMonaco.mockResolvedValueOnce(monaco as never);
+    const errors = [{ row: 0, column: 2, text: "Bad", type: "error" }];
+    const { rerender } = render(
+      <JsonEditor value="[1]" onChange={vi.fn()} errors={errors} />,
+    );
+
+    await waitFor(() =>
+      expect(monaco.editor.setModelMarkers).toHaveBeenLastCalledWith(
+        expect.anything(),
+        "endatix-json-editor",
+        [expect.objectContaining({ startLineNumber: 1, startColumn: 3, message: "Bad", severity: 8 })],
+      ),
+    );
+    rerender(<JsonEditor value="[1]" onChange={vi.fn()} errors={errors} readOnly />);
+    await waitFor(() =>
+      expect(instance.updateOptions).toHaveBeenLastCalledWith({ readOnly: true }),
     );
   });
 

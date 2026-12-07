@@ -87,6 +87,13 @@ function logMonacoLoadFailure(error: unknown) {
   TelemetryLogger.error("Failed to load the JSON editor; the JSON tab uses plain text", error);
 }
 
+function logJsonEditsNotTracked() {
+  TelemetryLogger.error(
+    "JSON tab edits are not tracked",
+    new Error("The JSON tab was built without the Hub's JSON editor"),
+  );
+}
+
 function FormTemplateEditorContent({
   templateJson,
   templateId,
@@ -123,6 +130,7 @@ function FormTemplateEditorContent({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [originalName, setOriginalName] = useState(templateName);
   const { registerJsonEditor, prepareSave } = useJsonEditor({
+    onEditsNotTracked: logJsonEditsNotTracked,
     onJsonStateChange: (state) => {
       setHasJsonErrors(state.hasErrors);
       setIsOnJsonTab(state.isOnJsonTab);
@@ -133,7 +141,7 @@ function FormTemplateEditorContent({
     },
     downloadName: originalName,
   });
-  const { bindMonacoTab, isJsonTabLoading } = useMonacoJsonTab(creator, {
+  const { bindMonacoTab, isJsonTabLoading, cancelJsonTabLoading } = useMonacoJsonTab(creator, {
     onLoadFailed: logMonacoLoadFailure,
   });
   const [isSaving, setIsSaving] = useState(false);
@@ -455,7 +463,7 @@ function FormTemplateEditorContent({
       </div>
 
       <div id="surveyCreatorContainer" className="relative">
-        <JsonTabLoading visible={isJsonTabLoading} />
+        <JsonTabLoading visible={isJsonTabLoading} onCancel={cancelJsonTabLoading} />
         {isCreatorLoading ? (
           <div className="flex h-[calc(100vh-80px)] items-center justify-center">
             <div className="flex flex-col items-center gap-4">

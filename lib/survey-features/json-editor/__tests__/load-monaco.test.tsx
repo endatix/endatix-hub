@@ -69,7 +69,7 @@ describe("warmMonaco", () => {
 
 describe("monacoThemeName", () => {
   it("follows the Hub's light and dark palettes", async () => {
-    const { monacoThemeName } = await freshLoader();
+    const { monacoThemeName } = await import("../monaco-theme");
     expect(monacoThemeName("dark")).toBe("endatix-dark");
     expect(monacoThemeName("light")).toBe("endatix-light");
     expect(monacoThemeName(undefined)).toBe("endatix-light");

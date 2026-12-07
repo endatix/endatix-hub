@@ -173,6 +173,13 @@ function logMonacoLoadFailure(error: unknown) {
   TelemetryLogger.error("Failed to load the JSON editor; the JSON tab uses plain text", error);
 }
 
+function logJsonEditsNotTracked() {
+  TelemetryLogger.error(
+    "JSON tab edits are not tracked",
+    new Error("The JSON tab was built without the Hub's JSON editor"),
+  );
+}
+
 function FormEditor({
   formJson,
   formId,
@@ -222,8 +229,9 @@ function FormEditor({
   const { registerJsonEditor, prepareSave } = useJsonEditor({
     onJsonStateChange,
     downloadName: formName,
+    onEditsNotTracked: logJsonEditsNotTracked,
   });
-  const { bindMonacoTab, isJsonTabLoading } = useMonacoJsonTab(creator, {
+  const { bindMonacoTab, isJsonTabLoading, cancelJsonTabLoading } = useMonacoJsonTab(creator, {
     onLoadFailed: logMonacoLoadFailure,
   });
   const { isReady: isExtensionsReady, onCreatorCreated } = useSurveyExtensions({
@@ -691,7 +699,7 @@ function FormEditor({
 
   return (
     <div id="creator" className="relative">
-      <JsonTabLoading visible={isJsonTabLoading} />
+      <JsonTabLoading visible={isJsonTabLoading} onCancel={cancelJsonTabLoading} />
       <ConvertInlineChoicesDialog {...convertInlineChoicesUi.dialog} />
       <ThemeSaveDialog request={themeSaveRequest} />
       <ThemeDeleteDialog

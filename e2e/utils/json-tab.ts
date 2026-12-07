@@ -46,12 +46,17 @@ type MonacoWindow = Window & {
   monaco?: { editor: { getEditors: () => MonacoEditorHandle[] } };
 };
 
-/** The JSON editor's text, read from Monaco: the DOM holds only the visible lines. */
+const NO_MONACO_EDITOR = "<no Monaco editor>";
+
+/**
+ * The JSON editor's text, read from Monaco (`window.monaco`, set by the Hub's loader):
+ * the DOM holds only the visible lines. The pages these helpers drive mount one editor.
+ */
 export async function jsonEditorText(page: Page): Promise<string> {
-  return page.evaluate(() => {
+  return page.evaluate((missing) => {
     const editors = (window as MonacoWindow).monaco?.editor.getEditors() ?? [];
-    return editors[0]?.getValue() ?? "";
-  });
+    return editors[0]?.getValue() ?? missing;
+  }, NO_MONACO_EDITOR);
 }
 
 /** Waits until the open JSON editor's text contains `text`. */

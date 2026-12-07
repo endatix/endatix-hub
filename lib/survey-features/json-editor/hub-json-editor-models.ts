@@ -6,7 +6,7 @@ import {
   type JsonEditorBaseModel,
   type SurveyCreatorModel,
 } from "survey-creator-core";
-import { monacoThemeName } from "./load-monaco";
+import { monacoThemeName } from "./monaco-theme";
 
 export type JsonEditListener = () => void;
 

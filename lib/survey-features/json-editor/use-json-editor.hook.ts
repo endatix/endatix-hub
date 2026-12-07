@@ -69,6 +69,11 @@ export interface UseJsonEditorOptions {
   onJsonStateChange?: (state: JsonEditorState) => void;
   /** The form's name, for the obfuscated download's file name. */
   downloadName?: string;
+  /**
+   * The JSON tab was built without the Hub's JSON editor (bindMonacoJsonTab), so its
+   * edits never mark the form modified and Save from the tab does nothing.
+   */
+  onEditsNotTracked?: () => void;
 }
 
 interface JsonBuffer {
@@ -83,21 +88,21 @@ function editorText(buffer: JsonBuffer) {
 
 // Activation and file import both set the editor's text. Only activation
 // clears Creator's pending flag after the text is set.
-function listenForJsonEdits(buffer: JsonBuffer, onModified: () => void) {
+function listenForJsonEdits(
+  buffer: JsonBuffer,
+  onEdit: (listener: () => void) => () => void,
+  onModified: () => void,
+) {
   const { model } = buffer;
-  const onEdit = onJsonModelEdit(model);
-  if (!onEdit) return () => {};
   let listening = true;
   const checkEdit = () => {
-    if (!listening || !model.isJSONChanged || buffer.modified) return;
-    if (model.text === buffer.savedText) return;
+    if (!listening || !model.isJSONChanged || buffer.modified || model.text === buffer.savedText) return;
     buffer.modified = true;
     onModified();
   };
-  const stop = onEdit(() => {
-    if (model.isProcessingImmediately) queueMicrotask(checkEdit);
-    else checkEdit();
-  });
+  const stop = onEdit(() =>
+    model.isProcessingImmediately ? queueMicrotask(checkEdit) : checkEdit(),
+  );
   return () => {
     listening = false;
     stop();
@@ -152,7 +157,7 @@ function usePrepareSave(activeBuffer: React.RefObject<JsonBuffer | null>, captur
  * @returns { registerJsonEditor } - Call with creator; returns cleanup.
  */
 export function useJsonEditor(options: UseJsonEditorOptions) {
-  const { onJsonStateChange, downloadName = "" } = options;
+  const { onJsonStateChange, downloadName = "", onEditsNotTracked } = options;
   const { activeBuffer, prepareSave } = useJsonSaveBuffer();
   const downloadNameRef = useRef(downloadName);
   useEffect(() => {
@@ -190,9 +195,11 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         // Compare with the saved text captured before the editor starts editing instead.
         const buffer = { model, savedText: creator.text, modified: false };
         activeBuffer.current = buffer;
-        const stopEdits = listenForJsonEdits(buffer, () =>
-          notify({ hasErrors: jsonTabBlocks(model) }),
-        );
+        const onEdit = onJsonModelEdit(model);
+        if (!onEdit) onEditsNotTracked?.();
+        const stopEdits = onEdit
+          ? listenForJsonEdits(buffer, onEdit, () => notify({ hasErrors: jsonTabBlocks(model) }))
+          : () => {};
 
         const onPropertyChanged = (
           _sender: Base,
@@ -248,7 +255,7 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         activeBuffer.current = null;
       };
     },
-    [activeBuffer, onJsonStateChange],
+    [activeBuffer, onJsonStateChange, onEditsNotTracked],
   );
 
   return { registerJsonEditor, prepareSave };

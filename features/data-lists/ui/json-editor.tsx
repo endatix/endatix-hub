@@ -5,11 +5,12 @@ import type { CSSProperties } from "react";
 import { useTheme } from "next-themes";
 import type * as MonacoApi from "monaco-editor/editor";
 import { TelemetryLogger } from "@/features/telemetry";
+import { useLatestRef } from "@/lib/utils/hooks/use-latest-ref";
 import {
   type Monaco,
   loadMonaco,
-  monacoThemeName,
 } from "@/lib/survey-features/json-editor/load-monaco";
+import { monacoThemeName } from "@/lib/survey-features/json-editor/monaco-theme";
 import { JsonErrorAnnotation } from "../types";
 
 const DEFAULT_STYLE: CSSProperties = {
@@ -42,7 +43,7 @@ interface Loaded {
   editor: StandaloneEditor;
 }
 
-/** Fits the editor to its content, between minLines and maxLines, as Ace did. */
+/** Fits the editor to its content, between minLines and maxLines. */
 function fitToContent(
   { monaco, editor }: Loaded,
   container: HTMLDivElement,
@@ -60,62 +61,64 @@ function fitToContent(
   return editor.onDidContentSizeChange(fit);
 }
 
-function useLatest<T>(value: T) {
-  const ref = useRef(value);
-  useEffect(() => {
-    ref.current = value;
-  }, [value]);
-  return ref;
+const EDITOR_OPTIONS = {
+  language: "json",
+  automaticLayout: true,
+  // Hovers and suggestions escape the short, clipped editor box.
+  fixedOverflowWidgets: true,
+  minimap: { enabled: false },
+  scrollBeyondLastLine: false,
+  lineNumbers: "off",
+  tabSize: 2,
+  fontSize: 12,
+  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+} as const;
+
+interface EditorRefs {
+  container: React.RefObject<HTMLDivElement | null>;
+  initial: React.RefObject<{ value: string; readOnly: boolean; theme: string }>;
+  onChange: React.RefObject<(value: string) => void>;
+  /** True while the component itself sets the text, which is not the author's edit. */
+  isSilent: React.RefObject<boolean>;
+}
+
+function createEditor(monaco: Monaco, container: HTMLDivElement, refs: EditorRefs) {
+  const { value, readOnly, theme } = refs.initial.current;
+  const editor = monaco.editor.create(container, { ...EDITOR_OPTIONS, value, readOnly, theme });
+  editor.onDidChangeModelContent(() => {
+    if (!refs.isSilent.current) refs.onChange.current(editor.getValue());
+  });
+  return editor;
+}
+
+/** Loads Monaco and creates the editor; returns the cleanup. */
+function startEditor(refs: EditorRefs, onLoaded: (loaded: Loaded) => void, onFailed: () => void) {
+  let editor: StandaloneEditor | undefined;
+  let cancelled = false;
+  loadMonaco()
+    .then((monaco) => {
+      if (cancelled || !refs.container.current) return;
+      editor = createEditor(monaco, refs.container.current, refs);
+      onLoaded({ monaco, editor });
+    })
+    .catch((error: unknown) => {
+      TelemetryLogger.error("Failed to load the JSON editor", error);
+      if (!cancelled) onFailed();
+    });
+  return () => {
+    cancelled = true;
+    editor?.dispose();
+  };
 }
 
 /** Creates the Monaco editor once, with the props it has when Monaco is ready. */
-function useMonacoEditor(
-  containerRef: React.RefObject<HTMLDivElement | null>,
-  initial: React.RefObject<{ value: string; readOnly: boolean; theme: string }>,
-  onChange: React.RefObject<(value: string) => void>,
-  isSilent: React.RefObject<boolean>,
-) {
+function useMonacoEditor({ container, initial, onChange, isSilent }: EditorRefs) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let editor: StandaloneEditor | null = null;
-    let cancelled = false;
-    loadMonaco()
-      .then((monaco) => {
-        const container = containerRef.current;
-        if (cancelled || !container) return;
-        const { value, readOnly, theme } = initial.current;
-        editor = monaco.editor.create(container, {
-          value,
-          language: "json",
-          theme,
-          readOnly,
-          automaticLayout: true,
-          minimap: { enabled: false },
-          scrollBeyondLastLine: false,
-          lineNumbers: "off",
-          tabSize: 2,
-          fontSize: 12,
-          fontFamily:
-            "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-        });
-        const created = editor;
-        created.onDidChangeModelContent(() => {
-          if (!isSilent.current) onChange.current(created.getValue());
-        });
-        setLoaded({ monaco, editor: created });
-      })
-      .catch((error: unknown) => {
-        TelemetryLogger.error("Failed to load the JSON editor", error);
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-      editor?.dispose();
-    };
-  }, [containerRef, initial, onChange, isSilent]);
-
+  useEffect(
+    () => startEditor({ container, initial, onChange, isSilent }, setLoaded, () => setFailed(true)),
+    [container, initial, onChange, isSilent],
+  );
   return { loaded, failed };
 }
 
@@ -134,14 +137,14 @@ export function JsonEditor({
   const isSilentRef = useRef(false);
   const { theme, resolvedTheme } = useTheme();
   const activeTheme = monacoThemeName(resolvedTheme ?? theme);
-  const onChangeRef = useLatest(onChange);
-  const initialRef = useLatest({ value: value ?? "", readOnly, theme: activeTheme });
-  const { loaded, failed } = useMonacoEditor(
-    containerRef,
-    initialRef,
-    onChangeRef,
-    isSilentRef,
-  );
+  const onChangeRef = useLatestRef(onChange);
+  const initialRef = useLatestRef({ value: value ?? "", readOnly, theme: activeTheme });
+  const { loaded, failed } = useMonacoEditor({
+    container: containerRef,
+    initial: initialRef,
+    onChange: onChangeRef,
+    isSilent: isSilentRef,
+  });
 
   useEffect(() => {
     const container = containerRef.current;
@@ -210,7 +213,7 @@ export function JsonEditor({
     return (
       <textarea
         aria-label="JSON"
-        value={value}
+        value={value ?? ""}
         readOnly={readOnly}
         onChange={(event) => onChange(event.target.value)}
         style={{ ...DEFAULT_STYLE, height, minHeight: height, ...style }}
