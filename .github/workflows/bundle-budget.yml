@@ -1,0 +1,99 @@
+name: Bundle Budget
+
+# Each route's gzipped client JavaScript against bundle-budget.json (endatix-hub#1636).
+# The Build job in build-ci.yml runs a plain `pnpm build` on every PR, and the release image is
+# built by the shared release pipeline, so this workflow runs its own `next build --analyze`.
+# It runs only when a file that can change the client JavaScript (or the budget, the check, or
+# this workflow) changes. A path-filtered check cannot be a required one: a PR that skips it
+# shows no result.
+#   • PR: fails when a route grows by more than 20 kB or 5%, or shrank by more than 1,000 bytes
+#     and its budget did not come down, or when routes were added or removed. The per-route
+#     table is in the run summary.
+#   • push to main: the same report, but report-only: the code is already merged. A red
+#     report there (two PRs that each fit the budget, merged together) needs a budget PR.
+# Both upload the budget this build earns as the `bundle-budget` artifact: routes that shrank
+# come down, new routes are added, none goes up. Commit it as bundle-budget.json. Raising a
+# budget is a hand edit of its line, visible in review.
+
+on:
+  pull_request:
+    paths: &bundle-inputs
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "next.config.ts"
+      - "tsconfig.json"
+      - "tsconfig.next.json"
+      - ".nvmrc"
+      - "instrumentation-client.ts"
+      - "auth.ts"
+      - "app/**"
+      - "features/**"
+      - "components/**"
+      - "lib/**"
+      - "customizations/**"
+      - "extensions/**"
+      - "services/**"
+      - "src/**"
+      - "types/**"
+      - "bundle-budget.json"
+      - "scripts/bundle-budget.mjs"
+      - "scripts/lib/bundle-budget.mjs"
+      - ".github/workflows/bundle-budget.yml"
+      - ".github/actions/setup-node-pnpm/**"
+  push:
+    branches: [main]
+    paths: *bundle-inputs
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  bundle-budget:
+    name: "Bundle budget"
+    runs-on: ubuntu-latest
+    steps:
+      - name: 🔍 Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🧰 Setup Node & pnpm and install dependencies
+        uses: ./.github/actions/setup-node-pnpm
+
+      # Own key prefix: an analyze build is not the Build job's `pnpm build`.
+      - name: 🗄️ Cache Next.js build artifacts
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/cache
+          key: ${{ runner.os }}-nextjs-analyze-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-analyze-${{ hashFiles('pnpm-lock.yaml') }}-
+
+      # `pnpm build` regenerates the custom question registry in its prebuild step;
+      # build:analyze has no prebuild, so do it here to measure what ships.
+      - name: 🧩 Discover custom questions
+        run: pnpm discover-questions
+
+      - name: 🏗️ Build with bundle analysis
+        run: pnpm build:analyze
+
+      - name: 📦 Check routes against the budget
+        continue-on-error: ${{ github.event_name == 'push' }}
+        env:
+          BUNDLE_BUDGET_HINT: "To lower budgets that shrank and add or drop routes, commit this run's `bundle-budget` artifact as `bundle-budget.json`. To accept growth, raise that route's line in `bundle-budget.json` by hand."
+        run: node scripts/bundle-budget.mjs --write
+
+      - name: 📤 Upload this build's sizes
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-budget
+          path: .next/diagnostics/bundle-budget.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 14

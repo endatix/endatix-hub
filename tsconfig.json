@@ -1,8 +1,7 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
     "target": "ES2017",
-    "lib": ["dom", "dom.iterable", "esnext"],
+    "lib": ["dom", "esnext"],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -31,7 +30,9 @@
         "./features/asset-storage/infrastructure/providers/s3/index.ts"
       ]
     },
-    "typeRoots": ["./types", "./node_modules/@types"]
+    // TypeScript 6 loads no @types package unless it is listed here. Node globals
+    // (process, Buffer) must not depend on next-env.d.ts, which is gitignored.
+    "types": ["node"]
   },
   "include": [
     "next-env.d.ts",
