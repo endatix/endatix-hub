@@ -1,0 +1,181 @@
+// Per-route client JavaScript against bundle-budget.json (endatix-hub#1636). The sizes come
+// from `next analyze export`, the documented JSON Lines view of a `next build --analyze`.
+
+const SCHEMA_VERSION = 1;
+const CLIENT_JS = /^\[client-fs\]\/_next\/static\/.+\.js$/;
+// bootstrap and render_dependent load with the route; async is a dynamic import.
+const INITIAL_KINDS = new Set(["bootstrap", "render_dependent"]);
+const KNOWN_KINDS = new Set([...INITIAL_KINDS, "async"]);
+
+export const MAX_GROWTH_BYTES = 20_000;
+export const MAX_GROWTH_RATIO = 0.05;
+const METRICS = ["initial", "total"];
+
+/**
+ * Reads export records into each route's client JavaScript files: `initial` loads with the
+ * route, `total` adds its dynamic imports. Throws on an export shape this check does not know,
+ * so a Next.js upgrade cannot silently drop chunks from the count.
+ * @param {AsyncIterable<string>} lines
+ * @returns {Promise<Map<string, { initial: Set<string>, total: Set<string> }>>}
+ */
+export async function readRouteFiles(lines) {
+  const routes = new Map();
+  for await (const line of lines) {
+    if (!line) continue;
+    const record = JSON.parse(line);
+    if (record.type === "meta" && record.schema_version !== SCHEMA_VERSION) {
+      throw new Error(
+        `next analyze export has schema_version ${record.schema_version}; this check reads ${SCHEMA_VERSION}`,
+      );
+    }
+    if (record.type === "route")
+      routes.set(record.route, { initial: new Set(), total: new Set() });
+    if (record.type === "group") addGroup(routes.get(record.route), record);
+  }
+  if (routes.size === 0)
+    throw new Error("next analyze export listed no routes");
+  return routes;
+}
+
+function addGroup(files, group) {
+  if (!KNOWN_KINDS.has(group.kind)) {
+    throw new Error(
+      `next analyze export has chunk group kind "${group.kind}"; this check knows ${[...KNOWN_KINDS].join(", ")}`,
+    );
+  }
+  for (const output of group.outputs.filter((name) => CLIENT_JS.test(name))) {
+    files.total.add(output);
+    if (INITIAL_KINDS.has(group.kind)) files.initial.add(output);
+  }
+}
+
+/**
+ * Sizes each route's files, counting a file shared by several chunk groups once.
+ * @param {Map<string, { initial: Set<string>, total: Set<string> }>} routes
+ * @param {(file: string) => number} sizeOf gzipped bytes of one export filename
+ */
+export function measureRoutes(routes, sizeOf) {
+  const sum = (files) =>
+    [...files].reduce((bytes, file) => bytes + sizeOf(file), 0);
+  const measured = {};
+  for (const [route, files] of routes) {
+    if (files.total.size > 0)
+      measured[route] = {
+        initial: sum(files.initial),
+        total: sum(files.total),
+      };
+  }
+  return measured;
+}
+
+/**
+ * One row per route and metric. A route fails when it grows by more than 20 kB or 5%, when it
+ * shrank (the budget only goes down, in the PR that earns it), or when the budget and the build
+ * disagree on which routes exist.
+ */
+export function compareToBudget(budget, measured) {
+  const routes = [
+    ...new Set([...Object.keys(budget), ...Object.keys(measured)]),
+  ].sort();
+  const rows = routes.flatMap((route) =>
+    METRICS.map((metric) =>
+      compareRow(
+        route,
+        metric,
+        budget[route]?.[metric],
+        measured[route]?.[metric],
+      ),
+    ),
+  );
+  return { rows, passed: rows.every((row) => !row.failed) };
+}
+
+function compareRow(route, metric, budget, head) {
+  const row = { route, metric, budget, head };
+  if (budget === undefined) return { ...row, status: "new", failed: true };
+  if (head === undefined) return { ...row, status: "removed", failed: true };
+  const delta = head - budget;
+  const over = delta > MAX_GROWTH_BYTES || delta > budget * MAX_GROWTH_RATIO;
+  const status = over ? "over" : statusOfDelta(delta);
+  return {
+    ...row,
+    delta,
+    status,
+    failed: status === "over" || status === "shrank",
+  };
+}
+
+function statusOfDelta(delta) {
+  if (delta > 0) return "grew";
+  return delta < 0 ? "shrank" : "same";
+}
+
+/** The budget file: routes sorted, one per line, so a raise or a cut is a one-line diff. */
+export function formatBudget(measured) {
+  const lines = Object.keys(measured)
+    .sort()
+    .map(
+      (route) =>
+        `    ${JSON.stringify(route)}: { "initial": ${measured[route].initial}, "total": ${measured[route].total} }`,
+    );
+  return `{\n  "routes": {\n${lines.join(",\n")}\n  }\n}\n`;
+}
+
+const STATUS_LABELS = {
+  same: "✅ on budget",
+  grew: "✅ within limit",
+  over: "❌ over budget",
+  shrank: "❌ smaller: lower the budget",
+  new: "❌ not in the budget",
+  removed: "❌ route is gone",
+};
+
+const number = new Intl.NumberFormat("en-US");
+
+function formatChange(row) {
+  if (row.delta === undefined) return "—";
+  const sign = row.delta > 0 ? "+" : "";
+  const percent = ((row.delta / row.budget) * 100).toFixed(1);
+  return `${sign}${number.format(row.delta)} (${sign}${percent}%)`;
+}
+
+function table(rows) {
+  const format = (bytes) => (bytes === undefined ? "—" : number.format(bytes));
+  return [
+    "| Route | JS | Budget | Head | Change | Status |",
+    "|---|---|---:|---:|---:|---|",
+    ...rows.map(
+      (row) =>
+        `| \`${row.route}\` | ${row.metric} | ${format(row.budget)} | ${format(row.head)} | ${formatChange(row)} | ${STATUS_LABELS[row.status]} |`,
+    ),
+  ].join("\n");
+}
+
+/** Markdown for $GITHUB_STEP_SUMMARY: the verdict, changed rows, then every route collapsed. */
+export function renderSummary({ rows, passed }) {
+  const failed = rows.filter((row) => row.failed).length;
+  const verdict = passed
+    ? `✅ ${rows.length} of ${rows.length} checks passed.`
+    : `❌ ${failed} of ${rows.length} checks failed.`;
+  const changed = rows
+    .filter((row) => row.status !== "same")
+    .sort((a, b) => Number(b.failed) - Number(a.failed));
+  const routes = new Set(rows.map((row) => row.route)).size;
+  return [
+    "## Client bundle budget",
+    "",
+    verdict,
+    "",
+    "Gzipped bytes of client JavaScript per route, from `next analyze export`, against `bundle-budget.json`. " +
+      "**initial** loads with the route; **total** adds its dynamic imports. A route fails when it grows by more " +
+      `than ${number.format(MAX_GROWTH_BYTES)} bytes or ${MAX_GROWTH_RATIO * 100}%, or when it got smaller and the budget did not come down.`,
+    ...(changed.length > 0 ? ["", "### Changed", "", table(changed)] : []),
+    "",
+    `<details><summary>All ${routes} routes</summary>`,
+    "",
+    table(rows),
+    "",
+    "</details>",
+    "",
+  ].join("\n");
+}
