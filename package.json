@@ -77,8 +77,8 @@
     "fflate": "^0.8.3",
     "flags": "^4.6.1",
     "htmlparser2": "12.0.0",
-    "jose": "^6.2.19",
-    "lucide-react": "^1.87.0",
+    "jose": "^6.3.0",
+    "lucide-react": "^1.88.0",
     "markdown-it": "^15.0.3",
     "next": "16.5.0",
     "next-auth": "5.0.0-beta.32",
@@ -106,7 +106,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.7",
+    "@babel/core": "^7.29.17",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4",
     "@testing-library/react": "^16.3.3",
