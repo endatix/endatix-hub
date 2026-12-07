@@ -23,6 +23,7 @@ The Endatix team runs the `chromium` project every night against Hub `main` on a
 - a fresh PostgreSQL 16 database
 - the API, built from [endatix/endatix](https://github.com/endatix/endatix) `main`, seeded with an e2e user and the sample forms
 - this Hub, built with `pnpm build` and served with `pnpm start`, in the Playwright container that matches the locked `@playwright/test`
+- private S3 content storage (RustFS) behind TLS at a named host, which the run passes to the specs as `E2E_STORAGE_HOST`
 
 The API runs on `http://localhost:5000`, so the specs need no dev certificate. `E2E_EMAIL` and `E2E_PASSWORD` are generated per run.
 
@@ -78,7 +79,7 @@ cd hub
 pnpm test:e2e --grep "Screen-out|On-behalf personalization|Upload files|All-questions personalization" --workers=1
 ```
 
-Recorded on `07719b9c`: that command exited 1. Screen-out, on-behalf personalization, and all-questions personalization passed (13 tests). Upload files share timed out waiting for `POST /api/public/v0/storage/resize-image`. The unmodified upload spec times out the same way against this Hub.
+Recorded on `07719b9c`: that command exited 1. Screen-out, on-behalf personalization, and all-questions personalization passed (13 tests). Upload files share timed out waiting for `POST /api/public/v0/storage/resize-image`. The unmodified upload spec times out the same way against this Hub. The upload spec needs content storage and `RESIZE_IMAGES=true`: without them the Hub never requests the resize.
 
 **All-questions personalization.** `tests/audience/all-questions-personalization.spec.ts` seeds the all-questions definition and a three-person CSV (`e2e/fixtures/audience/all-questions-personalized-*`), private and one-per-user. Like screen-out and upload-files, it nests under `share` and `iframe` describes so each channel runs the full flow. Share opens `/share/{formId}/a/{token}`; iframe redeems via the API then opens the embed host with a Hub-minted share token. Between steps it asserts API state: link `issued`/`opened` (with `submissionId` / `openedAt`), submission `personalization`, `collectionStatus`, `isComplete`, and hex-token accept/reject. **Used** in the test name means `opened` plus `isComplete`. Run with `--workers=1` so it does not race other audience specs on the tenant match key.
 
