@@ -7,10 +7,16 @@ vi.mock("next/server", () => ({
   connection: vi.fn().mockResolvedValue(undefined),
 }));
 
+type CreatePostHogAdapter =
+  typeof import("@flags-sdk/posthog").createPostHogAdapter;
 const createPostHogAdapter = vi.hoisted(() => vi.fn());
+const real = vi.hoisted(() => ({
+  createPostHogAdapter: undefined as unknown as CreatePostHogAdapter,
+}));
 
 vi.mock("@flags-sdk/posthog", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@flags-sdk/posthog")>();
+  real.createPostHogAdapter = actual.createPostHogAdapter;
   createPostHogAdapter.mockImplementation(actual.createPostHogAdapter);
   return { ...actual, createPostHogAdapter };
 });
@@ -44,10 +50,34 @@ describe("PostHogFlagFactory when PostHog fails", () => {
   describe("when PostHog accepts connections and never answers", () => {
     let warn: ReturnType<typeof vi.spyOn>;
 
+    let factory: PostHogFlagFactory | undefined;
+
     beforeEach(async () => {
+      factory = undefined;
       warn = vi.spyOn(TelemetryLogger, "warn").mockImplementation(() => {});
       vi.stubEnv("POSTHOG_HOST", await hangingHost());
     });
+
+    /** Counts the decisions that reach posthog-node's value adapter. */
+    function countEvaluations() {
+      const evaluations = vi.fn();
+      createPostHogAdapter.mockImplementationOnce(
+        (options: Parameters<CreatePostHogAdapter>[0]) => {
+          const adapter = real.createPostHogAdapter(options);
+          const counted = () => {
+            const value = adapter();
+            return {
+              decide: (params: Parameters<typeof value.decide>[0]) => {
+                evaluations();
+                return value.decide(params);
+              },
+            };
+          };
+          return Object.assign(counted, { payload: adapter.payload });
+        },
+      );
+      return evaluations;
+    }
 
     /** Decides the way `flags/next` does, through the adapter the factory handed it. */
     async function decide<T>(definition: {
@@ -55,12 +85,11 @@ describe("PostHogFlagFactory when PostHog fails", () => {
       defaultValue: T;
       parsePayload?: (payload: unknown) => T;
     }) {
-      new PostHogFlagFactory().createFlag(definition);
-      type Adapter = {
+      factory ??= new PostHogFlagFactory();
+      factory.createFlag(definition);
+      const adapter = flagCalls.at(-1)?.adapter as {
         decide: (params: Record<string, unknown>) => Promise<T>;
       };
-      const given = flagCalls.at(-1)?.adapter as Adapter | (() => Adapter);
-      const adapter = typeof given === "function" ? given() : given;
       const started = performance.now();
       const value = await adapter.decide({
         key: definition.key,
@@ -97,6 +126,25 @@ describe("PostHogFlagFactory when PostHog fails", () => {
       // Assert
       expect(value).toBe(false);
       expect(elapsedMs).toBeLessThan(1000);
+    });
+
+    // An evaluation left waiting on the first definitions load would send `/flags` once
+    // that load gives up, so during the cooldown posthog-node is not asked at all.
+    it("does not ask posthog-node during the cooldown before definitions load", async () => {
+      // Arrange
+      vi.stubEnv("POSTHOG_SECRET_KEY", "phs_dummy_not_a_real_key");
+      const evaluations = countEvaluations();
+      await decide({ key: "white-labeling", defaultValue: false });
+
+      // Act
+      const { value } = await decide({
+        key: "ai-features",
+        defaultValue: false,
+      });
+
+      // Assert
+      expect(value).toBe(false);
+      expect(evaluations).toHaveBeenCalledTimes(1);
     });
 
     it("returns a payload flag's default untouched", async () => {

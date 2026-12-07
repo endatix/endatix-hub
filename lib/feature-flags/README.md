@@ -103,9 +103,9 @@ Set it where the Hub runs as a long-lived server, such as the container image. L
 
 - Each flag decision has a 500 ms deadline. A decision that misses it, or fails, gives the flag's `defaultValue`; posthog-node's request is left to finish or time out on its own.
 - `/flags` requests time out after 400 ms and are not retried. A `/flags` request that fails (an HTTP error status, a timeout, a network error) counts as a failure too: posthog-node itself would answer without the flag.
-- A failure starts a 30 s cooldown. Without the secret key, flags take their `defaultValue` straight away during it. With the secret key, a flag waits at most 50 ms, enough for an answer from the definitions in memory, so the last known values are still served.
+- A failure starts a 30 s cooldown. Flags take their `defaultValue` straight away during it, unless posthog-node holds flag definitions (the secret key is set and a definitions poll has succeeded). Then a flag waits at most 50 ms, enough for an answer from the definitions in memory, so the last known values are still served.
 - One warning per outage goes to `TelemetryLogger` (logger `endatix-hub.feature-flags`). The outage ends at the next successful flag request (`/flags` or a definitions poll).
-- On a cold start with the secret key, flags take their defaults until the first definitions arrive. A definitions request has its own 10 s deadline, so a host that never answers is asked again at the next poll.
+- On a cold start with the secret key, flags take their defaults until the first definitions arrive. A definitions request has its own 10 s deadline (posthog-node does not time it out), after which posthog-node asks again.
 
 ## 🚀 Usage (Server-Side Only)
 

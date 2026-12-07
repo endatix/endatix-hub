@@ -8,10 +8,11 @@ export interface FlagDecisionGuardOptions {
   /** How long the cooldown after a failure lasts. */
   readonly cooldownMs: number;
   /**
-   * How long a render waits for one flag during the cooldown. 0 takes the default without
-   * asking the provider. Above 0 suits a provider that can still answer from memory.
+   * How long a render waits for one flag during the cooldown, asked at each decision.
+   * 0 takes the default without asking the provider. Above 0 suits a provider that can
+   * still answer from memory.
    */
-  readonly cooldownTimeoutMs: number;
+  readonly cooldownTimeoutMs: () => number;
 }
 
 const LOGGER = "endatix-hub.feature-flags";
@@ -67,7 +68,7 @@ export class FlagDecisionGuard {
 
   private currentTimeoutMs(): number {
     return Date.now() < this.cooldownUntil
-      ? this.options.cooldownTimeoutMs
+      ? this.options.cooldownTimeoutMs()
       : this.options.timeoutMs;
   }
 }

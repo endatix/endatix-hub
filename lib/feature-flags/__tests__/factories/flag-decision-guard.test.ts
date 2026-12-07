@@ -18,7 +18,7 @@ describe("FlagDecisionGuard", () => {
     guard = new FlagDecisionGuard({
       timeoutMs: TIMEOUT_MS,
       cooldownMs: COOLDOWN_MS,
-      cooldownTimeoutMs: 0,
+      cooldownTimeoutMs: () => 0,
     });
   });
 
@@ -90,7 +90,7 @@ describe("FlagDecisionGuard", () => {
       local = new FlagDecisionGuard({
         timeoutMs: TIMEOUT_MS,
         cooldownMs: COOLDOWN_MS,
-        cooldownTimeoutMs: 50,
+        cooldownTimeoutMs: () => 50,
       });
     });
 

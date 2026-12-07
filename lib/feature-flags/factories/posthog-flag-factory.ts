@@ -42,6 +42,8 @@ interface Decider<T, P> {
 export class PostHogFlagFactory implements FlagFactory {
   private readonly adapter: PostHogAdapter;
   private readonly guard: FlagDecisionGuard;
+  /** A definitions poll has succeeded, so posthog-node can answer from memory. */
+  private definitionsLoaded = false;
 
   constructor() {
     const { posthogProjectToken, posthogHost } = readPublicEndatixEnv();
@@ -50,14 +52,21 @@ export class PostHogFlagFactory implements FlagFactory {
     this.guard = new FlagDecisionGuard({
       timeoutMs: FLAG_DECISION_TIMEOUT_MS,
       cooldownMs: FLAG_OUTAGE_COOLDOWN_MS,
-      // Without local definitions there is nothing to answer from while PostHog is down.
-      cooldownTimeoutMs: secretKey ? LOCAL_ANSWER_TIMEOUT_MS : 0,
+      // Without definitions in memory there is nothing to answer from while PostHog is
+      // down, and an evaluation left waiting on the first load would send `/flags` later.
+      cooldownTimeoutMs: () =>
+        this.definitionsLoaded ? LOCAL_ANSWER_TIMEOUT_MS : 0,
     });
     // Runtime + published .d.cts take `postHogKey`. ESM .d.ts in 1.0.1 still names
     // the field `posthogProjectToken`, so assert to the resolved parameter type.
     this.adapter = createPostHogAdapter({
       postHogKey: posthogProjectToken,
-      postHogOptions: postHogOptions(posthogHost, secretKey, this.guard),
+      postHogOptions: postHogOptions(posthogHost, secretKey, {
+        guard: this.guard,
+        onDefinitionsLoaded: () => {
+          this.definitionsLoaded = true;
+        },
+      }),
     } as unknown as Parameters<typeof createPostHogAdapter>[0]);
   }
 
@@ -123,10 +132,15 @@ export class PostHogFlagFactory implements FlagFactory {
   }
 }
 
+interface FlagRequestObserver {
+  readonly guard: FlagDecisionGuard;
+  readonly onDefinitionsLoaded: () => void;
+}
+
 function postHogOptions(
   host: string,
   secretKey: string | undefined,
-  guard: FlagDecisionGuard,
+  observer: FlagRequestObserver,
 ) {
   return {
     host: resolvePostHogNodeHost(host),
@@ -135,7 +149,7 @@ function postHogOptions(
     featureFlagsRequestMaxRetries: 0,
     enableLocalEvaluation: Boolean(secretKey),
     ...(secretKey ? { secretKey } : {}),
-    fetch: observeFlagRequests(guard),
+    fetch: observeFlagRequests(observer),
   };
 }
 
@@ -144,21 +158,34 @@ function postHogOptions(
  * itself is where the failure shows. A failed definitions poll starts no cooldown: flags
  * evaluated locally keep the last definitions. Any successful flag request ends an outage.
  */
-function observeFlagRequests(guard: FlagDecisionGuard) {
+function observeFlagRequests(observer: FlagRequestObserver) {
   return async (url: string, options: RequestInit): Promise<Response> => {
     const remote = isRemoteEvaluation(url);
     if (!remote && !isDefinitionsPoll(url)) return fetch(url, options);
     try {
       const response = await fetch(url, remote ? options : bounded(options));
-      if (response.ok || response.status === 304) guard.reportRecovery();
-      else if (remote) guard.reportFailure("error", `HTTP ${response.status}`);
+      reportStatus(observer, remote, response.status);
       return response;
     } catch (error) {
       if (remote)
-        guard.reportFailure(failureReason(error), errorMessage(error));
+        observer.guard.reportFailure(failureReason(error), errorMessage(error));
       throw error;
     }
   };
+}
+
+/** 2xx and 304 (definitions not modified) are successes. */
+function reportStatus(
+  { guard, onDefinitionsLoaded }: FlagRequestObserver,
+  remote: boolean,
+  status: number,
+): void {
+  if (status < 400) {
+    guard.reportRecovery();
+    if (!remote) onDefinitionsLoaded();
+  } else if (remote) {
+    guard.reportFailure("error", `HTTP ${status}`);
+  }
 }
 
 function bounded(options: RequestInit): RequestInit {
