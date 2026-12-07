@@ -10,6 +10,7 @@ import {
 import {
   PrivateReadUrlBatchQueue,
   READ_URL_FLUSH_DEBOUNCE_MS,
+  READ_URL_FLUSH_MAX_WAIT_MS,
   SignedReadUrlCache,
   type FetchReadUrlBatch,
 } from "@/features/asset-storage/application/read-url-queue";
@@ -354,6 +355,34 @@ describe("PrivateReadUrlBatchQueue", () => {
       ["1503838931194478592"],
       ["1503838931194478592", "2"],
     ]);
+  });
+
+  it("flushes at the max wait when enqueues keep postponing the debounce", async () => {
+    // Arrange
+    const step = READ_URL_FLUSH_DEBOUNCE_MS - 1;
+    const urls = Array.from(
+      { length: 6 },
+      (_, i) => `http://localhost:9000/content-vault/f/1/steady-${i}.png`,
+    );
+    answerWith();
+
+    // Act
+    const pending = [queue.enqueue([urls[0]], runtime)];
+    for (const url of urls.slice(1)) {
+      await vi.advanceTimersByTimeAsync(step);
+      pending.push(queue.enqueue([url], runtime));
+    }
+    const beforeMaxWait = fetchBatch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(
+      READ_URL_FLUSH_MAX_WAIT_MS - step * (urls.length - 1),
+    );
+    await Promise.all(pending);
+
+    // Assert
+    expect([
+      beforeMaxWait,
+      fetchBatch.mock.calls.map(([sent]) => sent),
+    ]).toEqual([0, [urls]]);
   });
 
   it("flushes immediately when pending reaches batch size limit", async () => {
