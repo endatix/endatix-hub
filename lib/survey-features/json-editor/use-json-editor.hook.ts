@@ -2,24 +2,23 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { Base, Model, type IPropertyValueChangedEvent } from "survey-core";
-import {
-  TabJsonEditorAcePlugin,
-  type ActiveTabChangedEvent,
-  type JsonEditorBaseModel,
-  type LintSurveyEvent,
-  type SurveyCreatorModel,
-  type TabJsonEditorBasePlugin,
+import type {
+  ActiveTabChangedEvent,
+  JsonEditorBaseModel,
+  LintSurveyEvent,
+  SurveyCreatorModel,
+  TabJsonEditorBasePlugin,
 } from "survey-creator-core";
 import { LINT_RULE } from "@/lib/survey-features/survey-lint";
 import {
   type JsonEditorState,
-  AceJsonPlugin,
   JSON_EDITOR_PLUGIN_NAME,
   JSON_EDITOR_PROPERTY_NAMES,
   NOT_ON_JSON_TAB_STATE,
   createOnJsonTabState,
 } from "./json-editor-state";
 import { addObfuscatedJsonDownload } from "./json-download-menu";
+import { onJsonModelEdit } from "./hub-json-editor-models";
 import { Result } from "@/lib/result";
 import { definitionSource, prepareDefinitionSave } from "../survey-design/definition-source";
 
@@ -73,7 +72,7 @@ export interface UseJsonEditorOptions {
 }
 
 interface JsonBuffer {
-  model: AceJsonPlugin;
+  model: JsonEditorBaseModel;
   savedText: string;
   modified: boolean;
 }
@@ -82,11 +81,12 @@ function editorText(buffer: JsonBuffer) {
   return { savedText: buffer.savedText, text: buffer.model.text };
 }
 
-// Activation and file import both call Ace.setValue(). Only activation
-// clears Creator's pending flag after setValue returns.
+// Activation and file import both set the editor's text. Only activation
+// clears Creator's pending flag after the text is set.
 function listenForJsonEdits(buffer: JsonBuffer, onModified: () => void) {
   const { model } = buffer;
-  const session = model.aceEditor.getSession();
+  const onEdit = onJsonModelEdit(model);
+  if (!onEdit) return () => {};
   let listening = true;
   const checkEdit = () => {
     if (!listening || !model.isJSONChanged || buffer.modified) return;
@@ -94,14 +94,13 @@ function listenForJsonEdits(buffer: JsonBuffer, onModified: () => void) {
     buffer.modified = true;
     onModified();
   };
-  const onChange = () => {
+  const stop = onEdit(() => {
     if (model.isProcessingImmediately) queueMicrotask(checkEdit);
     else checkEdit();
-  };
-  session.on("change", onChange);
+  });
   return () => {
     listening = false;
-    session.off("change", onChange);
+    stop();
   };
 }
 
@@ -145,7 +144,7 @@ function usePrepareSave(activeBuffer: React.RefObject<JsonBuffer | null>, captur
 
 /**
  * Registers JSON editor state and change handling with the Survey Creator.
- * Subscribes to the plugin model's onPropertyChanged for hasErrors and aceCanUndo.
+ * Subscribes to the plugin model's onPropertyChanged for hasErrors.
  * Does not subscribe to creator.onModified; the consumer should do that for unsaved state.
  *
  * @param options.onJsonStateChange - Called when JSON tab, validation, or modified state changes.
@@ -184,30 +183,23 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         const jsonPlugin: TabJsonEditorBasePlugin = creator.getPlugin(
           JSON_EDITOR_PLUGIN_NAME,
         );
-        const model = jsonPlugin?.model as unknown as AceJsonPlugin;
-        const hasAceEditor = TabJsonEditorAcePlugin.hasAceEditor();
-        if (!model || !hasAceEditor) return;
+        const model = jsonPlugin?.model;
+        if (!model) return;
 
         // Reading creator.text after an edit applies the pending buffer to Designer.
-        // Compare with the saved text captured before Ace starts editing instead.
+        // Compare with the saved text captured before the editor starts editing instead.
         const buffer = { model, savedText: creator.text, modified: false };
         activeBuffer.current = buffer;
-        let unsubscribe: (() => void) | undefined;
+        const stopEdits = listenForJsonEdits(buffer, () =>
+          notify({ hasErrors: jsonTabBlocks(model) }),
+        );
 
         const onPropertyChanged = (
           _sender: Base,
           options: IPropertyValueChangedEvent,
         ) => {
-          const { name } = options;
-
-          if (name === JSON_EDITOR_PROPERTY_NAMES.hasErrors) {
+          if (options.name === JSON_EDITOR_PROPERTY_NAMES.hasErrors) {
             notify({ hasErrors: jsonTabBlocks(model) });
-          }
-
-          if (!unsubscribe && model.aceEditor) {
-            unsubscribe = listenForJsonEdits(buffer, () =>
-              notify({ hasErrors: jsonTabBlocks(model) }),
-            );
           }
         };
 
@@ -224,7 +216,7 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         removeModelListener = () => {
           model?.onPropertyChanged.remove(onPropertyChanged);
           model.errorList.onPropertyChanged.remove(onErrorListChanged);
-          unsubscribe?.();
+          stopEdits();
         };
 
         notify({ hasErrors: jsonTabBlocks(model) });

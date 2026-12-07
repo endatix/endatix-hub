@@ -69,6 +69,10 @@ vi.mock("@/features/asset-storage/client", () => ({
   }),
 }));
 
+vi.mock("@/lib/survey-features/json-editor/use-monaco-json-tab.hook", () => ({
+  useMonacoJsonTab: () => ({ bindMonacoTab: () => vi.fn(), isJsonTabLoading: false }),
+}));
+
 vi.mock("@/lib/survey-features/json-editor/use-json-editor.hook", () => ({
   useJsonEditor: () => ({
     registerJsonEditor: () => vi.fn(),

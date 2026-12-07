@@ -1,7 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { SignInPage } from "../../pages/auth/sign-in.page";
 import { releaseE2eForms } from "../../utils/e2e-form-release";
-import { openJsonTab, pasteIntoAce } from "../../utils/json-tab";
+import {
+  expectJsonEditorText,
+  openJsonTab,
+  pasteIntoJsonEditor,
+  selectInJsonEditor,
+} from "../../utils/json-tab";
 import { runE2eForms } from "../../utils/run-e2e-form";
 import { e2eCredentials, signInE2eApi } from "../../utils/screen-out-api";
 
@@ -21,7 +26,7 @@ function definition(title: string) {
 }
 
 async function expectCleanEditor(page: Page, title: string) {
-  await expect(page.locator(".ace_editor")).toContainText(title);
+  await expectJsonEditorText(page, title);
   await expect(page.getByText("Json modified", { exact: true })).toBeHidden();
 }
 
@@ -58,13 +63,8 @@ async function verifyJsonTabChanges(page: Page) {
   // The URL restored the JSON tab; import again without switching tabs.
   await importDefinition(page, "Imported");
   await saveAndReloadJson(page, "Imported");
-  // Select the title in Ace; only the browser keypress changes its value.
-  await page.locator(".ace_editor").evaluate((root) => {
-    const { ace } = window as Window & { ace: typeof import("ace-builds") };
-    const instance = ace.edit(root as HTMLElement);
-    instance.find("Imported", { wrap: true });
-    instance.focus();
-  });
+  // Select the title; only the browser keypress changes the text.
+  await selectInJsonEditor(page, "Imported");
   await expectCleanEditor(page, "Imported");
   await page.keyboard.press("X");
   await saveAndReloadJson(page, '"X"');
@@ -73,7 +73,7 @@ async function verifyJsonTabChanges(page: Page) {
 async function verifyPastedChanges(page: Page) {
   const save = page.getByRole("button", { name: "Save", exact: true });
   for (const title of ["First edit", "Second edit"]) {
-    await pasteIntoAce(page, definition(title), title);
+    await pasteIntoJsonEditor(page, definition(title), title);
     await save.click();
     const success = page.getByText("Form changes saved.", { exact: true });
     await expect(success).toBeVisible();
@@ -84,7 +84,7 @@ async function verifyPastedChanges(page: Page) {
     page.getByText("Nothing to save", { exact: true }),
   ).toBeVisible();
   await page.reload();
-  await expect(page.locator(".ace_editor")).toContainText("Second edit");
+  await expectJsonEditorText(page, "Second edit");
 }
 
 test.use({ viewport: { width: 1920, height: 1080 }, actionTimeout: 15000 });

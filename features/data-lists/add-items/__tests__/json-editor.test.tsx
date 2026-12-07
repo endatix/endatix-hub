@@ -1,5 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { render } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import { TelemetryLogger } from "@/features/telemetry";
 import { JsonEditor } from "../../ui/json-editor";
 
 vi.mock("next-themes", () => ({
@@ -9,36 +10,14 @@ vi.mock("next-themes", () => ({
   })),
 }));
 
-vi.mock("ace-builds/src-noconflict/ace", () => ({
-  default: {
-    edit: vi.fn(() => ({
-      session: {
-        setMode: vi.fn(),
-        setUseWorker: vi.fn(),
-        selection: {
-          toJSON: vi.fn(() => ({})),
-          fromJSON: vi.fn(),
-        },
-      },
-      setOptions: vi.fn(),
-      renderer: {
-        setOptions: vi.fn(),
-      },
-      setTheme: vi.fn(),
-      setValue: vi.fn(),
-      getValue: vi.fn(() => ""),
-      clearSelection: vi.fn(),
-      on: vi.fn(),
-      off: vi.fn(),
-      destroy: vi.fn(),
-    })),
-  },
+const loadMonaco = vi.hoisted(() => vi.fn(() => new Promise<never>(() => {})));
+vi.mock("@/lib/survey-features/json-editor/load-monaco", () => ({
+  loadMonaco,
+  monacoThemeName: (theme: string) => `endatix-${theme}`,
 }));
-
-vi.mock("ace-builds/src-noconflict/mode-json", () => ({}));
-vi.mock("ace-builds/src-noconflict/theme-clouds_midnight", () => ({}));
-vi.mock("ace-builds/src-noconflict/theme-chrome", () => ({}));
-vi.mock("ace-builds/src-noconflict/ext-searchbox", () => ({}));
+vi.mock("@/features/telemetry", () => ({
+  TelemetryLogger: { error: vi.fn() },
+}));
 
 describe("JsonEditor", () => {
   beforeEach(() => {
@@ -137,5 +116,52 @@ describe("JsonEditor", () => {
 
     const div = container.querySelector("div.overflow-hidden");
     expect(div).not.toBeNull();
+  });
+
+  it("falls back to a plain text box and logs when Monaco cannot load", async () => {
+    vi.useRealTimers();
+    loadMonaco.mockRejectedValueOnce(new Error("chunk failed"));
+    const onChange = vi.fn();
+
+    render(<JsonEditor value='{"a":1}' onChange={onChange} />);
+
+    const box = await screen.findByRole("textbox", { name: "JSON" });
+    expect((box as HTMLTextAreaElement).value).toBe('{"a":1}');
+    expect(TelemetryLogger.error).toHaveBeenCalledWith(
+      "Failed to load the JSON editor",
+      expect.any(Error),
+    );
+  });
+
+  it("fits its height to the content between minLines and maxLines", async () => {
+    vi.useRealTimers();
+    let contentHeight = 40;
+    let onSize: () => void = () => {};
+    const editor = {
+      getOption: () => 10,
+      getContentHeight: () => contentHeight,
+      onDidContentSizeChange: (fn: () => void) => {
+        onSize = fn;
+        return { dispose: vi.fn() };
+      },
+      onDidChangeModelContent: vi.fn(),
+      getValue: () => "",
+      updateOptions: vi.fn(),
+      getModel: () => null,
+      dispose: vi.fn(),
+    };
+    loadMonaco.mockResolvedValueOnce({
+      editor: { create: () => editor, setTheme: vi.fn(), EditorOption: { lineHeight: 1 } },
+    } as never);
+
+    const { container } = render(
+      <JsonEditor value="" onChange={vi.fn()} minLines={6} maxLines={12} />,
+    );
+    const div = container.querySelector<HTMLDivElement>("div.overflow-hidden")!;
+
+    await waitFor(() => expect(div.style.height).toBe("68px"));
+    contentHeight = 500;
+    onSize();
+    expect(div.style.height).toBe("128px");
   });
 });

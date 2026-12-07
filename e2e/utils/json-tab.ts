@@ -26,36 +26,73 @@ export async function openJsonTab(page: Page): Promise<void> {
   }
 }
 
-/** Ace ignores keyboard.insertText. Select all, then Ace's own paste command. */
-export async function pasteIntoAce(
+type MonacoEditorHandle = {
+  getValue: () => string;
+  getModel: () => {
+    findMatches: (
+      text: string,
+      searchOnlyEditableRange: boolean,
+      isRegex: boolean,
+      matchCase: boolean,
+      wordSeparators: string | null,
+      captureMatches: boolean,
+    ) => { range: unknown }[];
+  } | null;
+  focus: () => void;
+  setSelection: (range: unknown) => void;
+  trigger: (source: string, handlerId: string, payload: unknown) => void;
+};
+type MonacoWindow = Window & {
+  monaco?: { editor: { getEditors: () => MonacoEditorHandle[] } };
+};
+
+/** The JSON editor's text, read from Monaco: the DOM holds only the visible lines. */
+export async function jsonEditorText(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const editors = (window as MonacoWindow).monaco?.editor.getEditors() ?? [];
+    return editors[0]?.getValue() ?? "";
+  });
+}
+
+/** Waits until the open JSON editor's text contains `text`. */
+export async function expectJsonEditorText(
+  page: Page,
+  text: string,
+): Promise<void> {
+  await expect(page.locator(".monaco-editor").first()).toBeVisible();
+  await expect.poll(() => jsonEditorText(page)).toContain(text);
+}
+
+/** Replaces the whole JSON text with Monaco's own paste command, as a user paste does. */
+export async function pasteIntoJsonEditor(
   page: Page,
   text: string,
   expectedText: string,
 ): Promise<void> {
-  const editor = page.locator(".ace_editor");
-  await editor.click();
+  await page.locator(".monaco-editor").first().click();
   await page.evaluate((value) => {
-    const root = document.querySelector(".ace_editor");
-    const ace = (
-      window as Window & {
-        ace?: {
-          edit: (el: Element) => {
-            focus: () => void;
-            selectAll: () => void;
-            execCommand: (command: string, args: string) => void;
-          };
-        };
-      }
-    ).ace;
-    if (!root || !ace) {
-      throw new Error("Ace is not loaded");
+    const editor = (window as MonacoWindow).monaco?.editor.getEditors()[0];
+    if (!editor) {
+      throw new Error("Monaco is not loaded");
     }
-    const aceEditor = ace.edit(root);
-    aceEditor.focus();
-    aceEditor.selectAll();
-    aceEditor.execCommand("paste", value);
+    editor.focus();
+    editor.trigger("e2e", "editor.action.selectAll", null);
+    editor.trigger("keyboard", "paste", { text: value });
   }, text);
-  await expect(editor).toContainText(expectedText);
+  await expectJsonEditorText(page, expectedText);
+}
+
+/** Selects the first match of `text`, so the next keypress replaces it. */
+export async function selectInJsonEditor(page: Page, text: string): Promise<void> {
+  await page.evaluate((value) => {
+    const editor = (window as MonacoWindow).monaco?.editor.getEditors()[0];
+    const match = editor?.getModel()?.findMatches(value, false, false, true, null, false)[0];
+    if (!editor || !match) {
+      throw new Error(`"${value}" is not in the JSON editor`);
+    }
+    editor.focus();
+    editor.setSelection(match.range);
+  }, text);
 }
 
 /** Screenshots a region into E2E_EVIDENCE_DIR, when it is set. */

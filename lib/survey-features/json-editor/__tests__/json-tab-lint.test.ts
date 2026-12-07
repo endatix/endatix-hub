@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { SurveyCreatorModel, TabJsonEditorAcePlugin } from "survey-creator-core";
+import { SurveyCreatorModel, TabJsonEditorMonacoPlugin } from "survey-creator-core";
 import type { LintSeverity } from "survey-core/linter";
 import { Result } from "@/lib/result";
 import { LINT_RULE } from "@/lib/survey-features/survey-lint";
@@ -32,7 +32,7 @@ function openJsonTab() {
   const { result } = renderHook(() => useJsonEditor({ onJsonStateChange }));
   const creator = new SurveyCreatorModel();
   creator.activeTab = "json";
-  vi.spyOn(TabJsonEditorAcePlugin, "hasAceEditor").mockReturnValue(true);
+  vi.spyOn(TabJsonEditorMonacoPlugin, "hasMonacoEditor").mockReturnValue(true);
   act(() => {
     result.current.registerJsonEditor(creator);
     creator.activeTab = "designer";
@@ -40,7 +40,7 @@ function openJsonTab() {
   });
   return {
     creator,
-    model: creator.getPlugin<TabJsonEditorAcePlugin>("json").model,
+    model: creator.getPlugin<TabJsonEditorMonacoPlugin>("json").model,
     onJsonStateChange,
     result,
   };

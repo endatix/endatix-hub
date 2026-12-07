@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { TelemetryLogger } from "@/features/telemetry";
-import { useTheme } from "next-themes";
-import type { Editor } from "ace-builds";
 import type { CSSProperties } from "react";
+import { useTheme } from "next-themes";
+import type * as MonacoApi from "monaco-editor/editor";
+import { TelemetryLogger } from "@/features/telemetry";
+import {
+  type Monaco,
+  loadMonaco,
+  monacoThemeName,
+} from "@/lib/survey-features/json-editor/load-monaco";
 import { JsonErrorAnnotation } from "../types";
 
 const DEFAULT_STYLE: CSSProperties = {
@@ -12,8 +17,10 @@ const DEFAULT_STYLE: CSSProperties = {
   minHeight: "250px",
 };
 
-const ACE_DARK_THEME = "ace/theme/clouds_midnight";
-const ACE_LIGHT_THEME = "ace/theme/chrome";
+const MARKER_OWNER = "endatix-json-editor";
+const EDITOR_PADDING_PX = 8;
+
+type StandaloneEditor = MonacoApi.editor.IStandaloneCodeEditor;
 
 interface JsonEditorProps {
   value: string;
@@ -22,9 +29,94 @@ interface JsonEditorProps {
   errors?: JsonErrorAnnotation[];
   activeError?: { row: number; column: number } | null;
   readOnly?: boolean;
+  /** The editor grows with its content from this many lines... */
   minLines?: number;
+  /** ...up to this many, then scrolls. */
   maxLines?: number;
+  /** The height before the editor has loaded. */
   height?: string;
+}
+
+interface Loaded {
+  monaco: Monaco;
+  editor: StandaloneEditor;
+}
+
+/** Fits the editor to its content, between minLines and maxLines, as Ace did. */
+function fitToContent(
+  { monaco, editor }: Loaded,
+  container: HTMLDivElement,
+  lines: { minLines: number; maxLines: number },
+) {
+  const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight);
+  const fit = () => {
+    const min = lines.minLines * lineHeight + EDITOR_PADDING_PX;
+    const max = lines.maxLines * lineHeight + EDITOR_PADDING_PX;
+    const height = Math.min(Math.max(editor.getContentHeight(), min), max);
+    container.style.height = `${height}px`;
+    container.style.minHeight = `${height}px`;
+  };
+  fit();
+  return editor.onDidContentSizeChange(fit);
+}
+
+function useLatest<T>(value: T) {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  }, [value]);
+  return ref;
+}
+
+/** Creates the Monaco editor once, with the props it has when Monaco is ready. */
+function useMonacoEditor(
+  containerRef: React.RefObject<HTMLDivElement | null>,
+  initial: React.RefObject<{ value: string; readOnly: boolean; theme: string }>,
+  onChange: React.RefObject<(value: string) => void>,
+  isSilent: React.RefObject<boolean>,
+) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let editor: StandaloneEditor | null = null;
+    let cancelled = false;
+    loadMonaco()
+      .then((monaco) => {
+        const container = containerRef.current;
+        if (cancelled || !container) return;
+        const { value, readOnly, theme } = initial.current;
+        editor = monaco.editor.create(container, {
+          value,
+          language: "json",
+          theme,
+          readOnly,
+          automaticLayout: true,
+          minimap: { enabled: false },
+          scrollBeyondLastLine: false,
+          lineNumbers: "off",
+          tabSize: 2,
+          fontSize: 12,
+          fontFamily:
+            "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+        });
+        const created = editor;
+        created.onDidChangeModelContent(() => {
+          if (!isSilent.current) onChange.current(created.getValue());
+        });
+        setLoaded({ monaco, editor: created });
+      })
+      .catch((error: unknown) => {
+        TelemetryLogger.error("Failed to load the JSON editor", error);
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+      editor?.dispose();
+    };
+  }, [containerRef, initial, onChange, isSilent]);
+
+  return { loaded, failed };
 }
 
 export function JsonEditor({
@@ -39,182 +131,93 @@ export function JsonEditor({
   height = "250px",
 }: Readonly<JsonEditorProps>) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const editorRef = useRef<Editor | null>(null);
-
-  const { theme, resolvedTheme } = useTheme();
-  const activeAceTheme =
-    (resolvedTheme ?? theme) === "dark" ? ACE_DARK_THEME : ACE_LIGHT_THEME;
-
-  const onChangeRef = useRef(onChange);
-  const lastSyncedValueRef = useRef(value ?? "");
   const isSilentRef = useRef(false);
-  const [isReady, setIsReady] = useState(false);
+  const { theme, resolvedTheme } = useTheme();
+  const activeTheme = monacoThemeName(resolvedTheme ?? theme);
+  const onChangeRef = useLatest(onChange);
+  const initialRef = useLatest({ value: value ?? "", readOnly, theme: activeTheme });
+  const { loaded, failed } = useMonacoEditor(
+    containerRef,
+    initialRef,
+    onChangeRef,
+    isSilentRef,
+  );
 
   useEffect(() => {
-    onChangeRef.current = onChange;
-  }, [onChange]);
-
-  useEffect(() => {
-    let cancelled = false;
     const container = containerRef.current;
-    const currentEditor = editorRef.current;
+    if (!loaded || !container) return;
+    const subscription = fitToContent(loaded, container, { minLines, maxLines });
+    return () => subscription.dispose();
+  }, [loaded, minLines, maxLines]);
 
-    if (!container || currentEditor) return;
+  useEffect(() => {
+    // One theme for every editor on the page, taken from the Hub theme.
+    loaded?.monaco.editor.setTheme(activeTheme);
+  }, [activeTheme, loaded]);
 
-    const initEditor = async () => {
-      const ace = (await import("ace-builds/src-noconflict/ace")).default;
+  useEffect(() => {
+    loaded?.editor.updateOptions({ readOnly });
+  }, [readOnly, loaded]);
 
-      await Promise.all([
-        import("ace-builds/src-noconflict/mode-json"),
-        import("ace-builds/src-noconflict/theme-clouds_midnight"),
-        import("ace-builds/src-noconflict/theme-chrome"),
-        import("ace-builds/src-noconflict/ext-searchbox"),
-      ]);
-
-      if (cancelled || !containerRef.current || editorRef.current) return;
-
-      const editor = ace.edit(container);
-      editorRef.current = editor;
-
-      editor.session.setMode("ace/mode/json");
-      editor.session.setUseWorker(false);
-
-      editor.setOptions({
-        minLines,
-        maxLines,
-        showGutter: true,
-        showPrintMargin: false,
-        showLineNumbers: false,
-        tabSize: 2,
-        highlightActiveLine: true,
-        highlightGutterLine: true,
-      });
-
-      editor.renderer.setOptions({
-        fontSize: "12px",
-        fontFamily:
-          "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-      });
-
-      container.style.height = height;
-      container.style.width = "100%";
-
-      editor.setTheme(activeAceTheme);
-
-      const initialValue = value ?? "";
-      isSilentRef.current = true;
-      try {
-        editor.setValue(initialValue, -1);
-        editor.clearSelection();
-      } finally {
-        isSilentRef.current = false;
-      }
-
-      lastSyncedValueRef.current = initialValue;
-
-      const handleChange = () => {
-        if (isSilentRef.current) return;
-
-        const nextValue = editor.getValue();
-        lastSyncedValueRef.current = nextValue;
-        onChangeRef.current(nextValue);
+  useEffect(() => {
+    const model = loaded?.editor.getModel();
+    if (!loaded || !model) return;
+    const markers = (errors ?? []).map((error) => {
+      const lineNumber = Math.min(error.row + 1, model.getLineCount());
+      return {
+        startLineNumber: lineNumber,
+        startColumn: error.column + 1,
+        endLineNumber: lineNumber,
+        endColumn: model.getLineMaxColumn(lineNumber),
+        message: error.text,
+        severity:
+          error.type === "warning"
+            ? loaded.monaco.MarkerSeverity.Warning
+            : loaded.monaco.MarkerSeverity.Error,
       };
+    });
+    loaded.monaco.editor.setModelMarkers(model, MARKER_OWNER, markers);
+  }, [errors, loaded]);
 
-      editor.on("change", handleChange);
-
-      setIsReady(true);
-
-      return () => {
-        editor.off("change", handleChange);
-      };
+  useEffect(() => {
+    if (!loaded || !activeError) return;
+    const position = {
+      lineNumber: activeError.row + 1,
+      column: activeError.column + 1,
     };
-
-    let cleanupListener: (() => void) | undefined;
-
-    void initEditor()
-      .then((cleanup) => {
-        cleanupListener = cleanup;
-      })
-      .catch((error: unknown) => {
-        TelemetryLogger.error("Failed to load the JSON editor", error);
-      });
-
-    return () => {
-      cancelled = true;
-
-      cleanupListener?.();
-
-      if (editorRef.current) {
-        editorRef.current.destroy();
-        editorRef.current = null;
-      }
-
-      container?.replaceChildren();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [height, maxLines, minLines]);
+    loaded.editor.focus();
+    loaded.editor.setPosition(position);
+    loaded.editor.revealPositionInCenter(position);
+  }, [activeError, loaded]);
 
   useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor) return;
-
-    editor.setTheme(activeAceTheme);
-  }, [activeAceTheme]);
-
-  useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || !isReady) return;
-
-    editor.setReadOnly(readOnly);
-  }, [readOnly, isReady]);
-
-  useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || !isReady) return;
-
-    const annotations = (errors ?? []).map((error) => ({
-      ...error,
-      row: error.row,
-    }));
-    editor.getSession().setAnnotations(annotations);
-  }, [errors, isReady]);
-
-  useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || !isReady || !activeError) return;
-
-    editor.focus();
-    editor.renderer.scrollCursorIntoView(
-      { row: activeError.row, column: activeError.column },
-      0.5,
-    );
-    editor.gotoLine(activeError.row + 1, activeError.column);
-  }, [activeError, isReady]);
-
-  useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || !isReady) return;
-
-    const incomingValue = value ?? "";
-    const currentValue = editor.getValue();
-
-    if (
-      incomingValue !== currentValue &&
-      incomingValue !== lastSyncedValueRef.current
-    ) {
-      isSilentRef.current = true;
-
-      try {
-        const selection = editor.session.selection.toJSON();
-        editor.setValue(incomingValue, -1);
-        editor.session.selection.fromJSON(selection);
-      } finally {
-        isSilentRef.current = false;
-      }
-
-      lastSyncedValueRef.current = incomingValue;
+    if (!loaded) return;
+    const { editor } = loaded;
+    const incoming = value ?? "";
+    if (incoming === editor.getValue()) return;
+    // An external value (reset, file import): replace it, keeping the selection.
+    isSilentRef.current = true;
+    try {
+      const selection = editor.getSelection();
+      editor.setValue(incoming);
+      if (selection) editor.setSelection(selection);
+    } finally {
+      isSilentRef.current = false;
     }
-  }, [value, isReady]);
+  }, [value, loaded]);
+
+  if (failed) {
+    return (
+      <textarea
+        aria-label="JSON"
+        value={value}
+        readOnly={readOnly}
+        onChange={(event) => onChange(event.target.value)}
+        style={{ ...DEFAULT_STYLE, height, minHeight: height, ...style }}
+        className="w-full rounded-md border bg-background p-2 font-mono text-xs"
+      />
+    );
+  }
 
   return (
     <div

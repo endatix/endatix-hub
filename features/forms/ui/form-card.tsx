@@ -7,6 +7,7 @@ import { Form } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { FormFolderChip, type FormFolderChipProps } from "./form-folder-chip";
 import Link from "next/link";
+import { preloadMonaco } from "@/lib/survey-features/json-editor/load-monaco";
 import {
   FilePen,
   FolderInput,
@@ -153,6 +154,8 @@ const FormCard = ({
         isSelected ? "border-primary bg-accent" : "",
         className,
       )}
+      onPointerEnter={preloadMonaco}
+      onFocus={preloadMonaco}
       {...props}
     >
       <CardOpenSurface
