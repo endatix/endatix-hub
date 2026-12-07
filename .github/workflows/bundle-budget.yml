@@ -5,8 +5,8 @@ name: Bundle Budget
 # runs its own `next build --analyze`. It runs only when a file that can change the client
 # bundle (or the budget, the check, or this workflow) changes. A path-filtered check cannot be
 # a required one: a PR that skips it shows no result.
-#   • PR: fails when a route grows by more than 20 kB or 5%, or shrank and its budget did not
-#     come down. The per-route table is in the run summary.
+#   • PR: fails when a route grows by more than 20 kB or 5%, or shrank by more than 1,000 bytes
+#     and its budget did not come down. The per-route table is in the run summary.
 #   • push to main: the same report for the merged code.
 # Both upload this build's sizes as the `bundle-budget` artifact: commit it as
 # bundle-budget.json to lower a budget, or to raise one in review.
