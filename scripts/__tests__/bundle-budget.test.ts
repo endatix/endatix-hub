@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   compareToBudget,
   formatBudget,
+  lowerBudget,
   measureRoutes,
   readRouteFiles,
   renderSummary,
@@ -15,10 +16,14 @@ function exportLines(groups: object[], meta: object = {}) {
   return [
     { type: "meta", schema_version: 1, route_count: 2, ...meta },
     { type: "module", ident: "[project]/app/page.tsx", path: "app/page.tsx" },
-    { type: "route", route: "/forms" },
+    { type: "route", route: "/forms", coverage: { groups: "exact" } },
     { type: "output", route: "/forms", filename: `${CHUNK}/main.js` },
     ...groups.map((group) => ({ type: "group", route: "/forms", ...group })),
-    { type: "route", route: "/api/health" },
+    {
+      type: "route",
+      route: "/api/health",
+      coverage: { groups: "exact" },
+    },
     {
       type: "group",
       route: "/api/health",
@@ -85,6 +90,47 @@ describe("readRouteFiles", () => {
 
     // Assert
     await expect(read).rejects.toThrow("no routes");
+  });
+
+  it("refuses a route whose chunk groups the export could not list", async () => {
+    // Arrange
+    const lines = exportLines(FORMS_GROUPS).map((line) =>
+      line.replace(
+        '"coverage":{"groups":"exact"}',
+        '"coverage":{"groups":"unknown"}',
+      ),
+    );
+
+    // Act
+    const read = readRouteFiles(stream(lines));
+
+    // Assert
+    await expect(read).rejects.toThrow('/forms has chunk groups "unknown"');
+  });
+
+  it("refuses an export that does not start with its meta record", async () => {
+    // Act
+    const read = readRouteFiles(stream(exportLines(FORMS_GROUPS).slice(1)));
+
+    // Assert
+    await expect(read).rejects.toThrow("no meta record");
+  });
+
+  it("refuses a chunk group of a route it has not seen", async () => {
+    // Arrange
+    const lines = exportLines(FORMS_GROUPS);
+    const orphan = JSON.stringify({
+      type: "group",
+      route: "/x",
+      kind: "async",
+      outputs: [],
+    });
+
+    // Act
+    const read = readRouteFiles(stream([lines[0], orphan, ...lines.slice(1)]));
+
+    // Assert
+    await expect(read).rejects.toThrow('chunk group of unknown route "/x"');
   });
 });
 
@@ -207,6 +253,35 @@ describe("compareToBudget", () => {
       "/signin new",
       "/signin new",
     ]);
+  });
+});
+
+describe("lowerBudget", () => {
+  it("lowers a route that shrank, adds new routes, drops gone ones and never raises one", () => {
+    // Arrange
+    const budget = {
+      "/grew": { initial: 100_000, total: 200_000 },
+      "/shrank": { initial: 100_000, total: 200_000 },
+      "/noise": { initial: 100_000, total: 200_000 },
+      "/gone": { initial: 1, total: 1 },
+    };
+    const measured = {
+      "/grew": { initial: 119_000, total: 200_000 },
+      "/shrank": { initial: 90_000, total: 200_000 },
+      "/noise": { initial: 99_100, total: 200_000 },
+      "/new": { initial: 5, total: 6 },
+    };
+
+    // Act
+    const next = lowerBudget(budget, measured);
+
+    // Assert
+    expect(next).toEqual({
+      "/grew": { initial: 100_000, total: 200_000 },
+      "/shrank": { initial: 90_000, total: 200_000 },
+      "/noise": { initial: 100_000, total: 200_000 },
+      "/new": { initial: 5, total: 6 },
+    });
   });
 });
 

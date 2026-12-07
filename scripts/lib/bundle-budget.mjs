@@ -23,16 +23,14 @@ const METRICS = ["initial", "total"];
  */
 export async function readRouteFiles(lines) {
   const routes = new Map();
+  let meta;
   for await (const line of lines) {
     if (!line) continue;
     const record = JSON.parse(line);
-    if (record.type === "meta" && record.schema_version !== SCHEMA_VERSION) {
-      throw new Error(
-        `next analyze export has schema_version ${record.schema_version}; this check reads ${SCHEMA_VERSION}`,
-      );
-    }
-    if (record.type === "route")
-      routes.set(record.route, { initial: new Set(), total: new Set() });
+    if (record.type === "meta") meta = checkMeta(record);
+    else if (!meta)
+      throw new Error("next analyze export has no meta record first");
+    if (record.type === "route") routes.set(record.route, routeFiles(record));
     if (record.type === "group") addGroup(routes.get(record.route), record);
   }
   if (routes.size === 0)
@@ -40,7 +38,31 @@ export async function readRouteFiles(lines) {
   return routes;
 }
 
+function checkMeta(meta) {
+  if (meta.schema_version !== SCHEMA_VERSION) {
+    throw new Error(
+      `next analyze export has schema_version ${meta.schema_version}; this check reads ${SCHEMA_VERSION}`,
+    );
+  }
+  return meta;
+}
+
+// Without its chunk groups a route would count as shipping no client JavaScript.
+function routeFiles(route) {
+  if (route.coverage?.groups !== "exact") {
+    throw new Error(
+      `next analyze export: ${route.route} has chunk groups "${route.coverage?.groups}", not "exact"`,
+    );
+  }
+  return { initial: new Set(), total: new Set() };
+}
+
 function addGroup(files, group) {
+  if (!files) {
+    throw new Error(
+      `next analyze export has a chunk group of unknown route "${group.route}"`,
+    );
+  }
   if (!KNOWN_KINDS.has(group.kind)) {
     throw new Error(
       `next analyze export has chunk group kind "${group.kind}"; this check knows ${[...KNOWN_KINDS].join(", ")}`,
@@ -112,6 +134,26 @@ function statusOfDelta(delta) {
   if (delta === 0) return "same";
   if (Math.abs(delta) <= GZIP_NOISE_BYTES) return "noise";
   return delta > 0 ? "grew" : "shrank";
+}
+
+/**
+ * The budget this build earns: a route that shrank by more than gzip noise comes down to its
+ * size, a new route gets its size, a gone route is dropped. No route goes up: raising a budget
+ * is a hand edit of its line, visible in review.
+ */
+export function lowerBudget(budget, measured) {
+  const lowered = (route, metric) => {
+    const current = budget[route]?.[metric];
+    const head = measured[route][metric];
+    if (current === undefined) return head;
+    return current - head > GZIP_NOISE_BYTES ? head : current;
+  };
+  return Object.fromEntries(
+    Object.keys(measured).map((route) => [
+      route,
+      { initial: lowered(route, "initial"), total: lowered(route, "total") },
+    ]),
+  );
 }
 
 /** The budget file: routes sorted, one per line, so a raise or a cut is a one-line diff. */
