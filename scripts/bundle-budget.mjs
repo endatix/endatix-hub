@@ -21,18 +21,16 @@ import {
 
 // Checks each route's gzipped client JavaScript against bundle-budget.json (endatix-hub#1636).
 // Run after `pnpm build:analyze`:
-//   node scripts/bundle-budget.mjs                      check, exit 1 on a failing route
-//   node scripts/bundle-budget.mjs --write <file>       also write the budget this build earns
+//   node scripts/bundle-budget.mjs           check, exit 1 on a failing route
+//   node scripts/bundle-budget.mjs --write   also write the budget this build earns to
+//                                            .next/diagnostics/bundle-budget.json
 // The written budget only lowers routes that shrank and adds or drops routes; CI uploads it as an
 // artifact to commit. Raising a budget is a hand edit of its line in bundle-budget.json.
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const { values } = parseArgs({
-  options: {
-    budget: { type: "string", default: join(root, "bundle-budget.json") },
-    write: { type: "string" },
-  },
-});
+const budgetFile = join(root, "bundle-budget.json");
+const earnedBudgetFile = join(root, ".next/diagnostics/bundle-budget.json");
+const { values } = parseArgs({ options: { write: { type: "boolean" } } });
 
 /** Streams `next analyze export` (the last analyze build's data) line by line. */
 async function exportedRoutes() {
@@ -54,8 +52,9 @@ async function exportedRoutes() {
   // The export's exit code comes first: a failed or partial export explains a parse error.
   const [code, routes] = await Promise.allSettled([exited, reading]);
   if (code.status === "rejected" || code.value !== 0) {
+    const cause = code.reason ?? "exit " + code.value;
     throw new Error(
-      `next analyze export failed (${code.reason ?? `exit ${code.value}`}); run \`pnpm build:analyze\` first`,
+      `next analyze export failed (${cause}); run \`pnpm build:analyze\` first`,
     );
   }
   if (routes.status === "rejected") throw routes.reason;
@@ -79,8 +78,8 @@ function gzippedSize(exportName) {
 }
 
 const measured = measureRoutes(await exportedRoutes(), gzippedSize);
-const budget = existsSync(values.budget)
-  ? JSON.parse(readFileSync(values.budget, "utf8")).routes
+const budget = existsSync(budgetFile)
+  ? JSON.parse(readFileSync(budgetFile, "utf8")).routes
   : {};
 const result = compareToBudget(budget, measured);
 const nextStep =
@@ -93,5 +92,5 @@ console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY)
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 if (values.write)
-  writeFileSync(values.write, formatBudget(lowerBudget(budget, measured)));
+  writeFileSync(earnedBudgetFile, formatBudget(lowerBudget(budget, measured)));
 process.exitCode = result.passed ? 0 : 1;

@@ -14,6 +14,9 @@ export const MAX_GROWTH_RATIO = 0.05;
 export const GZIP_NOISE_BYTES = 1_000;
 const METRICS = ["initial", "total"];
 
+// Locale-independent, so the budget file has the same order on every machine.
+const byCodePoint = (a, b) => (a < b ? -1 : Number(a > b));
+
 /**
  * Reads export records into each route's client JavaScript files: `initial` loads with the
  * route, `total` adds its dynamic imports. Throws on an export shape this check does not know,
@@ -101,7 +104,7 @@ export function measureRoutes(routes, sizeOf) {
 export function compareToBudget(budget, measured) {
   const routes = [
     ...new Set([...Object.keys(budget), ...Object.keys(measured)]),
-  ].sort();
+  ].sort(byCodePoint);
   const rows = routes.flatMap((route) =>
     METRICS.map((metric) =>
       compareRow(
@@ -159,7 +162,7 @@ export function lowerBudget(budget, measured) {
 /** The budget file: routes sorted, one per line, so a raise or a cut is a one-line diff. */
 export function formatBudget(measured) {
   const lines = Object.keys(measured)
-    .sort()
+    .sort(byCodePoint)
     .map(
       (route) =>
         `    ${JSON.stringify(route)}: { "initial": ${measured[route].initial}, "total": ${measured[route].total} }`,

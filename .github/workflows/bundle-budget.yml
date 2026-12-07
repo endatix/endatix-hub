@@ -86,15 +86,14 @@ jobs:
         continue-on-error: ${{ github.event_name == 'push' }}
         env:
           BUNDLE_BUDGET_HINT: "To lower budgets that shrank and add or drop routes, commit this run's `bundle-budget` artifact as `bundle-budget.json`. To accept growth, raise that route's line in `bundle-budget.json` by hand."
-        run: |
-          mkdir -p "$RUNNER_TEMP/bundle-budget"
-          node scripts/bundle-budget.mjs --write "$RUNNER_TEMP/bundle-budget/bundle-budget.json"
+        run: node scripts/bundle-budget.mjs --write
 
       - name: 📤 Upload this build's sizes
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle-budget
-          path: ${{ runner.temp }}/bundle-budget/bundle-budget.json
+          path: .next/diagnostics/bundle-budget.json
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
