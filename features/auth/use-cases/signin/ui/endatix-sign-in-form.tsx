@@ -1,5 +1,9 @@
 "use client";
 
+// Bundle budget evidence only (endatix-hub#1636): pulls all of recharts into /signin. Dropped before review.
+import * as BundleBudgetProbe from "recharts";
+export const bundleBudgetProbe = Object.keys(BundleBudgetProbe).length;
+
 import { ErrorMessage } from "@/components/forms/error-message";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
