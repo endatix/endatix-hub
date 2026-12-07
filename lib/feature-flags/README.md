@@ -89,11 +89,11 @@ POSTHOG_SECRET_KEY=phs_your_project_secret_key
 
 `POSTHOG_SECRET_KEY` is a PostHog project secret API key (`phs_…`; a personal API key, `phx_…`, also works). It is server-only: never put it in the public config projection.
 
-| | Without the secret key | With the secret key |
-| --- | --- | --- |
-| How a flag is decided | A `/flags` request to PostHog for each flag on each render | In memory, from flag definitions posthog-node fetches at start and every 30 s |
-| PostHog down | The flag's `defaultValue` | The last definitions it fetched, so the last known values |
-| Flags PostHog cannot decide locally (experience continuity) | `/flags` | `/flags` |
+|                                                             | Without the secret key                                     | With the secret key                                                           |
+| ----------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| How a flag is decided                                       | A `/flags` request to PostHog for each flag on each render | In memory, from flag definitions posthog-node fetches at start and every 30 s |
+| PostHog down                                                | The flag's `defaultValue`                                  | The last definitions it fetched, so the last known values                     |
+| Flags PostHog cannot decide locally (experience continuity) | `/flags`                                                   | `/flags`                                                                      |
 
 Set it where the Hub runs as a long-lived server, such as the container image. Leave it unset on hosts that start a new process for many requests (Azure Static Web Apps): each start would fetch the definitions again.
 

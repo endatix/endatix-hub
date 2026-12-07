@@ -6,7 +6,7 @@ import {
   resolvePostHogNodeHost,
 } from "@/features/config/client-endatix-config";
 import { identify } from "../identify";
-import { FlagDecisionGuard } from "./flag-decision-guard";
+import { errorMessage, FlagDecisionGuard } from "./flag-decision-guard";
 
 /** Stands in for `defaultValue` so a PostHog miss stays distinguishable from a real payload. */
 const PAYLOAD_MISS = Symbol("posthog.payload.miss");
@@ -54,7 +54,7 @@ export class PostHogFlagFactory implements FlagFactory {
         featureFlagsRequestMaxRetries: 0,
         enableLocalEvaluation: Boolean(secretKey),
         ...(secretKey ? { secretKey } : {}),
-        fetch: this.observeFlagRequests,
+        fetch: observeFlagRequests(this.guard),
       },
     } as unknown as Parameters<typeof createPostHogAdapter>[0]);
   }
@@ -89,33 +89,6 @@ export class PostHogFlagFactory implements FlagFactory {
   }
 
   /**
-   * posthog-node answers without the flag when a `/flags` request fails, so the request
-   * itself is where the failure shows. Definition polls are left alone: while they fail,
-   * flags evaluated locally keep the last definitions.
-   */
-  private readonly observeFlagRequests = async (
-    url: string,
-    options: RequestInit,
-  ): Promise<Response> => {
-    if (!isRemoteEvaluation(url)) return fetch(url, options);
-    try {
-      const response = await fetch(url, options);
-      if (response.status >= 500)
-        this.guard.reportFailure("error", `HTTP ${response.status}`);
-      return response;
-    } catch (error) {
-      const timedOut =
-        error instanceof Error &&
-        (error.name === "AbortError" || error.name === "TimeoutError");
-      this.guard.reportFailure(
-        timedOut ? "timeout" : "error",
-        error instanceof Error ? error.message : String(error),
-      );
-      throw error;
-    }
-  };
-
-  /**
    * `parsePayload` may only ever see raw PostHog JSON. The v1 adapter substitutes
    * `defaultValue` inside its own `decide()`, so parsing the flag's result would hand the
    * parser Hub's typed default whenever PostHog omits the flag — transforming it, or
@@ -144,6 +117,36 @@ export class PostHogFlagFactory implements FlagFactory {
       },
     };
   }
+}
+
+/**
+ * posthog-node answers without the flag when a `/flags` request fails, so the request
+ * itself is where the failure shows. Definition polls are left alone: while they fail,
+ * flags evaluated locally keep the last definitions.
+ */
+function observeFlagRequests(guard: FlagDecisionGuard) {
+  return async (url: string, options: RequestInit): Promise<Response> => {
+    if (!isRemoteEvaluation(url)) return fetch(url, options);
+    try {
+      const response = await fetch(url, options);
+      if (response.status >= 500)
+        guard.reportFailure("error", `HTTP ${response.status}`);
+      return response;
+    } catch (error) {
+      guard.reportFailure(
+        isTimeout(error) ? "timeout" : "error",
+        errorMessage(error),
+      );
+      throw error;
+    }
+  };
+}
+
+function isTimeout(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === "AbortError" || error.name === "TimeoutError")
+  );
 }
 
 /** `${host}/flags/?v=…`, not `${host}/flags/definitions`. */

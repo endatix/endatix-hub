@@ -32,32 +32,21 @@ export class FlagDecisionGuard {
   ): Promise<T> {
     if (Date.now() < this.skipUntil) return defaultValue;
     const failuresBefore = this.failures;
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<typeof TIMED_OUT>((resolve) => {
-      timer = setTimeout(() => resolve(TIMED_OUT), this.options.timeoutMs);
-    });
-    const settled = decision();
-    // The provider may still fail after the deadline has passed; that answer is unused.
-    settled.catch(() => {});
-
     try {
-      const value = await Promise.race([settled, timedOut]);
-      if (value !== TIMED_OUT) {
-        if (this.failures === failuresBefore) this.inOutage = false;
-        return value;
-      }
-      this.reportFailure(
-        "timeout",
-        `no answer within ${this.options.timeoutMs} ms`,
-        key,
-      );
+      const value = await withDeadline(decision(), this.options.timeoutMs);
+      if (value !== TIMED_OUT) return this.answered(value, failuresBefore);
+      const detail = `no answer within ${this.options.timeoutMs} ms`;
+      this.reportFailure("timeout", detail, key);
     } catch (error) {
       this.reportFailure("error", errorMessage(error), key);
-    } finally {
-      clearTimeout(timer);
     }
     return defaultValue;
+  }
+
+  /** posthog-node answers even after a failed request, so only a clean answer ends an outage. */
+  private answered<T>(value: T, failuresBefore: number): T {
+    if (this.failures === failuresBefore) this.inOutage = false;
+    return value;
   }
 
   /** A provider request failed: flags take their defaults for the cooldown. */
@@ -77,6 +66,24 @@ export class FlagDecisionGuard {
 
 const TIMED_OUT = Symbol("flag-decision.timed-out");
 
-function errorMessage(error: unknown): string {
+/** `promise`'s value, or `TIMED_OUT` when it has not settled within `timeoutMs`. */
+async function withDeadline<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+): Promise<T | typeof TIMED_OUT> {
+  // The provider may still fail after the deadline has passed; that answer is unused.
+  promise.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<typeof TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMED_OUT), timeoutMs);
+  });
+  try {
+    return await Promise.race([promise, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
