@@ -41,22 +41,21 @@ interface Decider<T, P> {
  */
 export class PostHogFlagFactory implements FlagFactory {
   private readonly adapter: PostHogAdapter;
-  private readonly guard: FlagDecisionGuard;
   /** A definitions poll has succeeded, so posthog-node can answer from memory. */
   private definitionsLoaded = false;
+  private readonly guard = new FlagDecisionGuard({
+    timeoutMs: FLAG_DECISION_TIMEOUT_MS,
+    cooldownMs: FLAG_OUTAGE_COOLDOWN_MS,
+    // Without definitions in memory there is nothing to answer from while PostHog is
+    // down, and an evaluation left waiting on the first load would send `/flags` later.
+    cooldownTimeoutMs: () =>
+      this.definitionsLoaded ? LOCAL_ANSWER_TIMEOUT_MS : 0,
+  });
 
   constructor() {
     const { posthogProjectToken, posthogHost } = readPublicEndatixEnv();
     // Server-only: never part of the public env projection.
     const secretKey = process.env.POSTHOG_SECRET_KEY?.trim();
-    this.guard = new FlagDecisionGuard({
-      timeoutMs: FLAG_DECISION_TIMEOUT_MS,
-      cooldownMs: FLAG_OUTAGE_COOLDOWN_MS,
-      // Without definitions in memory there is nothing to answer from while PostHog is
-      // down, and an evaluation left waiting on the first load would send `/flags` later.
-      cooldownTimeoutMs: () =>
-        this.definitionsLoaded ? LOCAL_ANSWER_TIMEOUT_MS : 0,
-    });
     // Runtime + published .d.cts take `postHogKey`. ESM .d.ts in 1.0.1 still names
     // the field `posthogProjectToken`, so assert to the resolved parameter type.
     this.adapter = createPostHogAdapter({
