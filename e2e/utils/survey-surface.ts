@@ -97,9 +97,10 @@ export async function completeSurvey(survey: SurveySurface): Promise<void> {
     .waitFor({ timeout: 15_000 });
 }
 
+/** The status page a completed submission shows when it is opened again. */
 export async function expectThankYou(surface: SurveySurface): Promise<void> {
   await expect(
-    surface.getByText(COMPLETION_MESSAGE, { exact: true }),
+    surface.getByRole("heading", { name: "Thank you", exact: true }),
   ).toBeVisible({ timeout: 15_000 });
   await expect(surface.getByText(ALREADY_COMPLETED)).toBeVisible();
 }
