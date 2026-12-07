@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 
 vi.mock("next/server", () => ({
   connection: vi.fn().mockResolvedValue(undefined),
@@ -35,6 +43,9 @@ vi.mock("flags/next", () => ({
   },
 }));
 
+import { once } from "node:events";
+import { createServer, type Socket } from "node:net";
+import { TelemetryLogger } from "@/features/telemetry";
 import { PostHogFlagFactory } from "@/lib/feature-flags/factories/posthog-flag-factory";
 
 describe("PostHogFlagFactory", () => {
@@ -46,6 +57,7 @@ describe("PostHogFlagFactory", () => {
     process.env = { ...originalEnv };
     process.env.POSTHOG_PROJECT_TOKEN = "phc_from_project_token";
     process.env.POSTHOG_HOST = "https://eu.i.posthog.com";
+    delete process.env.POSTHOG_SECRET_KEY;
   });
 
   afterEach(() => {
@@ -79,20 +91,68 @@ describe("PostHogFlagFactory", () => {
     );
   });
 
-  it("wires flags/next to the v1 callable adapter, never the v0 builders", () => {
+  it("bounds flag requests: a short timeout and no retries", () => {
+    // Act
+    new PostHogFlagFactory();
+
+    // Assert
+    expect(createPostHogAdapter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        postHogOptions: expect.objectContaining({
+          featureFlagsRequestTimeoutMs: 400,
+          featureFlagsRequestMaxRetries: 0,
+        }),
+      }),
+    );
+  });
+
+  it("evaluates remotely when no secret key is set", () => {
+    // Act
+    new PostHogFlagFactory();
+
+    // Assert
+    const { postHogOptions } = createPostHogAdapter.mock.calls[0]?.[0];
+    expect(postHogOptions).toMatchObject({ enableLocalEvaluation: false });
+    expect(postHogOptions).not.toHaveProperty("secretKey");
+  });
+
+  it("evaluates locally with POSTHOG_SECRET_KEY", () => {
+    // Arrange
+    vi.stubEnv("POSTHOG_SECRET_KEY", " phs_from_secret_key ");
+
+    // Act
+    new PostHogFlagFactory();
+
+    // Assert
+    expect(createPostHogAdapter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        postHogOptions: expect.objectContaining({
+          secretKey: "phs_from_secret_key",
+          enableLocalEvaluation: true,
+        }),
+      }),
+    );
+  });
+
+  it("wires flags/next to a deciding adapter, never the v0 builders", () => {
+    // Arrange
     const factory = new PostHogFlagFactory();
 
+    // Act
     factory.createFlag({ key: "ai-features", defaultValue: false });
     factory.createFlag({
       key: "object-flag",
       defaultValue: { enabled: false },
     });
 
+    // Assert
     expect(flagCalls).toHaveLength(2);
-    // Value flags pass the callable adapter itself; payload flags pass a resolved adapter.
-    expect(typeof flagCalls[0]?.adapter).toBe("function");
-    expect(flagCalls[0]?.adapter).not.toHaveProperty("isFeatureEnabled");
-    expect(flagCalls[1]?.adapter).toHaveProperty("decide");
+    for (const { adapter } of flagCalls) {
+      expect(adapter).toHaveProperty("decide");
+      expect(adapter).not.toHaveProperty("isFeatureEnabled");
+      // Bulk evaluation would bypass the per-flag deadline.
+      expect(adapter).not.toHaveProperty("bulkDecide");
+    }
   });
 
   describe("parsePayload", () => {
@@ -141,4 +201,114 @@ describe("PostHogFlagFactory", () => {
       expect(await decideWith(MISSING)).toBe(definition.defaultValue);
     });
   });
+
+  // The 2026-12-07 incident: PostHog accepted connections and never answered, and every
+  // server render waited about 9 s for `/flags` before falling back.
+  describe("when PostHog accepts connections and never answers", () => {
+    let warn: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(async () => {
+      warn = vi.spyOn(TelemetryLogger, "warn").mockImplementation(() => {});
+      process.env.POSTHOG_HOST = await hangingHost();
+    });
+
+    /** Decides the way `flags/next` does, through the adapter the factory handed it. */
+    async function decide<T>(definition: {
+      key: string;
+      defaultValue: T;
+      parsePayload?: (payload: unknown) => T;
+    }) {
+      new PostHogFlagFactory().createFlag(definition);
+      type Adapter = {
+        decide: (params: Record<string, unknown>) => Promise<T>;
+      };
+      const given = flagCalls.at(-1)?.adapter as Adapter | (() => Adapter);
+      const adapter = typeof given === "function" ? given() : given;
+      const started = performance.now();
+      const value = await adapter.decide({
+        key: definition.key,
+        entities: { distinctId: "anonymous" },
+        defaultValue: definition.defaultValue,
+      });
+      return { value, elapsedMs: performance.now() - started };
+    }
+
+    it("returns the default within the render budget", async () => {
+      // Act
+      const { value, elapsedMs } = await decide({
+        key: "white-labeling",
+        defaultValue: false,
+      });
+
+      // Assert
+      expect(value).toBe(false);
+      expect(elapsedMs).toBeLessThan(1000);
+    });
+
+    // posthog-node waits for the first flag definitions before it evaluates, and that
+    // request has no working timeout: without the Hub's own deadline it never settles.
+    it("returns the default on a cold start with a secret key", async () => {
+      // Arrange
+      vi.stubEnv("POSTHOG_SECRET_KEY", "phs_dummy_not_a_real_key");
+
+      // Act
+      const { value, elapsedMs } = await decide({
+        key: "white-labeling",
+        defaultValue: false,
+      });
+
+      // Assert
+      expect(value).toBe(false);
+      expect(elapsedMs).toBeLessThan(1000);
+    });
+
+    it("returns a payload flag's default untouched", async () => {
+      // Arrange
+      const defaultValue = { enabled: false };
+      const parsePayload = vi.fn(() => ({ enabled: true }));
+
+      // Act
+      const { value } = await decide({
+        key: "object-flag",
+        defaultValue,
+        parsePayload,
+      });
+
+      // Assert
+      expect(value).toBe(defaultValue);
+      expect(parsePayload).not.toHaveBeenCalled();
+    });
+
+    it("logs one warning through TelemetryLogger", async () => {
+      // Act
+      await decide({ key: "white-labeling", defaultValue: false });
+
+      // Assert
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("fell back to defaults"),
+        expect.objectContaining({ reason: "timeout" }),
+        "endatix-hub.feature-flags",
+      );
+    });
+  });
 });
+
+/** A local origin that accepts TCP connections and never answers. */
+async function hangingHost(): Promise<string> {
+  const sockets = new Set<Socket>();
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    socket.on("error", () => {});
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => {
+    for (const socket of sockets) socket.destroy();
+    server.close();
+  });
+  const address = server.address();
+  if (!address || typeof address === "string")
+    throw new Error("Expected a TCP listener");
+  return `http://127.0.0.1:${address.port}`;
+}

@@ -6,16 +6,43 @@ import {
   resolvePostHogNodeHost,
 } from "@/features/config/client-endatix-config";
 import { identify } from "../identify";
+import { FlagDecisionGuard } from "./flag-decision-guard";
 
 /** Stands in for `defaultValue` so a PostHog miss stays distinguishable from a real payload. */
 const PAYLOAD_MISS = Symbol("posthog.payload.miss");
 
-/** Hub env + host default. Package `postHogAdapter` latches env on first decide. */
+/** A render waits this long for one flag, then takes its default. */
+const FLAG_DECISION_TIMEOUT_MS = 500;
+/** posthog-node's own `/flags` timeout, under the decision timeout so it can be logged. */
+const FLAG_REQUEST_TIMEOUT_MS = 400;
+/** After a failure, flags take their defaults this long without asking PostHog. */
+const FLAG_OUTAGE_COOLDOWN_MS = 30_000;
+
+type PostHogAdapter = ReturnType<typeof createPostHogAdapter>;
+type DecideParams = Parameters<ReturnType<PostHogAdapter>["decide"]>[0];
+interface Decider<T> {
+  decide(params: DecideParams): Promise<T> | T;
+}
+
+/**
+ * Hub env + host default. Package `postHogAdapter` latches env on first decide.
+ *
+ * With `POSTHOG_SECRET_KEY`, posthog-node evaluates flags locally from definitions it
+ * polls every 30 s and keeps serving the last ones while PostHog is down. Every decision
+ * goes through a {@link FlagDecisionGuard}, so PostHog being slow or down never holds a
+ * render longer than {@link FLAG_DECISION_TIMEOUT_MS}.
+ */
 export class PostHogFlagFactory implements FlagFactory {
-  private readonly adapter: ReturnType<typeof createPostHogAdapter>;
+  private readonly adapter: PostHogAdapter;
+  private readonly guard = new FlagDecisionGuard({
+    timeoutMs: FLAG_DECISION_TIMEOUT_MS,
+    cooldownMs: FLAG_OUTAGE_COOLDOWN_MS,
+  });
 
   constructor() {
     const { posthogProjectToken, posthogHost } = readPublicEndatixEnv();
+    // Server-only: never part of the public env projection.
+    const secretKey = process.env.POSTHOG_SECRET_KEY?.trim();
     // Runtime + published .d.cts take `postHogKey`. ESM .d.ts in 1.0.1 still names
     // the field `posthogProjectToken`, so assert to the resolved parameter type.
     this.adapter = createPostHogAdapter({
@@ -23,6 +50,11 @@ export class PostHogFlagFactory implements FlagFactory {
       postHogOptions: {
         host: resolvePostHogNodeHost(posthogHost),
         disableGeoip: true,
+        featureFlagsRequestTimeoutMs: FLAG_REQUEST_TIMEOUT_MS,
+        featureFlagsRequestMaxRetries: 0,
+        enableLocalEvaluation: Boolean(secretKey),
+        ...(secretKey ? { secretKey } : {}),
+        fetch: this.observeFlagRequests,
       },
     } as unknown as Parameters<typeof createPostHogAdapter>[0]);
   }
@@ -31,14 +63,57 @@ export class PostHogFlagFactory implements FlagFactory {
     const usePayload =
       typeof definition.defaultValue === "object" ||
       Boolean(definition.parsePayload);
+    const decider: Decider<T> = usePayload
+      ? this.payloadAdapter(definition)
+      : this.adapter();
 
     return flag<T, PostHogEntities>({
       key: definition.key,
-      adapter: usePayload ? this.payloadAdapter(definition) : this.adapter,
+      adapter: this.guarded(definition, decider),
       defaultValue: definition.defaultValue,
       identify,
     });
   }
+
+  /**
+   * Only `decide`: no `adapterId` or `bulkDecide`, so `flags/next` never evaluates these
+   * in bulk around the guard.
+   */
+  private guarded<T>(definition: FlagDefinition<T>, decider: Decider<T>) {
+    return {
+      decide: (params: DecideParams) =>
+        this.guard.decide(definition.key, definition.defaultValue, async () =>
+          decider.decide(params),
+        ),
+    };
+  }
+
+  /**
+   * posthog-node answers without the flag when a `/flags` request fails, so the request
+   * itself is where the failure shows. Definition polls are left alone: while they fail,
+   * flags evaluated locally keep the last definitions.
+   */
+  private readonly observeFlagRequests = async (
+    url: string,
+    options: RequestInit,
+  ): Promise<Response> => {
+    if (!isRemoteEvaluation(url)) return fetch(url, options);
+    try {
+      const response = await fetch(url, options);
+      if (response.status >= 500)
+        this.guard.reportFailure("error", `HTTP ${response.status}`);
+      return response;
+    } catch (error) {
+      const timedOut =
+        error instanceof Error &&
+        (error.name === "AbortError" || error.name === "TimeoutError");
+      this.guard.reportFailure(
+        timedOut ? "timeout" : "error",
+        error instanceof Error ? error.message : String(error),
+      );
+      throw error;
+    }
+  };
 
   /**
    * `parsePayload` may only ever see raw PostHog JSON. The v1 adapter substitutes
@@ -69,4 +144,9 @@ export class PostHogFlagFactory implements FlagFactory {
       },
     };
   }
+}
+
+/** `${host}/flags/?v=…`, not `${host}/flags/definitions`. */
+function isRemoteEvaluation(url: string): boolean {
+  return new URL(url).pathname.endsWith("/flags/");
 }

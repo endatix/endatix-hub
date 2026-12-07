@@ -79,9 +79,32 @@ const ai = await aiFeatures(); // { enabled: boolean, assistant: {...} }
 FLAG_PROVIDER=posthog
 POSTHOG_PROJECT_TOKEN=your_posthog_key
 POSTHOG_HOST=https://us.i.posthog.com
+# Server-only. Turns on local evaluation (see below).
+POSTHOG_SECRET_KEY=phs_your_project_secret_key
 ```
 
-`POSTHOG_HOST` must be an absolute origin — server flag evaluation cannot use Hub's browser-only `/ingest` rewrite. Do not set `POSTHOG_SECRET_KEY` on Azure Static Web Apps (keeps remote `/flags` eval).
+`POSTHOG_HOST` must be an absolute origin — server flag evaluation cannot use Hub's browser-only `/ingest` rewrite.
+
+### Local evaluation (`POSTHOG_SECRET_KEY`)
+
+`POSTHOG_SECRET_KEY` is a PostHog project secret API key (`phs_…`; a personal API key, `phx_…`, also works). It is server-only: never put it in the public config projection.
+
+| | Without the secret key | With the secret key |
+| --- | --- | --- |
+| How a flag is decided | A `/flags` request to PostHog for each flag on each render | In memory, from flag definitions posthog-node fetches at start and every 30 s |
+| PostHog down | The flag's `defaultValue` | The last definitions it fetched, so the last known values |
+| Flags PostHog cannot decide locally (experience continuity) | `/flags` | `/flags` |
+
+Set it where the Hub runs as a long-lived server, such as the container image. Leave it unset on hosts that start a new process for many requests (Azure Static Web Apps): each start would fetch the definitions again.
+
+### When PostHog is slow or down
+
+Every PostHog decision has a 500 ms deadline in `PostHogFlagFactory`. A decision that misses it, fails, or whose `/flags` request fails gives the flag's `defaultValue`, and the request carries on:
+
+- `/flags` requests time out after 400 ms and are not retried.
+- After a failure, every flag takes its `defaultValue` for 30 s without asking PostHog, so a page that reads several flags does not wait out each one.
+- One warning per outage goes to `TelemetryLogger` (logger `endatix-hub.feature-flags`). The next is logged after a decision succeeds again.
+- On a cold start with the secret key, flags take their defaults until the first definitions arrive.
 
 ## 🚀 Usage (Server-Side Only)
 
