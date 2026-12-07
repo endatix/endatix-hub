@@ -20,7 +20,7 @@ class EditListeners {
     };
   }
   fire() {
-    for (const listener of [...this.listeners]) listener();
+    for (const listener of this.listeners) listener();
   }
 }
 

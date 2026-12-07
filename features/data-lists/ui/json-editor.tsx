@@ -68,7 +68,8 @@ const EDITOR_OPTIONS = {
   fixedOverflowWidgets: true,
   minimap: { enabled: false },
   scrollBeyondLastLine: false,
-  lineNumbers: "off",
+  // Short metadata objects wrap instead of scrolling sideways.
+  wordWrap: "on",
   tabSize: 2,
   fontSize: 12,
   fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",

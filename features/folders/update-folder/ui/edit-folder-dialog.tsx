@@ -24,6 +24,7 @@ import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { updateFolderAction } from "@/features/folders/server";
+import { formatMetadataForEditing, metadataToSave } from "../folder-metadata";
 
 type FolderEditDialogProps = {
   folder: Folder;
@@ -40,7 +41,7 @@ export function FolderEditDialog({
   const [slug, setSlug] = useState(folder.slug);
   const [slugEditable, setSlugEditable] = useState(false);
   const [description, setDescription] = useState(folder.description ?? "");
-  const [metadata, setMetadata] = useState(folder.metadata ?? "");
+  const [metadata, setMetadata] = useState(() => formatMetadataForEditing(folder.metadata));
   const [isActive, setIsActive] = useState(folder.isActive);
   const [pending, startTransition] = useTransition();
   const isLocked = folder.immutable;
@@ -52,7 +53,7 @@ export function FolderEditDialog({
       setSlug(folder.slug);
       setSlugEditable(false);
       setDescription(folder.description ?? "");
-      setMetadata(folder.metadata ?? "");
+      setMetadata(formatMetadataForEditing(folder.metadata));
       setIsActive(folder.isActive);
     }
   };
@@ -88,7 +89,7 @@ export function FolderEditDialog({
         name: trimmedName,
         slug: resolvedSlug.value,
         description: description.trim() || null,
-        metadata: metadataPayload.length > 0 ? metadataPayload : null,
+        metadata: metadataToSave(metadataPayload, folder.metadata),
         isActive,
       });
 

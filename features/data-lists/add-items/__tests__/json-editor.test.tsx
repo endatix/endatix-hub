@@ -45,10 +45,12 @@ function fakeMonaco() {
     onDidContentSizeChange: () => ({ dispose: vi.fn() }),
     dispose: vi.fn(),
   };
+  const created: Record<string, unknown>[] = [];
   const monaco = {
     MarkerSeverity: { Error: 8, Warning: 4 },
     editor: {
       create: (_: unknown, options: { value: string }) => {
+        created.push(options);
         value = options.value;
         return instance;
       },
@@ -57,7 +59,7 @@ function fakeMonaco() {
       EditorOption: { lineHeight: 1 },
     },
   };
-  return { monaco, instance };
+  return { monaco, instance, created };
 }
 
 describe("JsonEditor", () => {
@@ -172,6 +174,16 @@ describe("JsonEditor", () => {
       "Failed to load the JSON editor",
       expect.any(Error),
     );
+  });
+
+  it("shows line numbers and wraps long lines", async () => {
+    vi.useRealTimers();
+    const { monaco, created } = fakeMonaco();
+    loadMonaco.mockResolvedValueOnce(monaco as never);
+    render(<JsonEditor value='{"a":1}' onChange={vi.fn()} />);
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0]).not.toHaveProperty("lineNumbers", "off");
+    expect(created[0]).toHaveProperty("wordWrap", "on");
   });
 
   it("reports the author's edits but not a value the parent sets", async () => {
