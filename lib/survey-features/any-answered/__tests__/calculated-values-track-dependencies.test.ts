@@ -7,7 +7,8 @@ import { registerAnyAnsweredGlobals } from "../infrastructure/registry";
  * calculated value reruns only when a variable its expression names changes.
  * A function call whose arguments are all constants still reruns on every
  * change. One with a variable argument is skipped unless that variable
- * changed, so a Hub function that reads other questions goes stale.
+ * changed. anyAnsweredByPrefix reads other questions, so the Hub marks it as
+ * always rerun (infrastructure/always-rerun.ts).
  */
 const DEFAULT_TRACK_DEPENDENCIES = settings.calculatedValueTrackDependencies;
 
@@ -64,7 +65,7 @@ describe("calculated values with Hub functions (SurveyJS 3.2.2 calculatedValueTr
     },
   );
 
-  it("leaves anyAnsweredByPrefix with a variable prefix stale when a matching question is answered (known gap)", () => {
+  it("recomputes anyAnsweredByPrefix with a variable prefix when a matching question is answered", () => {
     // Arrange
     const survey = surveyWith("anyAnsweredByPrefix({prefix})");
     survey.setValue("prefix", "qA_");
@@ -73,8 +74,7 @@ describe("calculated values with Hub functions (SurveyJS 3.2.2 calculatedValueTr
     survey.setValue("qA_1", "yes");
 
     // Assert
-    expect(survey.getVariable("answered")).toBe(false);
-    expect(survey.runCondition("anyAnsweredByPrefix({prefix})")).toBe(true);
+    expect(survey.getVariable("answered")).toBe(true);
   });
 
   it("recomputes anyAnsweredByPrefix with a variable prefix once tracking is off", () => {
