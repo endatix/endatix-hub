@@ -18,6 +18,7 @@ describe("FlagDecisionGuard", () => {
     guard = new FlagDecisionGuard({
       timeoutMs: TIMEOUT_MS,
       cooldownMs: COOLDOWN_MS,
+      cooldownTimeoutMs: 0,
     });
   });
 
@@ -26,29 +27,14 @@ describe("FlagDecisionGuard", () => {
   });
 
   /** Starts a decision and lets the guard's timer run out. */
-  async function decideAfterTimeout(decision: () => Promise<boolean>) {
-    const result = guard.decide("white-labeling", false, decision);
+  async function decideAfterTimeout(
+    decision: () => Promise<boolean>,
+    on = guard,
+  ) {
+    const result = on.decide("white-labeling", false, decision);
     await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
     return result;
   }
-
-  // posthog-node answers without the flag after a failed `/flags` request.
-  it("does not count an answer as recovery when a request failed meanwhile", async () => {
-    // Arrange
-    await decideAfterTimeout(never);
-    await vi.advanceTimersByTimeAsync(COOLDOWN_MS);
-    await guard.decide("white-labeling", false, async () => {
-      guard.reportFailure("error", "HTTP 503");
-      return false;
-    });
-    await vi.advanceTimersByTimeAsync(COOLDOWN_MS);
-
-    // Act
-    await decideAfterTimeout(never);
-
-    // Assert
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
 
   it("returns the provider's value when it answers in time", async () => {
     // Act & Assert
@@ -96,6 +82,55 @@ describe("FlagDecisionGuard", () => {
     expect(decision).not.toHaveBeenCalled();
   });
 
+  // With local evaluation, posthog-node still knows the last values while PostHog is down.
+  describe("with a cooldown budget", () => {
+    let local: FlagDecisionGuard;
+
+    beforeEach(() => {
+      local = new FlagDecisionGuard({
+        timeoutMs: TIMEOUT_MS,
+        cooldownMs: COOLDOWN_MS,
+        cooldownTimeoutMs: 50,
+      });
+    });
+
+    it("still serves an answer the provider has at hand", async () => {
+      // Arrange
+      await decideAfterTimeout(never, local);
+
+      // Act
+      const value = await local.decide("ai-features", false, async () => true);
+
+      // Assert
+      expect(value).toBe(true);
+    });
+
+    it("waits only the budget for a provider that does not answer", async () => {
+      // Arrange
+      local.reportFailure("error", "HTTP 503");
+      const value = local.decide("ai-features", false, never);
+
+      // Act
+      await vi.advanceTimersByTimeAsync(50);
+
+      // Assert
+      await expect(value).resolves.toBe(false);
+    });
+
+    it("keeps the cooldown after an answer at hand", async () => {
+      // Arrange
+      local.reportFailure("error", "HTTP 503");
+      await local.decide("ai-features", false, async () => true);
+      const value = local.decide("white-labeling", false, never);
+
+      // Act
+      await vi.advanceTimersByTimeAsync(50);
+
+      // Assert
+      await expect(value).resolves.toBe(false);
+    });
+  });
+
   it("asks the provider again once the cooldown has passed", async () => {
     // Arrange
     await decideAfterTimeout(never);
@@ -118,11 +153,11 @@ describe("FlagDecisionGuard", () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it("warns again for a new outage after the provider recovered", async () => {
+  it("warns again for a new outage after a provider request succeeded", async () => {
     // Arrange
     await decideAfterTimeout(never);
     await vi.advanceTimersByTimeAsync(COOLDOWN_MS);
-    await guard.decide("white-labeling", false, async () => true);
+    guard.reportRecovery();
 
     // Act
     await decideAfterTimeout(never);
@@ -149,5 +184,19 @@ describe("FlagDecisionGuard", () => {
       { reason: "error" },
       "endatix-hub.feature-flags",
     );
+  });
+  // posthog-node answers without the flag after a failed `/flags` request, and answers
+  // locally evaluated flags while PostHog is down: neither is a recovery.
+  it("does not count an answer as a recovery", async () => {
+    // Arrange
+    await decideAfterTimeout(never);
+    await vi.advanceTimersByTimeAsync(COOLDOWN_MS);
+    await guard.decide("white-labeling", false, async () => true);
+
+    // Act
+    await decideAfterTimeout(never);
+
+    // Assert
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 });

@@ -6,22 +6,29 @@ import {
   resolvePostHogNodeHost,
 } from "@/features/config/client-endatix-config";
 import { identify } from "../identify";
-import { errorMessage, FlagDecisionGuard } from "./flag-decision-guard";
+import {
+  errorMessage,
+  FlagDecisionGuard,
+  type FlagFailureReason,
+} from "./flag-decision-guard";
 
 /** Stands in for `defaultValue` so a PostHog miss stays distinguishable from a real payload. */
 const PAYLOAD_MISS = Symbol("posthog.payload.miss");
 
 /** A render waits this long for one flag, then takes its default. */
-const FLAG_DECISION_TIMEOUT_MS = 500;
+export const FLAG_DECISION_TIMEOUT_MS = 500;
 /** posthog-node's own `/flags` timeout, under the decision timeout so it can be logged. */
-const FLAG_REQUEST_TIMEOUT_MS = 400;
-/** After a failure, flags take their defaults this long without asking PostHog. */
-const FLAG_OUTAGE_COOLDOWN_MS = 30_000;
+export const FLAG_REQUEST_TIMEOUT_MS = 400;
+/** After a failure, flags wait only {@link LOCAL_ANSWER_TIMEOUT_MS} (or not at all) this long. */
+export const FLAG_OUTAGE_COOLDOWN_MS = 30_000;
+/** During the cooldown, time for an answer from the definitions in memory. */
+export const LOCAL_ANSWER_TIMEOUT_MS = 50;
+/** posthog-node 5.45 never aborts its definitions request, so a hung one would block it. */
+export const DEFINITIONS_REQUEST_TIMEOUT_MS = 10_000;
 
 type PostHogAdapter = ReturnType<typeof createPostHogAdapter>;
-type DecideParams = Parameters<ReturnType<PostHogAdapter>["decide"]>[0];
-interface Decider<T> {
-  decide(params: DecideParams): Promise<T> | T;
+interface Decider<T, P> {
+  decide(params: P): Promise<T> | T;
 }
 
 /**
@@ -34,55 +41,55 @@ interface Decider<T> {
  */
 export class PostHogFlagFactory implements FlagFactory {
   private readonly adapter: PostHogAdapter;
-  private readonly guard = new FlagDecisionGuard({
-    timeoutMs: FLAG_DECISION_TIMEOUT_MS,
-    cooldownMs: FLAG_OUTAGE_COOLDOWN_MS,
-  });
+  private readonly guard: FlagDecisionGuard;
 
   constructor() {
     const { posthogProjectToken, posthogHost } = readPublicEndatixEnv();
     // Server-only: never part of the public env projection.
     const secretKey = process.env.POSTHOG_SECRET_KEY?.trim();
+    this.guard = new FlagDecisionGuard({
+      timeoutMs: FLAG_DECISION_TIMEOUT_MS,
+      cooldownMs: FLAG_OUTAGE_COOLDOWN_MS,
+      // Without local definitions there is nothing to answer from while PostHog is down.
+      cooldownTimeoutMs: secretKey ? LOCAL_ANSWER_TIMEOUT_MS : 0,
+    });
     // Runtime + published .d.cts take `postHogKey`. ESM .d.ts in 1.0.1 still names
     // the field `posthogProjectToken`, so assert to the resolved parameter type.
     this.adapter = createPostHogAdapter({
       postHogKey: posthogProjectToken,
-      postHogOptions: {
-        host: resolvePostHogNodeHost(posthogHost),
-        disableGeoip: true,
-        featureFlagsRequestTimeoutMs: FLAG_REQUEST_TIMEOUT_MS,
-        featureFlagsRequestMaxRetries: 0,
-        enableLocalEvaluation: Boolean(secretKey),
-        ...(secretKey ? { secretKey } : {}),
-        fetch: observeFlagRequests(this.guard),
-      },
+      postHogOptions: postHogOptions(posthogHost, secretKey, this.guard),
     } as unknown as Parameters<typeof createPostHogAdapter>[0]);
   }
 
+  /**
+   * The adapter has only `decide`: no `adapterId` or `bulkDecide`, so `flags/next` never
+   * evaluates these in bulk around the guard.
+   */
   createFlag<T>(definition: FlagDefinition<T>): () => Promise<T> {
-    const usePayload =
-      typeof definition.defaultValue === "object" ||
-      Boolean(definition.parsePayload);
-    const decider: Decider<T> = usePayload
-      ? this.payloadAdapter(definition)
-      : this.adapter();
-
     return flag<T, PostHogEntities>({
       key: definition.key,
-      adapter: this.guarded(definition, decider),
+      adapter: definition.parsePayload
+        ? this.parsingAdapter(definition, definition.parsePayload)
+        : this.guarded(
+            definition.key,
+            definition.defaultValue,
+            this.decider(definition),
+          ),
       defaultValue: definition.defaultValue,
       identify,
     });
   }
 
-  /**
-   * Only `decide`: no `adapterId` or `bulkDecide`, so `flags/next` never evaluates these
-   * in bulk around the guard.
-   */
-  private guarded<T>(definition: FlagDefinition<T>, decider: Decider<T>) {
+  private decider<T>(definition: FlagDefinition<T>) {
+    return typeof definition.defaultValue === "object"
+      ? this.adapter.payload<T>()
+      : this.adapter();
+  }
+
+  private guarded<T, P>(key: string, defaultValue: T, decider: Decider<T, P>) {
     return {
-      decide: (params: DecideParams) =>
-        this.guard.decide(definition.key, definition.defaultValue, async () =>
+      decide: (params: P) =>
+        this.guard.decide(key, defaultValue, async () =>
           decider.decide(params),
         ),
     };
@@ -93,20 +100,17 @@ export class PostHogFlagFactory implements FlagFactory {
    * `defaultValue` inside its own `decide()`, so parsing the flag's result would hand the
    * parser Hub's typed default whenever PostHog omits the flag — transforming it, or
    * throwing. Passing a sentinel default instead makes the miss detectable, and the real
-   * default is returned untouched.
-   *
-   * No `adapterId`, so the SDK never batches these: each parser belongs to one definition,
-   * and a shared id would route another flag's payload through it.
+   * default is returned untouched. The parser runs outside the guard: a parser that
+   * throws is that flag's problem, which `flags/next` reports, not a PostHog outage.
    */
-  private payloadAdapter<T>(definition: FlagDefinition<T>) {
-    const parse = definition.parsePayload;
-    if (!parse) {
-      return this.adapter.payload<T>();
-    }
-
-    const raw = this.adapter.payload<unknown>();
+  private parsingAdapter<T>(
+    definition: FlagDefinition<T>,
+    parse: (payload: unknown) => T,
+  ) {
+    const payloads = this.adapter.payload<unknown>();
+    const raw = this.guarded(definition.key, PAYLOAD_MISS, payloads);
     return {
-      decide: async (params: Parameters<typeof raw.decide>[0]) => {
+      decide: async (params: Parameters<typeof payloads.decide>[0]) => {
         const payload = await raw.decide({
           ...params,
           defaultValue: PAYLOAD_MISS,
@@ -119,37 +123,65 @@ export class PostHogFlagFactory implements FlagFactory {
   }
 }
 
+function postHogOptions(
+  host: string,
+  secretKey: string | undefined,
+  guard: FlagDecisionGuard,
+) {
+  return {
+    host: resolvePostHogNodeHost(host),
+    disableGeoip: true,
+    featureFlagsRequestTimeoutMs: FLAG_REQUEST_TIMEOUT_MS,
+    featureFlagsRequestMaxRetries: 0,
+    enableLocalEvaluation: Boolean(secretKey),
+    ...(secretKey ? { secretKey } : {}),
+    fetch: observeFlagRequests(guard),
+  };
+}
+
 /**
  * posthog-node answers without the flag when a `/flags` request fails, so the request
- * itself is where the failure shows. Definition polls are left alone: while they fail,
- * flags evaluated locally keep the last definitions.
+ * itself is where the failure shows. A failed definitions poll starts no cooldown: flags
+ * evaluated locally keep the last definitions. Any successful flag request ends an outage.
  */
 function observeFlagRequests(guard: FlagDecisionGuard) {
   return async (url: string, options: RequestInit): Promise<Response> => {
-    if (!isRemoteEvaluation(url)) return fetch(url, options);
+    const remote = isRemoteEvaluation(url);
+    if (!remote && !isDefinitionsPoll(url)) return fetch(url, options);
     try {
-      const response = await fetch(url, options);
-      if (response.status >= 500)
-        guard.reportFailure("error", `HTTP ${response.status}`);
+      const response = await fetch(url, remote ? options : bounded(options));
+      if (response.ok || response.status === 304) guard.reportRecovery();
+      else if (remote) guard.reportFailure("error", `HTTP ${response.status}`);
       return response;
     } catch (error) {
-      guard.reportFailure(
-        isTimeout(error) ? "timeout" : "error",
-        errorMessage(error),
-      );
+      if (remote)
+        guard.reportFailure(failureReason(error), errorMessage(error));
       throw error;
     }
   };
 }
 
-function isTimeout(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error.name === "AbortError" || error.name === "TimeoutError")
-  );
+function bounded(options: RequestInit): RequestInit {
+  const timeout = AbortSignal.timeout(DEFINITIONS_REQUEST_TIMEOUT_MS);
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, timeout])
+    : timeout;
+  return { ...options, signal };
 }
 
-/** `${host}/flags/?v=…`, not `${host}/flags/definitions`. */
+function failureReason(error: unknown): FlagFailureReason {
+  const timedOut =
+    error instanceof Error &&
+    (error.name === "AbortError" || error.name === "TimeoutError");
+  return timedOut ? "timeout" : "error";
+}
+
+/** `${host}/flags/?v=…` */
 function isRemoteEvaluation(url: string): boolean {
   return new URL(url).pathname.endsWith("/flags/");
+}
+
+/** `${host}/flags/definitions?token=…` */
+function isDefinitionsPoll(url: string): boolean {
+  return new URL(url).pathname.endsWith("/flags/definitions");
 }
