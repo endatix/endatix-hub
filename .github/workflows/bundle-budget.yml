@@ -1,9 +1,10 @@
 name: Bundle Budget
 
 # Each route's gzipped client JavaScript against bundle-budget.json (endatix-hub#1636).
-# build-ci.yml hands the production build to the shared release pipeline, so this workflow
-# runs its own `next build --analyze`. It runs only when a file that can change the client
-# bundle (or the budget, the check, or this workflow) changes. A path-filtered check cannot be
+# The Build job in build-ci.yml runs a plain `pnpm build` on every PR, and the release image is
+# built by the shared release pipeline, so this workflow runs its own `next build --analyze`.
+# It runs only when a file that can change the client bundle (or the budget, the check, or
+# this workflow) changes. A path-filtered check cannot be
 # a required one: a PR that skips it shows no result.
 #   • PR: fails when a route grows by more than 20 kB or 5%, or shrank by more than 1,000 bytes
 #     and its budget did not come down. The per-route table is in the run summary.

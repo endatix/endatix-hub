@@ -168,6 +168,13 @@ describe("compareToBudget", () => {
     });
   });
 
+  it("calls a change of 1,000 bytes or less either way gzip noise", () => {
+    expect(statusOf({ initial: 1_001_000, total: 1_000_000 })).toEqual({
+      passed: true,
+      status: "noise",
+    });
+  });
+
   it("passes a route 1,000 bytes or less under budget, since gzip output varies by CPU", () => {
     expect(statusOf({ initial: 999_000, total: 1_000_000 })).toEqual({
       passed: true,

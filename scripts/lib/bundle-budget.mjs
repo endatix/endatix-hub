@@ -109,9 +109,9 @@ function compareRow(route, metric, budget, head) {
 }
 
 function statusOfDelta(delta) {
-  if (delta > 0) return "grew";
-  if (delta < -GZIP_NOISE_BYTES) return "shrank";
-  return delta < 0 ? "noise" : "same";
+  if (delta === 0) return "same";
+  if (Math.abs(delta) <= GZIP_NOISE_BYTES) return "noise";
+  return delta > 0 ? "grew" : "shrank";
 }
 
 /** The budget file: routes sorted, one per line, so a raise or a cut is a one-line diff. */
