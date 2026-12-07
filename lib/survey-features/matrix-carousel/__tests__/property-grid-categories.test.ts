@@ -1,4 +1,4 @@
-import { Model } from "survey-core";
+import { Model, PanelModel } from "survey-core";
 import { PropertyGridModel } from "survey-creator-core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { registerQuestionLoopsGlobals } from "@/lib/survey-features/question-loops/infrastructure/registry";
@@ -27,7 +27,7 @@ function visiblePropertiesByPanel(element: object): PanelMap {
   const survey = new Model({ elements: [element] });
   const grid = new PropertyGridModel(survey.getAllQuestions()[0]);
   const panels: PanelMap = {};
-  for (const panel of grid.survey.getAllPanels()) {
+  for (const panel of grid.survey.getAllPanels() as PanelModel[]) {
     panels[panel.name] = panel.questions
       .filter((question) => question.isVisible)
       .map((question) => question.name);
