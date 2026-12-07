@@ -252,6 +252,10 @@ describe("JsonEditor", () => {
     const div = container.querySelector<HTMLDivElement>("div.overflow-hidden")!;
 
     await waitFor(() => expect(div.style.height).toBe("68px"));
+    // Between the limits, the content plus the 1px border above and below, so nothing scrolls.
+    contentHeight = 90;
+    onSize();
+    expect(div.style.height).toBe("92px");
     contentHeight = 500;
     onSize();
     expect(div.style.height).toBe("128px");

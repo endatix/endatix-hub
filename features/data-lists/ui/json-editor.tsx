@@ -20,6 +20,8 @@ const DEFAULT_STYLE: CSSProperties = {
 
 const MARKER_OWNER = "endatix-json-editor";
 const EDITOR_PADDING_PX = 8;
+// The container's 1px border, above and below: its height includes it (border-box).
+const EDITOR_BORDER_PX = 2;
 
 type StandaloneEditor = MonacoApi.editor.IStandaloneCodeEditor;
 
@@ -53,7 +55,8 @@ function fitToContent(
   const fit = () => {
     const min = lines.minLines * lineHeight + EDITOR_PADDING_PX;
     const max = lines.maxLines * lineHeight + EDITOR_PADDING_PX;
-    const height = Math.min(Math.max(editor.getContentHeight(), min), max);
+    const content = editor.getContentHeight() + EDITOR_BORDER_PX;
+    const height = Math.min(Math.max(content, min), max);
     container.style.height = `${height}px`;
     container.style.minHeight = `${height}px`;
   };
