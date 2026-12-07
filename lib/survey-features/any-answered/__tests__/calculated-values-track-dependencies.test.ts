@@ -46,18 +46,23 @@ describe("calculated values with Hub functions (SurveyJS 3.2.2 calculatedValueTr
     expect(survey.getVariable("answered")).toBe(true);
   });
 
-  it("recomputes anyAnsweredByPrefix with a constant prefix when a matching question is answered", () => {
-    // Arrange
-    const survey = surveyWith(
-      "{prefix} empty and anyAnsweredByPrefix('qA_')",
-    );
+  it.each([
+    ["on its own", "anyAnsweredByPrefix('qA_')"],
+    // A variable elsewhere in the expression gives SurveyJS a dependency to track.
+    ["beside a variable", "{prefix} empty and anyAnsweredByPrefix('qA_')"],
+  ])(
+    "recomputes anyAnsweredByPrefix with a constant prefix %s when a matching question is answered",
+    (_case, expression) => {
+      // Arrange
+      const survey = surveyWith(expression);
 
-    // Act
-    survey.setValue("qA_1", "yes");
+      // Act
+      survey.setValue("qA_1", "yes");
 
-    // Assert
-    expect(survey.getVariable("answered")).toBe(true);
-  });
+      // Assert
+      expect(survey.getVariable("answered")).toBe(true);
+    },
+  );
 
   it("leaves anyAnsweredByPrefix with a variable prefix stale when a matching question is answered (known gap)", () => {
     // Arrange

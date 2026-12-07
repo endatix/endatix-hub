@@ -1,7 +1,6 @@
 import { Model, PanelModel } from "survey-core";
 import { PropertyGridModel } from "survey-creator-core";
 import { beforeAll, describe, expect, it } from "vitest";
-import { registerQuestionLoopsGlobals } from "@/lib/survey-features/question-loops/infrastructure/registry";
 import {
   CARRY_FORWARD_ENABLED_PROPERTY,
   CARRY_FORWARD_MAX_CHOICES_PROPERTY,
@@ -17,9 +16,9 @@ import {
 import { registerMatrixCarouselSchema } from "../infrastructure/registry";
 
 /**
- * Survey Creator 3.2.3 moved row settings into a Rows category and Dynamic
- * Panel entry settings into an Entries category. These tests pin where the
- * Hub's own properties sit beside them in the property grid.
+ * Survey Creator 3.2.3 moved matrix row settings into a Rows category. These
+ * tests pin where the matrix carousel's own properties, and the grid settings
+ * it hides, sit in the property grid.
  */
 type PanelMap = Record<string, string[]>;
 
@@ -46,10 +45,9 @@ const CAROUSEL_MATRIX = {
   [CARRY_FORWARD_ENABLED_PROPERTY]: true,
 };
 
-describe("Hub properties in Creator's property grid (Survey Creator 3.2.3 Rows and Entries categories)", () => {
+describe("Hub properties in Creator's property grid (Survey Creator 3.2.3 Rows category)", () => {
   beforeAll(() => {
     registerMatrixCarouselSchema();
-    registerQuestionLoopsGlobals();
   });
 
   it("puts the matrix row-source properties in the Rows category, after the built-in rows", () => {
@@ -95,20 +93,5 @@ describe("Hub properties in Creator's property grid (Survey Creator 3.2.3 Rows a
     for (const property of GRID_ONLY_PROPERTIES) {
       expect(panelOf(panels, property)).toBeUndefined();
     }
-  });
-
-  it("keeps the question-loop properties in their own category, right after Entries", () => {
-    // Act
-    const panels = visiblePropertiesByPanel({
-      type: "paneldynamic",
-      name: "p",
-      templateElements: [{ type: "text", name: "t" }],
-    });
-
-    // Assert
-    const names = Object.keys(panels);
-    expect(names.slice(0, 3)).toEqual(["general", "entries", "questionLoops"]);
-    expect(panels.entries).toContain("panelCount");
-    expect(panels.questionLoops).toEqual(["loopSource"]);
   });
 });

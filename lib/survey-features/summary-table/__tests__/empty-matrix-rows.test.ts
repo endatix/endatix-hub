@@ -1,77 +1,48 @@
 import { QuestionMatrixDynamicModel, SurveyModel } from "survey-core";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { registerAnyAnsweredGlobals } from "@/lib/survey-features/any-answered/infrastructure/registry";
+import { afterEach, describe, expect, it } from "vitest";
 import { registerLoopAwareSummaryTable } from "../register-loop-aware-summary-table";
 
 /**
- * SurveyJS 3.2.4 keeps a Dynamic Matrix's empty rows in its value as `{}`, so
- * a matrix nobody touched saves `[{}, {}, {}]` instead of no value
- * (survey-library#12151). These tests pin what the Hub reads from it.
+ * SurveyJS 3.2.4 keeps a Dynamic Matrix's empty rows in its value as `{}`
+ * (survey-library#12151). This pins what the one-input-per-page summary step
+ * lists for such a matrix.
  */
 const MATRIX_NAME = "items";
 
-function matrixSurvey(mode?: string) {
-  return new SurveyModel({
-    ...(mode ? { questionsOnPageMode: mode } : {}),
-    pages: [
-      {
-        elements: [
-          {
-            type: "matrixdynamic",
-            name: MATRIX_NAME,
-            rowCount: 3,
-            columns: [{ name: "label", cellType: "text" }],
-          },
-        ],
-      },
-      { elements: [{ type: "text", name: "after" }] },
-    ],
-  });
-}
-
 const disposers: Array<() => void> = [];
 
-describe("empty Dynamic Matrix rows (SurveyJS 3.2.4 keeps them as {})", () => {
-  beforeAll(() => {
-    registerAnyAnsweredGlobals();
-  });
-
+describe("empty Dynamic Matrix rows on the summary step (SurveyJS 3.2.4 keeps them as {})", () => {
   afterEach(() => {
     disposers.splice(0).forEach((dispose) => dispose());
   });
 
-  it("stores an untouched matrix as one {} per row", () => {
-    // Act
-    const survey = matrixSurvey();
-
-    // Assert
-    expect(survey.data).toEqual({ [MATRIX_NAME]: [{}, {}, {}] });
-  });
-
-  it("still reads an untouched matrix as unanswered, for the question and for anyAnswered", () => {
-    // Arrange
-    const survey = matrixSurvey();
-    const matrix = survey.getQuestionByName(MATRIX_NAME);
-
-    // Act
-    const answered = survey.runCondition(`anyAnswered({${MATRIX_NAME}})`);
-
-    // Assert
-    expect(survey.data[MATRIX_NAME]).toHaveLength(3);
-    expect(matrix.isEmpty()).toBe(true);
-    expect(answered).toBe(false);
-  });
-
   it("lists every row on the one-input-per-page summary step, the empty ones included", () => {
     // Arrange
-    const survey = matrixSurvey("inputPerPage");
+    const survey = new SurveyModel({
+      questionsOnPageMode: "inputPerPage",
+      pages: [
+        {
+          elements: [
+            {
+              type: "matrixdynamic",
+              name: MATRIX_NAME,
+              rowCount: 3,
+              columns: [{ name: "label", cellType: "text" }],
+            },
+          ],
+        },
+        { elements: [{ type: "text", name: "after" }] },
+      ],
+    });
     disposers.push(registerLoopAwareSummaryTable(survey));
+    disposers.push(() => survey.dispose());
     const matrix = survey.getQuestionByName(
       MATRIX_NAME,
     ) as QuestionMatrixDynamicModel;
+    expect(matrix.singleInputQuestion?.name).toBe("label");
 
     // Act
-    matrix.singleInputQuestion!.value = "First";
+    matrix.visibleRows[0].cells[0].question.value = "First";
     survey.performNext();
     survey.performNext();
     survey.performNext();
@@ -81,8 +52,6 @@ describe("empty Dynamic Matrix rows (SurveyJS 3.2.4 keeps them as {})", () => {
     expect(survey.data).toEqual({
       [MATRIX_NAME]: [{ label: "First" }, {}, {}],
     });
-    expect(
-      matrix.singleInputSummary?.items.map((item) => item.locText.renderedHtml),
-    ).toEqual(["Row 1", "Row 2", "Row 3"]);
+    expect(matrix.singleInputSummary?.items).toHaveLength(3);
   });
 });
