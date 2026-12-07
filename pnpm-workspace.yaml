@@ -33,8 +33,8 @@ allowBuilds:
 overrides:
   # @types/react & @types/react-dom are managed by Next.js. Keep in lockstep with
   # the versions in package.json#devDependencies.
-  "@types/react": 19.2.18
-  "@types/react-dom": 19.2.5
+  "@types/react": 19.3.3
+  "@types/react-dom": 19.3.0
   # preact 10.29.1 bump is to address CVE-2026-22028. Remove with better auth and next posthog-js bump
   preact: ^10.29.1
   # lodash 4.18.0 bump is to address CVE-2025-13465, CVE-2026-2950 & CVE-2026-4800. Multiple peer dependenices hold outdated versions
