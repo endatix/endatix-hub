@@ -1,16 +1,11 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  AudienceImportStatus,
-  type AudienceImportView,
-} from "@/lib/endatix-api/audience/types";
+import { AudienceImportStatus } from "@/lib/endatix-api/audience/types";
 import { Result } from "@/lib/result";
 import { getAudienceImportAction } from "../audience-import.action";
-import {
-  POLL_INTERVAL_MS,
-  useAudienceImport,
-} from "../use-audience-import.hook";
+import { useAudienceImport } from "../use-audience-import.hook";
+import { nextPoll, view } from "./import-panel-fixtures";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
@@ -22,36 +17,12 @@ vi.mock("../audience-import.action", () => ({
   startAudienceImportAction: vi.fn(),
 }));
 
-function checking(checkedRowCount: number): AudienceImportView {
-  return {
-    importId: "7",
-    status: AudienceImportStatus.Checking,
-    fileName: "panel.csv",
-    isTest: false,
-    upload: { rowCount: 5, chunkSize: 2, missingChunks: [] },
-    runsInBackground: true,
-    checkedRowCount,
-    check: null,
-    written: {
-      writtenRowCount: 0,
-      createdCount: 0,
-      updatedCount: 0,
-      skippedCount: 0,
-      rejectedCount: 0,
-    },
-    rejections: [],
-    failure: null,
-    canResume: false,
-    createdAt: "2026-10-26T10:00:00Z",
-    finishedAt: null,
-  };
-}
-
-/** Advances one poll interval and lets its read land. */
-const nextPoll = () => act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS));
+const checking = (checkedRowCount: number) =>
+  view({ status: AudienceImportStatus.Checking, checkedRowCount });
 
 describe("useAudienceImport polling", () => {
   beforeEach(() => {
+    // Pure fake time: no poll runs unless the test advances the clock.
     vi.useFakeTimers();
     vi.mocked(getAudienceImportAction).mockReset();
   });
@@ -61,7 +32,7 @@ describe("useAudienceImport polling", () => {
   });
 
   it("keeps the shown view when a poll read fails, and shows the next read that succeeds", async () => {
-    // Arrange
+    // Arrange: the current import, then two poll reads.
     vi.mocked(getAudienceImportAction)
       .mockResolvedValueOnce(Result.success(checking(1)))
       .mockResolvedValueOnce(Result.error("The import could not be read."))
@@ -69,7 +40,7 @@ describe("useAudienceImport polling", () => {
     const { result } = renderHook(() =>
       useAudienceImport("1", { onFound: vi.fn() }),
     );
-    await act(() => vi.advanceTimersByTimeAsync(0));
+    await act(() => vi.advanceTimersByTimeAsync(0)); // the current import lands
 
     // Act
     await nextPoll();

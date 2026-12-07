@@ -358,11 +358,14 @@ describe("PrivateReadUrlBatchQueue", () => {
   });
 
   it("flushes at the max wait when enqueues keep postponing the debounce", async () => {
-    // Arrange
+    // Arrange: one enqueue just inside each debounce window, until the max wait.
     const step = READ_URL_FLUSH_DEBOUNCE_MS - 1;
-    const urls = Array.from(
-      { length: 6 },
-      (_, i) => `http://localhost:9000/content-vault/f/1/steady-${i}.png`,
+    const enqueueTimes = Array.from(
+      { length: Math.ceil(READ_URL_FLUSH_MAX_WAIT_MS / step) },
+      (_, i) => i * step,
+    );
+    const urls = enqueueTimes.map(
+      (at) => `http://localhost:9000/content-vault/f/1/steady-${at}.png`,
     );
     answerWith();
 
@@ -372,15 +375,16 @@ describe("PrivateReadUrlBatchQueue", () => {
       await vi.advanceTimersByTimeAsync(step);
       pending.push(queue.enqueue([url], runtime));
     }
-    const beforeMaxWait = fetchBatch.mock.calls.length;
     await vi.advanceTimersByTimeAsync(
-      READ_URL_FLUSH_MAX_WAIT_MS - step * (urls.length - 1),
+      READ_URL_FLUSH_MAX_WAIT_MS - 1 - enqueueTimes.at(-1)!,
     );
+    const justBeforeMaxWait = fetchBatch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1);
     await Promise.all(pending);
 
     // Assert
     expect([
-      beforeMaxWait,
+      justBeforeMaxWait,
       fetchBatch.mock.calls.map(([sent]) => sent),
     ]).toEqual([0, [urls]]);
   });
