@@ -1,7 +1,11 @@
-import { optimizeImage } from "next/dist/server/image-optimizer/transform";
+import sharp, { type Sharp } from "sharp";
 
 const DEFAULT_IMAGE_WIDTH = 800;
 const SVG_CONTENT_TYPE = "image/svg+xml";
+const RESIZE_TIMEOUT_SECONDS = 7;
+/** sharp's AVIF quality runs lower than WebP's for the same look: 50 vs 80. */
+const AVIF_QUALITY_RATIO = 50 / 80;
+const AVIF_EFFORT = 3;
 
 /**
  * Parses a boolean env var: only "true" (case-insensitive) is true; everything else is false.
@@ -34,6 +38,25 @@ const IMAGE_SERVICE_CONFIG: ImageConfig = Object.freeze({
   })(),
 });
 
+/** Keeps the upload's format; a type without a case keeps sharp's default encoder for its input. */
+function encodeAs(transformer: Sharp, contentType: string, quality: number) {
+  switch (contentType.trim().toLowerCase()) {
+    case "image/avif":
+      return transformer.avif({
+        quality: Math.max(Math.round(quality * AVIF_QUALITY_RATIO), 1),
+        effort: AVIF_EFFORT,
+      });
+    case "image/webp":
+      return transformer.webp({ quality });
+    case "image/png":
+      return transformer.png({ quality });
+    case "image/jpeg":
+      return transformer.jpeg({ quality, mozjpeg: true });
+    default:
+      return transformer;
+  }
+}
+
 /**
  * Optimizes an image by resizing and compressing it
  * @param imageBuffer - The buffer containing the image data
@@ -65,12 +88,17 @@ async function optimizeImageSize(
 
   const STEP_IMAGE_RESIZE_START = performance.now();
 
-  const optimizedImageBuffer = await optimizeImage({
-    buffer: imageBuffer,
-    contentType: contentType,
-    quality: quality,
-    width: width ?? IMAGE_SERVICE_CONFIG.defaultResizeWidth,
-  });
+  const transformer = sharp(imageBuffer)
+    .timeout({ seconds: RESIZE_TIMEOUT_SECONDS })
+    .rotate()
+    .resize(width ?? IMAGE_SERVICE_CONFIG.defaultResizeWidth, undefined, {
+      withoutEnlargement: true,
+    });
+  const optimizedImageBuffer = await encodeAs(
+    transformer,
+    contentType,
+    quality,
+  ).toBuffer();
 
   const STEP_IMAGE_RESIZE_END = performance.now();
   console.log(

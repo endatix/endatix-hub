@@ -1,12 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { optimizeImageSize } from "../../infrastructure/image-service";
-import { optimizeImage } from "next/dist/server/image-optimizer/transform";
-
-vi.mock("next/dist/server/image-optimizer/transform");
+import sharp from "sharp";
 
 describe("Image Service", () => {
-  const mockBuffer = Buffer.from("test");
-
   beforeEach(() => {
     vi.resetModules();
   });
@@ -110,179 +105,181 @@ describe("Image Service", () => {
   });
 
   describe("optimizeImageSize", () => {
-    it("should optimize image when RESIZE_IMAGES is true", async () => {
-      // Arrange
-      process.env.RESIZE_IMAGES = "true";
-      process.env.RESIZE_IMAGES_WIDTH = "800";
-      const imageModule = await import("../../infrastructure/image-service");
-      const mockOptimizedBuffer = Buffer.from("optimized");
-      vi.mocked(optimizeImage).mockResolvedValue(mockOptimizedBuffer);
+    const originalEnv = { ...process.env };
 
-      // Act
+    afterEach(() => {
+      process.env = { ...originalEnv };
+    });
+
+    const loadWithResize = async (enabled: boolean) => {
+      process.env.RESIZE_IMAGES = enabled ? "true" : "false";
+      process.env.RESIZE_IMAGES_WIDTH = "800";
+      return import("../../infrastructure/image-service");
+    };
+
+    const createImage = (
+      width: number,
+      height: number,
+      format: "jpeg" | "png" | "webp" | "avif" | "gif",
+    ) =>
+      sharp({
+        create: {
+          width,
+          height,
+          channels: 3,
+          background: { r: 200, g: 40, b: 40 },
+        },
+      })
+        .toFormat(format)
+        .toBuffer();
+
+    it.each([
+      ["image/jpeg", "jpeg"],
+      ["image/png", "png"],
+      ["image/webp", "webp"],
+      ["image/avif", "heif"],
+    ] as const)(
+      "resizes a wide %s to the configured width and keeps its format",
+      async (contentType, expectedFormat) => {
+        const imageModule = await loadWithResize(true);
+        const format = contentType.split("/")[1] as
+          | "jpeg"
+          | "png"
+          | "webp"
+          | "avif";
+        const source = await createImage(1600, 1000, format);
+
+        const result = await imageModule.optimizeImageSize(source, contentType);
+
+        const meta = await sharp(result).metadata();
+        expect(meta.width).toBe(800);
+        expect(meta.height).toBe(500);
+        expect(meta.format).toBe(expectedFormat);
+      },
+    );
+
+    it("resizes to the width passed by the caller", async () => {
+      const imageModule = await loadWithResize(true);
+      const source = await createImage(1600, 1000, "jpeg");
+
       const result = await imageModule.optimizeImageSize(
-        mockBuffer,
-        "image/jpeg",
-      );
-
-      // Assert
-      expect(optimizeImage).toHaveBeenCalledWith({
-        buffer: mockBuffer,
-        contentType: "image/jpeg",
-        quality: 80,
-        width: 800,
-      });
-      expect(result).toBe(mockOptimizedBuffer);
-    });
-
-    it("should return original buffer when RESIZE_IMAGES is unset", async () => {
-      // Arrange
-      delete process.env.RESIZE_IMAGES;
-      const imageModule = await import("../../infrastructure/image-service");
-
-      // Act
-      const result = await imageModule.optimizeImageSize(
-        mockBuffer,
-        "image/jpeg",
-      );
-
-      // Assert
-      expect(optimizeImage).not.toHaveBeenCalled();
-      expect(result).toBe(mockBuffer);
-    });
-
-    it("should throw error when contentType is missing", async () => {
-      // Act & Assert
-      await expect(optimizeImageSize(mockBuffer, "")).rejects.toThrow(
-        "contentType is not provided",
-      );
-    });
-
-    it("should throw error when imageBuffer is missing", async () => {
-      // Act & Assert
-      await expect(
-        optimizeImageSize(undefined as unknown as Buffer, "image/jpeg"),
-      ).rejects.toThrow("imageBuffer is not provided");
-    });
-
-    it("should not optimize non-image content types", async () => {
-      // Arrange
-      process.env.RESIZE_IMAGES = "true";
-      process.env.RESIZE_IMAGES_WIDTH = "800";
-      const imageModule = await import("../../infrastructure/image-service");
-
-      // Act
-      const result = await imageModule.optimizeImageSize(
-        mockBuffer,
-        "application/pdf",
-      );
-
-      // Assert
-      expect(optimizeImage).not.toHaveBeenCalled();
-      expect(result).toBe(mockBuffer);
-    });
-
-    it("should not optimize SVG content types", async () => {
-      // Arrange
-      process.env.RESIZE_IMAGES = "true";
-      process.env.RESIZE_IMAGES_WIDTH = "800";
-      const imageModule = await import("../../infrastructure/image-service");
-
-      // Act
-      const result = await imageModule.optimizeImageSize(
-        mockBuffer,
-        "image/svg+xml",
-      );
-
-      // Assert
-      expect(optimizeImage).not.toHaveBeenCalled();
-      expect(result).toBe(mockBuffer);
-    });
-
-    it("should use default quality when not specified", async () => {
-      // Arrange
-      process.env.RESIZE_IMAGES = "true";
-      process.env.RESIZE_IMAGES_WIDTH = "800";
-      const imageModule = await import("../../infrastructure/image-service");
-      const mockOptimizedBuffer = Buffer.from("optimized");
-      vi.mocked(optimizeImage).mockResolvedValue(mockOptimizedBuffer);
-
-      // Act
-      await imageModule.optimizeImageSize(mockBuffer, "image/jpeg");
-
-      // Assert
-      expect(optimizeImage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          quality: 80,
-        }),
-      );
-    });
-
-    it("should use specified quality when provided", async () => {
-      // Arrange
-      process.env.RESIZE_IMAGES = "true";
-      process.env.RESIZE_IMAGES_WIDTH = "800";
-      const imageModule = await import("../../infrastructure/image-service");
-      const mockOptimizedBuffer = Buffer.from("optimized");
-      vi.mocked(optimizeImage).mockResolvedValue(mockOptimizedBuffer);
-      const customQuality = 60;
-
-      // Act
-      await imageModule.optimizeImageSize(
-        mockBuffer,
-        "image/jpeg",
-        customQuality,
-      );
-
-      // Assert
-      expect(optimizeImage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          quality: customQuality,
-        }),
-      );
-    });
-
-    it("should use specified width when provided", async () => {
-      // Arrange
-      process.env.RESIZE_IMAGES = "true";
-      process.env.RESIZE_IMAGES_WIDTH = "800";
-      const imageModule = await import("../../infrastructure/image-service");
-      const mockOptimizedBuffer = Buffer.from("optimized");
-      vi.mocked(optimizeImage).mockResolvedValue(mockOptimizedBuffer);
-      const customWidth = 1200;
-
-      // Act
-      await imageModule.optimizeImageSize(
-        mockBuffer,
+        source,
         "image/jpeg",
         80,
-        customWidth,
+        400,
       );
 
-      // Assert
-      expect(optimizeImage).toHaveBeenCalledWith(
-        expect.objectContaining({
-          width: customWidth,
-        }),
-      );
+      expect((await sharp(result).metadata()).width).toBe(400);
     });
 
-    it("should use default width when not specified", async () => {
-      // Arrange
-      process.env.RESIZE_IMAGES = "true";
-      process.env.RESIZE_IMAGES_WIDTH = "800";
-      const imageModule = await import("../../infrastructure/image-service");
-      const mockOptimizedBuffer = Buffer.from("optimized");
-      vi.mocked(optimizeImage).mockResolvedValue(mockOptimizedBuffer);
+    it("does not enlarge an image narrower than the target width", async () => {
+      const imageModule = await loadWithResize(true);
+      const source = await createImage(300, 200, "png");
 
-      // Act
-      await imageModule.optimizeImageSize(mockBuffer, "image/jpeg");
+      const result = await imageModule.optimizeImageSize(source, "image/png");
 
-      // Assert
-      expect(optimizeImage).toHaveBeenCalledWith(
-        expect.objectContaining({
+      const meta = await sharp(result).metadata();
+      expect(meta.width).toBe(300);
+      expect(meta.height).toBe(200);
+    });
+
+    it("applies the EXIF orientation so a rotated photo is stored upright", async () => {
+      const imageModule = await loadWithResize(true);
+      // Orientation 6: stored landscape, displayed rotated 90° clockwise.
+      const source = await sharp(await createImage(1600, 1000, "jpeg"))
+        .withMetadata({ orientation: 6 })
+        .jpeg()
+        .toBuffer();
+
+      const result = await imageModule.optimizeImageSize(source, "image/jpeg");
+
+      const meta = await sharp(result).metadata();
+      expect(meta.width).toBe(800);
+      expect(meta.height).toBe(1280);
+      expect(meta.orientation).toBeUndefined();
+    });
+
+    it("compresses harder at a lower quality", async () => {
+      const imageModule = await loadWithResize(true);
+      const source = await sharp({
+        create: {
           width: 800,
-        }),
+          height: 600,
+          channels: 3,
+          background: { r: 0, g: 0, b: 0 },
+          noise: { type: "gaussian", mean: 128, sigma: 40 },
+        },
+      })
+        .jpeg({ quality: 100 })
+        .toBuffer();
+
+      const high = await imageModule.optimizeImageSize(
+        source,
+        "image/jpeg",
+        90,
       );
+      const low = await imageModule.optimizeImageSize(source, "image/jpeg", 30);
+
+      expect(low.length).toBeLessThan(high.length);
+    });
+
+    it("resizes a GIF without changing its format", async () => {
+      const imageModule = await loadWithResize(true);
+      const source = await createImage(1600, 1000, "gif");
+
+      const result = await imageModule.optimizeImageSize(source, "image/gif");
+
+      const meta = await sharp(result).metadata();
+      expect(meta.width).toBe(800);
+      expect(meta.format).toBe("gif");
+    });
+
+    it("rejects bytes that are not an image", async () => {
+      const imageModule = await loadWithResize(true);
+
+      await expect(
+        imageModule.optimizeImageSize(Buffer.from("test"), "image/jpeg"),
+      ).rejects.toThrow();
+    });
+
+    it("returns the original buffer when RESIZE_IMAGES is off", async () => {
+      const imageModule = await loadWithResize(false);
+      const source = Buffer.from("test");
+
+      const result = await imageModule.optimizeImageSize(source, "image/jpeg");
+
+      expect(result).toBe(source);
+    });
+
+    it.each(["application/pdf", "image/svg+xml"])(
+      "returns the original buffer for %s",
+      async (contentType) => {
+        const imageModule = await loadWithResize(true);
+        const source = Buffer.from("test");
+
+        const result = await imageModule.optimizeImageSize(source, contentType);
+
+        expect(result).toBe(source);
+      },
+    );
+
+    it("throws when contentType is missing", async () => {
+      const imageModule = await loadWithResize(true);
+
+      await expect(
+        imageModule.optimizeImageSize(Buffer.from("test"), ""),
+      ).rejects.toThrow("contentType is not provided");
+    });
+
+    it("throws when imageBuffer is missing", async () => {
+      const imageModule = await loadWithResize(true);
+
+      await expect(
+        imageModule.optimizeImageSize(
+          undefined as unknown as Buffer,
+          "image/jpeg",
+        ),
+      ).rejects.toThrow("imageBuffer is not provided");
     });
   });
 });
