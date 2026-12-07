@@ -2,6 +2,13 @@ import { TelemetryLogger } from "@/features/telemetry";
 
 export type FlagFailureReason = "timeout" | "error";
 
+/** Safe scalars only: the provider's error text is never logged. */
+export interface FlagFailureDetails {
+  readonly flag?: string;
+  readonly httpStatus?: number;
+  readonly timeoutMs?: number;
+}
+
 export interface FlagDecisionGuardOptions {
   /** How long a render waits for one flag before it takes the default. */
   readonly timeoutMs: number;
@@ -10,6 +17,7 @@ export interface FlagDecisionGuardOptions {
 }
 
 const LOGGER = "endatix-hub.feature-flags";
+const MESSAGE = "Feature flags fell back to defaults: the flag provider failed";
 const TIMED_OUT = Symbol("flag-decision.timed-out");
 
 /**
@@ -35,24 +43,22 @@ export class FlagDecisionGuard {
     try {
       const value = await withDeadline(decision(), timeoutMs);
       if (value !== TIMED_OUT) return value;
-      this.reportFailure("timeout", `no answer within ${timeoutMs} ms`, key);
-    } catch (error) {
-      this.reportFailure("error", errorMessage(error), key);
+      this.reportFailure("timeout", { flag: key, timeoutMs });
+    } catch {
+      this.reportFailure("error", { flag: key });
     }
     return defaultValue;
   }
 
   /** A provider request failed: the cooldown starts, and a new outage is logged. */
-  reportFailure(reason: FlagFailureReason, detail: string, key?: string): void {
+  reportFailure(
+    reason: FlagFailureReason,
+    details: FlagFailureDetails = {},
+  ): void {
     this.cooldownUntil = Date.now() + this.options.cooldownMs;
     if (this.inOutage) return;
     this.inOutage = true;
-    const subject = key ? `Feature flag "${key}"` : "Feature flags";
-    TelemetryLogger.warn(
-      `${subject} fell back to defaults: the flag provider failed (${detail})`,
-      { reason, ...(key ? { flag: key } : {}) },
-      LOGGER,
-    );
+    TelemetryLogger.warn(MESSAGE, { reason, ...details }, LOGGER);
   }
 
   /** A provider request succeeded: the next failure is a new outage. */
@@ -78,8 +84,4 @@ async function withDeadline<T>(
   } finally {
     clearTimeout(timer);
   }
-}
-
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

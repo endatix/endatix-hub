@@ -90,7 +90,7 @@ POSTHOG_HOST=https://us.i.posthog.com
 - Each flag decision has a 500 ms deadline. A decision that misses it, or fails, gives the flag's `defaultValue`; posthog-node's request is left to finish or time out on its own.
 - `/flags` requests time out after 400 ms and are not retried. A `/flags` request that fails (an HTTP error status, a timeout, a network error) counts as a failure too: posthog-node itself would answer without the flag.
 - A failure starts a 30 s cooldown. Flags take their `defaultValue` straight away during it, without asking PostHog.
-- One warning per outage goes to `TelemetryLogger` (logger `endatix-hub.feature-flags`). The outage ends at the next successful `/flags` request.
+- One warning per outage goes to `TelemetryLogger` (logger `endatix-hub.feature-flags`), with the reason, the flag, and the HTTP status or timeout when known; never the provider's error text. The outage ends at the next `/flags` response read in full: a response whose body stalls after the headers is a failure.
 
 ## 🚀 Usage (Server-Side Only)
 

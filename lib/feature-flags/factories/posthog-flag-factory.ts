@@ -7,7 +7,6 @@ import {
 } from "@/features/config/client-endatix-config";
 import { identify } from "../identify";
 import {
-  errorMessage,
   FlagDecisionGuard,
   type FlagFailureReason,
 } from "./flag-decision-guard";
@@ -124,18 +123,24 @@ function postHogOptions(host: string, guard: FlagDecisionGuard) {
 
 /**
  * posthog-node answers without the flag when a `/flags` request fails, so the request
- * itself is where the failure shows. A successful `/flags` request ends an outage.
+ * itself is where the failure shows. Only a `/flags` body read in full ends an outage:
+ * a body that stalls after the headers is aborted by posthog-node's own timeout.
  */
 function observeFlagRequests(guard: FlagDecisionGuard) {
   return async (url: string, options: RequestInit): Promise<Response> => {
     if (!isRemoteEvaluation(url)) return fetch(url, options);
     try {
       const response = await fetch(url, options);
-      if (response.ok) guard.reportRecovery();
-      else guard.reportFailure("error", `HTTP ${response.status}`);
-      return response;
+      if (!response.ok) {
+        guard.reportFailure("error", { httpStatus: response.status });
+        return response;
+      }
+      const body = await response.text();
+      guard.reportRecovery();
+      const { status, statusText, headers } = response;
+      return new Response(body, { status, statusText, headers });
     } catch (error) {
-      guard.reportFailure(failureReason(error), errorMessage(error));
+      guard.reportFailure(failureReason(error));
       throw error;
     }
   };

@@ -152,7 +152,7 @@ describe("PostHogFlagFactory when PostHog fails", () => {
       // Assert
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining("fell back to defaults"),
+        "Feature flags fell back to defaults: the flag provider failed",
         expect.objectContaining({ reason: "timeout" }),
         "endatix-hub.feature-flags",
       );
@@ -171,8 +171,8 @@ describe("PostHogFlagFactory when PostHog fails", () => {
     });
 
     /** The `fetch` the factory hands posthog-node. */
-    function observedFetch() {
-      new PostHogFlagFactory();
+    function observedFetch(factory = new PostHogFlagFactory()) {
+      factory.createFlag({ key: "white-labeling", defaultValue: false });
       const options = createPostHogAdapter.mock.calls.at(-1)?.[0]
         .postHogOptions as {
         fetch: (url: string, init: RequestInit) => Promise<Response>;
@@ -191,8 +191,8 @@ describe("PostHogFlagFactory when PostHog fails", () => {
 
         // Assert
         expect(warn).toHaveBeenCalledWith(
-          expect.stringContaining(`HTTP ${status}`),
-          { reason: "error" },
+          expect.any(String),
+          { reason: "error", httpStatus: status },
           "endatix-hub.feature-flags",
         );
       },
@@ -217,10 +217,11 @@ describe("PostHogFlagFactory when PostHog fails", () => {
       // Assert
       await expect(request).rejects.toBe(timeout);
       expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining("timed out"),
+        expect.any(String),
         { reason: "timeout" },
         "endatix-hub.feature-flags",
       );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("timed out");
     });
 
     it("ends the outage on a successful /flags request", async () => {
@@ -235,6 +236,65 @@ describe("PostHogFlagFactory when PostHog fails", () => {
 
       // Assert
       expect(warn).toHaveBeenCalledTimes(2);
+    });
+
+    // posthog-node aborts the read at its 400 ms timeout and answers without the flag.
+    // Headers alone are not a recovery: a page that awaits flags in a row would pay that
+    // 400 ms for each one.
+    it("starts the cooldown when a /flags body stalls", async () => {
+      // Arrange
+      const factory = new PostHogFlagFactory();
+      const observed = observedFetch(factory);
+      const controller = new AbortController();
+      fetchStub.mockImplementationOnce(async () => stalledResponse(controller));
+      const request = observed("https://eu.i.posthog.com/flags/?v=2", {
+        signal: controller.signal,
+      });
+
+      // Act
+      controller.abort(
+        Object.assign(new Error("aborted"), { name: "AbortError" }),
+      );
+
+      // Assert
+      await expect(request).rejects.toThrow("aborted");
+      expect(warn).toHaveBeenCalledWith(
+        expect.any(String),
+        { reason: "timeout" },
+        "endatix-hub.feature-flags",
+      );
+      const adapter = flagCalls.at(-1)?.adapter as {
+        decide: (params: Record<string, unknown>) => Promise<boolean>;
+      };
+      const next = await adapter.decide({
+        key: "white-labeling",
+        entities: { distinctId: "anonymous" },
+        defaultValue: false,
+      });
+      expect(next).toBe(false);
+      expect(fetchStub).toHaveBeenCalledTimes(1);
+    });
+
+    it("hands posthog-node a successful /flags body unchanged", async () => {
+      // Arrange
+      const body = '{"flags":{"white-labeling":{"enabled":true}}}';
+      fetchStub.mockResolvedValueOnce(
+        new Response(body, {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+
+      // Act
+      const response = await observedFetch()(
+        "https://eu.i.posthog.com/flags/?v=2",
+        {},
+      );
+
+      // Assert
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("application/json");
+      await expect(response.text()).resolves.toBe(body);
     });
 
     it("leaves other PostHog requests alone", async () => {
@@ -268,4 +328,16 @@ async function hangingHost(): Promise<string> {
   if (!address || typeof address === "string")
     throw new Error("Expected a TCP listener");
   return `http://127.0.0.1:${address.port}`;
+}
+
+/** A 200 whose body never arrives, and fails when `controller` aborts, as fetch does. */
+function stalledResponse(controller: AbortController): Response {
+  const body = new ReadableStream({
+    start(stream) {
+      controller.signal.addEventListener("abort", () =>
+        stream.error(controller.signal.reason),
+      );
+    },
+  });
+  return new Response(body, { status: 200 });
 }

@@ -3,6 +3,8 @@ import { TelemetryLogger } from "@/features/telemetry";
 import { FlagDecisionGuard } from "@/lib/feature-flags/factories/flag-decision-guard";
 
 const TIMEOUT_MS = 500;
+const MESSAGE = "Feature flags fell back to defaults: the flag provider failed";
+const LOGGER = "endatix-hub.feature-flags";
 const COOLDOWN_MS = 30_000;
 
 const never = () => new Promise<boolean>(() => {});
@@ -45,22 +47,24 @@ describe("FlagDecisionGuard", () => {
     await expect(decideAfterTimeout(never)).resolves.toBe(false);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("white-labeling"),
-      { flag: "white-labeling", reason: "timeout" },
-      "endatix-hub.feature-flags",
+      MESSAGE,
+      { reason: "timeout", flag: "white-labeling", timeoutMs: TIMEOUT_MS },
+      LOGGER,
     );
   });
 
-  it("returns the default when the provider fails", async () => {
+  // The provider's error text can carry anything a request saw, so it is never logged.
+  it("returns the default when the provider fails, without logging its error text", async () => {
     // Act & Assert
     await expect(guard.decide("white-labeling", false, fails)).resolves.toBe(
       false,
     );
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("connection refused"),
-      { flag: "white-labeling", reason: "error" },
-      "endatix-hub.feature-flags",
+      MESSAGE,
+      { reason: "error", flag: "white-labeling" },
+      LOGGER,
     );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("connection refused");
   });
 
   // A page awaits several flags in a row. Waiting out each one would add up past the
@@ -117,7 +121,7 @@ describe("FlagDecisionGuard", () => {
   // factory reports the request itself.
   it("starts the cooldown on a failure reported from a provider request", async () => {
     // Arrange
-    guard.reportFailure("error", "HTTP 503");
+    guard.reportFailure("error", { httpStatus: 503 });
     const decision = vi.fn(async () => true);
 
     // Act
@@ -127,9 +131,9 @@ describe("FlagDecisionGuard", () => {
     expect(value).toBe(false);
     expect(decision).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining("HTTP 503"),
-      { reason: "error" },
-      "endatix-hub.feature-flags",
+      MESSAGE,
+      { reason: "error", httpStatus: 503 },
+      LOGGER,
     );
   });
 
