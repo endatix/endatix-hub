@@ -3,7 +3,14 @@ import { formatMetadataForEditing, metadataToSave } from "../folder-metadata";
 
 describe("formatMetadataForEditing", () => {
   it("pretty-prints JSON with a 2-space indent", () => {
-    expect(formatMetadataForEditing('{"tags":["pilot","q4"],"team":"Research"}')).toBe(
+    // Arrange
+    const stored = '{"tags":["pilot","q4"],"team":"Research"}';
+
+    // Act
+    const formatted = formatMetadataForEditing(stored);
+
+    // Assert
+    expect(formatted).toBe(
       '{\n  "tags": [\n    "pilot",\n    "q4"\n  ],\n  "team": "Research"\n}',
     );
   });
@@ -20,12 +27,27 @@ describe("formatMetadataForEditing", () => {
   });
 
   it("keeps text that is not valid JSON as it is", () => {
-    expect(formatMetadataForEditing('{"tags": [')).toBe('{"tags": [');
+    // Arrange
+    const stored = '{"tags": [';
+
+    // Act
+    const formatted = formatMetadataForEditing(stored);
+
+    // Assert
+    expect(formatted).toBe(stored);
   });
 
   it("keeps empty metadata empty", () => {
-    expect(formatMetadataForEditing(null)).toBe("");
-    expect(formatMetadataForEditing("   ")).toBe("   ");
+    // Arrange
+    const stored = [null, "   "];
+
+    // Act
+    const formatted = stored.map((metadata) =>
+      formatMetadataForEditing(metadata),
+    );
+
+    // Assert
+    expect(formatted).toEqual(["", "   "]);
   });
 });
 
@@ -33,7 +55,14 @@ describe("metadataToSave", () => {
   const original = '{"tags":["pilot","q4"],"team":"Research"}';
 
   it("saves the original text when only the formatting changed", () => {
-    expect(metadataToSave(formatMetadataForEditing(original), original)).toBe(original);
+    // Arrange
+    const edited = formatMetadataForEditing(original);
+
+    // Act
+    const saved = metadataToSave(edited, original);
+
+    // Assert
+    expect(saved).toBe(original);
   });
 
   it("saves an edit to a number that JavaScript would round to the same value", () => {
@@ -74,15 +103,35 @@ describe("metadataToSave", () => {
   });
 
   it("saves the edited text when the value changed", () => {
+    // Arrange
     const edited = '{\n  "team": "Ops"\n}';
-    expect(metadataToSave(edited, original)).toBe(edited);
+
+    // Act
+    const saved = metadataToSave(edited, original);
+
+    // Assert
+    expect(saved).toBe(edited);
   });
 
   it("saves null for empty metadata", () => {
-    expect(metadataToSave("  \n", original)).toBeNull();
+    // Arrange
+    const edited = "  \n";
+
+    // Act
+    const saved = metadataToSave(edited, original);
+
+    // Assert
+    expect(saved).toBeNull();
   });
 
   it("saves the trimmed text when there was no original", () => {
-    expect(metadataToSave('  {"a": 1}\n', null)).toBe('{"a": 1}');
+    // Arrange
+    const edited = '  {"a": 1}\n';
+
+    // Act
+    const saved = metadataToSave(edited, null);
+
+    // Assert
+    expect(saved).toBe('{"a": 1}');
   });
 });

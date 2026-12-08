@@ -24,18 +24,32 @@ class EditListeners {
   }
 }
 
+// TypeScript requires a mixin base to take `...args: any[]`.
+type JsonEditorModelClass = abstract new (
+  ...args: any[]
+) => JsonEditorBaseModel;
+
+/** Adds `onEdit` to a Creator JSON editor model: listeners run on every text change. */
+function withEditListeners<TBase extends JsonEditorModelClass>(Base: TBase) {
+  abstract class WithEditListeners extends Base {
+    // Creator's constructor may already set the text, before this field exists.
+    private edits?: EditListeners;
+    onEdit(listener: JsonEditListener) {
+      this.edits ??= new EditListeners();
+      return this.edits.add(listener);
+    }
+    protected onTextChanged() {
+      super.onTextChanged();
+      this.edits?.fire();
+    }
+  }
+  return WithEditListeners;
+}
+
 /** Creator's Monaco model, with the Hub theme in place of Creator's stock `vs-dark`. */
-export class HubMonacoJsonEditorModel extends MonacoJsonEditorModel {
-  // Creator's constructor may already set the text, before this field exists.
-  private edits?: EditListeners;
-  onEdit(listener: JsonEditListener) {
-    this.edits ??= new EditListeners();
-    return this.edits.add(listener);
-  }
-  protected onTextChanged() {
-    super.onTextChanged();
-    this.edits?.fire();
-  }
+export class HubMonacoJsonEditorModel extends withEditListeners(
+  MonacoJsonEditorModel,
+) {
   protected getEditorOptions() {
     return {
       ...super.getEditorOptions(),
@@ -45,18 +59,9 @@ export class HubMonacoJsonEditorModel extends MonacoJsonEditorModel {
 }
 
 /** Creator's textarea, the JSON tab when Monaco failed to load. */
-export class HubTextareaJsonEditorModel extends TextareaJsonEditorModel {
-  // Creator's constructor may already set the text, before this field exists.
-  private edits?: EditListeners;
-  onEdit(listener: JsonEditListener) {
-    this.edits ??= new EditListeners();
-    return this.edits.add(listener);
-  }
-  protected onTextChanged() {
-    super.onTextChanged();
-    this.edits?.fire();
-  }
-}
+export class HubTextareaJsonEditorModel extends withEditListeners(
+  TextareaJsonEditorModel,
+) {}
 
 export class HubMonacoJsonPlugin extends TabJsonEditorMonacoPlugin {
   protected createModel(creator: SurveyCreatorModel): JsonEditorBaseModel {

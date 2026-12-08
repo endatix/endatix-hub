@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
 import { useTheme } from "next-themes";
 import type * as MonacoApi from "monaco-editor/editor";
 import { useInitOnly } from "@/lib/utils/hooks";
@@ -10,11 +9,6 @@ import {
   loadMonaco,
 } from "@/lib/monaco/load-monaco";
 import { monacoThemeName } from "@/lib/monaco/monaco-theme";
-
-const DEFAULT_STYLE: CSSProperties = {
-  height: "250px",
-  minHeight: "250px",
-};
 
 const EDITOR_PADDING_PX = 8;
 // The container's 1px border, above and below: its height includes it (border-box).
@@ -167,27 +161,27 @@ export function JsonEditor({
   useEffect(() => {
     if (!loaded) return;
     const { editor } = loaded;
-    const incoming = value ?? "";
-    if (incoming === editor.getValue()) return;
+    if (value === editor.getValue()) return;
     // An external value (reset, file import): replace it, keeping the selection.
     isSilentRef.current = true;
     try {
       const selection = editor.getSelection();
-      editor.setValue(incoming);
+      editor.setValue(value);
       if (selection) editor.setSelection(selection);
     } finally {
       isSilentRef.current = false;
     }
   }, [value, loaded]);
 
+  const style = { height, minHeight: height };
   if (failed) {
     return (
       <textarea
         aria-label="JSON"
-        value={value ?? ""}
+        value={value}
         readOnly={readOnly}
         onChange={(event) => onChange(event.target.value)}
-        style={{ ...DEFAULT_STYLE, height, minHeight: height }}
+        style={style}
         className="w-full rounded-md border bg-background p-2 font-mono text-xs"
       />
     );
@@ -196,7 +190,7 @@ export function JsonEditor({
   return (
     <div
       ref={containerRef}
-      style={{ ...DEFAULT_STYLE, height, minHeight: height }}
+      style={style}
       className="overflow-hidden rounded-md border"
     />
   );

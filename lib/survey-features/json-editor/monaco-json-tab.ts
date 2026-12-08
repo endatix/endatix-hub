@@ -5,9 +5,6 @@ import { HubMonacoJsonPlugin, HubTextareaJsonPlugin } from "./hub-json-editor-mo
 import { JSON_EDITOR_PLUGIN_NAME } from "./json-editor-state";
 import type { Monaco } from "@/lib/monaco/load-monaco";
 
-const MONACO_COMPONENT = "svc-tab-json-editor-monaco";
-const TEXTAREA_COMPONENT = "svc-tab-json-editor-textarea";
-
 export interface MonacoJsonTabOptions {
   /** Monaco when it has loaded, without starting a load. */
   loaded: () => Monaco | undefined;
@@ -26,8 +23,8 @@ export interface MonacoJsonTabBinding {
 }
 
 const JSON_TAB_EDITORS = {
-  monaco: { create: HubMonacoJsonPlugin, component: MONACO_COMPONENT },
-  textarea: { create: HubTextareaJsonPlugin, component: TEXTAREA_COMPONENT },
+  monaco: { create: HubMonacoJsonPlugin, component: "svc-tab-json-editor-monaco" },
+  textarea: { create: HubTextareaJsonPlugin, component: "svc-tab-json-editor-textarea" },
 } as const;
 
 type JsonTabEditor = keyof typeof JSON_TAB_EDITORS;
@@ -48,8 +45,9 @@ class MonacoJsonTabHold {
       return;
     }
     if (!event.allow || this.pluginCreated()) return;
-    if (this.options.loaded() || this.failed) {
-      this.pickEditor(this.options.loaded() ? "monaco" : "textarea");
+    const loaded = !!this.options.loaded();
+    if (loaded || this.failed) {
+      this.pickEditor(loaded ? "monaco" : "textarea");
       return;
     }
     event.allow = false;

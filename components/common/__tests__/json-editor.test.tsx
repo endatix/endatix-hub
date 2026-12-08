@@ -96,92 +96,140 @@ describe("JsonEditor", () => {
   });
 
   it("falls back to a plain text box and reports the failure when Monaco cannot load", async () => {
+    // Arrange
     vi.useRealTimers();
     loadMonaco.mockRejectedValueOnce(new Error("chunk failed"));
     const onLoadFailed = vi.fn();
 
-    render(<JsonEditor value='{"a":1}' onChange={vi.fn()} onLoadFailed={onLoadFailed} />);
+    // Act
+    render(
+      <JsonEditor
+        value='{"a":1}'
+        onChange={vi.fn()}
+        onLoadFailed={onLoadFailed}
+      />,
+    );
 
+    // Assert
     const box = await screen.findByRole("textbox", { name: "JSON" });
     expect((box as HTMLTextAreaElement).value).toBe('{"a":1}');
     expect(onLoadFailed).toHaveBeenCalledWith(expect.any(Error));
   });
 
   it("shows line numbers and wraps long lines", async () => {
+    // Arrange
     vi.useRealTimers();
     const { monaco } = fakeMonaco();
     loadMonaco.mockResolvedValueOnce(monaco as never);
+
+    // Act
     render(<JsonEditor value='{"a":1}' onChange={vi.fn()} />);
+
+    // Assert
     await waitFor(() => expect(monaco.editor.create).toHaveBeenCalledOnce());
     const options = monaco.editor.create.mock.calls[0][1];
     expect(options).not.toHaveProperty("lineNumbers", "off");
     expect(options).toHaveProperty("wordWrap", "on");
   });
 
-  it("reports the author's edits but not a value the parent sets", async () => {
+  it("reports the author's edits", async () => {
+    // Arrange
     vi.useRealTimers();
     const { monaco, instance } = fakeMonaco();
     loadMonaco.mockResolvedValueOnce(monaco as never);
     const onChange = vi.fn();
-    const { rerender } = render(<JsonEditor value='{"a":1}' onChange={onChange} />);
+    render(<JsonEditor value='{"a":1}' onChange={onChange} />);
     await waitFor(() => expect(instance.getValue()).toBe('{"a":1}'));
 
+    // Act
     instance.setValue('{"a":2}');
-    expect(onChange).toHaveBeenLastCalledWith('{"a":2}');
 
-    onChange.mockClear();
+    // Assert
+    expect(onChange).toHaveBeenLastCalledWith('{"a":2}');
+  });
+
+  it("does not report a value the parent sets", async () => {
+    // Arrange
+    vi.useRealTimers();
+    const { monaco, instance } = fakeMonaco();
+    loadMonaco.mockResolvedValueOnce(monaco as never);
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <JsonEditor value='{"a":1}' onChange={onChange} />,
+    );
+    await waitFor(() => expect(instance.getValue()).toBe('{"a":1}'));
+
+    // Act
     rerender(<JsonEditor value='{"b":1}' onChange={onChange} />);
+
+    // Assert
     await waitFor(() => expect(instance.getValue()).toBe('{"b":1}'));
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it("follows readOnly once Monaco has loaded", async () => {
+    // Arrange
     vi.useRealTimers();
     const { monaco, instance } = fakeMonaco();
     loadMonaco.mockResolvedValueOnce(monaco as never);
     const { rerender } = render(<JsonEditor value="[1]" onChange={vi.fn()} />);
     await waitFor(() => expect(monaco.editor.create).toHaveBeenCalledOnce());
 
+    // Act
     rerender(<JsonEditor value="[1]" onChange={vi.fn()} readOnly />);
 
+    // Assert
     await waitFor(() =>
-      expect(instance.updateOptions).toHaveBeenLastCalledWith({ readOnly: true }),
+      expect(instance.updateOptions).toHaveBeenLastCalledWith({
+        readOnly: true,
+      }),
     );
   });
 
-  it("fits its height to the content between minLines and maxLines", async () => {
-    vi.useRealTimers();
-    let contentHeight = 40;
-    let onSize: () => void = () => {};
-    const editor = {
-      getOption: () => 10,
-      getContentHeight: () => contentHeight,
-      onDidContentSizeChange: (fn: () => void) => {
-        onSize = fn;
-        return { dispose: vi.fn() };
-      },
-      onDidChangeModelContent: vi.fn(),
-      getValue: () => "",
-      updateOptions: vi.fn(),
-      getModel: () => null,
-      dispose: vi.fn(),
-    };
-    loadMonaco.mockResolvedValueOnce({
-      editor: { create: () => editor, setTheme: vi.fn(), EditorOption: { lineHeight: 1 } },
-    } as never);
+  // Between the limits, the content plus the 1px border above and below, so nothing scrolls.
+  it.each([
+    { content: 40, height: "68px", case: "the minLines floor" },
+    { content: 90, height: "92px", case: "the content" },
+    { content: 500, height: "128px", case: "the maxLines ceiling" },
+  ])(
+    "fits its height to $case between minLines and maxLines",
+    async ({ content, height }) => {
+      // Arrange
+      vi.useRealTimers();
+      let onSize: (() => void) | undefined;
+      const editor = {
+        getOption: () => 10,
+        getContentHeight: () => content,
+        onDidContentSizeChange: (fn: () => void) => {
+          onSize = fn;
+          return { dispose: vi.fn() };
+        },
+        onDidChangeModelContent: vi.fn(),
+        getValue: () => "",
+        updateOptions: vi.fn(),
+        getModel: () => null,
+        dispose: vi.fn(),
+      };
+      loadMonaco.mockResolvedValueOnce({
+        editor: {
+          create: () => editor,
+          setTheme: vi.fn(),
+          EditorOption: { lineHeight: 1 },
+        },
+      } as never);
+      const { container } = render(
+        <JsonEditor value="" onChange={vi.fn()} minLines={6} maxLines={12} />,
+      );
+      const div = container.querySelector<HTMLDivElement>(
+        "div.overflow-hidden",
+      )!;
+      await waitFor(() => expect(onSize).toBeDefined());
 
-    const { container } = render(
-      <JsonEditor value="" onChange={vi.fn()} minLines={6} maxLines={12} />,
-    );
-    const div = container.querySelector<HTMLDivElement>("div.overflow-hidden")!;
+      // Act
+      onSize?.();
 
-    await waitFor(() => expect(div.style.height).toBe("68px"));
-    // Between the limits, the content plus the 1px border above and below, so nothing scrolls.
-    contentHeight = 90;
-    onSize();
-    expect(div.style.height).toBe("92px");
-    contentHeight = 500;
-    onSize();
-    expect(div.style.height).toBe("128px");
-  });
+      // Assert
+      await waitFor(() => expect(div.style.height).toBe(height));
+    },
+  );
 });
