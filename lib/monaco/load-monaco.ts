@@ -1,11 +1,10 @@
 "use client";
 
 import type * as MonacoApi from "monaco-editor/editor";
-import { monacoThemeName } from "./monaco-theme";
+import type { MonacoWindow } from "./monaco-theme";
 
 export type Monaco = typeof MonacoApi;
 
-type MonacoWindow = Window & { monaco?: Monaco };
 
 let loading: Promise<Monaco> | null = null;
 
@@ -47,8 +46,4 @@ export function warmMonaco(): () => void {
   }
   const handle = globalThis.setTimeout(preloadMonaco, 1);
   return () => globalThis.clearTimeout(handle);
-}
-
-export function applyMonacoTheme(palette: string | undefined) {
-  loadedMonaco()?.editor.setTheme(monacoThemeName(palette));
 }

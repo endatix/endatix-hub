@@ -1,5 +1,6 @@
 import type { SurveyModel } from "survey-core";
 import type { SurveyCreator } from "survey-creator-react";
+import { applyMonacoTheme } from "@/lib/monaco/monaco-theme";
 import type { HubTheme } from "./endatix-themes";
 
 const TRANSLATION_TAB_NAME = "translation";
@@ -95,6 +96,7 @@ export function applyEndatixCreatorTheme(
     resolved.colorPalette === DARK_PALETTE ? "dark" : "light";
   // `applyCreatorTheme` already calls `syncTheme` and refreshes the designer plugin.
   creator.applyCreatorTheme(resolved);
+  applyMonacoTheme(creator.preferredColorPalette);
   // Do not call `stringsSurvey.applyTheme`: v3 rebuilds the nested Form Library
   // theme (style tags + themeChanged). On the Translations tab that retriggers
   // Next.js HMR/`_rsc` refresh in dev. Paint tokens onto the existing root instead.

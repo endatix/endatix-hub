@@ -51,9 +51,10 @@ import { applyEndatixCreatorTheme } from "@/lib/themes/creator-theme";
 import { registerThemes } from "@/lib/themes/survey-theme";
 import { useEndatixCreatorTheme } from "@/lib/themes/use-endatix-themes";
 import { CreateCustomQuestionRequest } from "@/services/api";
-import { applyMonacoTheme } from "@/lib/monaco/load-monaco";
 import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-json-tab.hook";
 import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
+import { useUnmountCleanup } from "@/lib/utils/hooks";
+import { logJsonEditsNotTracked, logMonacoLoadFailure } from "./json-tab-telemetry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDesignerAudience } from "./use-designer-audience";
 import type { Question } from "survey-core";
@@ -169,17 +170,6 @@ function nameToTitle(name: string): string {
   return words.join(" ");
 }
 
-function logMonacoLoadFailure(error: unknown) {
-  TelemetryLogger.error("Failed to load the JSON editor; the JSON tab uses plain text", error);
-}
-
-function logJsonEditsNotTracked() {
-  TelemetryLogger.error(
-    "JSON tab edits are not tracked",
-    new Error("The JSON tab was built without the Hub's JSON editor"),
-  );
-}
-
 function FormEditor({
   formJson,
   formId,
@@ -196,8 +186,7 @@ function FormEditor({
   const designerRuntime = useDesignerRuntime();
   const isCreatorInitializedRef = useRef(false);
   // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.
-  const isMountedRef = useRef(false);
-  const unbindCreatorRef = useRef<(() => void) | null>(null);
+  const keepCreatorCleanup = useUnmountCleanup();
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [bindAudience, findParticipantDialog] = useDesignerAudience(formId, audience);
@@ -231,7 +220,7 @@ function FormEditor({
     downloadName: formName,
     onEditsNotTracked: logJsonEditsNotTracked,
   });
-  const { bindMonacoTab, isJsonTabLoading, cancelJsonTabLoading } = useMonacoJsonTab(creator, {
+  const { bindMonacoTab, jsonTabLoading } = useMonacoJsonTab(creator, {
     onLoadFailed: logMonacoLoadFailure,
   });
   const { isReady: isExtensionsReady, onCreatorCreated } = useSurveyExtensions({
@@ -478,15 +467,6 @@ function FormEditor({
   }, [creator, questionClasses]);
 
   useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      unbindCreatorRef.current?.();
-      unbindCreatorRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
     const initializeNewCreator = async () => {
       if (creator || isCreatorInitializedRef.current) {
         return;
@@ -531,7 +511,6 @@ function FormEditor({
           creatorThemeRef.current,
           document.getElementById("creator") ?? undefined,
         );
-        applyMonacoTheme(newCreator.preferredColorPalette);
         const cleanupQuestionLoops = bindQuestionLoops(newCreator);
         const cleanupFormDiagnostics = bindFormDiagnostics(newCreator);
         const unbindAudience = bindAudience(newCreator);
@@ -582,11 +561,7 @@ function FormEditor({
           unbindMonacoTab();
           unregisterStorage();
         };
-        if (isMountedRef.current) {
-          unbindCreatorRef.current = unbindCreator;
-        } else {
-          unbindCreator();
-        }
+        keepCreatorCleanup(unbindCreator);
       } catch (error) {
         console.error("Error loading custom questions:", error);
       } finally {
@@ -609,6 +584,7 @@ function FormEditor({
     registerStorageHandlers,
     registerJsonEditor,
     bindMonacoTab,
+    keepCreatorCleanup,
     isExtensionsReady,
     onCreatorCreated,
     designerRuntime,
@@ -632,7 +608,6 @@ function FormEditor({
           creatorTheme,
           document.getElementById("creator") ?? undefined,
         );
-        applyMonacoTheme(creator.preferredColorPalette);
       });
     });
 
@@ -699,7 +674,7 @@ function FormEditor({
 
   return (
     <div id="creator" className="relative">
-      <JsonTabLoading visible={isJsonTabLoading} onCancel={cancelJsonTabLoading} />
+      <JsonTabLoading {...jsonTabLoading} />
       <ConvertInlineChoicesDialog {...convertInlineChoicesUi.dialog} />
       <ThemeSaveDialog request={themeSaveRequest} />
       <ThemeDeleteDialog

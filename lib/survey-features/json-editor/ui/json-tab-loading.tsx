@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 
-interface JsonTabLoadingProps {
+export interface JsonTabLoadingProps {
   visible: boolean;
   onCancel: () => void;
 }

@@ -33,9 +33,13 @@ import {
 import { applyEndatixCreatorTheme } from "@/lib/themes/creator-theme";
 import { registerThemes } from "@/lib/themes/survey-theme";
 import { useEndatixCreatorTheme } from "@/lib/themes/use-endatix-themes";
-import { applyMonacoTheme } from "@/lib/monaco/load-monaco";
 import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-json-tab.hook";
 import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
+import { useUnmountCleanup } from "@/lib/utils/hooks";
+import {
+  logJsonEditsNotTracked,
+  logMonacoLoadFailure,
+} from "@/features/forms/ui/editor/json-tab-telemetry";
 import { ArrowLeftIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -82,17 +86,6 @@ const TEMPLATE_EXCLUDED_EXTENSION_IDS: ReadonlySet<string> = new Set([
 const TEMPLATE_EXTENSION_IDS = ALL_EXTENSIONS.filter(
   (extension) => !TEMPLATE_EXCLUDED_EXTENSION_IDS.has(extension.id),
 ).map((extension) => extension.id);
-
-function logMonacoLoadFailure(error: unknown) {
-  TelemetryLogger.error("Failed to load the JSON editor; the JSON tab uses plain text", error);
-}
-
-function logJsonEditsNotTracked() {
-  TelemetryLogger.error(
-    "JSON tab edits are not tracked",
-    new Error("The JSON tab was built without the Hub's JSON editor"),
-  );
-}
 
 function FormTemplateEditorContent({
   templateJson,
@@ -141,7 +134,8 @@ function FormTemplateEditorContent({
     },
     downloadName: originalName,
   });
-  const { bindMonacoTab, isJsonTabLoading, cancelJsonTabLoading } = useMonacoJsonTab(creator, {
+  const keepCreatorCleanup = useUnmountCleanup();
+  const { bindMonacoTab, jsonTabLoading } = useMonacoJsonTab(creator, {
     onLoadFailed: logMonacoLoadFailure,
   });
   const [isSaving, setIsSaving] = useState(false);
@@ -238,7 +232,6 @@ function FormTemplateEditorContent({
           creatorThemeRef.current,
           document.getElementById("surveyCreatorContainer") ?? undefined,
         );
-        applyMonacoTheme(newCreator.preferredColorPalette);
         setCreator(newCreator);
         onCreatorCreated(newCreator);
 
@@ -251,11 +244,11 @@ function FormTemplateEditorContent({
 
         isCreatorInitializedRef.current = true;
 
-        return () => {
+        keepCreatorCleanup(() => {
           unregisterJsonEditor();
           unbindMonacoTab();
           unregisterStorage();
-        };
+        });
       } catch (error) {
         console.error("Error loading custom questions:", error);
       } finally {
@@ -273,6 +266,7 @@ function FormTemplateEditorContent({
     registerStorageHandlers,
     registerJsonEditor,
     bindMonacoTab,
+    keepCreatorCleanup,
     creator,
     onCreatorCreated,
     isExtensionsReady,
@@ -293,7 +287,6 @@ function FormTemplateEditorContent({
           creatorTheme,
           document.getElementById("surveyCreatorContainer") ?? undefined,
         );
-        applyMonacoTheme(creator.preferredColorPalette);
       });
     });
 
@@ -463,7 +456,7 @@ function FormTemplateEditorContent({
       </div>
 
       <div id="surveyCreatorContainer" className="relative">
-        <JsonTabLoading visible={isJsonTabLoading} onCancel={cancelJsonTabLoading} />
+        <JsonTabLoading {...jsonTabLoading} />
         {isCreatorLoading ? (
           <div className="flex h-[calc(100vh-80px)] items-center justify-center">
             <div className="flex flex-col items-center gap-4">
