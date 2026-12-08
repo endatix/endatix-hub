@@ -51,9 +51,10 @@ import { applyEndatixCreatorTheme } from "@/lib/themes/creator-theme";
 import { registerThemes } from "@/lib/themes/survey-theme";
 import { useEndatixCreatorTheme } from "@/lib/themes/use-endatix-themes";
 import { CreateCustomQuestionRequest } from "@/services/api";
-import "ace-builds/src-noconflict/ace";
-import "ace-builds/src-noconflict/ext-searchbox";
-import "ace-builds/src-noconflict/theme-github_light_default";
+import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-json-tab.hook";
+import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
+import { useUnmountCleanup } from "@/lib/utils/hooks";
+import { logJsonEditsNotTracked, logMonacoLoadFailure } from "./json-tab-telemetry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDesignerAudience } from "./use-designer-audience";
 import type { Question } from "survey-core";
@@ -185,8 +186,7 @@ function FormEditor({
   const designerRuntime = useDesignerRuntime();
   const isCreatorInitializedRef = useRef(false);
   // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.
-  const isMountedRef = useRef(false);
-  const unbindCreatorRef = useRef<(() => void) | null>(null);
+  const keepCreatorCleanup = useUnmountCleanup();
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [bindAudience, findParticipantDialog] = useDesignerAudience(formId, audience);
@@ -218,6 +218,10 @@ function FormEditor({
   const { registerJsonEditor, prepareSave } = useJsonEditor({
     onJsonStateChange,
     downloadName: formName,
+    onEditsNotTracked: logJsonEditsNotTracked,
+  });
+  const { bindMonacoTab, jsonTabLoading } = useMonacoJsonTab(creator, {
+    onLoadFailed: logMonacoLoadFailure,
   });
   const { isReady: isExtensionsReady, onCreatorCreated } = useSurveyExtensions({
     runtimeDeps: designerRuntimeDeps(designerRuntime.stateRef),
@@ -463,15 +467,6 @@ function FormEditor({
   }, [creator, questionClasses]);
 
   useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      unbindCreatorRef.current?.();
-      unbindCreatorRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
     const initializeNewCreator = async () => {
       if (creator || isCreatorInitializedRef.current) {
         return;
@@ -510,6 +505,7 @@ function FormEditor({
         initQuestionLoopsGlobals();
         initFormDiagnosticsGlobals();
         const newCreator = new SurveyCreator(creatorOptions);
+        const unbindMonacoTab = bindMonacoTab(newCreator);
         applyEndatixCreatorTheme(
           newCreator,
           creatorThemeRef.current,
@@ -562,13 +558,10 @@ function FormEditor({
           cleanupFormDiagnostics?.();
           unbindAudience?.();
           unregisterJsonEditor();
+          unbindMonacoTab();
           unregisterStorage();
         };
-        if (isMountedRef.current) {
-          unbindCreatorRef.current = unbindCreator;
-        } else {
-          unbindCreator();
-        }
+        keepCreatorCleanup(unbindCreator);
       } catch (error) {
         console.error("Error loading custom questions:", error);
       } finally {
@@ -590,6 +583,8 @@ function FormEditor({
     bindAudience,
     registerStorageHandlers,
     registerJsonEditor,
+    bindMonacoTab,
+    keepCreatorCleanup,
     isExtensionsReady,
     onCreatorCreated,
     designerRuntime,
@@ -678,7 +673,8 @@ function FormEditor({
   const isCreatorLoading = isLoading || !isStorageReady;
 
   return (
-    <div id="creator">
+    <div id="creator" className="relative">
+      <JsonTabLoading {...jsonTabLoading} />
       <ConvertInlineChoicesDialog {...convertInlineChoicesUi.dialog} />
       <ThemeSaveDialog request={themeSaveRequest} />
       <ThemeDeleteDialog

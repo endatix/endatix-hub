@@ -62,10 +62,9 @@ describe("json-editor-state", () => {
       expect(JSON_EDITOR_PLUGIN_NAME).toBe("json");
     });
 
-    it("should export JSON_EDITOR_PROPERTY_NAMES with hasErrors and aceCanUndo", () => {
+    it("should export JSON_EDITOR_PROPERTY_NAMES with hasErrors", () => {
       expect(JSON_EDITOR_PROPERTY_NAMES).toEqual({
         hasErrors: "hasErrors",
-        aceCanUndo: "aceCanUndo",
       });
     });
   });

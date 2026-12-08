@@ -7,7 +7,7 @@ import {
   e2eCredentials,
   signInE2eApi,
 } from "../../utils/screen-out-api";
-import { openJsonTab, pasteIntoAce, saveEvidence } from "../../utils/json-tab";
+import { openJsonTab, pasteIntoJsonEditor, saveEvidence } from "../../utils/json-tab";
 
 const FIXTURE = readFileSync(
   path.join(
@@ -47,7 +47,7 @@ test.describe("JSON tab unknown references", () => {
       await page.goto(`/forms/${formId}/design`);
 
       await openJsonTab(page);
-      await pasteIntoAce(page, FIXTURE, "Family size");
+      await pasteIntoJsonEditor(page, FIXTURE, "Family size");
       await expect(page.getByText("is not found").first()).toBeVisible();
       await saveEvidence(
         page,

@@ -33,9 +33,13 @@ import {
 import { applyEndatixCreatorTheme } from "@/lib/themes/creator-theme";
 import { registerThemes } from "@/lib/themes/survey-theme";
 import { useEndatixCreatorTheme } from "@/lib/themes/use-endatix-themes";
-import "ace-builds/src-noconflict/ace";
-import "ace-builds/src-noconflict/ext-searchbox";
-import "ace-builds/src-noconflict/theme-github_light_default";
+import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-json-tab.hook";
+import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
+import { useUnmountCleanup } from "@/lib/utils/hooks";
+import {
+  logJsonEditsNotTracked,
+  logMonacoLoadFailure,
+} from "@/features/forms/ui/editor/json-tab-telemetry";
 import { ArrowLeftIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -119,6 +123,7 @@ function FormTemplateEditorContent({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [originalName, setOriginalName] = useState(templateName);
   const { registerJsonEditor, prepareSave } = useJsonEditor({
+    onEditsNotTracked: logJsonEditsNotTracked,
     onJsonStateChange: (state) => {
       setHasJsonErrors(state.hasErrors);
       setIsOnJsonTab(state.isOnJsonTab);
@@ -128,6 +133,10 @@ function FormTemplateEditorContent({
       }
     },
     downloadName: originalName,
+  });
+  const keepCreatorCleanup = useUnmountCleanup();
+  const { bindMonacoTab, jsonTabLoading } = useMonacoJsonTab(creator, {
+    onLoadFailed: logMonacoLoadFailure,
   });
   const [isSaving, setIsSaving] = useState(false);
   const [showSavedSuccess, setShowSavedSuccess] = useState(false);
@@ -216,6 +225,7 @@ function FormTemplateEditorContent({
           ...(options || defaultCreatorOptions),
           showCreatorThemeSettings: false,
         });
+        const unbindMonacoTab = bindMonacoTab(newCreator);
 
         applyEndatixCreatorTheme(
           newCreator,
@@ -234,10 +244,11 @@ function FormTemplateEditorContent({
 
         isCreatorInitializedRef.current = true;
 
-        return () => {
+        keepCreatorCleanup(() => {
           unregisterJsonEditor();
+          unbindMonacoTab();
           unregisterStorage();
-        };
+        });
       } catch (error) {
         console.error("Error loading custom questions:", error);
       } finally {
@@ -254,6 +265,8 @@ function FormTemplateEditorContent({
     slkVal,
     registerStorageHandlers,
     registerJsonEditor,
+    bindMonacoTab,
+    keepCreatorCleanup,
     creator,
     onCreatorCreated,
     isExtensionsReady,
@@ -442,7 +455,8 @@ function FormTemplateEditorContent({
         </div>
       </div>
 
-      <div id="surveyCreatorContainer">
+      <div id="surveyCreatorContainer" className="relative">
+        <JsonTabLoading {...jsonTabLoading} />
         {isCreatorLoading ? (
           <div className="flex h-[calc(100vh-80px)] items-center justify-center">
             <div className="flex flex-col items-center gap-4">

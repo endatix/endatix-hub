@@ -2,7 +2,6 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Result } from "@/lib/result";
-import { TabJsonEditorAcePlugin } from "survey-creator-core";
 import {
   NOT_ON_JSON_TAB_STATE,
   createOnJsonTabState,
@@ -20,11 +19,8 @@ vi.mock("survey-core", async (original) => ({
   }),
 }));
 
-vi.mock("survey-creator-core", () => ({
-  TabJsonEditorAcePlugin: {
-    hasAceEditor: vi.fn().mockReturnValue(false),
-  },
-}));
+vi.mock("survey-creator-core", () => ({}));
+vi.mock("../hub-json-editor-models", () => ({ onJsonModelEdit: () => undefined }));
 
 const NO_TOOLBAR_ACTIONS = { actions: [], getActionById: () => undefined };
 
@@ -246,8 +242,7 @@ describe("useJsonEditor", () => {
     });
 
     it("should call onJsonStateChange with on-json state when switching to json tab", () => {
-      // Arrange – enterJsonTab only runs when Ace is available
-      vi.mocked(TabJsonEditorAcePlugin.hasAceEditor).mockReturnValue(true);
+      // Arrange
       const onJsonStateChange = vi.fn();
       let tabHandler: ((_s: any, opts: { tabName: string }) => void) | null =
         null;
@@ -267,7 +262,7 @@ describe("useJsonEditor", () => {
             allowingDeactivate: () => false,
             onPropertyChanged: { add: vi.fn(), remove: vi.fn() },
             errorList: { onPropertyChanged: { add: vi.fn(), remove: vi.fn() } },
-            aceEditor: null,
+            monacoEditor: undefined,
           },
         }),
       };

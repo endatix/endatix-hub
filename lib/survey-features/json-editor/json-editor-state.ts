@@ -1,4 +1,3 @@
-import { JsonEditorBaseModel } from "survey-creator-core";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 
 export interface JsonEditorState {
@@ -13,7 +12,6 @@ export const JSON_EDITOR_PLUGIN_NAME = SURVEY_CREATOR_BUILT_IN_TAB.json;
 
 export const JSON_EDITOR_PROPERTY_NAMES = {
   hasErrors: "hasErrors",
-  aceCanUndo: "aceCanUndo",
 } as const;
 
 /** State when the user is not on the JSON tab. */
@@ -36,8 +34,3 @@ export function createOnJsonTabState(
     ...overrides,
   };
 }
-
-/** Extends the TabJsonEditorBasePlugin with an aceEditor property. */
-export type AceJsonPlugin = JsonEditorBaseModel & {
-  aceEditor: any;
-};
