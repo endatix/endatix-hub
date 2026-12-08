@@ -14,6 +14,7 @@ export class FakeMonacoEditor {
   private readonly listeners = new Set<() => void>();
   private readonly model = {
     getEOL: () => "\n",
+    dispose: () => {},
     getLineCount: () => this.value.split("\n").length,
     getLineMaxColumn: (line: number) =>
       (this.value.split("\n")[line - 1]?.length ?? 0) + 1,
@@ -33,6 +34,11 @@ export class FakeMonacoEditor {
     this.listeners.add(listener);
     return { dispose: () => this.listeners.delete(listener) };
   }
+  // Creator 3.3.1 keeps the view state across a tab switch.
+  saveViewState(): unknown {
+    return {};
+  }
+  restoreViewState(): void {}
   focus(): void {}
   setPosition(): void {}
   revealPositionInCenterIfOutsideViewport(): void {}
@@ -51,6 +57,8 @@ export function stubMonaco() {
   vi.stubGlobal("monaco", {
     MarkerSeverity: { Error: 8 },
     editor: {
+      // Creator 3.3.1 builds the text model itself (`createModel("", "json")`) and hands it to `create`.
+      createModel: () => ({ getEOL: () => "\n", dispose: () => {} }),
       create: () => {
         const editor = new FakeMonacoEditor();
         editors.push(editor);
