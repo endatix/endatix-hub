@@ -67,37 +67,7 @@ export function bindDataListCreatorTranslations(
     bindAddLocalePlaceholderRefresh(model);
   };
 
-  // One load per data list for the life of the binding, failed loads included:
-  // a refresh must not ask again for a list that already failed (endatix-hub#1649).
-  const loads = new Map<string, Promise<void>>();
-
-  const loadCatalog = async (
-    dataListId: string,
-    questionTitles: readonly string[],
-  ): Promise<void> => {
-    const result = await getDataListTranslationCatalogAction(dataListId);
-    if (Result.isError(result)) {
-      toast.error(formatCatalogLoadError(questionTitles, result.message));
-      return;
-    }
-
-    catalogs.set(dataListId, result.value);
-  };
-
-  const loadBoundCatalogs = async (): Promise<void> => {
-    const titlesById = groupBoundQuestionTitles(creator.survey);
-    await Promise.all(
-      [...titlesById].map(([dataListId, questionTitles]) => {
-        let load = loads.get(dataListId);
-        if (!load) {
-          load = loadCatalog(dataListId, questionTitles);
-          loads.set(dataListId, load);
-        }
-
-        return load;
-      }),
-    );
-  };
+  const loadBoundCatalogs = createBoundCatalogLoader(creator, catalogs);
 
   const refreshTranslationGridSummary = async (): Promise<void> => {
     if (creator.activeTab !== TRANSLATION_TAB_NAME) {
@@ -147,6 +117,44 @@ export function bindDataListCreatorTranslations(
     creator.onActiveTabChanged.remove(onActiveTabChanged);
     creator.onAfterPropertyChanged.remove(onPropertyChanged);
   };
+}
+
+/**
+ * Loads each bound data list's catalog once for the life of the binding, failed and
+ * in-flight loads included, so a refresh never asks again for a list that failed.
+ */
+function createBoundCatalogLoader(
+  creator: SurveyCreatorModel,
+  catalogs: Map<string, DataListTranslationCatalog>,
+): () => Promise<void> {
+  const loads = new Map<string, Promise<void>>();
+  const loadOnce = (dataListId: string, questionTitles: readonly string[]) => {
+    if (!loads.has(dataListId)) {
+      loads.set(dataListId, loadCatalog(catalogs, dataListId, questionTitles));
+    }
+    return loads.get(dataListId);
+  };
+
+  return async () => {
+    const titlesById = groupBoundQuestionTitles(creator.survey);
+    await Promise.all(
+      [...titlesById].map(([id, titles]) => loadOnce(id, titles)),
+    );
+  };
+}
+
+async function loadCatalog(
+  catalogs: Map<string, DataListTranslationCatalog>,
+  dataListId: string,
+  questionTitles: readonly string[],
+): Promise<void> {
+  const result = await getDataListTranslationCatalogAction(dataListId);
+  if (Result.isError(result)) {
+    toast.error(formatCatalogLoadError(questionTitles, result.message));
+    return;
+  }
+
+  catalogs.set(dataListId, result.value);
 }
 
 function formatCatalogLoadError(

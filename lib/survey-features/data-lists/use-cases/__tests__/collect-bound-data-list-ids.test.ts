@@ -9,8 +9,7 @@ import type { Question } from "survey-core";
 function fakeQuestion(
   type: string,
   dataListId: unknown,
-  name = "q",
-  title = "",
+  { name = "q", title = "" }: { name?: string; title?: string } = {},
 ): Question {
   return {
     name,
@@ -43,10 +42,10 @@ describe("groupBoundQuestionTitles", () => {
   it("maps each bound list id to its questions' titles, falling back to the name", () => {
     // Arrange
     const questions = [
-      fakeQuestion("dropdown", "12", "city", "City"),
-      fakeQuestion("tagbox", 12, "town"),
-      fakeQuestion("dropdown", "99", "region", "Region"),
-      fakeQuestion("text", "12", "note", "Note"),
+      fakeQuestion("dropdown", "12", { name: "city", title: "City" }),
+      fakeQuestion("tagbox", 12, { name: "town" }),
+      fakeQuestion("dropdown", "99", { name: "region", title: "Region" }),
+      fakeQuestion("text", "12", { name: "note", title: "Note" }),
     ];
 
     // Act
