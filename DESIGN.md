@@ -150,7 +150,7 @@ Before building a control, check whether the vocabulary already exists here.
 | `components/common/field-with-help.tsx` — `FieldWithHelp`                                         | A label, its control and the one visible help line under it (§6 Displaying values)                         |
 | `components/common/download-menu.tsx` — `DownloadMenu`                                            | The one Download control: a button for one format, a menu of formats with file marks (§6 Hand over a file) |
 | `components/common/pending-button.tsx` — `PendingButton`                                          | An action button that swaps to a spinner and its running verb (Buttons, below)                             |
-| `components/common/loading-state.tsx` — `LoadingState`                                            | A whole area that waits (the Designer): the spinning ring and its label as an `<output>` status            |
+| `components/common/loading-state.tsx` — `LoadingState`                                            | A whole area that waits (the Designer, a submission): the ring and its label as an `<output>`              |
 | `components/common/summary-row.tsx` — `SummaryRow`                                                | Label-left / value-right rows (§6 Displaying values)                                                       |
 | `components/common/locked-value.tsx` — `LockedValue`                                              | A value an overlay can never change, with its `Locked` badge, as a `SummaryRow` value (§6 Controls)        |
 | `components/common/truncated-id.tsx` — `TruncatedId`                                              | A long id shortened to head…tail with a copy affordance                                                    |

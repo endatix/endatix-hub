@@ -5,6 +5,7 @@ import {
   useRespondentImagePass,
   useStorageWithSurvey,
 } from "@/features/asset-storage/client";
+import { LoadingState } from "@/components/common/loading-state";
 import { Submission } from "@/lib/endatix-api";
 import { registerAudioQuestion } from "@/lib/questions/audio-recorder";
 import addRandomizeGroupFeature from "@/lib/questions/features/group-randomization";
@@ -41,10 +42,7 @@ interface SubmissionSurveyProps {
 function SubmissionLoading() {
   return (
     <div className="flex items-center justify-center h-64">
-      <div className="flex flex-col items-center gap-4">
-        <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-muted-foreground">Loading submission...</p>
-      </div>
+      <LoadingState label="Loading submission..." />
     </div>
   );
 }

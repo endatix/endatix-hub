@@ -4,7 +4,7 @@ import { LoadingState } from "../loading-state";
 
 describe("LoadingState", () => {
   it("announces the wait as a status with its label only", () => {
-    // Act
+    // Arrange & Act
     render(
       <LoadingState label="Loading designer...">
         <button type="button">Cancel</button>
@@ -17,7 +17,7 @@ describe("LoadingState", () => {
   });
 
   it("hides the spinning ring from screen readers", () => {
-    // Act
+    // Arrange & Act
     const { container } = render(
       <LoadingState label="Loading conversation..." />,
     );
