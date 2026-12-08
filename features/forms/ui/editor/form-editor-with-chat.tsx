@@ -20,6 +20,7 @@ import ChatBox from "../chat/chat-box";
 import { AssistantFolderSelect } from "@/features/forms/use-cases/design-form/ui/assistant-folder-select";
 import ChatThread from "../chat/chat-thread";
 import DotLoader from "@/components/loaders/dot-loader";
+import { LoadingState } from "@/components/common/loading-state";
 import FormEditorContainer from "./form-editor-container";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { ICreatorOptions } from "survey-creator-core";
@@ -251,12 +252,7 @@ export default function FormEditorWithChat({
                   </Alert>
                 ) : !conversationLoaded ? (
                   <div className="flex h-full items-center justify-center">
-                    <div className="flex flex-col items-center gap-4">
-                      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-                      <p className="text-muted-foreground">
-                        Loading conversation...
-                      </p>
-                    </div>
+                    <LoadingState label="Loading conversation..." />
                   </div>
                 ) : (
                   <>

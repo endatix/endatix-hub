@@ -150,6 +150,7 @@ Before building a control, check whether the vocabulary already exists here.
 | `components/common/field-with-help.tsx` — `FieldWithHelp`                                         | A label, its control and the one visible help line under it (§6 Displaying values)                         |
 | `components/common/download-menu.tsx` — `DownloadMenu`                                            | The one Download control: a button for one format, a menu of formats with file marks (§6 Hand over a file) |
 | `components/common/pending-button.tsx` — `PendingButton`                                          | An action button that swaps to a spinner and its running verb (Buttons, below)                             |
+| `components/common/loading-state.tsx` — `LoadingState`                                            | A whole area that waits (the Designer): the spinning ring and its label as an `<output>` status            |
 | `components/common/summary-row.tsx` — `SummaryRow`                                                | Label-left / value-right rows (§6 Displaying values)                                                       |
 | `components/common/locked-value.tsx` — `LockedValue`                                              | A value an overlay can never change, with its `Locked` badge, as a `SummaryRow` value (§6 Controls)        |
 | `components/common/truncated-id.tsx` — `TruncatedId`                                              | A long id shortened to head…tail with a copy affordance                                                    |
@@ -576,8 +577,9 @@ to `value` are `completed`; the `value` step itself is `active`. Reference:
 - **Buttons:** primary (`primary` / `on_primary`, no shadow) for the one high-intent action;
   secondary (`secondary_container`); ghost (`primary` text) for low emphasis; `destructive` only
   to commit something final. A trailing ellipsis (`Reject…`) means "asks for more before it acts".
-  Spinners belong on action buttons, never list rows. A multi-stage action names the stage that
-  is running (`Updating submissions…` → `Exporting…`), in a short verb phrase (`PendingButton`).
+  Spinners belong on action buttons, never list rows; a whole area that waits (the Designer) shows
+  `LoadingState`. A multi-stage action names the stage that is running (`Updating submissions…`
+  → `Exporting…`), in a short verb phrase (`PendingButton`).
   **One primary per page:** when a page has several list sections, the create action of the main
   task is primary and the others are `outline`. A view (§6 Record workspace) counts as a page:
   `Add participant` is primary on a form's Participants view, `Add property` on its Properties view.

@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { LoadingState } from "@/components/common/loading-state";
 import { CreatorImageStorage, useStorageWithCreator } from "@/features/asset-storage/client";
 import { useTemplateDiagnostics } from "@/lib/survey-features/form-diagnostics";
 import { TelemetryLogger } from "@/features/telemetry";
@@ -459,10 +460,7 @@ function FormTemplateEditorContent({
         <JsonTabLoading {...jsonTabLoading} />
         {isCreatorLoading ? (
           <div className="flex h-[calc(100vh-80px)] items-center justify-center">
-            <div className="flex flex-col items-center gap-4">
-              <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-              <p className="text-muted-foreground">Loading designer...</p>
-            </div>
+            <LoadingState label="Loading designer..." />
           </div>
         ) : creator ? (
           <CreatorImageStorage creator={creator} itemType="template" itemId={templateId}><SurveyCreatorComponent creator={creator} /></CreatorImageStorage>
