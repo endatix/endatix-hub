@@ -65,11 +65,23 @@ describe("metadataToSave", () => {
     expect(saved).toBe(original);
   });
 
-  it("saves an edit to a number that JavaScript would round to the same value", () => {
-    // Arrange
-    const stored = '{"id":9007199254740992}';
-    const edited = '{"id":9007199254740993}';
-
+  it.each([
+    {
+      change: "an edit to a number that JavaScript would round to the same value",
+      stored: '{"id":9007199254740992}',
+      edited: '{"id":9007199254740993}',
+    },
+    {
+      change: "a change to spaces inside a string that holds an escaped quote",
+      stored: '{"note":"5\\" tall"}',
+      edited: '{"note":"5\\"  tall"}',
+    },
+    {
+      change: "a change to spaces inside a string that is never closed",
+      stored: '{"note":"5 ft',
+      edited: '{"note":"5  ft',
+    },
+  ])("saves $change", ({ stored, edited }) => {
     // Act
     const saved = metadataToSave(edited, stored);
 
@@ -88,30 +100,6 @@ describe("metadataToSave", () => {
     // Assert
     expect(saved).toContain("9007199254740993");
     expect(saved).toContain('"B"');
-  });
-
-  it("sees a change to spaces inside a string that holds an escaped quote", () => {
-    // Arrange
-    const stored = '{"note":"5\\" tall"}';
-    const edited = '{"note":"5\\"  tall"}';
-
-    // Act
-    const saved = metadataToSave(edited, stored);
-
-    // Assert
-    expect(saved).toBe(edited);
-  });
-
-  it("sees a change to spaces inside a string that is never closed", () => {
-    // Arrange
-    const stored = '{"note":"5 ft';
-    const edited = '{"note":"5  ft';
-
-    // Act
-    const saved = metadataToSave(edited, stored);
-
-    // Assert
-    expect(saved).toBe(edited);
   });
 
   it("saves the edited text when the value changed", () => {
