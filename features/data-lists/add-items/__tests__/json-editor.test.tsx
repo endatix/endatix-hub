@@ -88,19 +88,6 @@ describe("JsonEditor", () => {
     expect(style).toContain("height: 250px");
   });
 
-  it("renders with custom style when provided", () => {
-    const customStyle = { height: "300px" };
-    const { container } = render(
-      <JsonEditor value="" onChange={vi.fn()} style={customStyle} />,
-    );
-
-    vi.runAllTimers();
-
-    const div = container.querySelector("div.overflow-hidden");
-    const style = div?.getAttribute("style");
-    expect(style).toContain("height: 300px");
-  });
-
   it("accepts value and onChange props", () => {
     const handleChange = vi.fn();
     const initialValue = '{"key": "value"}';
@@ -110,53 +97,6 @@ describe("JsonEditor", () => {
     vi.runAllTimers();
 
     expect(handleChange).toBeDefined();
-  });
-
-  it("accepts errors prop with annotations", () => {
-    const errors = [
-      { row: 0, column: 0, text: "Error 1", type: "error" },
-      { row: 1, column: 5, text: "Error 2", type: "error" },
-    ];
-
-    const { container } = render(
-      <JsonEditor value="" onChange={vi.fn()} errors={errors} />,
-    );
-
-    vi.runAllTimers();
-
-    const div = container.querySelector("div.overflow-hidden");
-    expect(div).not.toBeNull();
-  });
-
-  it("accepts activeError prop", () => {
-    const activeError = { row: 2, column: 5 };
-
-    render(
-      <JsonEditor value="" onChange={vi.fn()} activeError={activeError} />,
-    );
-
-    vi.runAllTimers();
-
-    expect(activeError).toBeDefined();
-  });
-
-  it("accepts errors and activeError together", () => {
-    const errors = [{ row: 0, column: 0, text: "Error 1", type: "error" }];
-    const activeError = { row: 0, column: 0 };
-
-    const { container } = render(
-      <JsonEditor
-        value="[{}]"
-        onChange={vi.fn()}
-        errors={errors}
-        activeError={activeError}
-      />,
-    );
-
-    vi.runAllTimers();
-
-    const div = container.querySelector("div.overflow-hidden");
-    expect(div).not.toBeNull();
   });
 
   it("falls back to a plain text box and logs when Monaco cannot load", async () => {
@@ -202,23 +142,15 @@ describe("JsonEditor", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("marks errors and follows readOnly once Monaco has loaded", async () => {
+  it("follows readOnly once Monaco has loaded", async () => {
     vi.useRealTimers();
     const { monaco, instance } = fakeMonaco();
     loadMonaco.mockResolvedValueOnce(monaco as never);
-    const errors = [{ row: 0, column: 2, text: "Bad", type: "error" }];
-    const { rerender } = render(
-      <JsonEditor value="[1]" onChange={vi.fn()} errors={errors} />,
-    );
+    const { rerender } = render(<JsonEditor value="[1]" onChange={vi.fn()} />);
+    await waitFor(() => expect(monaco.editor.create).toHaveBeenCalledOnce());
 
-    await waitFor(() =>
-      expect(monaco.editor.setModelMarkers).toHaveBeenLastCalledWith(
-        expect.anything(),
-        "endatix-json-editor",
-        [expect.objectContaining({ startLineNumber: 1, startColumn: 3, message: "Bad", severity: 8 })],
-      ),
-    );
-    rerender(<JsonEditor value="[1]" onChange={vi.fn()} errors={errors} readOnly />);
+    rerender(<JsonEditor value="[1]" onChange={vi.fn()} readOnly />);
+
     await waitFor(() =>
       expect(instance.updateOptions).toHaveBeenLastCalledWith({ readOnly: true }),
     );

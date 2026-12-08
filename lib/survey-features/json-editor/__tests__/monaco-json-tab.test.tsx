@@ -16,7 +16,6 @@ import {
 import { useJsonEditor } from "../use-json-editor.hook";
 
 beforeEach(stubResizeObserver);
-afterEach(() => vi.unstubAllGlobals());
 
 function deferred() {
   let resolve!: (monaco: Monaco) => void;

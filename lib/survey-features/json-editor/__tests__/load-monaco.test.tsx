@@ -63,7 +63,6 @@ describe("warmMonaco", () => {
     warmMonaco();
     await vi.runAllTimersAsync();
     await vi.waitFor(() => expect(loadedMonaco()).toBeDefined());
-    vi.unstubAllGlobals();
   });
 });
 

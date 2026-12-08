@@ -23,7 +23,6 @@ let monaco: ReturnType<typeof stubMonaco>;
 beforeEach(() => {
   monaco = stubMonaco();
 });
-afterEach(() => monaco.restore());
 
 function openEditor() {
   const creator = new SurveyCreatorModel();
@@ -251,7 +250,7 @@ it("follows the editor when Creator re-runs init() on the JSON tab", () => {
 
 it("reports an edit in the textarea the JSON tab falls back to without Monaco", async () => {
   // Arrange: Monaco never loaded, so Creator builds its textarea JSON tab.
-  monaco.restore();
+  vi.unstubAllGlobals();
   const creator = new SurveyCreatorModel();
   bindHubJsonTab(creator);
   const publish = vi.fn();

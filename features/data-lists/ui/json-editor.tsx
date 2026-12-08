@@ -5,20 +5,18 @@ import type { CSSProperties } from "react";
 import { useTheme } from "next-themes";
 import type * as MonacoApi from "monaco-editor/editor";
 import { TelemetryLogger } from "@/features/telemetry";
-import { useLatestRef } from "@/lib/utils/hooks/use-latest-ref";
+import { useInitOnly } from "@/lib/utils/hooks";
 import {
   type Monaco,
   loadMonaco,
 } from "@/lib/survey-features/json-editor/load-monaco";
 import { monacoThemeName } from "@/lib/survey-features/json-editor/monaco-theme";
-import { JsonErrorAnnotation } from "../types";
 
 const DEFAULT_STYLE: CSSProperties = {
   height: "250px",
   minHeight: "250px",
 };
 
-const MARKER_OWNER = "endatix-json-editor";
 const EDITOR_PADDING_PX = 8;
 // The container's 1px border, above and below: its height includes it (border-box).
 const EDITOR_BORDER_PX = 2;
@@ -28,9 +26,6 @@ type StandaloneEditor = MonacoApi.editor.IStandaloneCodeEditor;
 interface JsonEditorProps {
   value: string;
   onChange: (value: string) => void;
-  style?: CSSProperties;
-  errors?: JsonErrorAnnotation[];
-  activeError?: { row: number; column: number } | null;
   readOnly?: boolean;
   /** The editor grows with its content from this many lines... */
   minLines?: number;
@@ -129,9 +124,6 @@ function useMonacoEditor({ container, initial, onChange, isSilent }: EditorRefs)
 export function JsonEditor({
   value,
   onChange,
-  style,
-  errors,
-  activeError,
   readOnly = false,
   minLines = 10,
   maxLines = 20,
@@ -141,8 +133,8 @@ export function JsonEditor({
   const isSilentRef = useRef(false);
   const { theme, resolvedTheme } = useTheme();
   const activeTheme = monacoThemeName(resolvedTheme ?? theme);
-  const onChangeRef = useLatestRef(onChange);
-  const initialRef = useLatestRef({ value: value ?? "", readOnly, theme: activeTheme });
+  const onChangeRef = useInitOnly(onChange);
+  const initialRef = useInitOnly({ value, readOnly, theme: activeTheme });
   const { loaded, failed } = useMonacoEditor({
     container: containerRef,
     initial: initialRef,
@@ -167,37 +159,6 @@ export function JsonEditor({
   }, [readOnly, loaded]);
 
   useEffect(() => {
-    const model = loaded?.editor.getModel();
-    if (!loaded || !model) return;
-    const markers = (errors ?? []).map((error) => {
-      const lineNumber = Math.min(error.row + 1, model.getLineCount());
-      return {
-        startLineNumber: lineNumber,
-        startColumn: error.column + 1,
-        endLineNumber: lineNumber,
-        endColumn: model.getLineMaxColumn(lineNumber),
-        message: error.text,
-        severity:
-          error.type === "warning"
-            ? loaded.monaco.MarkerSeverity.Warning
-            : loaded.monaco.MarkerSeverity.Error,
-      };
-    });
-    loaded.monaco.editor.setModelMarkers(model, MARKER_OWNER, markers);
-  }, [errors, loaded]);
-
-  useEffect(() => {
-    if (!loaded || !activeError) return;
-    const position = {
-      lineNumber: activeError.row + 1,
-      column: activeError.column + 1,
-    };
-    loaded.editor.focus();
-    loaded.editor.setPosition(position);
-    loaded.editor.revealPositionInCenter(position);
-  }, [activeError, loaded]);
-
-  useEffect(() => {
     if (!loaded) return;
     const { editor } = loaded;
     const incoming = value ?? "";
@@ -220,7 +181,7 @@ export function JsonEditor({
         value={value ?? ""}
         readOnly={readOnly}
         onChange={(event) => onChange(event.target.value)}
-        style={{ ...DEFAULT_STYLE, height, minHeight: height, ...style }}
+        style={{ ...DEFAULT_STYLE, height, minHeight: height }}
         className="w-full rounded-md border bg-background p-2 font-mono text-xs"
       />
     );
@@ -229,7 +190,7 @@ export function JsonEditor({
   return (
     <div
       ref={containerRef}
-      style={{ ...DEFAULT_STYLE, height, minHeight: height, ...style }}
+      style={{ ...DEFAULT_STYLE, height, minHeight: height }}
       className="overflow-hidden rounded-md border"
     />
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLatestRef } from "@/lib/utils/hooks/use-latest-ref";
+import { useInitOnly } from "@/lib/utils/hooks";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import { loadedMonaco, loadMonaco, warmMonaco } from "./load-monaco";
 import { bindMonacoJsonTab, type MonacoJsonTabBinding } from "./monaco-json-tab";
@@ -34,7 +34,7 @@ export function useMonacoJsonTab(
   { onLoadFailed }: UseMonacoJsonTabOptions,
 ) {
   const [isJsonTabLoading, setJsonTabLoading] = useState(false);
-  const onLoadFailedRef = useLatestRef(onLoadFailed);
+  const onLoadFailedRef = useInitOnly(onLoadFailed);
   const binding = useRef<MonacoJsonTabBinding | null>(null);
   /** Returns the unbind function. */
   const bindMonacoTab = useCallback((newCreator: SurveyCreatorModel) => {

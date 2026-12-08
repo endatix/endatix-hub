@@ -66,7 +66,6 @@ export function stubMonaco() {
   });
   return {
     lastEditor: () => editors[editors.length - 1],
-    restore: () => vi.unstubAllGlobals(),
   };
 }
 

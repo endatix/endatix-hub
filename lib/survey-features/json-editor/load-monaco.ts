@@ -22,9 +22,6 @@ async function importMonaco(): Promise<Monaco> {
  * already fell back to the textarea keeps it.
  */
 export function loadMonaco(): Promise<Monaco> {
-  if (typeof window === "undefined") {
-    return Promise.reject(new Error("Monaco is client-only"));
-  }
   loading ??= importMonaco().catch((error: unknown) => {
     loading = null;
     throw error;
@@ -34,19 +31,16 @@ export function loadMonaco(): Promise<Monaco> {
 
 /** Monaco when it has loaded, else undefined. Never starts a load. */
 export function loadedMonaco(): Monaco | undefined {
-  if (typeof window === "undefined") return undefined;
   return (window as MonacoWindow).monaco;
 }
 
 /** Starts loading Monaco now, e.g. when the author points at a form they may open in the Designer. */
 export function preloadMonaco(): void {
-  if (typeof window === "undefined" || loadedMonaco()) return;
   loadMonaco().catch(() => undefined);
 }
 
 /** Starts loading Monaco when the browser is idle, so a JSON editor opens without a wait. */
 export function warmMonaco(): () => void {
-  if (typeof window === "undefined" || loadedMonaco()) return () => {};
   if ("requestIdleCallback" in window) {
     const handle = window.requestIdleCallback(preloadMonaco, { timeout: 5000 });
     return () => window.cancelIdleCallback(handle);
