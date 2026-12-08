@@ -1,9 +1,7 @@
 import { toast } from "@/components/ui/toast";
-import { getDataListTranslationCatalogAction } from "@/features/data-lists/translations/get-data-list-translation-catalog.action";
 import { uploadTranslationsCsvAction } from "@/features/data-lists/translations/translations-csv.action";
 import { Result } from "@/lib/result";
 import { DATA_LIST_PROPERTY_NAME } from "@/lib/survey-features/data-lists/constants";
-import { collectBoundDataListIds } from "@/lib/survey-features/data-lists/use-cases/collect-bound-data-list-ids";
 import { createDataListTranslationCsvHooks } from "@/lib/survey-features/data-lists/use-cases/creator-translation-csv-hooks";
 import {
   bindAddLocalePlaceholderRefresh,
@@ -19,6 +17,7 @@ import type {
   AfterPropertyChangedEvent,
   SurveyCreatorModel,
 } from "survey-creator-core";
+import { createBoundCatalogLoader } from "./creator-translation-catalog-loader";
 import "./creator-translation-bindings.css";
 
 const WRAPPED_MODEL_KEY = "__endatixDataListTranslationCsvWrapped";
@@ -67,24 +66,7 @@ export function bindDataListCreatorTranslations(
     bindAddLocalePlaceholderRefresh(model);
   };
 
-  const loadBoundCatalogs = async (): Promise<void> => {
-    const ids = collectBoundDataListIds(creator.survey);
-    await Promise.all(
-      ids.map(async (dataListId) => {
-        if (catalogs.has(dataListId)) {
-          return;
-        }
-
-        const result = await getDataListTranslationCatalogAction(dataListId);
-        if (Result.isError(result)) {
-          toast.error(result.message);
-          return;
-        }
-
-        catalogs.set(dataListId, result.value);
-      }),
-    );
-  };
+  const loadBoundCatalogs = createBoundCatalogLoader(creator, catalogs);
 
   const refreshTranslationGridSummary = async (): Promise<void> => {
     if (creator.activeTab !== TRANSLATION_TAB_NAME) {
