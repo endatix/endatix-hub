@@ -14,6 +14,14 @@ nodeLinker: hoisted
 # majors behave identically. For a genuine same-day CVE patch add the package to
 # minimumReleaseAgeExclude rather than lowering the age.
 minimumReleaseAge: 1440 # minutes - no same-day publishes
+# SurveyJS 3.3.1 (2026-12-08) carries the fix for surveyjs/survey-library#12514, which kept
+# the Hub on 3.2.7. Exact versions only; remove these once 3.3.1 is a day old.
+minimumReleaseAgeExclude:
+  - survey-analytics@3.3.1
+  - survey-core@3.3.1
+  - survey-creator-core@3.3.1
+  - survey-creator-react@3.3.1
+  - survey-react-ui@3.3.1
 blockExoticSubdeps: true
 strictDepBuilds: true
 verifyDepsBeforeRun: install
