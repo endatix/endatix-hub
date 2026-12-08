@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/common/loading-state";
 
 export interface JsonTabLoadingProps {
   visible: boolean;
@@ -42,13 +43,11 @@ export function JsonTabLoading({ visible, onCancel }: Readonly<JsonTabLoadingPro
   if (!visible) return null;
   return (
     <div ref={overlayRef} className={OVERLAY_CLASS}>
-      <div className="flex flex-col items-center gap-4">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-        <output className="text-muted-foreground">Loading the JSON editor...</output>
+      <LoadingState label="Loading the JSON editor...">
         <Button variant="outline" size="sm" className="cursor-pointer" onClick={onCancel}>
           Cancel
         </Button>
-      </div>
+      </LoadingState>
     </div>
   );
 }
