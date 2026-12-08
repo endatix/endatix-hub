@@ -4,13 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { useTheme } from "next-themes";
 import type * as MonacoApi from "monaco-editor/editor";
-import { TelemetryLogger } from "@/features/telemetry";
 import { useInitOnly } from "@/lib/utils/hooks";
 import {
   type Monaco,
   loadMonaco,
-} from "@/lib/survey-features/json-editor/load-monaco";
-import { monacoThemeName } from "@/lib/survey-features/json-editor/monaco-theme";
+} from "@/lib/monaco/load-monaco";
+import { monacoThemeName } from "@/lib/monaco/monaco-theme";
 
 const DEFAULT_STYLE: CSSProperties = {
   height: "250px",
@@ -33,6 +32,8 @@ interface JsonEditorProps {
   maxLines?: number;
   /** The height before the editor has loaded. */
   height?: string;
+  /** Monaco failed to load; the editor shows a plain text box instead. */
+  onLoadFailed?: (error: unknown) => void;
 }
 
 interface Loaded {
@@ -79,6 +80,7 @@ interface EditorRefs {
   onChange: React.RefObject<(value: string) => void>;
   /** True while the component itself sets the text, which is not the author's edit. */
   isSilent: React.RefObject<boolean>;
+  onLoadFailed: React.RefObject<((error: unknown) => void) | undefined>;
 }
 
 function createEditor(monaco: Monaco, container: HTMLDivElement, refs: EditorRefs) {
@@ -101,7 +103,7 @@ function startEditor(refs: EditorRefs, onLoaded: (loaded: Loaded) => void, onFai
       onLoaded({ monaco, editor });
     })
     .catch((error: unknown) => {
-      TelemetryLogger.error("Failed to load the JSON editor", error);
+      refs.onLoadFailed.current?.(error);
       if (!cancelled) onFailed();
     });
   return () => {
@@ -111,12 +113,13 @@ function startEditor(refs: EditorRefs, onLoaded: (loaded: Loaded) => void, onFai
 }
 
 /** Creates the Monaco editor once, with the props it has when Monaco is ready. */
-function useMonacoEditor({ container, initial, onChange, isSilent }: EditorRefs) {
+function useMonacoEditor(refs: EditorRefs) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
+  const { container, initial, onChange, isSilent, onLoadFailed } = refs;
   useEffect(
-    () => startEditor({ container, initial, onChange, isSilent }, setLoaded, () => setFailed(true)),
-    [container, initial, onChange, isSilent],
+    () => startEditor({ container, initial, onChange, isSilent, onLoadFailed }, setLoaded, () => setFailed(true)),
+    [container, initial, onChange, isSilent, onLoadFailed],
   );
   return { loaded, failed };
 }
@@ -128,6 +131,7 @@ export function JsonEditor({
   minLines = 10,
   maxLines = 20,
   height = "250px",
+  onLoadFailed,
 }: Readonly<JsonEditorProps>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const isSilentRef = useRef(false);
@@ -135,11 +139,13 @@ export function JsonEditor({
   const activeTheme = monacoThemeName(resolvedTheme ?? theme);
   const onChangeRef = useInitOnly(onChange);
   const initialRef = useInitOnly({ value, readOnly, theme: activeTheme });
+  const onLoadFailedRef = useInitOnly(onLoadFailed);
   const { loaded, failed } = useMonacoEditor({
     container: containerRef,
     initial: initialRef,
     onChange: onChangeRef,
     isSilent: isSilentRef,
+    onLoadFailed: onLoadFailedRef,
   });
 
   useEffect(() => {

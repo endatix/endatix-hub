@@ -1,7 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
-import { TelemetryLogger } from "@/features/telemetry";
-import { JsonEditor } from "../../ui/json-editor";
+import { JsonEditor } from "../json-editor";
 
 vi.mock("next-themes", () => ({
   useTheme: vi.fn(() => ({
@@ -11,11 +10,8 @@ vi.mock("next-themes", () => ({
 }));
 
 const loadMonaco = vi.hoisted(() => vi.fn(() => new Promise<never>(() => {})));
-vi.mock("@/lib/survey-features/json-editor/load-monaco", () => ({
+vi.mock("@/lib/monaco/load-monaco", () => ({
   loadMonaco,
-}));
-vi.mock("@/features/telemetry", () => ({
-  TelemetryLogger: { error: vi.fn() },
 }));
 
 /** The slice of Monaco the folder editor uses, with an editor whose text the test can type. */
@@ -99,19 +95,16 @@ describe("JsonEditor", () => {
     expect(handleChange).toBeDefined();
   });
 
-  it("falls back to a plain text box and logs when Monaco cannot load", async () => {
+  it("falls back to a plain text box and reports the failure when Monaco cannot load", async () => {
     vi.useRealTimers();
     loadMonaco.mockRejectedValueOnce(new Error("chunk failed"));
-    const onChange = vi.fn();
+    const onLoadFailed = vi.fn();
 
-    render(<JsonEditor value='{"a":1}' onChange={onChange} />);
+    render(<JsonEditor value='{"a":1}' onChange={vi.fn()} onLoadFailed={onLoadFailed} />);
 
     const box = await screen.findByRole("textbox", { name: "JSON" });
     expect((box as HTMLTextAreaElement).value).toBe('{"a":1}');
-    expect(TelemetryLogger.error).toHaveBeenCalledWith(
-      "Failed to load the JSON editor",
-      expect.any(Error),
-    );
+    expect(onLoadFailed).toHaveBeenCalledWith(expect.any(Error));
   });
 
   it("shows line numbers and wraps long lines", async () => {

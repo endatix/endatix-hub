@@ -5,7 +5,7 @@ import FormCard from "./form-card";
 import type { FormFolderContext } from "@/features/forms/list-forms/utils";
 import type { FormFolderChipProps } from "./form-folder-chip";
 import { useEffect, useState, useMemo } from "react";
-import { warmMonaco } from "@/lib/survey-features/json-editor/load-monaco";
+import { warmMonaco } from "@/lib/monaco/load-monaco";
 import FormSheet from "./form-sheet";
 import { SaveAsTemplateDialog } from "./save-as-template-dialog";
 import {

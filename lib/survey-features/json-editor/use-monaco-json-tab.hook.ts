@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useInitOnly } from "@/lib/utils/hooks";
 import type { SurveyCreatorModel } from "survey-creator-core";
-import { loadedMonaco, loadMonaco, warmMonaco } from "./load-monaco";
+import { loadedMonaco, loadMonaco, warmMonaco } from "@/lib/monaco/load-monaco";
 import { bindMonacoJsonTab, type MonacoJsonTabBinding } from "./monaco-json-tab";
 
 export interface UseMonacoJsonTabOptions {

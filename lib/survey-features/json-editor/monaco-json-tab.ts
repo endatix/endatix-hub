@@ -3,7 +3,7 @@
 import type { ActiveTabChangingEvent, SurveyCreatorModel } from "survey-creator-core";
 import { HubMonacoJsonPlugin, HubTextareaJsonPlugin } from "./hub-json-editor-models";
 import { JSON_EDITOR_PLUGIN_NAME } from "./json-editor-state";
-import type { Monaco } from "./load-monaco";
+import type { Monaco } from "@/lib/monaco/load-monaco";
 
 const MONACO_COMPONENT = "svc-tab-json-editor-monaco";
 const TEXTAREA_COMPONENT = "svc-tab-json-editor-textarea";

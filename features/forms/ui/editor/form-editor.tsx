@@ -51,7 +51,7 @@ import { applyEndatixCreatorTheme } from "@/lib/themes/creator-theme";
 import { registerThemes } from "@/lib/themes/survey-theme";
 import { useEndatixCreatorTheme } from "@/lib/themes/use-endatix-themes";
 import { CreateCustomQuestionRequest } from "@/services/api";
-import { applyMonacoTheme } from "@/lib/survey-features/json-editor/load-monaco";
+import { applyMonacoTheme } from "@/lib/monaco/load-monaco";
 import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-json-tab.hook";
 import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
 import { useCallback, useEffect, useRef, useState } from "react";

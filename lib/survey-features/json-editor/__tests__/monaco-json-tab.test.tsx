@@ -7,7 +7,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubMonaco } from "@/test/stubs/monaco";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
-import type { Monaco } from "../load-monaco";
+import type { Monaco } from "@/lib/monaco/load-monaco";
 import { bindMonacoJsonTab } from "../monaco-json-tab";
 import {
   HubMonacoJsonEditorModel,

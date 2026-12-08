@@ -1,6 +1,6 @@
 import type { SurveyCreatorModel } from "survey-creator-core";
 import { vi } from "vitest";
-import type { Monaco } from "@/lib/survey-features/json-editor/load-monaco";
+import type { Monaco } from "@/lib/monaco/load-monaco";
 import { bindMonacoJsonTab } from "@/lib/survey-features/json-editor/monaco-json-tab";
 
 /**
