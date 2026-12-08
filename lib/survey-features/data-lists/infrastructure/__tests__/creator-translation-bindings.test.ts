@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PanelModel } from "survey-core";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { DATA_LIST_PROPERTY_NAME } from "../../constants";
-import { registerDataListGlobals } from "../registry";
+import type { DataListTranslationCatalog } from "../../use-cases/surveyjs-translation-csv";
+import { DATA_LIST_HEADER_GROUP_PREFIX } from "../../use-cases/translation-grid-hydrate";
 import { bindDataListCreatorTranslations } from "../creator-translation-bindings";
+import { registerDataListGlobals } from "../registry";
+import {
+  missingDataListId,
+  missingDataListsForm,
+} from "./fixtures/missing-data-lists-form";
 
 const { getCatalog, toastError } = vi.hoisted(() => ({
   getCatalog: vi.fn(),
@@ -22,59 +29,94 @@ vi.mock("@/components/ui/toast", () => ({
   toast: { error: toastError, success: vi.fn() },
 }));
 
-const MISSING_ID = "999999999999999999";
-const OTHER_MISSING_ID = "888888888888888888";
+const NOT_FOUND = Result.error("Data list not found.", undefined, undefined, {
+  statusCode: 404,
+});
+const SERVER_ERROR = Result.error(
+  "Failed to load data list for translations.",
+  undefined,
+  undefined,
+  { statusCode: 500 },
+);
 
-function createCreator(): SurveyCreatorModel {
+function createCreator(form: object): SurveyCreatorModel {
   registerDataListGlobals();
   const creator = new SurveyCreatorModel({ showTranslationTab: true });
-  creator.JSON = {
-    pages: [
-      {
-        name: "page1",
-        elements: [
-          {
-            type: "dropdown",
-            name: "city",
-            title: "City",
-            [DATA_LIST_PROPERTY_NAME]: MISSING_ID,
-          },
-          { type: "dropdown", name: "town", [DATA_LIST_PROPERTY_NAME]: "" },
-          { type: "text", name: "comment", title: "Comment" },
-        ],
-      },
-    ],
-  };
+  creator.JSON = form;
+  bindDataListCreatorTranslations(creator);
   return creator;
 }
 
+function reopenTranslations(creator: SurveyCreatorModel): void {
+  creator.activeTab = "designer";
+  creator.activeTab = "translation";
+}
+
+/** Lets every pending load, toast and summary injection finish. */
 async function settle(): Promise<void> {
-  await vi.waitFor(() => expect(getCatalog).toHaveBeenCalled());
-  for (let i = 0; i < 10; i++) {
-    await Promise.resolve();
+  for (let tick = 0; tick < 3; tick++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
   }
 }
 
-describe("bindDataListCreatorTranslations with a missing data list", () => {
+function summaryPanelNames(creator: SurveyCreatorModel): string[] {
+  const plugin = creator.getPlugin("translation") as unknown as {
+    model: { stringsSurvey: { getAllPanels: () => PanelModel[] } };
+  };
+  return plugin.model.stringsSurvey
+    .getAllPanels()
+    .map((panel) => panel.name)
+    .filter((name) => name.startsWith(DATA_LIST_HEADER_GROUP_PREFIX));
+}
+
+function catalogFor(dataListId: string): DataListTranslationCatalog {
+  return {
+    dataListId,
+    name: "Cities",
+    availableLocales: ["es"],
+    items: [{ value: "a", labels: { default: "Alpha", es: "Alfa" } }],
+  };
+}
+
+describe("bindDataListCreatorTranslations with missing data lists", () => {
   beforeEach(() => {
-    getCatalog.mockResolvedValue(Result.error("Data list not found."));
+    getCatalog.mockResolvedValue(NOT_FOUND);
   });
 
-  it("asks once and shows one message when the Translations tab opens again", async () => {
+  it("asks once per list and shows one message for a form with 474 missing lists", async () => {
     // Arrange
-    const creator = createCreator();
-    bindDataListCreatorTranslations(creator);
+    const creator = createCreator(missingDataListsForm(474));
+
+    // Act
+    creator.activeTab = "translation";
+    await settle();
+
+    // Assert
+    expect(getCatalog).toHaveBeenCalledTimes(474);
+    expect(new Set(getCatalog.mock.calls.map(([id]) => id)).size).toBe(474);
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith(
+      'Questions "q1", "q2", "q3" and 471 more: Data list not found. (474 data lists)',
+    );
+  });
+
+  it("doesn't ask again or show another message when the Translations tab opens again", async () => {
+    // Arrange
+    const creator = createCreator(missingDataListsForm(1));
     creator.activeTab = "translation";
     await settle();
 
     // Act
-    creator.activeTab = "designer";
-    creator.activeTab = "translation";
+    reopenTranslations(creator);
+    reopenTranslations(creator);
     await settle();
 
     // Assert
     expect(getCatalog).toHaveBeenCalledTimes(1);
     expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith(
+      'Question "q1": Data list not found.',
+    );
   });
 
   it("sends one request when a second refresh starts before the first load ends", async () => {
@@ -85,14 +127,12 @@ describe("bindDataListCreatorTranslations with a missing data list", () => {
         finish = resolve;
       }),
     );
-    const creator = createCreator();
-    bindDataListCreatorTranslations(creator);
+    const creator = createCreator(missingDataListsForm(1));
     creator.activeTab = "translation";
 
     // Act
-    creator.activeTab = "designer";
-    creator.activeTab = "translation";
-    finish(Result.error("Data list not found."));
+    reopenTranslations(creator);
+    finish(NOT_FOUND);
     await settle();
 
     // Assert
@@ -100,61 +140,94 @@ describe("bindDataListCreatorTranslations with a missing data list", () => {
     expect(toastError).toHaveBeenCalledTimes(1);
   });
 
-  it("names the question bound to the missing data list", async () => {
+  it("doesn't ask again when a data-list property changes on the Translations tab", async () => {
     // Arrange
-    const creator = createCreator();
-    bindDataListCreatorTranslations(creator);
-
-    // Act
-    creator.activeTab = "translation";
-    await settle();
-
-    // Assert
-    expect(toastError).toHaveBeenCalledWith(
-      'Question "City": Data list not found.',
-    );
-  });
-
-  it("names every question bound to the same missing data list", async () => {
-    // Arrange
-    const creator = createCreator();
-    creator.survey
-      .getQuestionByName("town")
-      .setPropertyValue(DATA_LIST_PROPERTY_NAME, MISSING_ID);
-    bindDataListCreatorTranslations(creator);
-
-    // Act
-    creator.activeTab = "translation";
-    await settle();
-
-    // Assert
-    expect(getCatalog).toHaveBeenCalledTimes(1);
-    expect(toastError).toHaveBeenCalledWith(
-      'Questions "City", "town": Data list not found.',
-    );
-  });
-
-  it("asks for a newly bound data list once it is set on a question", async () => {
-    // Arrange
-    const creator = createCreator();
-    bindDataListCreatorTranslations(creator);
+    const creator = createCreator(missingDataListsForm(2));
     creator.activeTab = "translation";
     await settle();
 
     // Act
     creator.survey
-      .getQuestionByName("town")
-      .setPropertyValue(DATA_LIST_PROPERTY_NAME, OTHER_MISSING_ID);
-    creator.activeTab = "designer";
-    creator.activeTab = "translation";
-    await vi.waitFor(() => expect(getCatalog).toHaveBeenCalledTimes(2));
+      .getQuestionByName("q2")
+      .setPropertyValue(DATA_LIST_PROPERTY_NAME, missingDataListId(0));
+    await settle();
 
     // Assert
-    expect(getCatalog).toHaveBeenLastCalledWith(OTHER_MISSING_ID);
-    await vi.waitFor(() =>
-      expect(toastError).toHaveBeenLastCalledWith(
-        'Question "town": Data list not found.',
-      ),
+    expect(getCatalog).toHaveBeenCalledTimes(2);
+    expect(toastError).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks once for a list newly bound on the Translations tab", async () => {
+    // Arrange
+    const creator = createCreator(missingDataListsForm(1));
+    creator.activeTab = "translation";
+    await settle();
+    const question = creator.survey.getQuestionByName("q1");
+
+    // Act
+    question.setPropertyValue(DATA_LIST_PROPERTY_NAME, missingDataListId(7));
+    await settle();
+    question.setPropertyValue(DATA_LIST_PROPERTY_NAME, missingDataListId(0));
+    question.setPropertyValue(DATA_LIST_PROPERTY_NAME, missingDataListId(7));
+    await settle();
+
+    // Assert
+    expect(getCatalog.mock.calls.map(([id]) => id)).toEqual([
+      missingDataListId(0),
+      missingDataListId(7),
+    ]);
+    expect(toastError).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again on the next open after a server error", async () => {
+    // Arrange
+    getCatalog.mockResolvedValueOnce(SERVER_ERROR);
+    getCatalog.mockResolvedValueOnce(
+      Result.success(catalogFor(missingDataListId(0))),
+    );
+    const creator = createCreator(missingDataListsForm(1));
+    creator.activeTab = "translation";
+    await settle();
+
+    // Act
+    reopenTranslations(creator);
+    await settle();
+
+    // Assert
+    expect(getCatalog).toHaveBeenCalledTimes(2);
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(summaryPanelNames(creator)).toEqual([
+      `${DATA_LIST_HEADER_GROUP_PREFIX}${missingDataListId(0)}`,
+    ]);
+  });
+
+  it("keeps the summary of a list that loaded when another list's load throws", async () => {
+    // Arrange
+    getCatalog.mockImplementation(async (dataListId: string) => {
+      if (dataListId === missingDataListId(1)) {
+        throw new TypeError("Failed to fetch");
+      }
+      return Result.success(catalogFor(dataListId));
+    });
+    const creator = createCreator(missingDataListsForm(2));
+
+    // Act
+    creator.activeTab = "translation";
+    await settle();
+    reopenTranslations(creator);
+    await settle();
+
+    // Assert
+    expect(summaryPanelNames(creator)).toEqual([
+      `${DATA_LIST_HEADER_GROUP_PREFIX}${missingDataListId(0)}`,
+    ]);
+    expect(getCatalog.mock.calls.map(([id]) => id)).toEqual([
+      missingDataListId(0),
+      missingDataListId(1),
+      missingDataListId(1),
+    ]);
+    expect(toastError).toHaveBeenCalledWith(
+      'Question "q2": Data list translations couldn\'t be loaded.',
     );
   });
 });

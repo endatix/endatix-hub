@@ -1,9 +1,7 @@
 import { toast } from "@/components/ui/toast";
-import { getDataListTranslationCatalogAction } from "@/features/data-lists/translations/get-data-list-translation-catalog.action";
 import { uploadTranslationsCsvAction } from "@/features/data-lists/translations/translations-csv.action";
 import { Result } from "@/lib/result";
 import { DATA_LIST_PROPERTY_NAME } from "@/lib/survey-features/data-lists/constants";
-import { groupBoundQuestionTitles } from "@/lib/survey-features/data-lists/use-cases/collect-bound-data-list-ids";
 import { createDataListTranslationCsvHooks } from "@/lib/survey-features/data-lists/use-cases/creator-translation-csv-hooks";
 import {
   bindAddLocalePlaceholderRefresh,
@@ -19,6 +17,7 @@ import type {
   AfterPropertyChangedEvent,
   SurveyCreatorModel,
 } from "survey-creator-core";
+import { createBoundCatalogLoader } from "./creator-translation-catalog-loader";
 import "./creator-translation-bindings.css";
 
 const WRAPPED_MODEL_KEY = "__endatixDataListTranslationCsvWrapped";
@@ -117,53 +116,6 @@ export function bindDataListCreatorTranslations(
     creator.onActiveTabChanged.remove(onActiveTabChanged);
     creator.onAfterPropertyChanged.remove(onPropertyChanged);
   };
-}
-
-/**
- * Loads each bound data list's catalog once for the life of the binding, failed and
- * in-flight loads included, so a refresh never asks again for a list that failed.
- */
-function createBoundCatalogLoader(
-  creator: SurveyCreatorModel,
-  catalogs: Map<string, DataListTranslationCatalog>,
-): () => Promise<void> {
-  const loads = new Map<string, Promise<void>>();
-  const loadOnce = (dataListId: string, questionTitles: readonly string[]) => {
-    if (!loads.has(dataListId)) {
-      loads.set(dataListId, loadCatalog(catalogs, dataListId, questionTitles));
-    }
-    return loads.get(dataListId);
-  };
-
-  return async () => {
-    const titlesById = groupBoundQuestionTitles(creator.survey);
-    await Promise.all(
-      [...titlesById].map(([id, titles]) => loadOnce(id, titles)),
-    );
-  };
-}
-
-async function loadCatalog(
-  catalogs: Map<string, DataListTranslationCatalog>,
-  dataListId: string,
-  questionTitles: readonly string[],
-): Promise<void> {
-  const result = await getDataListTranslationCatalogAction(dataListId);
-  if (Result.isError(result)) {
-    toast.error(formatCatalogLoadError(questionTitles, result.message));
-    return;
-  }
-
-  catalogs.set(dataListId, result.value);
-}
-
-function formatCatalogLoadError(
-  questionTitles: readonly string[],
-  message: string,
-): string {
-  const label = questionTitles.length === 1 ? "Question" : "Questions";
-  const names = questionTitles.map((title) => `"${title}"`).join(", ");
-  return `${label} ${names}: ${message}`;
 }
 
 function getTranslationCsvModel(
