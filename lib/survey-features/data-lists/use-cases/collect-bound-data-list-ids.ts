@@ -4,25 +4,36 @@ import { getDataListIdFromQuestion } from "../infrastructure/data-list-survey-in
 export function collectBoundDataListIdsFromQuestions(
   questions: readonly Question[],
 ): string[] {
-  const ids = new Set<string>();
-  for (const question of questions) {
-    const dataListId = getDataListIdFromQuestion(question);
-    if (dataListId) {
-      ids.add(dataListId);
-    }
-  }
-
-  return [...ids];
+  return [...groupBoundQuestionTitlesFromQuestions(questions).keys()];
 }
 
-export function collectBoundDataListIds(
-  survey: Pick<SurveyModel, "getAllQuestions"> | null | undefined,
-): string[] {
-  if (!survey) {
-    return [];
+/** Maps each bound data-list id to the titles of the questions bound to it, in survey order. */
+export function groupBoundQuestionTitlesFromQuestions(
+  questions: readonly Question[],
+): Map<string, string[]> {
+  const titlesById = new Map<string, string[]>();
+  for (const question of questions) {
+    const dataListId = getDataListIdFromQuestion(question);
+    if (!dataListId) {
+      continue;
+    }
+
+    const titles = titlesById.get(dataListId) ?? [];
+    titles.push(question.title || question.name);
+    titlesById.set(dataListId, titles);
   }
 
-  return collectBoundDataListIdsFromQuestions(
+  return titlesById;
+}
+
+export function groupBoundQuestionTitles(
+  survey: Pick<SurveyModel, "getAllQuestions"> | null | undefined,
+): Map<string, string[]> {
+  if (!survey) {
+    return new Map();
+  }
+
+  return groupBoundQuestionTitlesFromQuestions(
     survey.getAllQuestions(false, true, true),
   );
 }

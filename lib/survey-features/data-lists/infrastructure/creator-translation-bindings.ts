@@ -3,7 +3,7 @@ import { getDataListTranslationCatalogAction } from "@/features/data-lists/trans
 import { uploadTranslationsCsvAction } from "@/features/data-lists/translations/translations-csv.action";
 import { Result } from "@/lib/result";
 import { DATA_LIST_PROPERTY_NAME } from "@/lib/survey-features/data-lists/constants";
-import { collectBoundDataListIds } from "@/lib/survey-features/data-lists/use-cases/collect-bound-data-list-ids";
+import { groupBoundQuestionTitles } from "@/lib/survey-features/data-lists/use-cases/collect-bound-data-list-ids";
 import { createDataListTranslationCsvHooks } from "@/lib/survey-features/data-lists/use-cases/creator-translation-csv-hooks";
 import {
   bindAddLocalePlaceholderRefresh,
@@ -67,21 +67,34 @@ export function bindDataListCreatorTranslations(
     bindAddLocalePlaceholderRefresh(model);
   };
 
+  // One load per data list for the life of the binding, failed loads included:
+  // a refresh must not ask again for a list that already failed (endatix-hub#1649).
+  const loads = new Map<string, Promise<void>>();
+
+  const loadCatalog = async (
+    dataListId: string,
+    questionTitles: readonly string[],
+  ): Promise<void> => {
+    const result = await getDataListTranslationCatalogAction(dataListId);
+    if (Result.isError(result)) {
+      toast.error(formatCatalogLoadError(questionTitles, result.message));
+      return;
+    }
+
+    catalogs.set(dataListId, result.value);
+  };
+
   const loadBoundCatalogs = async (): Promise<void> => {
-    const ids = collectBoundDataListIds(creator.survey);
+    const titlesById = groupBoundQuestionTitles(creator.survey);
     await Promise.all(
-      ids.map(async (dataListId) => {
-        if (catalogs.has(dataListId)) {
-          return;
+      [...titlesById].map(([dataListId, questionTitles]) => {
+        let load = loads.get(dataListId);
+        if (!load) {
+          load = loadCatalog(dataListId, questionTitles);
+          loads.set(dataListId, load);
         }
 
-        const result = await getDataListTranslationCatalogAction(dataListId);
-        if (Result.isError(result)) {
-          toast.error(result.message);
-          return;
-        }
-
-        catalogs.set(dataListId, result.value);
+        return load;
       }),
     );
   };
@@ -134,6 +147,15 @@ export function bindDataListCreatorTranslations(
     creator.onActiveTabChanged.remove(onActiveTabChanged);
     creator.onAfterPropertyChanged.remove(onPropertyChanged);
   };
+}
+
+function formatCatalogLoadError(
+  questionTitles: readonly string[],
+  message: string,
+): string {
+  const label = questionTitles.length === 1 ? "Question" : "Questions";
+  const names = questionTitles.map((title) => `"${title}"`).join(", ");
+  return `${label} ${names}: ${message}`;
 }
 
 function getTranslationCsvModel(
