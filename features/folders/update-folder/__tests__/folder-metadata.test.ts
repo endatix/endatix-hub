@@ -102,6 +102,18 @@ describe("metadataToSave", () => {
     expect(saved).toBe(edited);
   });
 
+  it("sees a change to spaces inside a string that is never closed", () => {
+    // Arrange
+    const stored = '{"note":"5 ft';
+    const edited = '{"note":"5  ft';
+
+    // Act
+    const saved = metadataToSave(edited, stored);
+
+    // Assert
+    expect(saved).toBe(edited);
+  });
+
   it("saves the edited text when the value changed", () => {
     // Arrange
     const edited = '{\n  "team": "Ops"\n}';

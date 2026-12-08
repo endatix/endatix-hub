@@ -42,6 +42,5 @@ export function useMonacoJsonTab(
   }, [onLoadFailedRef]);
   const onCancel = useCallback(() => binding.current?.cancelWait(), []);
   useEffect(() => (creator ? warmMonaco() : undefined), [creator]);
-
   return { bindMonacoTab, jsonTabLoading: { visible, onCancel } };
 }

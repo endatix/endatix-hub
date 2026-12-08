@@ -1,25 +1,10 @@
 const INDENT = 2;
-const JSON_WHITESPACE = new Set([" ", "\t", "\n", "\r"]);
+// A string, to the closing quote or the end of the text, or a run of whitespace between tokens.
+const STRING_OR_WHITESPACE = /("(?:[^"\\]|\\[\s\S])*(?:"|\\?$))|[ \t\n\r]+/g;
 
 /** The JSON text without the whitespace between its tokens; strings are kept as written. */
 function minifyJson(text: string): string {
-  let result = "";
-  let inString = false;
-  let escaped = false;
-  for (const char of text) {
-    if (escaped) {
-      escaped = false;
-    } else if (inString) {
-      escaped = char === "\\";
-      if (char === '"') inString = false;
-    } else if (JSON_WHITESPACE.has(char)) {
-      continue;
-    } else if (char === '"') {
-      inString = true;
-    }
-    result += char;
-  }
-  return result;
+  return text.replace(STRING_OR_WHITESPACE, (_, string: string | undefined) => string ?? "");
 }
 
 function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
