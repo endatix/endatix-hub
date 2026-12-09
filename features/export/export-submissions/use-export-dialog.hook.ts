@@ -10,7 +10,10 @@ import {
 } from "react";
 import { useTrackEvent } from "@/features/analytics/posthog/client";
 import { retainedAttachmentSelection } from "./retained-attachment";
-import { usePrepareAttempt, type PrepareFailure } from "./use-prepare-attempt.hook";
+import {
+  usePrepareAttempt,
+  type PrepareFailure,
+} from "./use-prepare-attempt.hook";
 import { useExportLocaleCatalog } from "./use-export-locale-catalog.hook";
 import {
   catalogLocaleCodeLabel,
@@ -85,8 +88,8 @@ export function useExportDialog({
   const {
     failure: prepareFailure,
     prepare,
-    restoreFailure,
     forgetRefusal,
+    clearFailure,
     requiresRepair,
   } = usePrepareAttempt(formId);
   const [fullRecompile, setFullRecompile] = useState(false);
@@ -176,7 +179,8 @@ export function useExportDialog({
 
   const showPrepareFailure = (failure: PrepareFailure) => {
     // A refusal changed nothing, but another attempt may have invalidated the earlier readiness.
-    if (failure.step !== "refused" || requiresRepair()) setReadinessPassed(false);
+    if (failure.step !== "refused" || requiresRepair())
+      setReadinessPassed(false);
     setInlineError(failure.message);
     setPhase("error");
   };
@@ -198,15 +202,7 @@ export function useExportDialog({
     }
   };
 
-  const restoreIncomplete = useEffectEvent(() => {
-    const incomplete = restoreFailure();
-    if (!incomplete) return false;
-    setRebuildMode(canRebuild);
-    setReadinessPassed(false);
-    setInlineError(incomplete.message);
-    setPhase("error");
-    return true;
-  });
+  const clearOpeningFailure = useEffectEvent(clearFailure);
   const applyOpeningReadiness = useEffectEvent(applyReadinessResult);
 
   useEffect(() => {
@@ -232,7 +228,7 @@ export function useExportDialog({
     setFullRecompile(false);
 
     setFormLocales([]);
-    if (restoreIncomplete()) return;
+    clearOpeningFailure();
     let cancelled = false;
     void (async () => {
       setPhase("checking");

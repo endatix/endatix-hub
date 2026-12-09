@@ -111,6 +111,7 @@ export function isExportPrepareRecoveryError(message: string): boolean {
     normalized.includes("has not been compiled") ||
     normalized.includes("backfill") ||
     normalized.includes("flattened submissions") ||
-    normalized.includes("read model")
+    normalized.includes("read model") ||
+    normalized.includes("did not finish")
   );
 }

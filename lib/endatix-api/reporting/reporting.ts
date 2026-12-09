@@ -13,6 +13,8 @@ import type {
   BackfillSubmissionsResponse,
   CompileFormSchemaResponse,
   FormSchemaLocalesResponse,
+  ReportingRebuildView,
+  StartRebuildRequest,
 } from "./types";
 
 export class Reporting {
@@ -67,6 +69,34 @@ export class Reporting {
     return this.endatix.post<CompileFormSchemaResponse>(
       `/forms/${validateFormIdResult.value}/reporting/compile-schema`,
       options.replace === true ? { replace: true } : {},
+    );
+  }
+
+  async startRebuild(
+    formId: string,
+    request: StartRebuildRequest = {},
+  ): Promise<ApiResult<ReportingRebuildView>> {
+    const validateFormIdResult = validateEndatixId(formId, "formId");
+    if (Result.isError(validateFormIdResult)) {
+      return ApiResult.validationError(validateFormIdResult.message);
+    }
+
+    return this.endatix.post<ReportingRebuildView>(
+      `/forms/${validateFormIdResult.value}/reporting/rebuilds`,
+      request.replace === true ? { replace: true } : {},
+    );
+  }
+
+  async getCurrentRebuild(
+    formId: string,
+  ): Promise<ApiResult<ReportingRebuildView>> {
+    const validateFormIdResult = validateEndatixId(formId, "formId");
+    if (Result.isError(validateFormIdResult)) {
+      return ApiResult.validationError(validateFormIdResult.message);
+    }
+
+    return this.endatix.get<ReportingRebuildView>(
+      `/forms/${validateFormIdResult.value}/reporting/rebuilds/current`,
     );
   }
 

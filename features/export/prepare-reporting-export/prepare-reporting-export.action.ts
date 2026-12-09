@@ -18,17 +18,16 @@ import {
 } from "@/lib/result";
 import { toResult } from "@/lib/result/map-api-result-to-result";
 import {
-  backfillReportingSubmissions,
-  type BackfillRunSummary,
-} from "../backfill-reporting-submissions.server";
-import {
   previousSchema,
   recordPrepareFailure,
-  incompleteBackfill,
   type FailedRows,
   type PrepareStep,
 } from "./prepare-failure.server";
-import { rebuildEveryScope } from "./rebuild-every-scope.server";
+import {
+  followRebuild,
+  rebuildFailure,
+  REBUILD_IN_PROGRESS,
+} from "./follow-rebuild.server";
 
 export type PrepareReportingExportOptions = {
   fullRecompile?: boolean;
@@ -71,18 +70,7 @@ async function refuseFullRecompile(
   );
 }
 
-/** An ordinary prepare backfills what is missing; a full recompile force-reprocesses both completion scopes. */
-async function backfill(
-  api: EndatixApi,
-  formId: string,
-  fullRecompile: boolean,
-): Promise<Result<{ summary: BackfillRunSummary; report?: string }>> {
-  if (fullRecompile) return rebuildEveryScope(api, formId);
-  const run = await backfillReportingSubmissions(api, formId, { force: false });
-  return Result.isError(run) ? run : Result.success({ summary: run.value });
-}
-
-/** Compiles the form's export schema and backfills its submissions; a full recompile (replace, then force on completed and incomplete) needs `forms.edit`. */
+/** Starts a server-kept reporting rebuild and follows it to its end; a full recompile (replace) needs `forms.edit`. */
 export async function prepareReportingExportAction(
   formId: string,
   options: PrepareReportingExportOptions = {},
@@ -106,34 +94,47 @@ export async function prepareReportingExportAction(
 
   const api = new EndatixApi(session?.accessToken);
 
-  const compiled = await api.reporting.compileSchema(formId, {
+  // A replace compiles inside the rebuild's own transaction; an ordinary prepare must compile first.
+  if (!fullRecompile) {
+    const compiled = await api.reporting.compileSchema(formId);
+    const compileResult = toResult(compiled, {
+      fallbackMessage: "Failed to compile export schema.",
+    });
+    if (Result.isError(compileResult)) {
+      return {
+        ...recordPrepareFailure(formId, "compile", compileResult),
+        previousSchema: previousSchema(compiled),
+      };
+    }
+  }
+
+  const started = await api.reporting.startRebuild(formId, {
     replace: fullRecompile,
   });
-  const compileResult = toResult(compiled, {
-    fallbackMessage: "Failed to compile export schema.",
+  const startResult = toResult(started, {
+    fallbackMessage: "Failed to start the reporting rebuild.",
   });
-  if (Result.isError(compileResult)) {
+  // Another tab or user is already rebuilding this form: follow theirs.
+  const joined =
+    !started.success && started.error.errorCode === REBUILD_IN_PROGRESS;
+  if (Result.isError(startResult) && !joined) {
     return {
-      ...recordPrepareFailure(formId, "compile", compileResult),
-      previousSchema: previousSchema(compiled),
+      ...recordPrepareFailure(
+        formId,
+        fullRecompile ? "compile" : "backfill",
+        startResult,
+      ),
+      previousSchema: previousSchema(started),
     };
   }
 
-  const run = await backfill(api, formId, fullRecompile);
-  if (Result.isError(run)) {
-    return recordPrepareFailure(formId, "backfill", run);
+  const finished = await followRebuild(api, formId);
+  if (Result.isError(finished)) {
+    return recordPrepareFailure(formId, "backfill", finished);
   }
-
-  const { summary, report } = run.value;
-  const failure = incompleteBackfill(summary, report);
+  const failure = rebuildFailure(finished.value);
   if (failure) return recordPrepareFailure(formId, "backfill", failure);
-  const { batches, processed, skipped, failed } = summary;
 
-  return Result.success({
-    formDefinitionId: compileResult.value.formDefinitionId,
-    batches,
-    processed,
-    skipped,
-    failed,
-  });
+  const { processed, skipped, failed } = finished.value.progress;
+  return Result.success({ processed, skipped, failed });
 }

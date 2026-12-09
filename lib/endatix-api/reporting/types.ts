@@ -3,9 +3,45 @@ export interface CompileFormSchemaResponse {
   formDefinitionId: string;
 }
 
+/** Whether a form's reporting rows are whole, as `reporting/locales` reports it. Only `complete` exports. */
+export interface RebuildReadiness {
+  state: "complete" | "running" | "incomplete";
+  rebuildId?: string | number | null;
+  processed?: number | null;
+  failureReason?: RebuildFailureReason | null;
+  failed?: number | null;
+  traceId?: string | null;
+  resumable?: boolean | null;
+}
+
+export type RebuildFailureReason = "stopped" | "submissionsFailed";
+
 export interface FormSchemaLocalesResponse {
   formId: string;
   locales: string[];
+  /** Absent from an API that predates server-kept rebuilds. */
+  rebuild?: RebuildReadiness;
+}
+
+export type StartRebuildRequest = {
+  /** A Full recompile: replaces the schema and deletes the form's rows. Both scopes. */
+  replace?: boolean;
+};
+
+/** One reporting rebuild as the API keeps it; `queued` and `running` are unfinished. */
+export interface ReportingRebuildView {
+  rebuildId: string | number;
+  status: "queued" | "running" | "completed" | "failed";
+  failureReason: RebuildFailureReason | null;
+  progress: {
+    scope: string;
+    processed: number;
+    skipped: number;
+    failed: number;
+  };
+  failedSubmissionIds: Array<string | number>;
+  traceId: string | null;
+  resumable: boolean;
 }
 
 export interface BackfillSubmissionsRequest {
@@ -27,8 +63,6 @@ export interface BackfillSubmissionsResponse {
 }
 
 export interface PrepareReportingExportSummary {
-  formDefinitionId: string;
-  batches: number;
   processed: number;
   skipped: number;
   failed: number;
