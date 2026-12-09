@@ -65,7 +65,6 @@ type SubmissionState = {
   isComplete: boolean;
   collectionStatus?: string;
   jsonData: string;
-  token: string;
   personalization?: { variables?: Record<string, unknown> } | null;
 };
 
@@ -128,7 +127,6 @@ test.describe("All-questions personalization", () => {
             collectionStatus: "viewed",
             personalization: JOHN_VARS,
           });
-          await expectHexTokenAccepts(api, form.formId, opened.submissionId);
           await expectLinkStatus(
             api,
             form.formId,
@@ -148,7 +146,6 @@ test.describe("All-questions personalization", () => {
             JOHN,
             opened.submissionId,
           );
-          await expectHexTokenClosed(api, form.formId, opened.submissionId);
 
           const returned = await gotoSurface(
             page,
@@ -231,6 +228,13 @@ test.describe("All-questions personalization", () => {
             personalization: GRACE_VARS,
           });
 
+          await expectHexTokenAccepts(
+            api,
+            form.formId,
+            created.submissionId,
+            created.token,
+          );
+
           const resumed = await openSurvey(
             page,
             surface,
@@ -251,7 +255,7 @@ test.describe("All-questions personalization", () => {
             GRACE,
             created.submissionId,
           );
-          await expectHexTokenClosed(api, form.formId, created.submissionId);
+          await expectHexTokenClosed(api, form.formId, created.token);
 
           const returned = await gotoSurface(
             page,
@@ -555,11 +559,11 @@ async function expectHexTokenAccepts(
   api: EndatixApi,
   formId: string,
   submissionId: string,
+  submissionToken: string,
 ): Promise<void> {
-  const submission = await readSubmission(api, formId, submissionId);
   const draft = await api.submissions.public.updateByToken(
     formId,
-    submission.token,
+    submissionToken,
     {
       jsonData: JSON.stringify({ note: "still open" }),
       isComplete: false,
@@ -574,12 +578,11 @@ async function expectHexTokenAccepts(
 async function expectHexTokenClosed(
   api: EndatixApi,
   formId: string,
-  submissionId: string,
+  submissionToken: string,
 ): Promise<void> {
-  const submission = await readSubmission(api, formId, submissionId);
   const retry = await api.submissions.public.updateByToken(
     formId,
-    submission.token,
+    submissionToken,
     {
       jsonData: JSON.stringify({ note: "retry" }),
       isComplete: false,
