@@ -223,3 +223,33 @@ describe("prepareReportingExportAction", () => {
     expect(telemetry.error).toHaveBeenCalledOnce();
   });
 });
+
+describe("prepareReportingExportAction when it cannot proceed", () => {
+  beforeEach(() => {
+    mockRequireHubAccess.mockResolvedValue(undefined);
+    mockCheckPermission.mockResolvedValue(AuthorizationResult.success());
+    mockStartRebuild.mockReset();
+    mockGetCurrentRebuild.mockReset();
+  });
+
+  it("refuses, starting nothing, when reporting export is off", async () => {
+    mockReportingExportFlag.mockResolvedValue(false);
+
+    const result = await prepareReportingExportAction("form-1");
+
+    expect(result).toMatchObject({ step: "refused" });
+    expect(mockStartRebuild).not.toHaveBeenCalled();
+  });
+
+  it("reports a rebuild it cannot read, under the backfill step", async () => {
+    mockReportingExportFlag.mockResolvedValue(true);
+    mockStartRebuild.mockResolvedValue(ApiResult.success(view()));
+    mockGetCurrentRebuild.mockResolvedValue(
+      ApiResult.httpStatusError(500, "Boom", undefined, { statusCode: 500 }),
+    );
+
+    const result = await prepareReportingExportAction("form-1");
+
+    expect(result).toMatchObject({ step: "backfill" });
+  });
+});
