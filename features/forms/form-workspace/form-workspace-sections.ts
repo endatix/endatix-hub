@@ -61,7 +61,7 @@ const SECTIONS: ReadonlyArray<{
   {
     id: "connect",
     label: "Connect",
-    path: "/connect",
+    path: "/connect/webhooks",
     icon: "plug",
     flag: "connect",
   },

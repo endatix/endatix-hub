@@ -14,7 +14,7 @@ describe("getFormWorkspaceSections", () => {
     expect(getFormWorkspaceSections("f1", flags).at(-1)).toMatchObject({
       id: "connect",
       label: "Connect",
-      href: "/forms/f1/connect",
+      href: "/forms/f1/connect/webhooks",
     });
   });
   it("lists only the always-on sections when no optional section is enabled", () => {
