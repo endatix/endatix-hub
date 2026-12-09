@@ -134,7 +134,7 @@ describe("redactSensitiveTextDeep", () => {
     });
 
     // Act
-    const result = redactSensitiveTextDeep({
+    const result = redactSensitiveTextDeep<Record<string, unknown>>({
       list: ["/forms/1/submissions/by-token/abc"],
       "/forms/1/submissions/by-access-token/abc": 1,
       count: 2,
@@ -148,8 +148,12 @@ describe("redactSensitiveTextDeep", () => {
     expect(result["/forms/1/submissions/by-access-token/[REDACTED]"]).toBe(1);
     expect(result.count).toBe(2);
     expect(result.when).toBe(when);
-    expect(result.cyclic.path).toBe("/share/f1/a/[REDACTED]");
-    expect(result.bare.url).toBe("/forms/1/submissions/by-token/[REDACTED]");
+    expect((result.cyclic as Record<string, unknown>).path).toBe(
+      "/share/f1/a/[REDACTED]",
+    );
+    expect((result.bare as Record<string, unknown>).url).toBe(
+      "/forms/1/submissions/by-token/[REDACTED]",
+    );
   });
 
   it.each([
