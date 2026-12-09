@@ -1,5 +1,10 @@
 import { REBUILD_RUNNING_MESSAGE } from "../export-error-message";
-import type { RebuildReadiness } from "@/lib/endatix-api/reporting/types";
+import { Result } from "@/lib/result";
+import type { ApiResult } from "@/lib/endatix-api/shared/api-result";
+import type {
+  FormSchemaLocalesResponse,
+  RebuildReadiness,
+} from "@/lib/endatix-api/reporting/types";
 
 /** Why the form's reporting rows are not whole, from the server's rebuild state; null when they are. */
 export function rebuildBlock(rebuild: RebuildReadiness | undefined) {
@@ -12,4 +17,13 @@ export function rebuildBlock(rebuild: RebuildReadiness | undefined) {
     ? ` ${rebuild.failed} submissions are missing.`
     : "";
   return `The last reporting rebuild of this form did not finish.${failed} Rebuild again before exporting.${reference}`;
+}
+
+/** The locales, unless the server says the form's rows are not whole: then that reason as an error. */
+export function blockedByRebuild(
+  response: ApiResult<FormSchemaLocalesResponse>,
+  locales: Result<string[]>,
+) {
+  const blocked = response.success ? rebuildBlock(response.data.rebuild) : null;
+  return blocked ? Result.error<string[]>(blocked) : locales;
 }

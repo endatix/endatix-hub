@@ -70,6 +70,46 @@ async function refuseFullRecompile(
   );
 }
 
+/** Compiles when needed and starts the rebuild; a failure, or null once the rebuild runs (ours or one another tab started). */
+async function startRebuild(
+  api: EndatixApi,
+  formId: string,
+  fullRecompile: boolean,
+): Promise<PrepareReportingExportResult | null> {
+  // A replace compiles inside the rebuild's own transaction; an ordinary prepare must compile first.
+  if (!fullRecompile) {
+    const compiled = await api.reporting.compileSchema(formId);
+    const compileResult = toResult(compiled, {
+      fallbackMessage: "Failed to compile export schema.",
+    });
+    if (Result.isError(compileResult)) {
+      return {
+        ...recordPrepareFailure(formId, "compile", compileResult),
+        previousSchema: previousSchema(compiled),
+      };
+    }
+  }
+
+  const started = await api.reporting.startRebuild(formId, {
+    replace: fullRecompile,
+  });
+  const startResult = toResult(started, {
+    fallbackMessage: "Failed to start the reporting rebuild.",
+  });
+  // Another tab or user is already rebuilding this form: follow theirs.
+  const joined =
+    !started.success && started.error.errorCode === REBUILD_IN_PROGRESS;
+  if (!Result.isError(startResult) || joined) return null;
+  return {
+    ...recordPrepareFailure(
+      formId,
+      fullRecompile ? "compile" : "backfill",
+      startResult,
+    ),
+    previousSchema: previousSchema(started),
+  };
+}
+
 /** Starts a server-kept reporting rebuild and follows it to its end; a full recompile (replace) needs `forms.edit`. */
 export async function prepareReportingExportAction(
   formId: string,
@@ -94,39 +134,8 @@ export async function prepareReportingExportAction(
 
   const api = new EndatixApi(session?.accessToken);
 
-  // A replace compiles inside the rebuild's own transaction; an ordinary prepare must compile first.
-  if (!fullRecompile) {
-    const compiled = await api.reporting.compileSchema(formId);
-    const compileResult = toResult(compiled, {
-      fallbackMessage: "Failed to compile export schema.",
-    });
-    if (Result.isError(compileResult)) {
-      return {
-        ...recordPrepareFailure(formId, "compile", compileResult),
-        previousSchema: previousSchema(compiled),
-      };
-    }
-  }
-
-  const started = await api.reporting.startRebuild(formId, {
-    replace: fullRecompile,
-  });
-  const startResult = toResult(started, {
-    fallbackMessage: "Failed to start the reporting rebuild.",
-  });
-  // Another tab or user is already rebuilding this form: follow theirs.
-  const joined =
-    !started.success && started.error.errorCode === REBUILD_IN_PROGRESS;
-  if (Result.isError(startResult) && !joined) {
-    return {
-      ...recordPrepareFailure(
-        formId,
-        fullRecompile ? "compile" : "backfill",
-        startResult,
-      ),
-      previousSchema: previousSchema(started),
-    };
-  }
+  const notStarted = await startRebuild(api, formId, fullRecompile);
+  if (notStarted) return notStarted;
 
   const finished = await followRebuild(api, formId);
   if (Result.isError(finished)) {
