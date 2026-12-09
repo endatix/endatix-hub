@@ -31,6 +31,7 @@ export type StartRebuildRequest = {
 /** One reporting rebuild as the API keeps it; `queued` and `running` are unfinished. */
 export interface ReportingRebuildView {
   rebuildId: string | number;
+  mode?: { replace: boolean; force: boolean; scopes: string[] };
   status: "queued" | "running" | "completed" | "failed";
   failureReason: RebuildFailureReason | null;
   progress: {

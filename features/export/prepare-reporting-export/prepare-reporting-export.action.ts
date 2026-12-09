@@ -70,6 +70,13 @@ async function refuseFullRecompile(
   );
 }
 
+const joinedOrdinaryRebuild = {
+  kind: Kind.Error,
+  errorType: ErrorType.Error,
+  message:
+    "Another rebuild was already running, so the full recompile did not start. Run the full recompile again.",
+} as const;
+
 /** The failure that kept the rebuild from starting, or null once it runs (ours or one another tab started). */
 async function startRebuild(
   api: EndatixApi,
@@ -129,6 +136,9 @@ export async function prepareReportingExportAction(
   if (Result.isError(finished)) {
     return recordPrepareFailure(formId, "backfill", finished);
   }
+  // A Full recompile that joined someone's ordinary rebuild has not replaced anything.
+  if (fullRecompile && finished.value.mode?.replace === false)
+    return recordPrepareFailure(formId, "compile", joinedOrdinaryRebuild);
   const failure = rebuildFailure(finished.value);
   if (failure) return recordPrepareFailure(formId, "backfill", failure);
 

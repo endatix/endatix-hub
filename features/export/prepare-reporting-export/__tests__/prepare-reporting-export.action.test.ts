@@ -109,6 +109,22 @@ describe("prepareReportingExportAction", () => {
     expect(Result.isSuccess(result)).toBe(true);
   });
 
+  it("does not report success when a full recompile only joined an ordinary rebuild", async () => {
+    mockStartRebuild.mockResolvedValue(conflict("rebuild_in_progress"));
+    mockGetCurrentRebuild.mockResolvedValue(
+      ApiResult.success(
+        view({ mode: { replace: false, force: false, scopes: [] } }),
+      ),
+    );
+
+    const result = await prepareReportingExportAction("form-1", {
+      fullRecompile: true,
+    });
+
+    expect(result).toMatchObject({ step: "compile" });
+    expect(Result.isError(result)).toBe(true);
+  });
+
   it("reports a rebuild that failed submissions as partial, with rows and support reference", async () => {
     mockGetCurrentRebuild.mockResolvedValue(
       ApiResult.success(
