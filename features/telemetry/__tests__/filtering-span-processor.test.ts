@@ -145,6 +145,44 @@ describe("FilteringSpanProcessor", () => {
     expect(kept.traceFlagsRef.traceFlags).toBe(TraceFlags.SAMPLED);
   });
 
+  it("masks credential path segments on outbound and incoming request spans", () => {
+    // Arrange
+    const processor = new FilteringSpanProcessor();
+    const outbound = span({
+      name: "GET",
+      kind: SpanKind.CLIENT,
+      attributes: {
+        "url.full":
+          "https://api.example.com/api/forms/f1/submissions/by-access-token/path-secret?x=1",
+        "url.path": "/api/forms/f1/submissions/by-access-token/path-secret",
+        "http.url":
+          "https://api.example.com/api/forms/f1/submissions/by-token/path-secret",
+      },
+    });
+    const incoming = span({
+      name: "GET /share/f1/a/path-secret",
+      kind: SpanKind.SERVER,
+      attributes: {
+        "http.target": "/share/f1/a/path-secret",
+        "url.path": "/share/f1/a/path-secret",
+      },
+    });
+
+    // Act
+    processor.onEnd(outbound);
+    processor.onEnd(incoming);
+
+    // Assert
+    const serialized = JSON.stringify(
+      [outbound, incoming].map((s) => [s.name, s.attributes]),
+    );
+    expect(serialized).not.toMatch(/path-secret/);
+    expect(outbound.attributes["url.path"]).toBe(
+      "/api/forms/f1/submissions/by-access-token/[REDACTED]",
+    );
+    expect(incoming.name).toBe("GET /share/f1/a/[REDACTED]");
+  });
+
   it("resolves flush and shutdown", async () => {
     // Arrange
     const processor = new FilteringSpanProcessor();

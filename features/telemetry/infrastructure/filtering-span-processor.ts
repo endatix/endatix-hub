@@ -16,6 +16,7 @@ import {
 const URL_ATTRIBUTE_KEYS = [
   "url.full",
   "url.query",
+  "url.path",
   "http.url",
   "http.target",
 ] as const;

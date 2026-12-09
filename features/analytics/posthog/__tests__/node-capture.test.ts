@@ -1,7 +1,7 @@
 import { CaptureError } from "posthog-node";
 import { expect, it } from "vitest";
 import { CAPTURE_PATH, recordCapture } from "@/test/stubs/posthog-capture";
-import { trackEvent, trackException } from "../server/node-client";
+import { getPostHog, trackEvent, trackException } from "../server/node-client";
 
 it("delivers the server event and exception to the configured capture proxy", async () => {
   // Arrange
@@ -47,4 +47,46 @@ it("reports the event as undelivered when a proxy returns its own 200", async ()
     endpoint: CAPTURE_PATH,
     retryExhausted: [expect.any(String)],
   });
+});
+
+// Built from parts so the test source (quoted in stack frames) never holds the value.
+const PATH_VALUE = ["path", "value", "x1"].join("-");
+const QUERY_VALUE = ["query", "value", "x1"].join("-");
+
+it("masks credential path segments in the server event and exception", async () => {
+  // Arrange
+  const capture = await recordCapture();
+  const apiError = {
+    success: false,
+    error: {
+      type: "NetworkError",
+      message: `Failed to reach https://api.example.com/api/forms/f1/submissions/by-access-token/${PATH_VALUE}`,
+      details: {
+        endpoint: `/forms/f1/submissions/by-access-token/${PATH_VALUE}`,
+        method: "GET",
+      },
+    },
+  };
+
+  // Act
+  await trackEvent("sample_event", {
+    path: `/share/f1/a/${PATH_VALUE}`,
+    url: `https://hub.example.com/share/f1?token=${QUERY_VALUE}`,
+  });
+  await trackException(
+    new Error(`GET /forms/f1/submissions/by-token/${PATH_VALUE} failed`),
+    {
+      endpoint: `/forms/f1/audience/links/${PATH_VALUE}/redeem`,
+    },
+  );
+  getPostHog()?.captureException(apiError.error, {
+    properties: { formId: "f1" },
+  });
+  await capture.client.flush();
+
+  // Assert
+  const sent = JSON.stringify(capture.events());
+  expect(sent).not.toContain(PATH_VALUE);
+  expect(sent).not.toContain(QUERY_VALUE);
+  expect(sent).toContain("/share/f1/a/[REDACTED]");
 });

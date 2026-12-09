@@ -38,6 +38,26 @@ const SENSITIVE_QUERY_PARAM = new RegExp(
 
 export const REDACTED = "[REDACTED]";
 
+const PATH_SEGMENT = String.raw`[^/?#\s"'<>]+`;
+
+/**
+ * Credentials the Hub and the API carry in a URL path: the segment after
+ * `by-token` / `by-access-token`, the token of `links/{token}/redeem` and the
+ * token of a personalized link `/share/{formId}/a/{token}`. A segment that is
+ * already masked or a route template (`[token]`) starts with `[` and is kept.
+ */
+const SENSITIVE_PATH_SEGMENTS = [
+  new RegExp(
+    String.raw`(/(?:by-access-token|by-token)/)(?!\[)${PATH_SEGMENT}`,
+    "g",
+  ),
+  new RegExp(
+    String.raw`(/links/)(?!\[)(?!preview(?:[/?#\s"'<>]|$))${PATH_SEGMENT}(?=/redeem)`,
+    "g",
+  ),
+  new RegExp(String.raw`(/share/${PATH_SEGMENT}/a/)(?!\[)${PATH_SEGMENT}`, "g"),
+];
+
 /**
  * Booleans and numbers under a credential-like key (`hasToken: true`,
  * `tokenCount: 2`) are diagnostics, not secrets, so they keep their value and type.
@@ -60,7 +80,25 @@ export function redactSensitiveAttributes<T>(
   );
 }
 
-/** Replaces credential query-param values inside URLs, query strings and messages. */
+/** Replaces credential query-param values and credential path segments inside URLs, query strings and messages. */
 export function redactSensitiveText(value: string): string {
-  return value.replace(SENSITIVE_QUERY_PARAM, `$1${REDACTED}`);
+  return SENSITIVE_PATH_SEGMENTS.reduce(
+    (text, segment) => text.replace(segment, `$1${REDACTED}`),
+    value.replace(SENSITIVE_QUERY_PARAM, `$1${REDACTED}`),
+  );
+}
+
+/** Applies {@link redactSensitiveText} to every string inside a plain value. */
+export function redactSensitiveTextDeep<T>(value: T): T {
+  if (typeof value === "string") return redactSensitiveText(value) as T;
+  if (Array.isArray(value)) return value.map((item) => redactSensitiveTextDeep(item)) as T;
+  if (value && typeof value === "object" && value.constructor === Object) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        redactSensitiveTextDeep(item),
+      ]),
+    ) as T;
+  }
+  return value;
 }

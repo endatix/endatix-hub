@@ -4,6 +4,7 @@
 import { PostHog } from "posthog-node";
 import { resolvePostHogNodeHost } from "@/features/config/client-endatix-config";
 import { createPostHogConfig, isPostHogEnabled } from "../shared/config";
+import { redactSensitiveTextDeep } from "@/features/telemetry/infrastructure/redact-sensitive-attributes";
 import type { PostHogConfig } from "../shared/types";
 
 // Define property types
@@ -34,6 +35,9 @@ export function getPostHog(config?: PostHogConfig): PostHog | null {
       host: resolvePostHogNodeHost(resolvedConfig.apiHost),
       flushAt: 1,
       flushInterval: 0,
+      // Server events, exception frames and error properties are cleaned before they
+      // leave the process, so a path shows a masked segment, never a link value.
+      beforeSend: (event) => redactSensitiveTextDeep(event),
     });
   }
   

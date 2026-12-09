@@ -79,6 +79,32 @@ describe("redactSensitiveText", () => {
     expect(redactSensitiveText(input)).toBe(expected);
   });
 
+  it.each([
+    [
+      "/forms/f1/submissions/by-access-token/abc.123.sig",
+      "/forms/f1/submissions/by-access-token/[REDACTED]",
+    ],
+    [
+      "https://api.example.com/api/forms/f1/submissions/by-token/0a1b2c?x=1",
+      "https://api.example.com/api/forms/f1/submissions/by-token/[REDACTED]?x=1",
+    ],
+    [
+      "/forms/f1/audience/links/linksecret/redeem",
+      "/forms/f1/audience/links/[REDACTED]/redeem",
+    ],
+    ["/forms/f1/audience/links/preview", "/forms/f1/audience/links/preview"],
+    ["/share/f1/a/linksecret", "/share/f1/a/[REDACTED]"],
+    [
+      "GET https://hub.example.com/hub/share/f1/a/linksecret?tab=1",
+      "GET https://hub.example.com/hub/share/f1/a/[REDACTED]?tab=1",
+    ],
+    ["/share/[formId]/a/[token]", "/share/[formId]/a/[token]"],
+    ["/share/f1", "/share/f1"],
+  ])("masks the credential path segment in %j", (input, expected) => {
+    // Act & Assert
+    expect(redactSensitiveText(input)).toBe(expected);
+  });
+
   it("is safe to apply twice", () => {
     // Arrange
     const once = redactSensitiveText("/a?sig=abc");
