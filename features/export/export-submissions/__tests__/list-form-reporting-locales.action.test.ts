@@ -9,11 +9,9 @@ vi.mock("@/auth", () => ({
   auth: vi.fn().mockResolvedValue({ accessToken: "token" }),
 }));
 vi.mock("@/features/auth/authorization", () => ({
-  authorization: vi
-    .fn()
-    .mockResolvedValue({
-      requireHubAccess: vi.fn().mockResolvedValue(undefined),
-    }),
+  authorization: vi.fn().mockResolvedValue({
+    requireHubAccess: vi.fn().mockResolvedValue(undefined),
+  }),
 }));
 vi.mock("@/lib/endatix-api", () => ({
   EndatixApi: vi.fn().mockImplementation(function () {

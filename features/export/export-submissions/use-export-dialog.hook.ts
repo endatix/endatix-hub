@@ -323,6 +323,13 @@ export function useExportDialog({
     setIncompleteRefresh(null);
 
     try {
+      // Another tab may have started a rebuild since this window opened.
+      const readiness = await listFormReportingLocalesAction(formId);
+      if (Result.isError(readiness)) {
+        setIncludingIncomplete(false);
+        applyReadinessResult(readiness);
+        return;
+      }
       if (refreshDrafts) {
         const refresh = await refreshIncompleteSubmissionsAction(formId);
         setIncludingIncomplete(false);

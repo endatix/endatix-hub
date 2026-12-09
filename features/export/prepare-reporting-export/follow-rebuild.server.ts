@@ -20,9 +20,13 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const isUnfinished = (rebuild: ReportingRebuildView) =>
   rebuild.status === "queued" || rebuild.status === "running";
 
+/** A read that fails this many times in a row ends the follow; one blip does not. */
+const MAX_READ_FAILURES = 3;
+
 const stillRunning: ResultError = {
   kind: Kind.Error,
   errorType: ErrorType.Error,
+  statusCode: 408,
   message:
     "The reporting rebuild is still running on the server. Reopen export when it has finished.",
 };
@@ -33,15 +37,24 @@ export async function followRebuild(
   formId: string,
 ): Promise<Result<ReportingRebuildView>> {
   const deadline = Date.now() + MAX_WAIT_MS;
+  let failedReads = 0;
   while (Date.now() < deadline) {
     const current = toResult(await api.reporting.getCurrentRebuild(formId), {
       fallbackMessage: "Failed to read the reporting rebuild.",
     });
-    if (Result.isError(current) || !isUnfinished(current.value)) return current;
+    failedReads = Result.isError(current) ? failedReads + 1 : 0;
+    if (failedReads >= MAX_READ_FAILURES) return current;
+    if (Result.isSuccess(current) && !isUnfinished(current.value))
+      return current;
     await pause(POLL_INTERVAL_MS);
   }
   return stillRunning;
 }
+
+const missingRows = (failed: number) =>
+  failed === 0
+    ? "The reporting rebuild did not finish preparing every submission. Rebuild again to retry."
+    : `${failed} ${failed === 1 ? "submission" : "submissions"} could not be prepared and ${failed === 1 ? "is" : "are"} missing from the export. Rebuild again to retry.`;
 
 /** The reader's reason a finished rebuild left the export incomplete; null when it completed. */
 export function rebuildFailure(rebuild: ReportingRebuildView) {
@@ -53,7 +66,7 @@ export function rebuildFailure(rebuild: ReportingRebuildView) {
     errorType: ErrorType.Error,
     message: stopped
       ? "The reporting rebuild stopped before it finished. Rebuild again to continue."
-      : `${failed} submissions could not be prepared and are missing from the export. Rebuild again to retry them.`,
+      : missingRows(failed),
     ...(!stopped && { partial: true as const }),
     ...(failed > 0 && {
       failed,

@@ -586,6 +586,22 @@ describe("ExportSubmissionsDialog", () => {
     );
   });
 
+  it("re-reads readiness at export and refuses when another tab started a rebuild", async () => {
+    render(<ExportSubmissionsDialog {...createProps()} />);
+    await waitForReady();
+    mockListFormReportingLocalesAction.mockResolvedValueOnce(
+      Result.error(
+        "A rebuild of this form's reporting data is already running. Prepare to follow it until it finishes.",
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^export$/i }));
+
+    await screen.findByText(/already running/);
+    expect(mockOnExport).not.toHaveBeenCalled();
+    expect(mockRefreshIncompleteSubmissionsAction).not.toHaveBeenCalled();
+  });
+
   it("keeps the dialog open on success until Done is clicked", async () => {
     render(<ExportSubmissionsDialog {...createProps()} />);
     await waitForReady();

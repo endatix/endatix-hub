@@ -14,7 +14,7 @@ export function rebuildBlock(rebuild: RebuildReadiness | undefined) {
     ? ` Support reference: ${rebuild.traceId}.`
     : "";
   const failed = rebuild.failed
-    ? ` ${rebuild.failed} submissions are missing.`
+    ? ` ${rebuild.failed} ${rebuild.failed === 1 ? "submission is" : "submissions are"} missing.`
     : "";
   return `The last reporting rebuild of this form did not finish.${failed} Rebuild again before exporting.${reference}`;
 }

@@ -11,7 +11,6 @@ import { SubmissionViews } from "./submission-view";
 import type {
   BackfillSubmissionsRequest,
   BackfillSubmissionsResponse,
-  CompileFormSchemaResponse,
   FormSchemaLocalesResponse,
   ReportingRebuildView,
   StartRebuildRequest,
@@ -55,21 +54,6 @@ export class Reporting {
   get submissionViews(): SubmissionViews {
     this._submissionViews ??= new SubmissionViews(this.endatix);
     return this._submissionViews;
-  }
-
-  async compileSchema(
-    formId: string,
-    options: { replace?: boolean } = {},
-  ): Promise<ApiResult<CompileFormSchemaResponse>> {
-    const validateFormIdResult = validateEndatixId(formId, "formId");
-    if (Result.isError(validateFormIdResult)) {
-      return ApiResult.validationError(validateFormIdResult.message);
-    }
-
-    return this.endatix.post<CompileFormSchemaResponse>(
-      `/forms/${validateFormIdResult.value}/reporting/compile-schema`,
-      options.replace === true ? { replace: true } : {},
-    );
   }
 
   async startRebuild(

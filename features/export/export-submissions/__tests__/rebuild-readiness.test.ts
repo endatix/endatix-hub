@@ -25,6 +25,12 @@ describe("rebuildBlock", () => {
     expect(message).toContain("Support reference: trace-9.");
   });
 
+  it("says one missing submission in the singular", () => {
+    expect(rebuildBlock({ state: "incomplete", failed: 1 })).toContain(
+      "1 submission is missing",
+    );
+  });
+
   it("omits the counts and reference the API did not give", () => {
     expect(rebuildBlock({ state: "incomplete" })).not.toMatch(
       /missing|Support reference/,

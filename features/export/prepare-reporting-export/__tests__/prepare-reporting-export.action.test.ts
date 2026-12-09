@@ -109,11 +109,31 @@ describe("prepareReportingExportAction", () => {
     expect(Result.isSuccess(result)).toBe(true);
   });
 
-  it("does not report success when a full recompile only joined an ordinary rebuild", async () => {
+  it.each([
+    [
+      "an ordinary rebuild",
+      { mode: { replace: false, force: false, scopes: [] } },
+    ],
+    ["a rebuild whose mode the API did not say", {}],
+  ])(
+    "does not report success when a full recompile only joined %s",
+    async (_name, over) => {
+      mockStartRebuild.mockResolvedValue(conflict("rebuild_in_progress"));
+      mockGetCurrentRebuild.mockResolvedValue(ApiResult.success(view(over)));
+
+      const result = await prepareReportingExportAction("form-1", {
+        fullRecompile: true,
+      });
+
+      expect(result).toMatchObject({ step: "compile", statusCode: 409 });
+    },
+  );
+
+  it("accepts a full recompile that joined another replace", async () => {
     mockStartRebuild.mockResolvedValue(conflict("rebuild_in_progress"));
     mockGetCurrentRebuild.mockResolvedValue(
       ApiResult.success(
-        view({ mode: { replace: false, force: false, scopes: [] } }),
+        view({ mode: { replace: true, force: true, scopes: [] } }),
       ),
     );
 
@@ -121,8 +141,7 @@ describe("prepareReportingExportAction", () => {
       fullRecompile: true,
     });
 
-    expect(result).toMatchObject({ step: "compile" });
-    expect(Result.isError(result)).toBe(true);
+    expect(Result.isSuccess(result)).toBe(true);
   });
 
   it("reports a rebuild that failed submissions as partial, with rows and support reference", async () => {
