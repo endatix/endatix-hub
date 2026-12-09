@@ -70,26 +70,28 @@ async function refuseFullRecompile(
   );
 }
 
-/** Compiles when needed and starts the rebuild; a failure, or null once the rebuild runs (ours or one another tab started). */
+/** An ordinary prepare must compile first; a replace compiles inside the rebuild's own transaction. */
+async function compileFirst(
+  api: EndatixApi,
+  formId: string,
+): Promise<PrepareReportingExportResult | null> {
+  const compiled = await api.reporting.compileSchema(formId);
+  const compileResult = toResult(compiled, {
+    fallbackMessage: "Failed to compile export schema.",
+  });
+  if (!Result.isError(compileResult)) return null;
+  return {
+    ...recordPrepareFailure(formId, "compile", compileResult),
+    previousSchema: previousSchema(compiled),
+  };
+}
+
+/** The failure that kept the rebuild from starting, or null once it runs (ours or one another tab started). */
 async function startRebuild(
   api: EndatixApi,
   formId: string,
   fullRecompile: boolean,
 ): Promise<PrepareReportingExportResult | null> {
-  // A replace compiles inside the rebuild's own transaction; an ordinary prepare must compile first.
-  if (!fullRecompile) {
-    const compiled = await api.reporting.compileSchema(formId);
-    const compileResult = toResult(compiled, {
-      fallbackMessage: "Failed to compile export schema.",
-    });
-    if (Result.isError(compileResult)) {
-      return {
-        ...recordPrepareFailure(formId, "compile", compileResult),
-        previousSchema: previousSchema(compiled),
-      };
-    }
-  }
-
   const started = await api.reporting.startRebuild(formId, {
     replace: fullRecompile,
   });
@@ -134,6 +136,8 @@ export async function prepareReportingExportAction(
 
   const api = new EndatixApi(session?.accessToken);
 
+  const notCompiled = !fullRecompile && (await compileFirst(api, formId));
+  if (notCompiled) return notCompiled;
   const notStarted = await startRebuild(api, formId, fullRecompile);
   if (notStarted) return notStarted;
 
