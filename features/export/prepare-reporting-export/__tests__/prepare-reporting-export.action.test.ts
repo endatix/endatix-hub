@@ -6,7 +6,6 @@ import { prepareReportingExportAction } from "../prepare-reporting-export.action
 
 const mockRequireHubAccess = vi.fn();
 const mockCheckPermission = vi.fn();
-const mockCompileSchema = vi.fn();
 const mockStartRebuild = vi.fn();
 const mockGetCurrentRebuild = vi.fn();
 const mockReportingExportFlag = vi.fn();
@@ -39,7 +38,6 @@ vi.mock("@/lib/endatix-api", () => ({
   EndatixApi: vi.fn().mockImplementation(function () {
     return {
       reporting: {
-        compileSchema: (...args: unknown[]) => mockCompileSchema(...args),
         startRebuild: (...args: unknown[]) => mockStartRebuild(...args),
         getCurrentRebuild: (...args: unknown[]) =>
           mockGetCurrentRebuild(...args),
@@ -71,9 +69,6 @@ describe("prepareReportingExportAction", () => {
     mockRequireHubAccess.mockResolvedValue(undefined);
     mockCheckPermission.mockResolvedValue(AuthorizationResult.success());
     mockReportingExportFlag.mockResolvedValue(true);
-    mockCompileSchema
-      .mockReset()
-      .mockResolvedValue(ApiResult.success({ formDefinitionId: "def-1" }));
     mockStartRebuild
       .mockReset()
       .mockResolvedValue(ApiResult.success(view({ status: "queued" })));
@@ -82,14 +77,13 @@ describe("prepareReportingExportAction", () => {
       .mockResolvedValue(ApiResult.success(view()));
   });
 
-  it("compiles, starts a rebuild without replace, and follows it to the end", async () => {
+  it("starts a rebuild without replace, with no separate compile, and follows it to the end", async () => {
     mockGetCurrentRebuild
       .mockResolvedValueOnce(ApiResult.success(view({ status: "running" })))
       .mockResolvedValueOnce(ApiResult.success(view()));
 
     const result = await prepareReportingExportAction("form-1");
 
-    expect(mockCompileSchema).toHaveBeenCalledWith("form-1");
     expect(mockStartRebuild).toHaveBeenCalledWith("form-1", { replace: false });
     expect(mockGetCurrentRebuild).toHaveBeenCalledTimes(2);
     expect(result).toMatchObject({
@@ -102,7 +96,6 @@ describe("prepareReportingExportAction", () => {
       fullRecompile: true,
     });
 
-    expect(mockCompileSchema).not.toHaveBeenCalled();
     expect(mockStartRebuild).toHaveBeenCalledWith("form-1", { replace: true });
     expect(Result.isSuccess(result)).toBe(true);
   });
@@ -151,8 +144,8 @@ describe("prepareReportingExportAction", () => {
     expect(result).not.toHaveProperty("partial");
   });
 
-  it("identifies a failed compile and keeps the previous schema on an alias conflict", async () => {
-    mockCompileSchema.mockResolvedValue(
+  it("keeps the previous schema when an ordinary prepare's start hits an alias conflict", async () => {
+    mockStartRebuild.mockResolvedValue(
       conflict("ReportingSchemaAliasConflict", {
         previousSchemaRetained: true,
       }),
@@ -164,7 +157,6 @@ describe("prepareReportingExportAction", () => {
       step: "compile",
       previousSchema: "retained",
     });
-    expect(mockStartRebuild).not.toHaveBeenCalled();
   });
 
   it("identifies a refused full recompile start as the compile step", async () => {
