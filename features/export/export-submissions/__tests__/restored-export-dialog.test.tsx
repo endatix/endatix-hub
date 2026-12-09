@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ErrorType, Kind, Result } from "@/lib/result";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 import { prepareReportingExportAction } from "../../prepare-reporting-export";
+import { REBUILD_RUNNING_MESSAGE } from "../../export-error-message";
 import { ExportSubmissionsDialog } from "../ui/export-dialog";
 import { listFormReportingLocalesAction } from "../list-form-reporting-locales.action";
 import { exportGroups } from "./export-dialog-fixture";
@@ -112,4 +113,23 @@ it("shows a failed rebuild's rows and reference, and keeps export blocked", asyn
   await screen.findByText(partial.message);
   expect(screen.getByText("ref-1")).toBeDefined();
   expectExportBlocked();
+});
+
+it("offers to follow a rebuild another tab is running, then reaches Ready", async () => {
+  // Arrange
+  vi.mocked(listFormReportingLocalesAction)
+    .mockResolvedValueOnce(Result.error(REBUILD_RUNNING_MESSAGE))
+    .mockResolvedValueOnce(Result.success(["default"]));
+  vi.mocked(prepareReportingExportAction).mockResolvedValueOnce(
+    Result.success({ processed: 5, skipped: 0, failed: 0 }),
+  );
+  mountDialog();
+
+  // Act
+  await screen.findByText(REBUILD_RUNNING_MESSAGE);
+  expect(screen.queryByText("Export failed")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Prepare for export" }));
+
+  // Assert
+  await screen.findByText(/You can export now/);
 });

@@ -2,6 +2,7 @@ import { Result } from "@/lib/result";
 import { DEFAULT_REPORTING_LOCALE } from "../export-url";
 import {
   GENERIC_EXPORT_FAILURE_MESSAGE,
+  REBUILD_RUNNING_MESSAGE,
   SCHEMA_NEEDS_PREPARE_MESSAGE,
   isExportSchemaMissingError,
   isExportPrepareRecoveryError,
@@ -137,6 +138,12 @@ export function schemaReadiness(result: Result<string[]>) {
   if (Result.isSuccess(result))
     return { phase: "ready" as const, locales: result.value, message: null };
   const locales = [DEFAULT_REPORTING_LOCALE];
+  if (result.message === REBUILD_RUNNING_MESSAGE)
+    return {
+      phase: "needsPrepare" as const,
+      locales,
+      message: REBUILD_RUNNING_MESSAGE,
+    };
   if (isExportSchemaMissingError(result.message))
     return {
       phase: "needsPrepare" as const,

@@ -1,10 +1,10 @@
+import { REBUILD_RUNNING_MESSAGE } from "../export-error-message";
 import type { RebuildReadiness } from "@/lib/endatix-api/reporting/types";
 
 /** Why the form's reporting rows are not whole, from the server's rebuild state; null when they are. */
 export function rebuildBlock(rebuild: RebuildReadiness | undefined) {
   if (!rebuild || rebuild.state === "complete") return null;
-  if (rebuild.state === "running")
-    return "A rebuild of this form's data is running. Reopen export when it has finished.";
+  if (rebuild.state === "running") return REBUILD_RUNNING_MESSAGE;
   const reference = rebuild.traceId
     ? ` Support reference: ${rebuild.traceId}.`
     : "";

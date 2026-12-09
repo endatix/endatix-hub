@@ -7,6 +7,10 @@ const NO_COMPLETED_HINT =
 export const SCHEMA_NEEDS_PREPARE_MESSAGE =
   "This form’s export schema has not been compiled yet. Prepare for export to compile the schema and backfill submissions.";
 
+/** The readiness answer while a rebuild of the form runs; Prepare follows it. */
+export const REBUILD_RUNNING_MESSAGE =
+  "A rebuild of this form's reporting data is already running. Prepare to follow it until it finishes.";
+
 export const GENERIC_EXPORT_FAILURE_MESSAGE =
   "There was a problem exporting the submissions.";
 
