@@ -19,6 +19,7 @@ const SENSITIVE_QUERY_NAMES = [
   "id_token_hint",
   "refresh_token",
   "code",
+  "resetcode",
   "client_secret",
   "password",
   "api_key",
@@ -38,7 +39,7 @@ const SENSITIVE_QUERY_PARAM = new RegExp(
 
 export const REDACTED = "[REDACTED]";
 
-const PATH_SEGMENT = String.raw`[^/?#\s"'<>]+`;
+const PATH_SEGMENT = String.raw`[^/?#\s"'<>\\\x60(),]+`;
 
 /**
  * Credentials the Hub and the API carry in a URL path: the segment after
@@ -49,13 +50,16 @@ const PATH_SEGMENT = String.raw`[^/?#\s"'<>]+`;
 const SENSITIVE_PATH_SEGMENTS = [
   new RegExp(
     String.raw`(/(?:by-access-token|by-token)/)(?!\[)${PATH_SEGMENT}`,
-    "g",
+    "gi",
   ),
   new RegExp(
     String.raw`(/links/)(?!\[)(?!preview(?:[/?#\s"'<>]|$))${PATH_SEGMENT}(?=/redeem)`,
-    "g",
+    "gi",
   ),
-  new RegExp(String.raw`(/share/${PATH_SEGMENT}/a/)(?!\[)${PATH_SEGMENT}`, "g"),
+  new RegExp(
+    String.raw`(/share/${PATH_SEGMENT}/a/)(?!\[)${PATH_SEGMENT}`,
+    "gi",
+  ),
 ];
 
 /**
@@ -88,17 +92,30 @@ export function redactSensitiveText(value: string): string {
   );
 }
 
-/** Applies {@link redactSensitiveText} to every string inside a plain value. */
-export function redactSensitiveTextDeep<T>(value: T): T {
+function isPlainObject(value: object): boolean {
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/**
+ * Applies {@link redactSensitiveText} to every string inside plain objects and
+ * arrays (keys included). Other values, and a repeated reference, are kept as is.
+ */
+export function redactSensitiveTextDeep<T>(
+  value: T,
+  seen = new WeakSet<object>(),
+): T {
   if (typeof value === "string") return redactSensitiveText(value) as T;
-  if (Array.isArray(value)) return value.map((item) => redactSensitiveTextDeep(item)) as T;
-  if (value && typeof value === "object" && value.constructor === Object) {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [
-        key,
-        redactSensitiveTextDeep(item),
-      ]),
-    ) as T;
+  if (!value || typeof value !== "object" || seen.has(value)) return value;
+  if (!Array.isArray(value) && !isPlainObject(value)) return value;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.map((item) => redactSensitiveTextDeep(item, seen)) as T;
   }
-  return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      redactSensitiveText(key),
+      redactSensitiveTextDeep(item, seen),
+    ]),
+  ) as T;
 }

@@ -3,6 +3,7 @@ import {
   REDACTED,
   redactSensitiveAttributes,
   redactSensitiveText,
+  redactSensitiveTextDeep,
 } from "../infrastructure/redact-sensitive-attributes";
 
 describe("redactSensitiveAttributes", () => {
@@ -64,6 +65,10 @@ describe("redactSensitiveText", () => {
       "https://b.s3.amazonaws.com/a?X-Amz-Credential=[REDACTED]&X-Amz-Signature=[REDACTED]",
     ],
     ["token=abc&tab=1", "token=[REDACTED]&tab=1"],
+    [
+      "/reset-password?email=a%40b.test&resetCode=abc123",
+      "/reset-password?email=a%40b.test&resetCode=[REDACTED]",
+    ],
     ["/callback?code=xyz&state=s1", "/callback?code=[REDACTED]&state=s1"],
     ["/forms?tab=token", "/forms?tab=token"],
     [
@@ -93,6 +98,10 @@ describe("redactSensitiveText", () => {
       "/forms/f1/audience/links/[REDACTED]/redeem",
     ],
     ["/forms/f1/audience/links/preview", "/forms/f1/audience/links/preview"],
+    [
+      "/forms/f1/audience/links/linksecret/redeem?x=1",
+      "/forms/f1/audience/links/[REDACTED]/redeem?x=1",
+    ],
     ["/share/f1/a/linksecret", "/share/f1/a/[REDACTED]"],
     [
       "GET https://hub.example.com/hub/share/f1/a/linksecret?tab=1",
@@ -112,4 +121,51 @@ describe("redactSensitiveText", () => {
     // Act & Assert
     expect(redactSensitiveText(once)).toBe(once);
   });
+});
+
+describe("redactSensitiveTextDeep", () => {
+  it("masks strings and keys in nested plain values and leaves the rest", () => {
+    // Arrange
+    const when = new Date(0);
+    const cyclic: Record<string, unknown> = { path: "/share/f1/a/abc" };
+    cyclic.self = cyclic;
+    const bare = Object.assign(Object.create(null), {
+      url: "/forms/1/submissions/by-token/abc",
+    });
+
+    // Act
+    const result = redactSensitiveTextDeep({
+      list: ["/forms/1/submissions/by-token/abc"],
+      "/forms/1/submissions/by-access-token/abc": 1,
+      count: 2,
+      when,
+      cyclic,
+      bare,
+    });
+
+    // Assert
+    expect(result.list).toEqual(["/forms/1/submissions/by-token/[REDACTED]"]);
+    expect(result["/forms/1/submissions/by-access-token/[REDACTED]"]).toBe(1);
+    expect(result.count).toBe(2);
+    expect(result.when).toBe(when);
+    expect(result.cyclic.path).toBe("/share/f1/a/[REDACTED]");
+    expect(result.bare.url).toBe("/forms/1/submissions/by-token/[REDACTED]");
+  });
+
+  it.each([
+    [
+      '{"u":"/forms/1/submissions/by-token/abc\\"}',
+      '{"u":"/forms/1/submissions/by-token/[REDACTED]\\"}',
+    ],
+    [
+      "/Forms/1/Submissions/By-Token/abc",
+      "/Forms/1/Submissions/By-Token/[REDACTED]",
+    ],
+  ])(
+    "keeps surrounding punctuation and ignores case in %j",
+    (input, expected) => {
+      // Act & Assert
+      expect(redactSensitiveText(input)).toBe(expected);
+    },
+  );
 });

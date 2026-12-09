@@ -157,6 +157,15 @@ describe("FilteringSpanProcessor", () => {
         "url.path": "/api/forms/f1/submissions/by-access-token/path-secret",
         "http.url":
           "https://api.example.com/api/forms/f1/submissions/by-token/path-secret",
+        "url.query": "resetCode=path-secret",
+      },
+    });
+    const redeem = span({
+      name: "POST",
+      kind: SpanKind.CLIENT,
+      attributes: {
+        "url.full":
+          "https://api.example.com/api/forms/f1/audience/links/path-secret/redeem",
       },
     });
     const incoming = span({
@@ -170,11 +179,12 @@ describe("FilteringSpanProcessor", () => {
 
     // Act
     processor.onEnd(outbound);
+    processor.onEnd(redeem);
     processor.onEnd(incoming);
 
     // Assert
     const serialized = JSON.stringify(
-      [outbound, incoming].map((s) => [s.name, s.attributes]),
+      [outbound, redeem, incoming].map((s) => [s.name, s.attributes]),
     );
     expect(serialized).not.toMatch(/path-secret/);
     expect(outbound.attributes["url.path"]).toBe(
