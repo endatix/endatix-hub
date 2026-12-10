@@ -6,8 +6,13 @@ import type { Error as ResultError } from "@/lib/result";
 import type { FailedRowList } from "../backfill-reporting-submissions.server";
 import type { ApiResult } from "@/lib/endatix-api/shared/api-result";
 
-/** `start`: nothing ran. `status`: the rebuild's state is unknown to this request, so it names no data loss and no support reference of its own. */
-export type PrepareStep = "compile" | "backfill" | "start" | "status";
+/** `start`: nothing ran. `unconfirmed`: the start failed in a way that does not prove nothing ran. `status`: the rebuild's state is unknown to this request, so it names no data loss and no support reference of its own. */
+export type PrepareStep =
+  | "compile"
+  | "backfill"
+  | "start"
+  | "status"
+  | "unconfirmed";
 
 /** Rows the run could not process. `partial` means every page ran and only these rows failed. */
 export type FailedRows = FailedRowList & { partial?: true };
