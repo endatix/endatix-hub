@@ -30,24 +30,31 @@ const answer = (locales: unknown[], rebuild?: { state: string }) =>
 beforeEach(() => getFormSchemaLocales.mockReset());
 
 it("returns the form's locales when its rows are whole", async () => {
+  // Arrange
   getFormSchemaLocales.mockResolvedValue(
     answer(["default", "fr", " "], { state: "complete" }),
   );
 
+  // Act
   const result = await listFormReportingLocalesAction("7");
 
+  // Assert
   expect(result).toMatchObject({ value: ["default", "fr"] });
 });
 
 it("falls back to the default locale when none is listed", async () => {
+  // Arrange
   getFormSchemaLocales.mockResolvedValue(answer([]));
 
+  // Act
   const result = await listFormReportingLocalesAction("7");
 
+  // Assert
   expect(result).toMatchObject({ value: ["default"] });
 });
 
 it("refuses readiness while a rebuild runs or after one failed", async () => {
+  // Arrange
   getFormSchemaLocales.mockResolvedValueOnce(
     answer(["default"], { state: "running" }),
   );
@@ -55,9 +62,11 @@ it("refuses readiness while a rebuild runs or after one failed", async () => {
     answer(["default"], { state: "incomplete" }),
   );
 
+  // Act
   const running = await listFormReportingLocalesAction("7");
   const incomplete = await listFormReportingLocalesAction("7");
 
+  // Assert
   expect(Result.isError(running)).toBe(true);
   expect(Result.isError(incomplete)).toBe(true);
 });

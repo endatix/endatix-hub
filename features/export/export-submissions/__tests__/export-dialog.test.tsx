@@ -588,6 +588,7 @@ describe("ExportSubmissionsDialog", () => {
   });
 
   it("re-reads readiness at export and refuses when another tab started a rebuild", async () => {
+    // Arrange
     render(
       <ExportSubmissionsDialog
         {...createProps({ listFilters: { collectionStatus: ["in_progress"] } })}
@@ -602,22 +603,27 @@ describe("ExportSubmissionsDialog", () => {
       ),
     );
 
+    // Act
     fireEvent.click(screen.getByRole("button", { name: /^export$/i }));
 
+    // Assert
     await screen.findByText(/already running/);
     expect(mockOnExport).not.toHaveBeenCalled();
     expect(mockRefreshIncompleteSubmissionsAction).not.toHaveBeenCalled();
   });
 
   it("keeps Export available when the readiness re-read at export fails for another reason", async () => {
+    // Arrange
     render(<ExportSubmissionsDialog {...createProps()} />);
     await waitForReady();
     mockListFormReportingLocalesAction.mockResolvedValueOnce(
       Result.error("Failed to load form locales for export."),
     );
 
+    // Act
     fireEvent.click(screen.getByRole("button", { name: /^export$/i }));
 
+    // Assert
     await screen.findByText("Failed to load form locales for export.");
     expect(mockOnExport).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /^export$/i })).toBeDefined();

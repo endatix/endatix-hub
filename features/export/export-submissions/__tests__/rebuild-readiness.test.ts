@@ -15,12 +15,14 @@ describe("rebuildBlock", () => {
   });
 
   it("names the missing rows and the support reference of an incomplete rebuild", () => {
+    // Arrange & Act
     const message = rebuildBlock({
       state: "incomplete",
       failed: 2,
       traceId: "trace-9",
     });
 
+    // Assert
     expect(message).toContain("2 submissions are missing");
     expect(message).toContain("Support reference: trace-9.");
   });
@@ -50,14 +52,18 @@ describe("blockedByRebuild", () => {
   });
 
   it("turns an incomplete rebuild into an error", () => {
+    // Arrange & Act
     const result = blockedByRebuild(response({ state: "incomplete" }), locales);
 
+    // Assert
     expect(Result.isError(result)).toBe(true);
   });
 
   it("keeps an API error as it is", () => {
+    // Arrange
     const failed = Result.error<string[]>("Form schema not found");
 
+    // Act & Assert
     expect(blockedByRebuild(ApiResult.validationError("nope"), failed)).toBe(
       failed,
     );
