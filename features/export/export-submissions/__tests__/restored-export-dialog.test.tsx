@@ -92,7 +92,7 @@ it("reopens export once a rebuild has completed", async () => {
   );
 
   // Assert
-  await screen.findByText(/You can export now/);
+  expect(await screen.findByText(/You can export now/)).toBeDefined();
 });
 
 it("shows a failed rebuild's rows and reference, and keeps export blocked", async () => {
@@ -131,5 +131,5 @@ it("offers to follow a rebuild another tab is running, then reaches Ready", asyn
   fireEvent.click(screen.getByRole("button", { name: "Prepare for export" }));
 
   // Assert
-  await screen.findByText(/You can export now/);
+  expect(await screen.findByText(/You can export now/)).toBeDefined();
 });

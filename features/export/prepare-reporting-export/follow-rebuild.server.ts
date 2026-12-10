@@ -51,40 +51,66 @@ const isPermanent = (failure: ResultError) => {
   );
 };
 
+type Follow = { followed?: string; failedReads: number };
+
+/** What one read settles: the finished rebuild or the reason to stop, or null to ask again. */
+function settle(
+  current: Result<ReportingRebuildView>,
+  follow: Follow,
+): Result<ReportingRebuildView> | null {
+  if (Result.isError(current)) {
+    follow.failedReads += 1;
+    const gaveUp = follow.failedReads >= MAX_READ_FAILURES;
+    return isPermanent(current) || gaveUp ? current : null;
+  }
+  follow.failedReads = 0;
+  follow.followed ??= String(current.value.rebuildId);
+  if (String(current.value.rebuildId) !== follow.followed) return superseded;
+  return isUnfinished(current.value) ? null : current;
+}
+
+async function poll(
+  api: EndatixApi,
+  formId: string,
+  deadline: number,
+  follow: Follow,
+): Promise<Result<ReportingRebuildView>> {
+  if (Date.now() >= deadline) return stillRunning;
+  const current = toResult(await api.reporting.getCurrentRebuild(formId), {
+    fallbackMessage: "Failed to read the reporting rebuild.",
+  });
+  const settled = settle(current, follow);
+  if (settled) return settled;
+  await pause(POLL_INTERVAL_MS);
+  return poll(api, formId, deadline, follow);
+}
+
 /**
  * Polls `rebuilds/current` until the rebuild this request started or joined finishes, one way or the other.
  * `current` is the form's latest rebuild, so a different id means a newer rebuild has taken over: it is never
  * adopted as ours. Without a known id, the first one read is the one followed.
  */
-export async function followRebuild(
+export function followRebuild(
   api: EndatixApi,
   formId: string,
   startedId?: string,
 ): Promise<Result<ReportingRebuildView>> {
-  const deadline = Date.now() + MAX_WAIT_MS;
-  let followed = startedId;
-  let failedReads = 0;
-  while (Date.now() < deadline) {
-    const current = toResult(await api.reporting.getCurrentRebuild(formId), {
-      fallbackMessage: "Failed to read the reporting rebuild.",
-    });
-    failedReads = Result.isError(current) ? failedReads + 1 : 0;
-    if (Result.isError(current) && isPermanent(current)) return current;
-    if (failedReads >= MAX_READ_FAILURES) return current;
-    if (Result.isSuccess(current)) {
-      followed ??= String(current.value.rebuildId);
-      if (String(current.value.rebuildId) !== followed) return superseded;
-      if (!isUnfinished(current.value)) return current;
-    }
-    await pause(POLL_INTERVAL_MS);
-  }
-  return stillRunning;
+  return poll(api, formId, Date.now() + MAX_WAIT_MS, {
+    followed: startedId,
+    failedReads: 0,
+  });
 }
 
-const missingRows = (failed: number) =>
-  failed === 0
-    ? "The reporting rebuild did not finish preparing every submission. Rebuild again to retry."
-    : `${failed} ${failed === 1 ? "submission" : "submissions"} could not be prepared and ${failed === 1 ? "is" : "are"} missing from the export. Rebuild again to retry.`;
+const STOPPED_MESSAGE =
+  "The reporting rebuild stopped before it finished. Rebuild again to continue.";
+
+const missingRows = (failed: number) => {
+  if (failed === 0)
+    return "The reporting rebuild did not finish preparing every submission. Rebuild again to retry.";
+  const [noun, verb] =
+    failed === 1 ? ["submission", "is"] : ["submissions", "are"];
+  return `${failed} ${noun} could not be prepared and ${verb} missing from the export. Rebuild again to retry.`;
+};
 
 /** The reader's reason a finished rebuild left the export incomplete; null when it completed. */
 export function rebuildFailure(rebuild: ReportingRebuildView) {
@@ -94,9 +120,7 @@ export function rebuildFailure(rebuild: ReportingRebuildView) {
   return {
     kind: Kind.Error,
     errorType: ErrorType.Error,
-    message: stopped
-      ? "The reporting rebuild stopped before it finished. Rebuild again to continue."
-      : missingRows(failed),
+    message: stopped ? STOPPED_MESSAGE : missingRows(failed),
     ...(!stopped && { partial: true as const }),
     ...(failed > 0 && {
       failed,

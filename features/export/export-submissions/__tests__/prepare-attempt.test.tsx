@@ -28,7 +28,7 @@ it("keeps a failure in memory only, and clears it when a prepare succeeds", asyn
   await act(() => view.result.current.prepare(true));
   expect(view.result.current.failure).toMatchObject(failed);
   expect(view.result.current.requiresRepair()).toBe(true);
-  expect(sessionStorage.length).toBe(0);
+  expect(sessionStorage).toHaveLength(0);
   await act(() => view.result.current.prepare(false));
   expect(view.result.current.failure).toBeNull();
 });
