@@ -28,24 +28,54 @@ const stillRunning: ResultError = {
   errorType: ErrorType.Error,
   statusCode: 408,
   message:
-    "The reporting rebuild is still running on the server. Reopen export when it has finished.",
+    "The reporting rebuild is still running on the server. Check back, or reopen export when it has finished.",
 };
 
-/** Polls `rebuilds/current` until the form's rebuild finishes, one way or the other. */
+const superseded: ResultError = {
+  kind: Kind.Error,
+  errorType: ErrorType.Error,
+  statusCode: 409,
+  message:
+    "Another rebuild started after this one, so its result is not shown here. Reopen export to see where the form stands.",
+};
+
+/** A permanent client error will not clear by asking again; a timeout, a rate limit or a server error may. */
+const isPermanent = (failure: ResultError) => {
+  const status = failure.statusCode;
+  return (
+    status !== undefined &&
+    status >= 400 &&
+    status < 500 &&
+    status !== 408 &&
+    status !== 429
+  );
+};
+
+/**
+ * Polls `rebuilds/current` until the rebuild this request started or joined finishes, one way or the other.
+ * `current` is the form's latest rebuild, so a different id means a newer rebuild has taken over: it is never
+ * adopted as ours. Without a known id, the first one read is the one followed.
+ */
 export async function followRebuild(
   api: EndatixApi,
   formId: string,
+  startedId?: string,
 ): Promise<Result<ReportingRebuildView>> {
   const deadline = Date.now() + MAX_WAIT_MS;
+  let followed = startedId;
   let failedReads = 0;
   while (Date.now() < deadline) {
     const current = toResult(await api.reporting.getCurrentRebuild(formId), {
       fallbackMessage: "Failed to read the reporting rebuild.",
     });
     failedReads = Result.isError(current) ? failedReads + 1 : 0;
+    if (Result.isError(current) && isPermanent(current)) return current;
     if (failedReads >= MAX_READ_FAILURES) return current;
-    if (Result.isSuccess(current) && !isUnfinished(current.value))
-      return current;
+    if (Result.isSuccess(current)) {
+      followed ??= String(current.value.rebuildId);
+      if (String(current.value.rebuildId) !== followed) return superseded;
+      if (!isUnfinished(current.value)) return current;
+    }
     await pause(POLL_INTERVAL_MS);
   }
   return stillRunning;

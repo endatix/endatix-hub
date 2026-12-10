@@ -6,6 +6,7 @@ import {
   ExportSubmissionsDialog,
   type ExportSubmissionsDialogProps,
 } from "../ui/export-dialog";
+import { REBUILD_BLOCKED } from "../rebuild-readiness";
 import {
   exportGroups,
   preparedSchema,
@@ -587,11 +588,17 @@ describe("ExportSubmissionsDialog", () => {
   });
 
   it("re-reads readiness at export and refuses when another tab started a rebuild", async () => {
-    render(<ExportSubmissionsDialog {...createProps()} />);
+    render(
+      <ExportSubmissionsDialog
+        {...createProps({ listFilters: { collectionStatus: ["in_progress"] } })}
+      />,
+    );
     await waitForReady();
     mockListFormReportingLocalesAction.mockResolvedValueOnce(
       Result.error(
         "A rebuild of this form's reporting data is already running. Prepare to follow it until it finishes.",
+        undefined,
+        REBUILD_BLOCKED,
       ),
     );
 
@@ -600,6 +607,20 @@ describe("ExportSubmissionsDialog", () => {
     await screen.findByText(/already running/);
     expect(mockOnExport).not.toHaveBeenCalled();
     expect(mockRefreshIncompleteSubmissionsAction).not.toHaveBeenCalled();
+  });
+
+  it("keeps Export available when the readiness re-read at export fails for another reason", async () => {
+    render(<ExportSubmissionsDialog {...createProps()} />);
+    await waitForReady();
+    mockListFormReportingLocalesAction.mockResolvedValueOnce(
+      Result.error("Failed to load form locales for export."),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^export$/i }));
+
+    await screen.findByText("Failed to load form locales for export.");
+    expect(mockOnExport).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^export$/i })).toBeDefined();
   });
 
   it("keeps the dialog open on success until Done is clicked", async () => {

@@ -81,7 +81,12 @@ const joinedOrdinaryRebuild = {
 type Started = {
   failure: PrepareReportingExportResult | null;
   joined: boolean;
+  /** The rebuild this request started, or joined; unknown when the one in progress had already finished. */
+  rebuildId?: string;
 };
+
+const idOf = (id: string | number | null | undefined) =>
+  id === null || id === undefined || id === "" ? undefined : String(id);
 
 /** The failure that kept the rebuild from starting, or none once it runs; `joined` when it is one another tab started. */
 async function startRebuild(
@@ -89,24 +94,32 @@ async function startRebuild(
   formId: string,
   fullRecompile: boolean,
 ): Promise<Started> {
+  // An ordinary prepare flattens completed submissions, as the old backfill did; drafts are refreshed at export.
   const started = await api.reporting.startRebuild(formId, {
     replace: fullRecompile,
+    ...(!fullRecompile && { scopes: ["completed"] }),
   });
+  if (started.success)
+    return {
+      failure: null,
+      joined: false,
+      rebuildId: idOf(started.data.rebuildId),
+    };
+  // Another tab or user is already rebuilding this form: follow theirs.
+  if (started.error.errorCode === REBUILD_IN_PROGRESS)
+    return {
+      failure: null,
+      joined: true,
+      rebuildId: idOf(started.error.details?.existingId),
+    };
   const startResult = toResult(started, {
     fallbackMessage: "Failed to start the reporting rebuild.",
   });
-  // Another tab or user is already rebuilding this form: follow theirs.
-  const joined =
-    !started.success && started.error.errorCode === REBUILD_IN_PROGRESS;
-  if (!Result.isError(startResult) || joined) return { failure: null, joined };
-  // The start compiles the active definition itself, so a refused one is a compile failure.
+  // A published alias that would change meaning keeps the previous schema; any other refusal ran nothing.
   const retained = previousSchema(started);
+  const step = retained ? "compile" : "start";
   const failure = {
-    ...recordPrepareFailure(
-      formId,
-      fullRecompile || retained ? "compile" : "backfill",
-      startResult,
-    ),
+    ...recordPrepareFailure(formId, step, startResult as ResultError),
     previousSchema: retained,
   };
   return { failure, joined: false };
@@ -136,20 +149,20 @@ export async function prepareReportingExportAction(
 
   const api = new EndatixApi(session?.accessToken);
 
-  const { failure: notStarted, joined } = await startRebuild(
-    api,
-    formId,
-    fullRecompile,
-  );
+  const {
+    failure: notStarted,
+    joined,
+    rebuildId,
+  } = await startRebuild(api, formId, fullRecompile);
   if (notStarted) return notStarted;
 
-  const finished = await followRebuild(api, formId);
+  const finished = await followRebuild(api, formId, rebuildId);
   if (Result.isError(finished)) {
-    return recordPrepareFailure(formId, "backfill", finished);
+    return recordPrepareFailure(formId, "status", finished);
   }
   // A Full recompile that joined someone's ordinary rebuild has not replaced anything.
   if (fullRecompile && joined && finished.value.mode?.replace !== true)
-    return recordPrepareFailure(formId, "compile", joinedOrdinaryRebuild);
+    return recordPrepareFailure(formId, "start", joinedOrdinaryRebuild);
   const failure = rebuildFailure(finished.value);
   if (failure) return recordPrepareFailure(formId, "backfill", failure);
 

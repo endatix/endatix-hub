@@ -84,7 +84,10 @@ describe("prepareReportingExportAction", () => {
 
     const result = await prepareReportingExportAction("form-1");
 
-    expect(mockStartRebuild).toHaveBeenCalledWith("form-1", { replace: false });
+    expect(mockStartRebuild).toHaveBeenCalledWith("form-1", {
+      replace: false,
+      scopes: ["completed"],
+    });
     expect(mockGetCurrentRebuild).toHaveBeenCalledTimes(2);
     expect(result).toMatchObject({
       value: { processed: 2, skipped: 0, failed: 0 },
@@ -125,7 +128,7 @@ describe("prepareReportingExportAction", () => {
         fullRecompile: true,
       });
 
-      expect(result).toMatchObject({ step: "compile", statusCode: 409 });
+      expect(result).toMatchObject({ step: "start", statusCode: 409 });
     },
   );
 
@@ -238,7 +241,7 @@ describe("prepareReportingExportAction", () => {
 
     const result = await prepareReportingExportAction("form-1");
 
-    expect(result).toMatchObject({ step: "backfill", traceId: "t-500" });
+    expect(result).toMatchObject({ step: "start", traceId: "t-500" });
     expect(telemetry.error).toHaveBeenCalledOnce();
   });
 });
@@ -260,7 +263,7 @@ describe("prepareReportingExportAction when it cannot proceed", () => {
     expect(mockStartRebuild).not.toHaveBeenCalled();
   });
 
-  it("reports a rebuild it cannot read, under the backfill step", async () => {
+  it("reports a rebuild it cannot read as unconfirmed, without inventing a support reference", async () => {
     mockReportingExportFlag.mockResolvedValue(true);
     mockStartRebuild.mockResolvedValue(ApiResult.success(view()));
     mockGetCurrentRebuild.mockResolvedValue(
@@ -269,6 +272,70 @@ describe("prepareReportingExportAction when it cannot proceed", () => {
 
     const result = await prepareReportingExportAction("form-1");
 
-    expect(result).toMatchObject({ step: "backfill" });
+    expect(result).toMatchObject({ step: "status" });
+    expect((result as { traceId?: string }).traceId).toBeUndefined();
   });
+});
+
+describe("prepareReportingExportAction following its own rebuild", () => {
+  beforeEach(() => {
+    mockRequireHubAccess.mockResolvedValue(undefined);
+    mockCheckPermission.mockResolvedValue(AuthorizationResult.success());
+    mockReportingExportFlag.mockResolvedValue(true);
+    mockStartRebuild.mockReset();
+    mockGetCurrentRebuild.mockReset();
+  });
+
+  it("does not adopt a newer rebuild that replaced ours", async () => {
+    mockStartRebuild.mockResolvedValue(
+      ApiResult.success(view({ rebuildId: "9", status: "queued" })),
+    );
+    mockGetCurrentRebuild.mockResolvedValue(
+      ApiResult.success(
+        view({ rebuildId: "10", status: "failed", failureReason: "stopped" }),
+      ),
+    );
+
+    const result = await prepareReportingExportAction("form-1");
+
+    expect(result).toMatchObject({ step: "status", statusCode: 409 });
+    expect(result).not.toHaveProperty("partial");
+  });
+
+  it("follows the rebuild named by the 409 and ignores a different one", async () => {
+    mockStartRebuild.mockResolvedValue(
+      ApiResult.httpStatusError(409, "In progress", "rebuild_in_progress", {
+        statusCode: 409,
+        existingId: "5",
+      }),
+    );
+    mockGetCurrentRebuild.mockResolvedValue(
+      ApiResult.success(view({ rebuildId: "6" })),
+    );
+
+    const result = await prepareReportingExportAction("form-1");
+
+    expect(result).toMatchObject({ step: "status", statusCode: 409 });
+  });
+
+  it.each([
+    [404, "route or form not found"],
+    [403, "forbidden"],
+    [400, "bad request"],
+    [500, "server error"],
+  ])(
+    "reports a %i on start as not started, never as missing submissions (%s)",
+    async (status) => {
+      mockStartRebuild.mockResolvedValue(
+        ApiResult.httpStatusError(status, "No", undefined, {
+          statusCode: status,
+        }),
+      );
+
+      const result = await prepareReportingExportAction("form-1");
+
+      expect(result).toMatchObject({ step: "start" });
+      expect(mockGetCurrentRebuild).not.toHaveBeenCalled();
+    },
+  );
 });

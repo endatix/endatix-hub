@@ -50,6 +50,7 @@ import {
   type PrepareOutcome,
 } from "./export-dialog-phase";
 import { listFormReportingLocalesAction } from "./list-form-reporting-locales.action";
+import { REBUILD_BLOCKED } from "./rebuild-readiness";
 import {
   refreshIncompleteSubmissionsAction,
   type IncompleteRefreshOutcome,
@@ -327,7 +328,13 @@ export function useExportDialog({
       const readiness = await listFormReportingLocalesAction(formId);
       if (Result.isError(readiness)) {
         setIncludingIncomplete(false);
-        applyReadinessResult(readiness);
+        // A failed read says nothing about the rows: keep readiness and the locales, and let the reader retry.
+        if (readiness.errorCode === REBUILD_BLOCKED) {
+          applyReadinessResult(readiness);
+        } else {
+          setInlineError(readiness.message);
+          setPhase("error");
+        }
         return;
       }
       if (refreshDrafts) {

@@ -6,6 +6,9 @@ import type {
   RebuildReadiness,
 } from "@/lib/endatix-api/reporting/types";
 
+/** The error code of a readiness answer that blocks export because of the form's rebuild state, not because the read failed. */
+export const REBUILD_BLOCKED = "reporting_rebuild_not_complete";
+
 /** Why the form's reporting rows are not whole, from the server's rebuild state; null when they are. */
 export function rebuildBlock(rebuild: RebuildReadiness | undefined) {
   if (!rebuild || rebuild.state === "complete") return null;
@@ -25,5 +28,7 @@ export function blockedByRebuild(
   locales: Result<string[]>,
 ) {
   const blocked = response.success ? rebuildBlock(response.data.rebuild) : null;
-  return blocked ? Result.error<string[]>(blocked) : locales;
+  return blocked
+    ? Result.error<string[]>(blocked, undefined, REBUILD_BLOCKED)
+    : locales;
 }

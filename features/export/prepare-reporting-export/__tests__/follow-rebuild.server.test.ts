@@ -60,6 +60,29 @@ it("stops following after ten minutes and says the rebuild is still running, as 
   });
 });
 
+it("does not retry a permanent client error", async () => {
+  getCurrentRebuild.mockResolvedValue(
+    ApiResult.httpStatusError(404, "No rebuild", undefined, {
+      statusCode: 404,
+    }),
+  );
+
+  const result = await followRebuild(api, "1");
+
+  expect(result).toMatchObject({ statusCode: 404 });
+  expect(getCurrentRebuild).toHaveBeenCalledTimes(1);
+});
+
+it("stops at a newer rebuild instead of adopting it", async () => {
+  getCurrentRebuild.mockResolvedValue(
+    ApiResult.success(view({ rebuildId: "2", status: "failed" })),
+  );
+
+  const result = await followRebuild(api, "1", "1");
+
+  expect(result).toMatchObject({ statusCode: 409 });
+});
+
 it("words the missing rows for one, many, and none", () => {
   const failed = (count: number) =>
     rebuildFailure(

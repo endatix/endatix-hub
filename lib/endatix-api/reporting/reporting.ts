@@ -67,7 +67,10 @@ export class Reporting {
 
     return this.endatix.post<ReportingRebuildView>(
       `/forms/${validateFormIdResult.value}/reporting/rebuilds`,
-      request.replace === true ? { replace: true } : {},
+      {
+        ...(request.replace === true && { replace: true }),
+        ...(request.scopes && { scopes: request.scopes }),
+      },
     );
   }
 

@@ -6,7 +6,8 @@ import type { Error as ResultError } from "@/lib/result";
 import type { FailedRowList } from "../backfill-reporting-submissions.server";
 import type { ApiResult } from "@/lib/endatix-api/shared/api-result";
 
-export type PrepareStep = "compile" | "backfill";
+/** `start`: nothing ran. `status`: the rebuild's state is unknown to this request, so it names no data loss and no support reference of its own. */
+export type PrepareStep = "compile" | "backfill" | "start" | "status";
 
 /** Rows the run could not process. `partial` means every page ran and only these rows failed. */
 export type FailedRows = FailedRowList & { partial?: true };
@@ -33,7 +34,7 @@ function isUnexpected(failure: ResultError) {
   return status === undefined || status >= 500;
 }
 
-type FailureContext = { formId: string; step: PrepareStep; traceId: string };
+type FailureContext = { formId: string; step: PrepareStep; traceId?: string };
 
 function logPrepareFailure(context: FailureContext, failure: ResultError) {
   const { statusCode, errorCode } = failure;
@@ -49,7 +50,8 @@ export function recordPrepareFailure(
   step: PrepareStep,
   failure: ResultError,
 ) {
-  const traceId = failure.traceId || randomUUID();
+  const traceId =
+    failure.traceId || (step === "status" ? undefined : randomUUID());
   logPrepareFailure({ formId, step, traceId }, failure);
   return { ...failure, traceId, step };
 }

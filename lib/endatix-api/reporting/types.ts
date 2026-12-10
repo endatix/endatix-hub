@@ -1,8 +1,3 @@
-export interface CompileFormSchemaResponse {
-  formId: string;
-  formDefinitionId: string;
-}
-
 /** Whether a form's reporting rows are whole, as `reporting/locales` reports it. Only `complete` exports. */
 export interface RebuildReadiness {
   state: "complete" | "running" | "incomplete";
@@ -26,6 +21,8 @@ export interface FormSchemaLocalesResponse {
 export type StartRebuildRequest = {
   /** A Full recompile: replaces the schema and deletes the form's rows. Both scopes. */
   replace?: boolean;
+  /** Which submissions an ordinary rebuild flattens; the API defaults to both. A replace names both. */
+  scopes?: Array<"completed" | "incomplete">;
 };
 
 /** One reporting rebuild as the API keeps it; `queued` and `running` are unfinished. */
