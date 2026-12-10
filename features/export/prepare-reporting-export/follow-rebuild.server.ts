@@ -69,6 +69,21 @@ function settle(
   return isUnfinished(current.value) ? null : current;
 }
 
+const TIMED_OUT = Symbol("timed out");
+
+/** The read's answer, or TIMED_OUT once the deadline passes; the server rebuild keeps running either way. */
+async function withinDeadline<T>(read: Promise<T>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<typeof TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMED_OUT), Math.max(ms, 0));
+  });
+  try {
+    return await Promise.race([read, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function poll(
   api: EndatixApi,
   formId: string,
@@ -76,7 +91,12 @@ async function poll(
   follow: Follow,
 ): Promise<Result<ReportingRebuildView>> {
   if (Date.now() >= deadline) return stillRunning;
-  const current = toResult(await api.reporting.getCurrentRebuild(formId), {
+  const read = await withinDeadline(
+    api.reporting.getCurrentRebuild(formId),
+    deadline - Date.now(),
+  );
+  if (read === TIMED_OUT) return stillRunning;
+  const current = toResult(read, {
     fallbackMessage: "Failed to read the reporting rebuild.",
   });
   const settled = settle(current, follow);

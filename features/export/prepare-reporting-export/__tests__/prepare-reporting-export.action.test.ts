@@ -278,6 +278,7 @@ describe("prepareReportingExportAction when a start may have run", () => {
   beforeEach(() => {
     mockRequireHubAccess.mockResolvedValue(undefined);
     mockCheckPermission.mockResolvedValue(AuthorizationResult.success());
+    mockReportingExportFlag.mockResolvedValue(true);
     mockStartRebuild.mockReset();
     mockGetCurrentRebuild.mockReset();
   });
@@ -336,6 +337,48 @@ describe("prepareReportingExportAction when a start may have run", () => {
     expect(mockGetCurrentRebuild).not.toHaveBeenCalled();
   });
 
+  it("does not report success when a retry for both scopes only joined a completed-only rebuild", async () => {
+    // Arrange
+    mockStartRebuild.mockResolvedValue(conflict("rebuild_in_progress"));
+    mockGetCurrentRebuild.mockResolvedValue(
+      ApiResult.success(
+        view({ mode: { replace: false, force: false, scopes: ["completed"] } }),
+      ),
+    );
+
+    // Act
+    const result = await prepareReportingExportAction("form-1", {
+      allScopes: true,
+    });
+
+    // Assert
+    expect(result).toMatchObject({ step: "start", statusCode: 409 });
+  });
+
+  it("accepts a retry for both scopes that joined a rebuild covering both", async () => {
+    // Arrange
+    mockStartRebuild.mockResolvedValue(conflict("rebuild_in_progress"));
+    mockGetCurrentRebuild.mockResolvedValue(
+      ApiResult.success(
+        view({
+          mode: {
+            replace: false,
+            force: false,
+            scopes: ["completed", "incomplete"],
+          },
+        }),
+      ),
+    );
+
+    // Act
+    const result = await prepareReportingExportAction("form-1", {
+      allScopes: true,
+    });
+
+    // Assert
+    expect(Result.isSuccess(result)).toBe(true);
+  });
+
   it("reports a failed rebuild a full recompile joined before the joined-mode mismatch", async () => {
     mockStartRebuild.mockResolvedValue(conflict("rebuild_in_progress"));
     mockGetCurrentRebuild.mockResolvedValue(
@@ -360,6 +403,7 @@ describe("prepareReportingExportAction when it cannot proceed", () => {
   beforeEach(() => {
     mockRequireHubAccess.mockResolvedValue(undefined);
     mockCheckPermission.mockResolvedValue(AuthorizationResult.success());
+    mockReportingExportFlag.mockResolvedValue(true);
     mockStartRebuild.mockReset();
     mockGetCurrentRebuild.mockReset();
   });

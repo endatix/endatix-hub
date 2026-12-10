@@ -35,6 +35,20 @@ it("rides out a single failed read of a healthy rebuild", async () => {
   expect(await run).toMatchObject({ value: { status: "completed" } });
 });
 
+it("stops at the deadline even when a read is still in flight", async () => {
+  // Arrange
+  getCurrentRebuild
+    .mockResolvedValueOnce(ApiResult.success(view({ status: "running" })))
+    .mockReturnValue(new Promise(() => {}));
+
+  // Act
+  const run = followRebuild(api, "1");
+  await vi.advanceTimersByTimeAsync(11 * 60_000);
+
+  // Assert
+  expect(await run).toMatchObject({ statusCode: 408 });
+});
+
 it("gives up after three failed reads in a row", async () => {
   getCurrentRebuild.mockResolvedValue(boom());
 

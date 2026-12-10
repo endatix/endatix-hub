@@ -125,7 +125,7 @@ const consequences = {
     "Your previous reporting data was kept. Exports still use the previous schema.",
   backfill:
     "Some submissions are missing from reporting data. Exports are unavailable until a rebuild succeeds.",
-  start: "Nothing was rebuilt. Your reporting data is as it was.",
+  start: "This request did not start a rebuild.",
   status:
     "The rebuild may still be running or may have finished. Reopen export to see where it stands.",
   other:

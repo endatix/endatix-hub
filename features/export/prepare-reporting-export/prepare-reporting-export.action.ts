@@ -8,7 +8,10 @@ import {
 } from "@/features/auth/authorization";
 import { reportingExportFlag } from "@/lib/feature-flags/flags";
 import { EndatixApi } from "@/lib/endatix-api";
-import type { PrepareReportingExportSummary } from "@/lib/endatix-api/reporting/types";
+import type {
+  PrepareReportingExportSummary,
+  ReportingRebuildView,
+} from "@/lib/endatix-api/reporting/types";
 import {
   Result,
   ErrorType,
@@ -75,12 +78,12 @@ async function refuseFullRecompile(
   );
 }
 
-const joinedOrdinaryRebuild = {
+const joinedNarrowerRebuild = {
   kind: Kind.Error,
   errorType: ErrorType.Error,
   statusCode: 409,
   message:
-    "Another rebuild was already running, so the full recompile did not start. Run the full recompile again.",
+    "Another rebuild was already running and did not cover what this one needed, so this one did not start. Run it again.",
 } as const;
 
 const rebuildAgain = {
@@ -110,6 +113,17 @@ const startStep = (failure: ResultError) =>
   failure.statusCode < 500
     ? "start"
     : "unconfirmed";
+
+/** A Full recompile needs a replace; a retry after an error needs both scopes. An ordinary Prepare takes any rebuild. */
+function joinedTooNarrow(
+  mode: ReportingRebuildView["mode"],
+  { fullRecompile, allScopes }: PrepareReportingExportOptions,
+) {
+  if (mode?.replace === true) return false;
+  const bothScopes =
+    mode?.scopes.includes("completed") && mode.scopes.includes("incomplete");
+  return fullRecompile === true || (allScopes === true && !bothScopes);
+}
 
 /** The failure that kept the rebuild from starting, or none once it runs; `joined` when it is one another tab started. */
 async function startRebuild(
@@ -199,8 +213,8 @@ export async function prepareReportingExportAction(
   // A Full recompile that joined someone's ordinary rebuild has not replaced anything.
   const failure = rebuildFailure(finished.value);
   if (failure) return recordPrepareFailure(formId, "backfill", failure);
-  if (fullRecompile && joined && finished.value.mode?.replace !== true)
-    return recordPrepareFailure(formId, "start", joinedOrdinaryRebuild);
+  if (joined && joinedTooNarrow(finished.value.mode, options))
+    return recordPrepareFailure(formId, "start", joinedNarrowerRebuild);
 
   const { processed, skipped, failed } = finished.value.progress;
   return Result.success({ processed, skipped, failed });
