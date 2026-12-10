@@ -140,6 +140,25 @@ describe("prepareReportingExportAction", () => {
     },
   );
 
+  it("treats an ordinary prepare that came back as a replace as a success", async () => {
+    // The API reports a Full recompile when the compile cleared a form that had no real submissions.
+    mockGetCurrentRebuild.mockResolvedValue(
+      ApiResult.success(
+        view({
+          mode: {
+            replace: true,
+            force: true,
+            scopes: ["completed", "incomplete"],
+          },
+        }),
+      ),
+    );
+
+    const result = await prepareReportingExportAction("form-1");
+
+    expect(result).toMatchObject({ value: { failed: 0 } });
+  });
+
   it("accepts a full recompile that joined another replace", async () => {
     mockStartRebuild.mockResolvedValue(conflict("rebuild_in_progress"));
     mockGetCurrentRebuild.mockResolvedValue(
