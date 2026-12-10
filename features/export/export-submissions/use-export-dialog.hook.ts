@@ -10,7 +10,10 @@ import {
 } from "react";
 import { useTrackEvent } from "@/features/analytics/posthog/client";
 import { retainedAttachmentSelection } from "./retained-attachment";
-import { usePrepareAttempt, type PrepareFailure } from "./use-prepare-attempt.hook";
+import {
+  usePrepareAttempt,
+  type PrepareFailure,
+} from "./use-prepare-attempt.hook";
 import { useExportLocaleCatalog } from "./use-export-locale-catalog.hook";
 import {
   catalogLocaleCodeLabel,
@@ -47,6 +50,7 @@ import {
   type PrepareOutcome,
 } from "./export-dialog-phase";
 import { listFormReportingLocalesAction } from "./list-form-reporting-locales.action";
+import { REBUILD_BLOCKED } from "./rebuild-readiness";
 import {
   refreshIncompleteSubmissionsAction,
   type IncompleteRefreshOutcome,
@@ -85,8 +89,8 @@ export function useExportDialog({
   const {
     failure: prepareFailure,
     prepare,
-    restoreFailure,
     forgetRefusal,
+    clearFailure,
     requiresRepair,
   } = usePrepareAttempt(formId);
   const [fullRecompile, setFullRecompile] = useState(false);
@@ -176,7 +180,8 @@ export function useExportDialog({
 
   const showPrepareFailure = (failure: PrepareFailure) => {
     // A refusal changed nothing, but another attempt may have invalidated the earlier readiness.
-    if (failure.step !== "refused" || requiresRepair()) setReadinessPassed(false);
+    if (failure.step !== "refused" || requiresRepair())
+      setReadinessPassed(false);
     setInlineError(failure.message);
     setPhase("error");
   };
@@ -186,7 +191,8 @@ export function useExportDialog({
     setInlineError(null);
     setPrepareOutcome(null);
 
-    const result = await prepare(fullRecompile);
+    // A retry after an error also covers the incomplete scope, which a failed rebuild may have left behind.
+    const result = await prepare(fullRecompile, phase === "error");
     if (Result.isError(result)) return showPrepareFailure(result);
 
     const outcome = formatPrepareOutcome(result.value);
@@ -198,15 +204,7 @@ export function useExportDialog({
     }
   };
 
-  const restoreIncomplete = useEffectEvent(() => {
-    const incomplete = restoreFailure();
-    if (!incomplete) return false;
-    setRebuildMode(canRebuild);
-    setReadinessPassed(false);
-    setInlineError(incomplete.message);
-    setPhase("error");
-    return true;
-  });
+  const clearOpeningFailure = useEffectEvent(clearFailure);
   const applyOpeningReadiness = useEffectEvent(applyReadinessResult);
 
   useEffect(() => {
@@ -232,7 +230,7 @@ export function useExportDialog({
     setFullRecompile(false);
 
     setFormLocales([]);
-    if (restoreIncomplete()) return;
+    clearOpeningFailure();
     let cancelled = false;
     void (async () => {
       setPhase("checking");
@@ -327,6 +325,19 @@ export function useExportDialog({
     setIncompleteRefresh(null);
 
     try {
+      // Another tab may have started a rebuild since this window opened.
+      const readiness = await listFormReportingLocalesAction(formId);
+      if (Result.isError(readiness)) {
+        setIncludingIncomplete(false);
+        // A failed read says nothing about the rows: keep readiness and the locales, and let the reader retry.
+        if (readiness.errorCode === REBUILD_BLOCKED) {
+          applyReadinessResult(readiness);
+        } else {
+          setInlineError(readiness.message);
+          setPhase("error");
+        }
+        return;
+      }
       if (refreshDrafts) {
         const refresh = await refreshIncompleteSubmissionsAction(formId);
         setIncludingIncomplete(false);

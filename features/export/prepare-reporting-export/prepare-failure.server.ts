@@ -2,44 +2,20 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { TelemetryLogger } from "@/features/telemetry";
-import { ErrorType, Kind, type Error as ResultError } from "@/lib/result";
-import {
-  failedRowList,
-  formatBackfillCounts,
-  type BackfillRunSummary,
-  type FailedRowList,
-} from "../backfill-reporting-submissions.server";
+import type { Error as ResultError } from "@/lib/result";
+import type { FailedRowList } from "../backfill-reporting-submissions.server";
 import type { ApiResult } from "@/lib/endatix-api/shared/api-result";
 
-export type PrepareStep = "compile" | "backfill";
+/** `start`: nothing ran. `unconfirmed`: the start failed in a way that does not prove nothing ran. `status`: the rebuild's state is unknown to this request, so it names no data loss and no support reference of its own. */
+export type PrepareStep =
+  | "compile"
+  | "backfill"
+  | "start"
+  | "status"
+  | "unconfirmed";
 
 /** Rows the run could not process. `partial` means every page ran and only these rows failed. */
 export type FailedRows = FailedRowList & { partial?: true };
-
-function failedRows(summary: BackfillRunSummary): FailedRows {
-  return {
-    ...(summary.finished && { partial: true }),
-    ...failedRowList(summary),
-  };
-}
-
-/** Null when every submission was processed; `report` replaces the overall counts, e.g. with one line per scope. */
-export function incompleteBackfill(
-  summary: BackfillRunSummary,
-  report = formatBackfillCounts(summary),
-): (ResultError & FailedRows) | null {
-  const { finished, failed } = summary;
-  if (finished && failed === 0) return null;
-  const reason = finished
-    ? "Failed submissions are missing from the export."
-    : "Some submissions still need to be processed.";
-  return {
-    kind: Kind.Error,
-    errorType: ErrorType.Error,
-    message: `${report} ${reason}`,
-    ...failedRows(summary),
-  };
-}
 
 export function previousSchema(result: ApiResult<unknown>) {
   if (
@@ -63,7 +39,7 @@ function isUnexpected(failure: ResultError) {
   return status === undefined || status >= 500;
 }
 
-type FailureContext = { formId: string; step: PrepareStep; traceId: string };
+type FailureContext = { formId: string; step: PrepareStep; traceId?: string };
 
 function logPrepareFailure(context: FailureContext, failure: ResultError) {
   const { statusCode, errorCode } = failure;
@@ -79,7 +55,8 @@ export function recordPrepareFailure(
   step: PrepareStep,
   failure: ResultError,
 ) {
-  const traceId = failure.traceId || randomUUID();
+  const traceId =
+    failure.traceId || (step === "status" ? undefined : randomUUID());
   logPrepareFailure({ formId, step, traceId }, failure);
   return { ...failure, traceId, step };
 }

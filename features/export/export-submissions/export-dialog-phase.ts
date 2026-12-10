@@ -2,6 +2,7 @@ import { Result } from "@/lib/result";
 import { DEFAULT_REPORTING_LOCALE } from "../export-url";
 import {
   GENERIC_EXPORT_FAILURE_MESSAGE,
+  REBUILD_RUNNING_MESSAGE,
   SCHEMA_NEEDS_PREPARE_MESSAGE,
   isExportSchemaMissingError,
   isExportPrepareRecoveryError,
@@ -133,16 +134,21 @@ export function exportDialogControls(
   };
 }
 
+/** What the reader sees when Prepare is the next step, or null when the readiness failure is something else. */
+function prepareMessage(message: string) {
+  if (message === REBUILD_RUNNING_MESSAGE) return message;
+  return isExportSchemaMissingError(message)
+    ? SCHEMA_NEEDS_PREPARE_MESSAGE
+    : null;
+}
+
 export function schemaReadiness(result: Result<string[]>) {
   if (Result.isSuccess(result))
     return { phase: "ready" as const, locales: result.value, message: null };
   const locales = [DEFAULT_REPORTING_LOCALE];
-  if (isExportSchemaMissingError(result.message))
-    return {
-      phase: "needsPrepare" as const,
-      locales,
-      message: SCHEMA_NEEDS_PREPARE_MESSAGE,
-    };
+  const needsPrepare = prepareMessage(result.message);
+  if (needsPrepare)
+    return { phase: "needsPrepare" as const, locales, message: needsPrepare };
   return {
     phase: "error" as const,
     locales,
