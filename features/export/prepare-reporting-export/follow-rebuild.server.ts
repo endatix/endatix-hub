@@ -101,7 +101,9 @@ async function poll(
   });
   const settled = settle(current, follow);
   if (settled) return settled;
-  await pause(POLL_INTERVAL_MS);
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return stillRunning;
+  await pause(Math.min(POLL_INTERVAL_MS, remaining));
   return poll(api, formId, deadline, follow);
 }
 

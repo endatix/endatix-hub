@@ -52,6 +52,31 @@ it("stops at the deadline even when a read is still in flight", async () => {
   expect(await run).toMatchObject({ statusCode: 408 });
 });
 
+it("does not pause past the deadline between reads", async () => {
+  // Arrange: reads of 1.2s, so a pause starts 0.4s before the ten-minute deadline.
+  getCurrentRebuild.mockImplementation(
+    () =>
+      new Promise((resolve) =>
+        setTimeout(
+          () => resolve(ApiResult.success(view({ status: "running" }))),
+          1_200,
+        ),
+      ),
+  );
+  let settled = false;
+  const run = followRebuild(api, "1").then((result) => {
+    settled = true;
+    return result;
+  });
+
+  // Act
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+  // Assert
+  expect(settled).toBe(true);
+  expect(await run).toMatchObject({ statusCode: 408 });
+});
+
 it("gives up after three failed reads in a row", async () => {
   // Arrange
   getCurrentRebuild.mockResolvedValue(boom());
