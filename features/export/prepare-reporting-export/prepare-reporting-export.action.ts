@@ -31,6 +31,11 @@ import {
 
 export type PrepareReportingExportOptions = {
   fullRecompile?: boolean;
+  /**
+   * Flatten completed and incomplete submissions. A retry after a failure needs it: readiness is kept per scope,
+   * so a completed-only rebuild cannot clear a failure the other scope still carries.
+   */
+  allScopes?: boolean;
 };
 
 export type PrepareReportingExportResult =
@@ -93,11 +98,12 @@ async function startRebuild(
   api: EndatixApi,
   formId: string,
   fullRecompile: boolean,
+  allScopes: boolean,
 ): Promise<Started> {
-  // An ordinary prepare flattens completed submissions, as the old backfill did; drafts are refreshed at export.
+  // A first prepare flattens completed submissions, as the old backfill did; drafts are refreshed at export.
   const started = await api.reporting.startRebuild(formId, {
     replace: fullRecompile,
-    ...(!fullRecompile && { scopes: ["completed"] }),
+    ...(!fullRecompile && !allScopes && { scopes: ["completed"] }),
   });
   if (started.success)
     return {
@@ -153,7 +159,12 @@ export async function prepareReportingExportAction(
     failure: notStarted,
     joined,
     rebuildId,
-  } = await startRebuild(api, formId, fullRecompile);
+  } = await startRebuild(
+    api,
+    formId,
+    fullRecompile,
+    options.allScopes === true,
+  );
   if (notStarted) return notStarted;
 
   const finished = await followRebuild(api, formId, rebuildId);

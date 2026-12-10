@@ -18,10 +18,10 @@ export const unconfirmed: PrepareFailure = {
     "Preparation could not be confirmed. Prepare again before exporting.",
 };
 
-const runPrepare = (formId: string, fullRecompile: boolean) =>
-  prepareReportingExportAction(formId, { fullRecompile }).catch(
-    () => unconfirmed,
-  );
+const runPrepare = (
+  formId: string,
+  options: { fullRecompile: boolean; allScopes: boolean },
+) => prepareReportingExportAction(formId, options).catch(() => unconfirmed);
 
 /**
  * One prepare request and the failure it left. Whether the form's rows are whole is the
@@ -29,8 +29,8 @@ const runPrepare = (formId: string, fullRecompile: boolean) =>
  */
 export function usePrepareAttempt(formId: string) {
   const [failure, setFailure] = useState<PrepareFailure | null>(null);
-  async function prepare(fullRecompile: boolean) {
-    const result = await runPrepare(formId, fullRecompile);
+  async function prepare(fullRecompile: boolean, allScopes = false) {
+    const result = await runPrepare(formId, { fullRecompile, allScopes });
     setFailure(Result.isError(result) ? result : null);
     return result;
   }

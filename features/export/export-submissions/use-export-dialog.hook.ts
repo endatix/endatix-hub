@@ -191,7 +191,8 @@ export function useExportDialog({
     setInlineError(null);
     setPrepareOutcome(null);
 
-    const result = await prepare(fullRecompile);
+    // A retry after an error also covers the incomplete scope, which a failed rebuild may have left behind.
+    const result = await prepare(fullRecompile, phase === "error");
     if (Result.isError(result)) return showPrepareFailure(result);
 
     const outcome = formatPrepareOutcome(result.value);

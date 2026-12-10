@@ -895,6 +895,7 @@ describe("ExportSubmissionsDialog", () => {
     await waitFor(() => {
       expect(mockPrepareReportingExportAction).toHaveBeenCalledWith("100", {
         fullRecompile: false,
+        allScopes: false,
       });
     });
     await waitForReady();
@@ -1086,6 +1087,7 @@ describe("ExportSubmissionsDialog", () => {
     await waitFor(() => {
       expect(mockPrepareReportingExportAction).toHaveBeenCalledWith("100", {
         fullRecompile: true,
+        allScopes: false,
       });
     });
     await waitForReady();

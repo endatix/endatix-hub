@@ -94,6 +94,14 @@ describe("prepareReportingExportAction", () => {
     });
   });
 
+  it("covers both scopes when it retries after a failure", async () => {
+    await prepareReportingExportAction("form-1", { allScopes: true });
+
+    expect(mockStartRebuild).toHaveBeenCalledWith("form-1", {
+      replace: false,
+    });
+  });
+
   it("starts a full recompile as one replace, with no Hub-side compile or backfill", async () => {
     const result = await prepareReportingExportAction("form-1", {
       fullRecompile: true,
