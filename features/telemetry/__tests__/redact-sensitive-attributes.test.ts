@@ -144,6 +144,18 @@ describe("redactSensitiveTextDeep", () => {
     expect(result.cyclic.self).toBe(result.cyclic);
   });
 
+  it("gives repeated array items the same masked copy", () => {
+    // Arrange
+    const shared = { path: "/share/f1/a/abc" };
+
+    // Act
+    const result = redactSensitiveTextDeep({ items: [shared, shared] });
+
+    // Assert
+    expect(result.items[0].path).toBe("/share/f1/a/[REDACTED]");
+    expect(result.items[1]).toBe(result.items[0]);
+  });
+
   it("masks a URL as what it serializes to", () => {
     // Act
     const result = redactSensitiveTextDeep({

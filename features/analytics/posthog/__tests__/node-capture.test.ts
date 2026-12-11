@@ -90,3 +90,30 @@ it("masks credential path segments in the server event and exception", async () 
   expect(sent).not.toContain(QUERY_VALUE);
   expect(sent).toContain("/share/f1/a/[REDACTED]");
 });
+
+it("emits URL values and repeated references masked", async () => {
+  // Arrange
+  const capture = await recordCapture();
+  const shared = { path: `/share/f1/a/${PATH_VALUE}` };
+
+  // Act
+  await trackEvent("sample_event", {
+    items: [
+      new URL(`https://hub.example.com/share/f1/a/${PATH_VALUE}?tab=1`),
+      shared,
+      shared,
+    ],
+  });
+  await capture.client.flush();
+
+  // Assert
+  const [event] = capture.events() as Array<{
+    properties: { items: unknown[] };
+  }>;
+  expect(event.properties.items).toEqual([
+    "https://hub.example.com/share/f1/a/[REDACTED]?tab=1",
+    { path: "/share/f1/a/[REDACTED]" },
+    { path: "/share/f1/a/[REDACTED]" },
+  ]);
+  expect(JSON.stringify(capture.events())).not.toContain(PATH_VALUE);
+});
