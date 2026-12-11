@@ -30,7 +30,7 @@ const VIEWPORTS = {
   mobile: { width: 390, height: 844 },
 } as const;
 
-/** How long the save toast stays up after Complete (SurveyJS notifications.lifetime) plus its fade-in. */
+/** How long the success toast stays up (SurveyJS notifications.lifetime) plus its fade-in. */
 const TOAST_WINDOW_MS = 2_500;
 
 const THANK_YOU_CASES = [
@@ -85,6 +85,10 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
             if (kind === "iframe") {
               await expect(embedFrame(page, formId)).toBeInViewport();
             }
+            // The success toast comes once the submit returns; it stays in the DOM when hidden.
+            await survey
+              .locator(".sv-save-data_root.sv-save-data_success")
+              .waitFor({ state: "attached" });
             expect(await coveredWhileToastIsUp(thankYouPage(survey))).toEqual(
               [],
             );
@@ -147,7 +151,7 @@ function embedFrame(page: Page, formId: string): Locator {
 }
 
 /**
- * Watches the thank-you page for the save toast's lifetime and returns each text line a shown
+ * Watches the thank-you page for the success toast's lifetime and returns each text line a shown
  * toast overlapped. `toBeInViewport` cannot see this: it checks the viewport, not what is on top.
  */
 async function coveredWhileToastIsUp(thankYou: Locator): Promise<string[]> {
