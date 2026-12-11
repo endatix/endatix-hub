@@ -44,17 +44,17 @@ endatix-api/
 ## Auth usage example
 
 ```ts
-import { createEndatixPublicApi } from '@/lib/endatix-api/public';
+import { createEndatixPublicApi } from "@/lib/endatix-api/public";
 
 const api = createEndatixPublicApi({
-  baseUrl: 'https://api.example.com',
+  baseUrl: "https://api.example.com",
   accessToken: formAccessJwt,
 });
 
 const result = await api.dataLists.search({
   formId,
   dataListId,
-  query: 'bul',
+  query: "bul",
 });
 
 if (result.success) {

@@ -113,6 +113,8 @@ const failureTitles = {
   refused: "Preparation did not start",
   compile: "Schema compilation failed",
   backfill: "Rebuild failed during submission processing",
+  start: "Rebuild did not start",
+  status: "Rebuild status could not be confirmed",
   unconfirmed: "Preparation could not be completed",
 };
 const RETAINED_TITLE = "Rebuild stopped: two questions map to the same column";
@@ -123,6 +125,9 @@ const consequences = {
     "Your previous reporting data was kept. Exports still use the previous schema.",
   backfill:
     "Some submissions are missing from reporting data. Exports are unavailable until a rebuild succeeds.",
+  start: "This request did not start a rebuild.",
+  status:
+    "The rebuild may still be running or may have finished. Reopen export to see where it stands.",
   other:
     "Reporting data may be incomplete. Exports are unavailable until a rebuild succeeds.",
 };
@@ -140,9 +145,9 @@ function failureTitle(failure: PrepareFailure) {
 function failureConsequence(failure: PrepareFailure) {
   if (failure.step === "refused") return null;
   if (isRetained(failure)) return consequences.retained;
-  return failure.step === "backfill"
-    ? consequences.backfill
-    : consequences.other;
+  if (failure.step === "backfill") return consequences.backfill;
+  if (failure.step === "start") return consequences.start;
+  return failure.step === "status" ? consequences.status : consequences.other;
 }
 
 // The destructive variant colours the whole description; only the title and icon stay red.
