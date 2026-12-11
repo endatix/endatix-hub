@@ -2,7 +2,7 @@ import { TelemetryLogger } from "@/features/telemetry";
 import { SubmissionData } from "@/features/submissions/types";
 import { EndatixApi, ERROR_CODE, type Submission } from "@/lib/endatix-api";
 import { Result, toResult } from "@/lib/result";
-import { getSubmissionLinkFailureKind } from "../ui/submission-link-error";
+import { getSubmissionLinkFailureKind } from "@/features/public-submissions/submission-link-failure-kind";
 
 export type EditSubmissionChanges = SubmissionData;
 export type EditedSubmission = { submissionId: string };
