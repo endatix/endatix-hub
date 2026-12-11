@@ -1,10 +1,19 @@
 import { editSubmissionByAccessTokenAction } from "@/features/public-submissions/edit/edit-submission-by-access-token.action";
 import { ApiResult, EndatixApi, ERROR_CODE } from "@/lib/endatix-api";
+import {
+  EDIT_LINK_EXPIRED_MESSAGE,
+  EDIT_LINK_SAVE_FAILED_MESSAGE,
+} from "@/features/public-submissions/edit/edit-submission-by-access-token.use-case";
 import { Result } from "@/lib/result";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { updateByAccessToken } = vi.hoisted(() => ({
+const { updateByAccessToken, logError } = vi.hoisted(() => ({
   updateByAccessToken: vi.fn(),
+  logError: vi.fn(),
+}));
+
+vi.mock("@/features/telemetry", () => ({
+  TelemetryLogger: { error: logError, warn: vi.fn(), info: vi.fn() },
 }));
 
 vi.mock("@/lib/endatix-api", async () => {
@@ -42,9 +51,9 @@ describe("editSubmissionByAccessTokenAction", () => {
     expect(result).toEqual(Result.success({ submissionId: "submission-1" }));
   });
 
-  it("keeps the error code when the API refuses an expired token", async () => {
+  it("asks for a new link and keeps the code when the API refuses an expired token", async () => {
     updateByAccessToken.mockResolvedValue(
-      ApiResult.authError("This link has expired.", ERROR_CODE.TOKEN_EXPIRED),
+      ApiResult.authError("Token expired", ERROR_CODE.TOKEN_EXPIRED),
     );
 
     const result = await editSubmissionByAccessTokenAction(
@@ -53,12 +62,29 @@ describe("editSubmissionByAccessTokenAction", () => {
       changes,
     );
 
-    expect(Result.isError(result) && result.errorCode).toBe(
-      ERROR_CODE.TOKEN_EXPIRED,
+    expect(Result.isError(result) && result).toMatchObject({
+      message: EDIT_LINK_EXPIRED_MESSAGE,
+      errorCode: ERROR_CODE.TOKEN_EXPIRED,
+    });
+  });
+
+  it("asks for a new link when the API names an invalid access token without a code", async () => {
+    updateByAccessToken.mockResolvedValue(
+      ApiResult.forbiddenError("Invalid access token", ""),
+    );
+
+    const result = await editSubmissionByAccessTokenAction(
+      FORM_ID,
+      TOKEN,
+      changes,
+    );
+
+    expect(Result.isError(result) && result.message).toBe(
+      EDIT_LINK_EXPIRED_MESSAGE,
     );
   });
 
-  it("returns the API message for any other failure", async () => {
+  it("shows the retryable failure for any other API error", async () => {
     updateByAccessToken.mockResolvedValue(
       ApiResult.forbiddenError("Edit is not permitted"),
     );
@@ -70,12 +96,13 @@ describe("editSubmissionByAccessTokenAction", () => {
     );
 
     expect(Result.isError(result) && result.message).toBe(
-      "Edit is not permitted",
+      EDIT_LINK_SAVE_FAILED_MESSAGE,
     );
   });
 
-  it("returns an error result instead of throwing when the call fails", async () => {
-    updateByAccessToken.mockRejectedValue(new Error("socket hang up"));
+  it("logs a thrown failure and returns an error result instead of throwing", async () => {
+    const thrown = new Error("Endatix API URL is not configured");
+    updateByAccessToken.mockRejectedValue(thrown);
 
     const result = await editSubmissionByAccessTokenAction(
       FORM_ID,
@@ -83,8 +110,15 @@ describe("editSubmissionByAccessTokenAction", () => {
       changes,
     );
 
-    expect(Result.isError(result) && result.message).toBe(
-      "Failed to save changes",
+    expect(Result.isError(result) && result).toMatchObject({
+      message: EDIT_LINK_SAVE_FAILED_MESSAGE,
+      errorCode: ERROR_CODE.UNKNOWN_ERROR,
+    });
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(String),
+      thrown,
+      {},
+      "public-submissions.updateByAccessToken",
     );
   });
 });

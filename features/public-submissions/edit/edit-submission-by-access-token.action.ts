@@ -1,10 +1,10 @@
 "use server";
 
-import { SubmissionData } from "@/features/submissions/types";
 import { Result } from "@/lib/result";
 import {
   editSubmissionByAccessTokenUseCase,
   type EditedSubmission,
+  type EditSubmissionChanges,
 } from "./edit-submission-by-access-token.use-case";
 
 /**
@@ -14,7 +14,7 @@ import {
 export async function editSubmissionByAccessTokenAction(
   formId: string,
   token: string,
-  submissionData: SubmissionData,
+  changes: EditSubmissionChanges,
 ): Promise<Result<EditedSubmission>> {
-  return editSubmissionByAccessTokenUseCase(formId, token, submissionData);
+  return editSubmissionByAccessTokenUseCase(formId, token, changes);
 }

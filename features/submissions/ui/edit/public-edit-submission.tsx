@@ -1,7 +1,6 @@
 "use client";
 
 import { toast } from "@/components/ui/toast";
-import { editLinkSaveErrorMessage } from "@/features/public-submissions/edit/edit-link-save-error";
 import { editSubmissionByAccessTokenAction } from "@/features/public-submissions/edit/edit-submission-by-access-token.action";
 import type { Submission } from "@/lib/endatix-api";
 import { useFormRuntime } from "@/lib/form-runtime/form-runtime.context";
@@ -47,7 +46,7 @@ export function PublicEditSubmission({
       }).catch(toActionFailure<never>("Failed to save changes"));
 
       if (Result.isError(result)) {
-        toast.error(editLinkSaveErrorMessage(result));
+        toast.error(result.message);
         // The rejection keeps the save dialog open for a retry.
         throw new Error(result.message);
       }
