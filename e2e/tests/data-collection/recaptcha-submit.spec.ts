@@ -207,8 +207,8 @@ test.describe("Public form submit with reCAPTCHA", () => {
     });
   });
 
-  // Today the API neither asks for nor checks a token on share and test links; endatix/endatix#2112
-  // makes it do both. Either way a completion must not claim a save the API did not make.
+  // Since endatix/endatix#2112 the API asks for and checks a token on share and test links too.
+  // A completion must still never claim a save the API did not make.
   for (const entry of ["share link", "test link"] as const) {
     test.describe(entry, () => {
       test("the completion never claims a save the API did not make", async ({
@@ -233,10 +233,6 @@ test.describe("Public form submit with reCAPTCHA", () => {
       });
 
       test("the completion carries a reCAPTCHA token", async ({ page }) => {
-        test.fixme(
-          true,
-          "needs endatix/endatix#2112: the API returns requiresReCaptcha on access-link pages.",
-        );
         await withForm(api, `${entry} token`, async (formId) => {
           const token = await accessToken(api, formId, entry);
           await stubReCaptcha(page, "token");
