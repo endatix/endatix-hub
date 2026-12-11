@@ -42,6 +42,24 @@
   text-align: center;
 }
 
+/* The thank-you page already says the answers were saved. SurveyJS pins its save toast to the
+   bottom of the viewport, and in a content-sized embed that is on top of the thank-you text.
+   Only the success toast goes, and only from sight: it is the live region screen readers announce.
+   "Saving..." still tells the respondent to wait, and errors still show. */
+.layoutFullHeight:has(:global(.sd-completedpage))
+  :global(.sv-save-data_root.sv-save-data_success),
+.embedShell:has(:global(.sd-completedpage))
+  :global(.sv-save-data_root.sv-save-data_success) {
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+}
+
 /* Standalone: vh is the window. Embed: viewport units are the iframe height we report. */
 .layoutFullHeight :global(.sd-completedpage) {
   min-height: max(16rem, calc(100vh - 10rem));
