@@ -150,11 +150,14 @@ test.describe("Public form submit with reCAPTCHA", () => {
       await withForm(api, "retry", async (formId) => {
         await stubReCaptcha(page, "throws-once");
         const posts = recordCompletionPosts(page, formId);
+        const uncaught = recordUncaughtErrors(page);
 
         await openAndAnswer(page, shareUrl(formId));
         await clickComplete(page);
         await expectSaveFailure(page, SECURITY_CHECK_FAILURE);
         expect(posts).toEqual([]);
+        // The throw is handled, not left to the window (Next's dev overlay counts it as an issue).
+        expect(uncaught).toEqual([]);
 
         // The second token is a stub, so the real API refuses it: the retry is proven by the new
         // token going out. A retry that saves is the unit test's and the live case's.
@@ -367,6 +370,13 @@ function isCompletion(request: Request, formId: string): boolean {
 }
 
 /** Every completion the browser posts to the Hub, with the token it carried. */
+/** Errors that reach the window uncaught: each is an issue on Next's dev overlay. */
+function recordUncaughtErrors(page: Page): string[] {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  return errors;
+}
+
 function recordCompletionPosts(page: Page, formId: string): CompletionPost[] {
   const posts: CompletionPost[] = [];
   page.on("request", (request) => {
