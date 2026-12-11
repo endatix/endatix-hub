@@ -42,7 +42,8 @@ export function completePageTitle(
       surveyLocalization.getString(key, surveyLocalization.defaultLocale),
     ),
   };
-  for (const locale of survey.getUsedLocales()) {
+  // A single-language form in "de" lists no used locales: its own locale still needs a title.
+  for (const locale of new Set([...survey.getUsedLocales(), survey.locale])) {
     if (locale && locale !== surveyLocalization.defaultLocale) {
       title[locale] = heading(surveyLocalization.getString(key, locale));
     }

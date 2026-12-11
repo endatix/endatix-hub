@@ -19,6 +19,12 @@ function stubGrecaptcha(
   vi.stubGlobal("grecaptcha", { ready, execute });
 }
 
+function injectedScripts(): NodeListOf<HTMLScriptElement> {
+  return document.head.querySelectorAll(
+    'script[src="https://recaptcha.test/api.js"]',
+  );
+}
+
 function injectedScript(): HTMLScriptElement | null {
   return document.head.querySelector(
     'script[src="https://recaptcha.test/api.js"]',
@@ -28,7 +34,7 @@ function injectedScript(): HTMLScriptElement | null {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  injectedScript()?.remove();
+  injectedScripts().forEach((script) => script.remove());
 });
 
 describe("getReCaptchaToken", () => {
@@ -89,13 +95,46 @@ describe("getReCaptchaToken", () => {
     const first = getReCaptchaToken("submit_form");
     const retry = getReCaptchaToken("submit_form");
 
-    expect(
-      document.head.querySelectorAll(
-        'script[src="https://recaptcha.test/api.js"]',
-      ),
-    ).toHaveLength(1);
+    expect(injectedScripts()).toHaveLength(1);
     injectedScript()?.dispatchEvent(new Event("error"));
     await expect(first).rejects.toThrow(/failed to load/);
     await expect(retry).rejects.toThrow(/failed to load/);
+  });
+
+  it("starts a fresh script load on a retry after the timeout", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("grecaptcha", undefined);
+
+    const hung = getReCaptchaToken("submit_form");
+    const settled = expect(hung).rejects.toThrow(/did not answer/);
+    await vi.advanceTimersByTimeAsync(RECAPTCHA_TOKEN_TIMEOUT_MS);
+    await settled;
+    expect(injectedScripts()).toHaveLength(0);
+
+    const retry = getReCaptchaToken("submit_form");
+    expect(injectedScripts()).toHaveLength(1);
+    injectedScript()?.dispatchEvent(new Event("error"));
+    await expect(retry).rejects.toThrow(/failed to load/);
+  });
+
+  it("loads the script when window.grecaptcha has no ready and execute", async () => {
+    vi.stubGlobal("grecaptcha", {});
+
+    const token = getReCaptchaToken("submit_form");
+    expect(injectedScripts()).toHaveLength(1);
+    stubGrecaptcha(() => Promise.resolve("token-after-load"));
+    injectedScript()?.dispatchEvent(new Event("load"));
+
+    await expect(token).resolves.toBe("token-after-load");
+  });
+
+  it("rejects and removes the tag when the script loads without the reCAPTCHA API", async () => {
+    vi.stubGlobal("grecaptcha", undefined);
+
+    const token = getReCaptchaToken("submit_form");
+    injectedScript()?.dispatchEvent(new Event("load"));
+
+    await expect(token).rejects.toThrow(/without the reCAPTCHA API/);
+    expect(injectedScripts()).toHaveLength(0);
   });
 });

@@ -1,6 +1,6 @@
 import { expect, type Page, type Request, test } from "@playwright/test";
 import type { EndatixApi } from "@/lib/endatix-api/endatix-api";
-import type { Submission } from "@/lib/endatix-api";
+import { isNotFoundError, type Submission } from "@/lib/endatix-api";
 import { mintTestLinks } from "@/lib/endatix-api/audience/test-links";
 import { publishE2eForm } from "../../utils/form-api";
 import { createOnBehalfShare } from "../../utils/on-behalf-share";
@@ -443,11 +443,12 @@ async function accessToken(
     identifier: `e2e-recaptcha-${formId}@example.com`,
     isTest: true,
   });
-  // Test participants live in the Personalization module, which a stack may leave off.
+  // Test participants live in the Personalization module; with it off, the route does not exist.
   test.skip(
-    !person.success,
+    isNotFoundError(person),
     "Test links need the API's PersonalizationModule (launch with --feature personalization).",
   );
+  expect(person.success).toBe(true);
   const minted = await mintTestLinks(api, formId, {
     membershipIds: null,
     runsEach: 1,

@@ -16,38 +16,64 @@ declare global {
 /** How long a respondent waits for a token before the submit fails and they can retry. */
 export const RECAPTCHA_TOKEN_TIMEOUT_MS = 10_000;
 
-/** The script load in flight: a retry after a timeout waits on it instead of adding a second tag. */
-let pendingScript: Promise<void> | null = null;
+/** The script load in flight: a retry waits on it instead of adding a second tag. */
+type PendingScript = { script: HTMLScriptElement; loaded: Promise<void> };
+let pendingScript: PendingScript | null = null;
+
+/** Loaded means usable: blockers answer with an empty script or stub `window.grecaptcha = {}`. */
+function isReCaptchaLoaded(): boolean {
+  const api = window.grecaptcha as Partial<Window["grecaptcha"]> | undefined;
+  return typeof api?.ready === "function" && typeof api?.execute === "function";
+}
 
 /**
  * Loads the reCAPTCHA script into the document head.
- * @returns A promise that resolves when the script is loaded, and rejects when it fails to load.
+ * @returns A promise that resolves when the reCAPTCHA API is usable, and rejects when the script
+ * fails to load or loads without it.
  */
 export const loadReCaptchaScript = (): Promise<void> => {
-  if (typeof window !== "undefined" && window.grecaptcha) {
+  if (isReCaptchaLoaded()) {
     return Promise.resolve();
   }
 
-  pendingScript ??= appendScript().finally(() => {
-    pendingScript = null;
-  });
-  return pendingScript;
+  pendingScript ??= appendScript();
+  return pendingScript.loaded;
 };
 
-function appendScript(): Promise<void> {
+function appendScript(): PendingScript {
+  const script = document.createElement("script");
+  script.src = recaptchaConfig.JS_URL;
+  script.async = true;
+  script.defer = true;
+  const pending: PendingScript = {
+    script,
+    loaded: settleScript(script).finally(() => {
+      if (pendingScript === pending) pendingScript = null;
+    }),
+  };
+  document.head.appendChild(script);
+  return pending;
+}
+
+function settleScript(script: HTMLScriptElement): Promise<void> {
   return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = recaptchaConfig.JS_URL;
-    script.async = true;
-    script.defer = true;
-    script.onload = () => resolve();
-    script.onerror = () => {
-      // A retry appends a fresh tag; the failed one would only pile up in <head>.
+    // A retry appends a fresh tag; a failed one would only pile up in <head>.
+    const fail = (message: string) => {
       script.remove();
-      reject(new Error("The reCAPTCHA script failed to load."));
+      reject(new Error(message));
     };
-    document.head.appendChild(script);
+    script.onload = () =>
+      isReCaptchaLoaded()
+        ? resolve()
+        : fail("The reCAPTCHA script loaded without the reCAPTCHA API.");
+    script.onerror = () => fail("The reCAPTCHA script failed to load.");
   });
+}
+
+/** Drops a load that never settled, so the next attempt starts a fresh one. */
+function abandonPendingScript(): void {
+  pendingScript?.script.remove();
+  pendingScript = null;
 }
 
 /**
@@ -57,7 +83,11 @@ function appendScript(): Promise<void> {
  * throws, or no token arrives within {@link RECAPTCHA_TOKEN_TIMEOUT_MS}.
  */
 export const getReCaptchaToken = (action: string): Promise<string> =>
-  withTimeout(requestToken(action), RECAPTCHA_TOKEN_TIMEOUT_MS);
+  withTimeout(
+    requestToken(action),
+    RECAPTCHA_TOKEN_TIMEOUT_MS,
+    abandonPendingScript,
+  );
 
 async function requestToken(action: string): Promise<string> {
   await loadReCaptchaScript();
@@ -74,13 +104,17 @@ async function requestToken(action: string): Promise<string> {
   });
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  onTimeout: () => void,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error("reCAPTCHA did not answer in time.")),
-      timeoutMs,
-    );
+    timer = setTimeout(() => {
+      onTimeout();
+      reject(new Error("reCAPTCHA did not answer in time."));
+    }, timeoutMs);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
