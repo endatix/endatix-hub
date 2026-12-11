@@ -34,7 +34,6 @@ import {
   useRef,
   useTransition,
   type CSSProperties,
-  type RefObject,
   type ReactNode,
 } from "react";
 import {
@@ -58,6 +57,7 @@ import { initializeRespondentLanguage } from "../application/use-language-select
 import styles from "./survey-component.module.css";
 import { useSurveyModel } from "./use-survey-model.hook";
 import { useSurveyTheme } from "./use-survey-theme.hook";
+import { useCompletePageCopy } from "./use-complete-page-copy";
 
 /** Draws the test corner beside the survey; the completed and closed pages pass no model. */
 export type RenderTestCorner = (model: SurveyModel | null) => ReactNode;
@@ -117,13 +117,13 @@ export default function SurveyComponent({
   });
   const { enqueueSubmission, clearQueue, waitForInFlightPartial } =
     useSubmissionQueue(formId, runtimeToken);
-  const [isSubmitting, startSubmitting] = useTransition();
+  const [, startSubmitting] = useTransition();
   const { theme: appliedTheme } = useSurveyTheme(theme, surveyModel);
   useRichText(surveyModel, { renderImage: useRespondentImagePass() });
   useLoopAwareSummaryTable(surveyModel);
   const { trackException } = useTrackEvent();
   const submissionUpdateGuard = useRef<boolean>(false);
-  const originalCompletedHtmlRef = useRef<string | null>(null);
+  const completePageCopy = useCompletePageCopy();
   const shellRef = useRef<HTMLDivElement>(null);
   const decideScreenOutRef = useRef(createScreenOutDecision());
 
@@ -242,10 +242,7 @@ export default function SurveyComponent({
     onOpened: (opened) => handleSubmissionIdChange(opened.submissionId),
   });
 
-  const surveyLocales = useMemo(
-    () => surveyModel?.getUsedLocales() ?? [],
-    [surveyModel],
-  );
+  const surveyLocales = useMemo(() => surveyModel?.getUsedLocales() ?? [], [surveyModel]);
 
   const trackPartialChange = useCallback(
     (sender: SurveyModel, _event: PartialUpdateEvent) => {
@@ -262,7 +259,9 @@ export default function SurveyComponent({
 
   const submitForm = useCallback(
     (sender: SurveyModel, event: CompleteEvent) => {
-      if (isSubmitting || submissionUpdateGuard.current) {
+      // The ref, not the transition's isSubmitting: a Try again right after a failure runs
+      // before React commits isSubmitting=false, and must not be dropped.
+      if (submissionUpdateGuard.current) {
         return;
       }
 
@@ -272,11 +271,7 @@ export default function SurveyComponent({
       clearQueue();
       // The complete page shows while the save runs; until the API saves, it must not say thank you.
       sender.showCompletePage = true;
-      showInterimCompletedHtml(
-        sender,
-        originalCompletedHtmlRef,
-        SUBMIT_PENDING_COMPLETED_HTML,
-      );
+      completePageCopy.showInterim(sender, SUBMIT_PENDING_COMPLETED_HTML);
       event.showSaveInProgress("Saving your answers...");
       const outcome: SaveOutcome = decideScreenOutRef.current(sender, event)
         ? SCREEN_OUT_OUTCOME
@@ -293,52 +288,31 @@ export default function SurveyComponent({
         // Keep showCompletePage true — SurveyJS renders showSaveError on the
         // complete page. Hiding it leaves a blank screen (surveyjs#4865).
         // Swap thank-you copy for a failure title; detail stays in the red banner.
-        showInterimCompletedHtml(
-          sender,
-          originalCompletedHtmlRef,
-          SUBMIT_FAILURE_COMPLETED_HTML,
-        );
+        completePageCopy.showInterim(sender, SUBMIT_FAILURE_COMPLETED_HTML);
         event.showSaveError(error.message ?? SUBMIT_FAILURE_MESSAGE);
         trackException("Form submission failed", {
           form_id: formId,
           error_message: error.message,
           error_details: error.details?.details ?? null,
         });
-        sendEmbedMessage("form-error", {
-          success: false,
-          error: {
-            type: error.type,
-            code: error.errorCode,
-            message: error.message,
-          },
-        });
+        sendEmbedMessage("form-error", toFormErrorMessage(error));
       };
 
       startSubmitting(async () => {
-        let result: SubmissionOperationResult;
-        try {
-          if (recaptchaConfig.isReCaptchaEnabled() && requiresReCaptcha) {
-            submissionData.reCaptchaToken = await getReCaptchaToken(
-              recaptchaConfig.ACTIONS.SUBMIT_FORM,
-            );
-          }
-
-          await waitForInFlightPartial();
-          result = await submitPublicForm(formId, submissionData, runtimeToken);
-        } catch (error) {
-          // A token that never came (blocked script, refused key, timeout) or a thrown
-          // submit: nothing was saved, so the respondent gets the failure state and a retry.
-          result = ApiResult.unknownError(SUBMIT_FAILURE_MESSAGE, {
-            details: error instanceof Error ? error.message : String(error),
-          });
-        }
-
+        const result = await saveCompletion({
+          formId,
+          submissionData,
+          runtimeToken,
+          needsReCaptcha:
+            recaptchaConfig.isReCaptchaEnabled() && Boolean(requiresReCaptcha),
+          waitForInFlightPartial,
+        });
         if (!ApiResult.isSuccess(result)) {
           failSubmission(result.error);
           return;
         }
 
-        restoreCompletedHtml(sender, originalCompletedHtmlRef);
+        completePageCopy.restore(sender);
         updateState({ submissionId: result.data.submissionId });
         onSubmitSuccess?.(result.data);
         event.showSaveSuccess("The results were saved successfully!");
@@ -353,9 +327,9 @@ export default function SurveyComponent({
     },
     [
       formId,
-      isSubmitting,
       updateState,
       clearQueue,
+      completePageCopy,
       waitForInFlightPartial,
       startSubmitting,
       trackException,
@@ -437,33 +411,57 @@ export default function SurveyComponent({
         availableLocales={surveyLocales}
         surveyModel={surveyModel}
       />
-      <RichTextImageDisplay preloadFrom={surveyModel}>
-        <Survey model={surveyModel} />
-      </RichTextImageDisplay>
+      <RichTextImageDisplay preloadFrom={surveyModel}><Survey model={surveyModel} /></RichTextImageDisplay>
     </div>
   );
 }
 
-/** Puts interim copy on the complete page, keeping the form's own copy for a save that succeeds. */
-function showInterimCompletedHtml(
-  sender: SurveyModel,
-  originalHtml: RefObject<string | null>,
-  html: string,
-): void {
-  if (originalHtml.current === null) {
-    originalHtml.current = sender.completedHtml ?? "";
+type CompletionSave = {
+  formId: string;
+  submissionData: SubmissionData;
+  runtimeToken: string | undefined;
+  needsReCaptcha: boolean;
+  waitForInFlightPartial: () => Promise<void>;
+};
+
+/** Fetches a token when the form needs one, then saves the completion; a throw on the way is a failed save. */
+async function saveCompletion(
+  save: CompletionSave,
+): Promise<SubmissionOperationResult> {
+  try {
+    await attachReCaptchaToken(save);
+    await save.waitForInFlightPartial();
+    return await submitPublicForm(
+      save.formId,
+      save.submissionData,
+      save.runtimeToken,
+    );
+  } catch (error) {
+    // A token that never came (blocked script, refused key, timeout) or a thrown submit:
+    // nothing was saved, so the respondent gets the failure state and a retry.
+    return ApiResult.unknownError(SUBMIT_FAILURE_MESSAGE, {
+      details: error instanceof Error ? error.message : String(error),
+    });
   }
-  sender.completedHtml = html;
 }
 
-function restoreCompletedHtml(
-  sender: SurveyModel,
-  originalHtml: RefObject<string | null>,
-): void {
-  if (originalHtml.current !== null) {
-    sender.completedHtml = originalHtml.current;
-    originalHtml.current = null;
+async function attachReCaptchaToken(save: CompletionSave): Promise<void> {
+  if (save.needsReCaptcha) {
+    save.submissionData.reCaptchaToken = await getReCaptchaToken(
+      recaptchaConfig.ACTIONS.SUBMIT_FORM,
+    );
   }
+}
+
+function toFormErrorMessage(error: ApiError["error"]) {
+  return {
+    success: false as const,
+    error: {
+      type: error.type,
+      code: error.errorCode,
+      message: error.message,
+    },
+  };
 }
 
 /** A partial save, a normal finish, or a screen-out (stored with `isComplete` false). */

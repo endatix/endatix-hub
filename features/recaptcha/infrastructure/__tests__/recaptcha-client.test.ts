@@ -80,5 +80,6 @@ describe("getReCaptchaToken", () => {
     injectedScript()?.dispatchEvent(new Event("error"));
 
     await expect(token).rejects.toThrow(/failed to load/);
+    expect(injectedScript()).toBeNull();
   });
 });

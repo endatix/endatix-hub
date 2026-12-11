@@ -32,8 +32,11 @@ export const loadReCaptchaScript = (): Promise<void> => {
     script.async = true;
     script.defer = true;
     script.onload = () => resolve();
-    script.onerror = () =>
+    script.onerror = () => {
+      // A retry appends a fresh tag; the failed one would only pile up in <head>.
+      script.remove();
       reject(new Error("The reCAPTCHA script failed to load."));
+    };
     document.head.appendChild(script);
   });
 };

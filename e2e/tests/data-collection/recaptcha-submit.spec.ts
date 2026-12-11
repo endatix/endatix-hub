@@ -42,8 +42,8 @@ const THANK_YOU = "Thank you for completing the survey";
 const FAILURE_TITLE = "Failed to submit your form";
 const GENERIC_FAILURE = /Failed to submit form\. Please try again/;
 const LIVE = process.env.E2E_RECAPTCHA_LIVE === "1";
-/** What the stubbed `execute` does: issue the stub token, throw like a bad key, or throw only the first time. */
-type StubMode = "token" | "throws" | "throws-once";
+/** What the stubbed `execute` does: issue the stub token, or throw like a bad key the first time only. */
+type StubMode = "token" | "throws-once";
 /** The token the Hub sent with a completion, or `null` when it sent none. */
 type CompletionPost = { token: string | null };
 
@@ -56,6 +56,11 @@ test.describe("Public form submit with reCAPTCHA", () => {
     // Every case seeds a form and reads submissions through the API: without credentials there is nothing to call.
     test.skip(!e2eCredentials(), "Set E2E_EMAIL and E2E_PASSWORD.");
     api = await signInE2eApi();
+    // A stack without reCAPTCHA on has nothing to prove here; the nightly stack keeps it off for every other spec.
+    test.skip(
+      !(await tenantRequiresReCaptcha(api)),
+      "The API does not require reCAPTCHA for the e2e tenant (Endatix__ReCaptcha__*).",
+    );
   });
 
   test.describe("public form", () => {
@@ -63,7 +68,6 @@ test.describe("Public form submit with reCAPTCHA", () => {
       page,
     }) => {
       await withForm(api, "stub success", async (formId) => {
-        await requireReCaptchaOn(api, formId);
         await stubReCaptcha(page, "token");
         const posts = recordCompletionPosts(page, formId);
         await page.route(completionRoute(formId), (route) =>
@@ -94,16 +98,21 @@ test.describe("Public form submit with reCAPTCHA", () => {
       page,
     }) => {
       await withForm(api, "blocked script", async (formId) => {
-        await requireReCaptchaOn(api, formId);
-        await page.route("**/recaptcha/api.js*", (route) => route.abort());
+        let scriptRequests = 0;
+        await page.route("**/recaptcha/api.js*", (route) => {
+          scriptRequests += 1;
+          return route.abort();
+        });
         const posts = recordCompletionPosts(page, formId);
 
         await openAndAnswer(page, shareUrl(formId));
         await clickComplete(page);
         await expectSaveFailure(page, GENERIC_FAILURE);
+        const beforeRetry = scriptRequests;
 
-        // The retry runs the submit again: still blocked, so the same failure, not a dead button.
+        // The retry asks for the script again (a dead button would not), fails the same way, and still posts nothing.
         await page.getByRole("button", { name: "Try again" }).click();
+        await expect.poll(() => scriptRequests).toBeGreaterThan(beforeRetry);
         await expectSaveFailure(page, GENERIC_FAILURE);
 
         expect(posts).toEqual([]);
@@ -115,7 +124,6 @@ test.describe("Public form submit with reCAPTCHA", () => {
       page,
     }) => {
       await withForm(api, "api refusal", async (formId) => {
-        await requireReCaptchaOn(api, formId);
         await stubReCaptcha(page, "token");
 
         await openAndAnswer(page, shareUrl(formId));
@@ -136,7 +144,6 @@ test.describe("Public form submit with reCAPTCHA", () => {
       page,
     }) => {
       await withForm(api, "retry", async (formId) => {
-        await requireReCaptchaOn(api, formId);
         await stubReCaptcha(page, "throws-once");
         const posts = recordCompletionPosts(page, formId);
 
@@ -159,8 +166,6 @@ test.describe("Public form submit with reCAPTCHA", () => {
       // A real save needs Google to score a real token: only a stack with live keys can run it.
       test.skip(!LIVE, "Set E2E_RECAPTCHA_LIVE=1 with live keys on the stack.");
       await withForm(api, "live", async (formId) => {
-        await requireReCaptchaOn(api, formId);
-
         await openAndAnswer(page, shareUrl(formId));
         await clickComplete(page);
 
@@ -176,11 +181,10 @@ test.describe("Public form submit with reCAPTCHA", () => {
   // makes it do both. Either way a completion must not claim a save the API did not make.
   for (const entry of ["share link", "test link"] as const) {
     test.describe(entry, () => {
-      test("the completion shows thank-you only when the API saved it", async ({
+      test("the completion never claims a save the API did not make", async ({
         page,
       }) => {
         await withForm(api, entry, async (formId) => {
-          await requireReCaptchaOn(api, formId);
           const token = await accessToken(api, formId, entry);
           await stubReCaptcha(page, "token");
 
@@ -204,7 +208,6 @@ test.describe("Public form submit with reCAPTCHA", () => {
           "needs endatix/endatix#2112: the API returns requiresReCaptcha on access-link pages.",
         );
         await withForm(api, `${entry} token`, async (formId) => {
-          await requireReCaptchaOn(api, formId);
           const token = await accessToken(api, formId, entry);
           await stubReCaptcha(page, "token");
           const posts = recordCompletionPosts(page, formId);
@@ -240,22 +243,25 @@ async function withForm(
   );
 }
 
-/** Skips unless the API marks the form as needing reCAPTCHA; the Hub's site key is the stack's to set. */
-async function requireReCaptchaOn(
-  api: EndatixApi,
-  formId: string,
-): Promise<void> {
-  const active = await api.get<{ requiresReCaptcha?: boolean }>(
-    `/forms/${formId}/definition`,
-  );
-  if (!active.success) {
-    throw new Error(`Read active definition failed: ${active.error.message}`);
+/** Whether the API asks for reCAPTCHA on the e2e tenant's public forms; the Hub's site key is the stack's to set. */
+async function tenantRequiresReCaptcha(api: EndatixApi): Promise<boolean> {
+  const formId = await publishE2eForm(api, {
+    name: `e2e recaptcha probe ${Date.now()}`,
+    definitionJson: DEFINITION,
+    isPublic: true,
+    limitOnePerUser: false,
+  });
+  try {
+    const active = await api.get<{ requiresReCaptcha?: boolean }>(
+      `/forms/${formId}/definition`,
+    );
+    if (!active.success) {
+      throw new Error(`Read active definition failed: ${active.error.message}`);
+    }
+    return active.data.requiresReCaptcha === true;
+  } finally {
+    await releaseE2eForms(api, [formId], false);
   }
-  // A stack without reCAPTCHA on has nothing to prove here; the nightly stack keeps it off for every other spec.
-  test.skip(
-    active.data.requiresReCaptcha !== true,
-    "The API does not require reCAPTCHA for the e2e tenant (Endatix__ReCaptcha__*).",
-  );
 }
 
 /** Replaces Google's script with a stub whose `execute` behaves as `mode` says, in every frame. */
@@ -270,7 +276,7 @@ async function stubReCaptcha(page: Page, mode: StubMode): Promise<void> {
         ready: (callback: () => void) => setTimeout(callback, 0),
         execute: () => {
           calls += 1;
-          if (mode === "throws" || (mode === "throws-once" && calls === 1)) {
+          if (mode === "throws-once" && calls === 1) {
             throw new Error("Invalid site key or not loaded in api.js");
           }
           return Promise.resolve(token);

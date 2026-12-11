@@ -2,7 +2,7 @@ import React from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SurveyComponent from "../survey-component";
-import { SurveyModel, CompleteEvent } from "survey-core";
+import { CompleteEvent, HtmlConditionItem, SurveyModel } from "survey-core";
 import { ApiResult } from "@/lib/endatix-api";
 import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
 import { DEFAULT_FILL_BACKGROUND_COLOR } from "@/features/embed-form/height-mode";
@@ -167,53 +167,35 @@ vi.mock("survey-react-ui", () => ({
   ),
 }));
 
-vi.mock("@/lib/endatix-api", () => ({
-  ApiResult: {
-    isSuccess: (result: unknown) => {
-      return (
-        result !== null &&
-        typeof result === "object" &&
-        "success" in result &&
-        (result as { success: boolean }).success === true
-      );
+vi.mock("@/lib/endatix-api", () => {
+  const hasSuccess = (result: unknown, success: boolean) =>
+    result !== null &&
+    typeof result === "object" &&
+    "success" in result &&
+    (result as { success: boolean }).success === success;
+  const failure =
+    (type: string, errorCode: string, fallback: string) =>
+    (message?: string, details?: unknown) => ({
+      success: false,
+      error: { type, message: message || fallback, errorCode, details },
+    });
+
+  return {
+    ApiResult: {
+      isSuccess: (result: unknown) => hasSuccess(result, true),
+      isError: (result: unknown) => hasSuccess(result, false),
+      success: (data: unknown) => ({ success: true, data }),
+      unknownError: failure("UnknownError", "unknown_error", "Unknown error"),
+      networkError: failure("NetworkError", "NETWORK_ERROR", "Network error"),
+      validationError: failure(
+        "ValidationError",
+        "VALIDATION_ERROR",
+        "Validation error",
+      ),
     },
-    isError: (result: unknown) => {
-      return (
-        result !== null &&
-        typeof result === "object" &&
-        "success" in result &&
-        (result as { success: boolean }).success === false
-      );
-    },
-    success: (data: unknown) => ({ success: true, data }),
-    unknownError: (message?: string, details?: unknown) => ({
-      success: false,
-      error: {
-        type: "UnknownError",
-        message: message || "An unknown error occurred.",
-        errorCode: "unknown_error",
-        details,
-      },
-    }),
-    networkError: (message?: string) => ({
-      success: false,
-      error: {
-        type: "NetworkError",
-        message: message || "Network error",
-        errorCode: "NETWORK_ERROR",
-      },
-    }),
-    validationError: (message?: string) => ({
-      success: false,
-      error: {
-        type: "ValidationError",
-        message: message || "Validation error",
-        errorCode: "VALIDATION_ERROR",
-      },
-    }),
-  },
-  Submission: {},
-}));
+    Submission: {},
+  };
+});
 
 const defaultProps = {
   definition: JSON.stringify({
@@ -1058,6 +1040,26 @@ describe("SurveyComponent - reCAPTCHA on submit", () => {
 
     expect(realSurveyModel.completedHtml).toBe("<h3>Submitting your form</h3>");
     expect(event.showSaveInProgress).toHaveBeenCalled();
+  });
+
+  it("keeps conditional thank-you copy off the page until the save succeeds", async () => {
+    realSurveyModel.completedHtmlOnCondition = [
+      new HtmlConditionItem("true", "<h3>Conditional thanks</h3>"),
+    ];
+    vi.mocked(getReCaptchaToken)
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce("second-token");
+    renderSurveyComponent({ requiresReCaptcha: true });
+
+    await complete();
+    expect(realSurveyModel.renderedCompletedHtml).toBe(
+      "<h3>Failed to submit your form</h3>",
+    );
+
+    await complete();
+    expect(realSurveyModel.renderedCompletedHtml).toBe(
+      "<h3>Conditional thanks</h3>",
+    );
   });
 
   it("asks for no token when the form does not require reCAPTCHA", async () => {
