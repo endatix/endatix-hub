@@ -97,25 +97,44 @@ function isPlainObject(value: object): boolean {
   return prototype === Object.prototype || prototype === null;
 }
 
+function hasToJson(value: object): value is { toJSON: () => unknown } {
+  return (
+    !(value instanceof Date) &&
+    typeof (value as { toJSON?: unknown }).toJSON === "function"
+  );
+}
+
 /**
  * Applies {@link redactSensitiveText} to every string inside plain objects and
- * arrays (keys included). Other values, and a repeated reference, are kept as is.
+ * arrays (keys included), and the credential-key rule of
+ * {@link redactSensitiveAttributes} to every key. A value with `toJSON` (a `URL`)
+ * is masked as what it serializes to. A repeated reference gets the same copy, so
+ * cycles keep their shape. Other values are kept as they are.
  */
 export function redactSensitiveTextDeep<T>(
   value: T,
-  seen = new WeakSet<object>(),
+  copies = new WeakMap<object, unknown>(),
 ): T {
   if (typeof value === "string") return redactSensitiveText(value) as T;
-  if (!value || typeof value !== "object" || seen.has(value)) return value;
-  if (!Array.isArray(value) && !isPlainObject(value)) return value;
-  seen.add(value);
-  if (Array.isArray(value)) {
-    return value.map((item) => redactSensitiveTextDeep(item, seen)) as T;
+  if (!value || typeof value !== "object") return value;
+  if (copies.has(value)) return copies.get(value) as T;
+  if (hasToJson(value)) {
+    return redactSensitiveTextDeep(value.toJSON(), copies) as T;
   }
-  return Object.fromEntries(
-    Object.entries(value).map(([key, item]) => [
-      redactSensitiveText(key),
-      redactSensitiveTextDeep(item, seen),
-    ]),
-  ) as T;
+  if (Array.isArray(value)) {
+    const items: unknown[] = [];
+    copies.set(value, items);
+    for (const item of value) items.push(redactSensitiveTextDeep(item, copies));
+    return items as T;
+  }
+  if (!isPlainObject(value)) return value;
+  const copy: Record<string, unknown> = {};
+  copies.set(value, copy);
+  for (const [key, item] of Object.entries(value)) {
+    copy[redactSensitiveText(key)] =
+      SENSITIVE_ATTRIBUTE_KEY.test(key) && isRedactableValue(item)
+        ? REDACTED
+        : redactSensitiveTextDeep(item, copies);
+  }
+  return copy as T;
 }

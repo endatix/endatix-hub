@@ -19,6 +19,7 @@ const URL_ATTRIBUTE_KEYS = [
   "url.path",
   "http.url",
   "http.target",
+  "next.span_name",
 ] as const;
 
 const EXCEPTION_TEXT_KEYS = [

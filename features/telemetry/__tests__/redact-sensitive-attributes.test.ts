@@ -124,6 +124,58 @@ describe("redactSensitiveText", () => {
 });
 
 describe("redactSensitiveTextDeep", () => {
+  it("gives every repeated reference the same masked copy", () => {
+    // Arrange
+    const ctx = { path: "/share/f1/a/abc" };
+    const cyclic: Record<string, unknown> = { path: "/share/f1/a/abc" };
+    cyclic.self = cyclic;
+
+    // Act
+    const result = redactSensitiveTextDeep({ a: ctx, b: ctx, cyclic }) as {
+      a: { path: string };
+      b: { path: string };
+      cyclic: { path: string; self: unknown };
+    };
+
+    // Assert
+    expect(result.a.path).toBe("/share/f1/a/[REDACTED]");
+    expect(result.b).toBe(result.a);
+    expect(result.a).not.toBe(ctx);
+    expect(result.cyclic.self).toBe(result.cyclic);
+  });
+
+  it("masks a URL as what it serializes to", () => {
+    // Act
+    const result = redactSensitiveTextDeep({
+      url: new URL("https://hub.example.com/share/f1/a/abc?tab=1"),
+    });
+
+    // Assert
+    expect(result.url).toBe(
+      "https://hub.example.com/share/f1/a/[REDACTED]?tab=1",
+    );
+  });
+
+  it("masks credential-named keys and keeps booleans and numbers", () => {
+    // Act
+    const result = redactSensitiveTextDeep({
+      inviteToken: "abc",
+      password: "pw",
+      hasToken: true,
+      tokenCount: 2,
+      nested: { apiKey: "k", name: "ok" },
+    });
+
+    // Assert
+    expect(result).toEqual({
+      inviteToken: REDACTED,
+      password: REDACTED,
+      hasToken: true,
+      tokenCount: 2,
+      nested: { apiKey: REDACTED, name: "ok" },
+    });
+  });
+
   it("masks strings and keys in nested plain values and leaves the rest", () => {
     // Arrange
     const when = new Date(0);

@@ -193,6 +193,25 @@ describe("FilteringSpanProcessor", () => {
     expect(incoming.name).toBe("GET /share/f1/a/[REDACTED]");
   });
 
+  it("masks the span name Next.js gives a request no route matched", () => {
+    // Arrange
+    const processor = new FilteringSpanProcessor();
+    const unmatched = span({
+      name: "GET",
+      attributes: {
+        "next.span_name": "GET /share/f1/a/path-secret?token=query-secret",
+      },
+    });
+
+    // Act
+    processor.onEnd(unmatched);
+
+    // Assert
+    expect(unmatched.attributes["next.span_name"]).toBe(
+      "GET /share/f1/a/[REDACTED]?token=[REDACTED]",
+    );
+  });
+
   it("resolves flush and shutdown", async () => {
     // Arrange
     const processor = new FilteringSpanProcessor();
