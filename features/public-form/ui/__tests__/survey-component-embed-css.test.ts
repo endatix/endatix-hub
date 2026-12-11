@@ -34,6 +34,7 @@ describe("survey-component.module.css", () => {
 
   it("names the SurveyJS classes the thank-you toast rule targets (h1673)", () => {
     // A SurveyJS rename would silently drop the rule; CI runs no e2e to notice.
+    // Arrange
     const toastRule = [...css.matchAll(RULE)].find(([, selector]) =>
       selector.includes("sv-save-data"),
     );

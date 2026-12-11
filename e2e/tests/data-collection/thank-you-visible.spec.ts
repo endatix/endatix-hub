@@ -72,6 +72,7 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
           await withPublicForm(thankYou, async (formId) => {
             const survey = await openPublicForm(page, kind, formId);
             await questionInput(survey, QUESTION).fill("Ada");
+            await armCoverWatch(survey);
             await surveyRoot(survey)
               .getByRole("button", { name: "Complete" })
               .click();
@@ -85,14 +86,13 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
             if (kind === "iframe") {
               await expect(embedFrame(page, formId)).toBeInViewport();
             }
-            // The success toast comes once the submit returns. It stays a live region, hidden from sight only.
-            const savedToast = survey.locator(
-              ".sv-save-data_root.sv-save-data_success",
-            );
-            await savedToast.waitFor({ state: "attached" });
-            await expect(savedToast).toHaveAttribute("role", "alert");
-            await expect(savedToast).toHaveText(/\S/);
-            expect(await coveredLines(thankYouPage(survey))).toEqual([]);
+            // The success toast comes once the submit returns. Hidden from sight only, it stays an
+            // alert screen readers announce: getByRole skips it if it is display:none or aria-hidden.
+            const savedAlert = survey
+              .getByRole("alert")
+              .and(survey.locator(".sv-save-data_success"));
+            await expect(savedAlert).toHaveText(/\S/);
+            expect(await coveredLines(survey)).toEqual([]);
           });
         });
       }
@@ -152,68 +152,103 @@ function embedFrame(page: Page, formId: string): Locator {
 }
 
 /**
- * Watches the thank-you page for the success toast's lifetime and returns each text line that a
- * shown toast overlapped or that is not the topmost element at its centre. `toBeInViewport`
- * cannot see this: it checks the viewport, not what is on top.
+ * Starts watching before the respondent completes the form, so a slow test cannot miss the success
+ * toast's two seconds. From the moment the success class appears until its lifetime is over, every
+ * animation frame records each thank-you line that a shown success toast overlaps or that is not the
+ * topmost element at its centre. `toBeInViewport` cannot see this: it checks the viewport, not what
+ * is on top. The "Saving..." toast is meant to show, so it is not counted.
  */
-async function coveredLines(thankYou: Locator): Promise<string[]> {
-  return thankYou.evaluate(
-    (completed, windowMs) =>
-      new Promise<string[]>((resolve) => {
-        const covered = new Set<string>();
-        const overlaps = (a: DOMRect, b: DOMRect) =>
-          a.left < b.right &&
-          b.left < a.right &&
-          a.top < b.bottom &&
-          b.top < a.bottom;
-        const shownToasts = () =>
-          [...document.querySelectorAll<HTMLElement>(".sv-save-data_root")]
-            .filter((toast) => {
-              const style = getComputedStyle(toast);
-              const box = toast.getBoundingClientRect();
-              return (
-                style.display !== "none" &&
-                style.visibility !== "hidden" &&
-                style.clipPath === "none" &&
-                Number(style.opacity) > 0 &&
-                box.width > 1 &&
-                box.height > 1
-              );
-            })
-            .map((toast) => toast.getBoundingClientRect());
-        const onTopAtCentre = (line: Element, box: DOMRect) => {
-          const hit = document.elementFromPoint(
-            box.left + box.width / 2,
-            box.top + box.height / 2,
-          );
-          return hit !== null && (hit === line || line.contains(hit));
-        };
-        const lines = () => {
-          const blocks = [
-            ...completed.querySelectorAll<HTMLElement>(":scope > *"),
-          ];
-          return blocks.length > 0 ? blocks : [completed];
-        };
-        const end = performance.now() + windowMs;
-        const sample = () => {
-          const toasts = shownToasts();
-          for (const line of lines()) {
-            const box = line.getBoundingClientRect();
-            if (
-              toasts.some((toast) => overlaps(toast, box)) ||
-              !onTopAtCentre(line, box)
-            ) {
-              covered.add((line.textContent ?? "").trim());
-            }
+async function armCoverWatch(survey: SurveySurface): Promise<void> {
+  await survey.locator("body").evaluate((_body, windowMs) => {
+    const watch: CoverWatch = { covered: [], done: false };
+    (window as unknown as { coverWatch: CoverWatch }).coverWatch = watch;
+    const covered = new Set<string>();
+    const overlaps = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right &&
+      b.left < a.right &&
+      a.top < b.bottom &&
+      b.top < a.bottom;
+    const isShown = (toast: HTMLElement) => {
+      const style = getComputedStyle(toast);
+      const box = toast.getBoundingClientRect();
+      return (
+        style.display !== "none" &&
+        style.visibility !== "hidden" &&
+        style.clipPath === "none" &&
+        Number(style.opacity) > 0 &&
+        box.width > 1 &&
+        box.height > 1
+      );
+    };
+    const onTopAtCentre = (line: Element, box: DOMRect) => {
+      const hit = document.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+      return hit !== null && (hit === line || line.contains(hit));
+    };
+    const linesOf = (completed: HTMLElement) => {
+      const blocks = [...completed.querySelectorAll<HTMLElement>(":scope > *")];
+      return blocks.length > 0 ? blocks : [completed];
+    };
+    const giveUpAt = performance.now() + 30_000;
+    let endAt: number | undefined;
+    const sample = () => {
+      const now = performance.now();
+      const successToasts = [
+        ...document.querySelectorAll<HTMLElement>(
+          ".sv-save-data_root.sv-save-data_success",
+        ),
+      ];
+      const completed =
+        document.querySelector<HTMLElement>(".sd-completedpage");
+      if (successToasts.length > 0 && completed) {
+        endAt ??= now + windowMs;
+        const shown = successToasts
+          .filter((toast) => isShown(toast))
+          .map((toast) => toast.getBoundingClientRect());
+        for (const line of linesOf(completed)) {
+          const box = line.getBoundingClientRect();
+          if (
+            shown.some((toast) => overlaps(toast, box)) ||
+            !onTopAtCentre(line, box)
+          ) {
+            covered.add((line.textContent ?? "").trim());
           }
-          if (performance.now() < end) {
-            requestAnimationFrame(sample);
-          } else {
-            resolve([...covered]);
-          }
-        };
-        sample();
-      }),
-    TOAST_WINDOW_MS,
-  );
+        }
+      }
+      if ((endAt !== undefined && now >= endAt) || now >= giveUpAt) {
+        watch.covered =
+          endAt === undefined ? ["no success toast"] : [...covered];
+        watch.done = true;
+      } else {
+        requestAnimationFrame(sample);
+      }
+    };
+    requestAnimationFrame(sample);
+  }, TOAST_WINDOW_MS);
 }
+
+/** Waits for the watch `armCoverWatch` started to finish and returns the lines it saw covered. */
+async function coveredLines(survey: SurveySurface): Promise<string[]> {
+  await expect
+    .poll(
+      () =>
+        survey
+          .locator("body")
+          .evaluate(
+            () =>
+              (window as unknown as { coverWatch: CoverWatch }).coverWatch.done,
+          ),
+      { timeout: 35_000 },
+    )
+    .toBe(true);
+  return survey
+    .locator("body")
+    .evaluate(
+      () =>
+        (window as unknown as { coverWatch: CoverWatch }).coverWatch.covered,
+    );
+}
+
+type CoverWatch = { covered: string[]; done: boolean };
