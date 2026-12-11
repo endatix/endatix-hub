@@ -55,14 +55,12 @@ async function requestToken(action: string): Promise<string> {
 
   return new Promise((resolve, reject) => {
     window.grecaptcha.ready(() => {
-      // `ready` calls back outside this executor, so a throw from `execute` would escape it.
-      try {
-        window.grecaptcha
-          .execute(recaptchaConfig.SITE_KEY, { action })
-          .then(resolve, reject);
-      } catch (error) {
-        reject(error);
-      }
+      // `ready` calls back outside this executor; run `execute` in a chain so its throw rejects.
+      Promise.resolve()
+        .then(() =>
+          window.grecaptcha.execute(recaptchaConfig.SITE_KEY, { action }),
+        )
+        .then(resolve, reject);
     });
   });
 }
