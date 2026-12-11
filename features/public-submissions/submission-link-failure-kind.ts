@@ -13,10 +13,10 @@ export type SubmissionLinkErrorKind =
   | "formUnavailable";
 
 /**
- * Maps a failed access-token submission load onto a page. A tampered or truncated
- * token lands on the same page as an expired one, never on "not found": that page
- * suggests the submission was deleted, and a distinct answer tells a guesser which
- * check failed.
+ * Classifies a failed access-token call: a `/view` or `/edit` page load, or an edit-link
+ * save. A tampered or truncated token counts as expired, never as "not found": that
+ * answer suggests the submission was deleted, and a distinct answer tells a guesser
+ * which check failed.
  */
 export function getSubmissionLinkFailureKind(failure: {
   message: string;

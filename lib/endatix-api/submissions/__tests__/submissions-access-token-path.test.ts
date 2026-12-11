@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { EndatixApi } from "../../endatix-api";
-import { ApiResult } from "../../shared/api-result";
+import { ApiResult, isValidationError } from "../../shared/api-result";
 import { Submissions } from "../submissions";
 
 const FORM_ID = "1525035735390879744";
@@ -45,6 +45,28 @@ describe("Submissions.public access-token paths", () => {
       expect(get.mock.calls[0][0]).toBe(`${BASE}/${encoded}`);
       expect(patch.mock.calls[0][0]).toBe(`${BASE}/${encoded}`);
       expect(encoded).not.toMatch(/[/?#]/);
+    },
+  );
+
+  it.each([".", ".."])(
+    "refuses the dot segment %s before any request",
+    async (token) => {
+      // Arrange
+      const { get, patch, submissions } = submissionsWith();
+
+      // Act
+      const read = await submissions.public.getByAccessToken(FORM_ID, token);
+      const update = await submissions.public.updateByAccessToken(
+        FORM_ID,
+        token,
+        {},
+      );
+
+      // Assert
+      expect(isValidationError(read)).toBe(true);
+      expect(isValidationError(update)).toBe(true);
+      expect(get).not.toHaveBeenCalled();
+      expect(patch).not.toHaveBeenCalled();
     },
   );
 });

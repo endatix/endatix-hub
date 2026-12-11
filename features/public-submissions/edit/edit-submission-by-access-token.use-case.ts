@@ -1,10 +1,10 @@
 import { TelemetryLogger } from "@/features/telemetry";
-import { SubmissionData } from "@/features/submissions/types";
 import { EndatixApi, ERROR_CODE, type Submission } from "@/lib/endatix-api";
 import { Result, toResult } from "@/lib/result";
 import { getSubmissionLinkFailureKind } from "@/features/public-submissions/submission-link-failure-kind";
 
-export type EditSubmissionChanges = SubmissionData;
+/** All an edit link may change: the answers. */
+export type EditSubmissionChanges = { jsonData: string };
 export type EditedSubmission = { submissionId: string };
 
 export const EDIT_LINK_EXPIRED_MESSAGE =
@@ -22,7 +22,8 @@ const toEditedSubmission = {
 
 /**
  * Saves changes through an edit link. A failure's message is the respondent-facing copy:
- * a refused token asks for a new link, anything else may be retried.
+ * a refused token asks for a new link; every other failure gets the generic save-failed
+ * message, including a forbidden or locked submission.
  */
 export const editSubmissionByAccessTokenUseCase = async (
   formId: string,

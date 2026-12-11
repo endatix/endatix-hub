@@ -80,6 +80,8 @@ test.describe("Edit link", () => {
     test.info().annotations.push({ type: "formId", description: formId });
     const consoleLines: string[] = [];
     page.on("console", (line) => consoleLines.push(line.text()));
+    const pageErrors: string[] = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.goto(`/edit/${formId}?token=${token}`);
 
     const nickname = page.getByRole("textbox", { name: "Nickname" });
@@ -99,5 +101,6 @@ test.describe("Edit link", () => {
     );
     expect(JSON.parse(stored.jsonData)).toEqual({ nickname: "after" });
     expect(consoleLines.filter((line) => line.includes(token))).toEqual([]);
+    expect(pageErrors).toEqual([]);
   });
 });
