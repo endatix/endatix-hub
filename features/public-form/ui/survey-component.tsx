@@ -12,11 +12,9 @@ import { DEFAULT_FILL_BACKGROUND_COLOR } from "@/features/embed-form/height-mode
 import { getEmbedMessagingContext } from "@/features/embed-form/ui/embed-messaging-context";
 import type { EmbedFormInfo } from "@/features/embed-form/types";
 import type { SubmissionOperation } from "@/features/public-form/application/submit-form-operation";
-import { submitPublicForm } from "@/features/public-form/application/submit-public-form";
-import { getReCaptchaToken } from "@/features/recaptcha/infrastructure/recaptcha-client";
 import { recaptchaConfig } from "@/features/recaptcha/recaptcha-config";
 import { SubmissionData } from "@/features/submissions/types";
-import { ApiResult, Submission } from "@/lib/endatix-api";
+import { ApiResult, Submission, type ApiError } from "@/lib/endatix-api";
 import { useRichText } from "@/lib/survey-features/rich-text";
 import {
   createScreenOutDecision,
@@ -54,6 +52,13 @@ import { initializeRespondentLanguage } from "../application/use-language-select
 import styles from "./survey-component.module.css";
 import { useSurveyModel } from "./use-survey-model.hook";
 import { useSurveyTheme } from "./use-survey-theme.hook";
+import { completePageTitle, respondentString } from "./respondent-strings";
+import { useCompletePageCopy } from "./use-complete-page-copy";
+import {
+  saveCompletion,
+  SUBMIT_FAILURE_MESSAGE,
+  toFormErrorMessage,
+} from "./save-completion";
 
 /** Draws the test corner beside the survey; the completed and closed pages pass no model. */
 export type RenderTestCorner = (model: SurveyModel | null) => ReactNode;
@@ -113,13 +118,13 @@ export default function SurveyComponent({
   });
   const { enqueueSubmission, clearQueue, waitForInFlightPartial } =
     useSubmissionQueue(formId, runtimeToken);
-  const [isSubmitting, startSubmitting] = useTransition();
+  const [, startSubmitting] = useTransition();
   const { theme: appliedTheme } = useSurveyTheme(theme, surveyModel);
   useRichText(surveyModel, { renderImage: useRespondentImagePass() });
   useLoopAwareSummaryTable(surveyModel);
   const { trackException } = useTrackEvent();
   const submissionUpdateGuard = useRef<boolean>(false);
-  const originalCompletedHtmlRef = useRef<string | null>(null);
+  const completePageCopy = useCompletePageCopy();
   const shellRef = useRef<HTMLDivElement>(null);
   const decideScreenOutRef = useRef(createScreenOutDecision());
 
@@ -255,7 +260,9 @@ export default function SurveyComponent({
 
   const submitForm = useCallback(
     (sender: SurveyModel, event: CompleteEvent) => {
-      if (isSubmitting || submissionUpdateGuard.current) {
+      // The ref, not the transition's isSubmitting: a Try again right after a failure runs
+      // before React commits isSubmitting=false, and must not be dropped.
+      if (submissionUpdateGuard.current) {
         return;
       }
 
@@ -263,7 +270,12 @@ export default function SurveyComponent({
       submissionUpdateGuard.current = true;
 
       clearQueue();
+      // The complete page shows while the save runs; until the API saves, it must not say thank you.
       sender.showCompletePage = true;
+      completePageCopy.showInterim(
+        sender,
+        completePageTitle(sender, "savingData"),
+      );
       event.showSaveInProgress("Saving your answers...");
       const outcome: SaveOutcome = decideScreenOutRef.current(sender, event)
         ? SCREEN_OUT_OUTCOME
@@ -274,70 +286,61 @@ export default function SurveyComponent({
         surveyLocales.length > 1,
       );
 
+      const failSubmission = (error: ApiError["error"]) => {
+        submissionUpdateGuard.current = false;
+
+        // Keep showCompletePage true — SurveyJS renders showSaveError on the
+        // complete page. Hiding it leaves a blank screen (surveyjs#4865).
+        // Swap thank-you copy for a failure title; detail stays in the red banner.
+        completePageCopy.showInterim(
+          sender,
+          completePageTitle(sender, "savingDataError"),
+        );
+        event.showSaveError(error.message ?? SUBMIT_FAILURE_MESSAGE);
+        trackException("Form submission failed", {
+          form_id: formId,
+          error_message: error.message,
+          error_details: error.details?.details ?? null,
+        });
+        sendEmbedMessage("form-error", toFormErrorMessage(error));
+      };
+
       startSubmitting(async () => {
-        if (recaptchaConfig.isReCaptchaEnabled() && requiresReCaptcha) {
-          const reCaptchaToken = await getReCaptchaToken(
-            recaptchaConfig.ACTIONS.SUBMIT_FORM,
-          );
-          submissionData.reCaptchaToken = reCaptchaToken;
-        }
-
-        await waitForInFlightPartial();
-
-        const result = await submitPublicForm(
+        const result = await saveCompletion({
           formId,
           submissionData,
           runtimeToken,
-        );
-        if (ApiResult.isSuccess(result)) {
-          if (originalCompletedHtmlRef.current !== null) {
-            sender.completedHtml = originalCompletedHtmlRef.current;
-            originalCompletedHtmlRef.current = null;
-          }
-          updateState({ submissionId: result.data.submissionId });
-          onSubmitSuccess?.(result.data);
-          event.showSaveSuccess("The results were saved successfully!");
-          sendEmbedMessage("form-complete", {
-            submissionId: result.data.submissionId,
-            success: true,
-            isComplete: result.data.isComplete,
-            status: result.data.status,
-            completedAt: result.data.completedAt,
-          });
-        } else {
-          submissionUpdateGuard.current = false;
-
-          // Keep showCompletePage true — SurveyJS renders showSaveError on the
-          // complete page. Hiding it leaves a blank screen (surveyjs#4865).
-          // Swap thank-you copy for a failure title; detail stays in the red banner.
-          if (originalCompletedHtmlRef.current === null) {
-            originalCompletedHtmlRef.current = sender.completedHtml ?? "";
-          }
-          sender.completedHtml = SUBMIT_FAILURE_COMPLETED_HTML;
-          event.showSaveError(
-            result.error.message ??
-              "Failed to submit form. Please try again and contact us if the problem persists.",
-          );
-          trackException("Form submission failed", {
-            form_id: formId,
-            error_message: result.error.message,
-          });
-          sendEmbedMessage("form-error", {
-            success: false,
-            error: {
-              type: result.error.type,
-              code: result.error.errorCode,
-              message: result.error.message,
-            },
-          });
+          needsReCaptcha:
+            recaptchaConfig.isReCaptchaEnabled() && Boolean(requiresReCaptcha),
+          securityCheckMessage: respondentString(
+            sender,
+            "hubSecurityCheckFailed",
+          ),
+          waitForInFlightPartial,
+        });
+        if (!ApiResult.isSuccess(result)) {
+          failSubmission(result.error);
+          return;
         }
+
+        completePageCopy.restore(sender);
+        updateState({ submissionId: result.data.submissionId });
+        onSubmitSuccess?.(result.data);
+        event.showSaveSuccess("The results were saved successfully!");
+        sendEmbedMessage("form-complete", {
+          submissionId: result.data.submissionId,
+          success: true,
+          isComplete: result.data.isComplete,
+          status: result.data.status,
+          completedAt: result.data.completedAt,
+        });
       });
     },
     [
       formId,
-      isSubmitting,
       updateState,
       clearQueue,
+      completePageCopy,
       waitForInFlightPartial,
       startSubmitting,
       trackException,
@@ -447,4 +450,3 @@ function buildSubmissionData(
   return submissionData;
 }
 
-const SUBMIT_FAILURE_COMPLETED_HTML = "<h3>Failed to submit your form</h3>";

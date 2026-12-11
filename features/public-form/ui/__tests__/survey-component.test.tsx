@@ -2,10 +2,17 @@ import React from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SurveyComponent from "../survey-component";
-import { SurveyModel, CompleteEvent } from "survey-core";
+import { CompleteEvent, HtmlConditionItem, SurveyModel } from "survey-core";
+import "survey-core/i18n/german";
 import { ApiResult } from "@/lib/endatix-api";
 import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
 import { DEFAULT_FILL_BACKGROUND_COLOR } from "@/features/embed-form/height-mode";
+import { getReCaptchaToken } from "@/features/recaptcha/infrastructure/recaptcha-client";
+import { recaptchaConfig } from "@/features/recaptcha/recaptcha-config";
+
+const FAILURE_TITLE =
+  "<h3>An error occurred and we could not save the results.</h3>";
+const PENDING_TITLE = "<h3>The results are being saved on the server...</h3>";
 
 function cssColor(value: string): string {
   const probe = document.createElement("div");
@@ -88,7 +95,8 @@ vi.mock("@/features/analytics/posthog/client", () => ({
 
 vi.mock("@/features/asset-storage/client", () => ({
   RichTextImageDisplay: ({ children }: React.PropsWithChildren) => children,
-  useRespondentImagePass: () => undefined, useStorageWithSurvey: mockUseStorageWithSurvey,
+  useRespondentImagePass: () => undefined,
+  useStorageWithSurvey: mockUseStorageWithSurvey,
 }));
 
 vi.mock("../use-survey-theme.hook", () => ({
@@ -164,44 +172,35 @@ vi.mock("survey-react-ui", () => ({
   ),
 }));
 
-vi.mock("@/lib/endatix-api", () => ({
-  ApiResult: {
-    isSuccess: (result: unknown) => {
-      return (
-        result !== null &&
-        typeof result === "object" &&
-        "success" in result &&
-        (result as { success: boolean }).success === true
-      );
-    },
-    isError: (result: unknown) => {
-      return (
-        result !== null &&
-        typeof result === "object" &&
-        "success" in result &&
-        (result as { success: boolean }).success === false
-      );
-    },
-    success: (data: unknown) => ({ success: true, data }),
-    networkError: (message?: string) => ({
+vi.mock("@/lib/endatix-api", () => {
+  const hasSuccess = (result: unknown, success: boolean) =>
+    result !== null &&
+    typeof result === "object" &&
+    "success" in result &&
+    (result as { success: boolean }).success === success;
+  const failure =
+    (type: string, errorCode: string, fallback: string) =>
+    (message?: string, details?: unknown) => ({
       success: false,
-      error: {
-        type: "NetworkError",
-        message: message || "Network error",
-        errorCode: "NETWORK_ERROR",
-      },
-    }),
-    validationError: (message?: string) => ({
-      success: false,
-      error: {
-        type: "ValidationError",
-        message: message || "Validation error",
-        errorCode: "VALIDATION_ERROR",
-      },
-    }),
-  },
-  Submission: {},
-}));
+      error: { type, message: message || fallback, errorCode, details },
+    });
+
+  return {
+    ApiResult: {
+      isSuccess: (result: unknown) => hasSuccess(result, true),
+      isError: (result: unknown) => hasSuccess(result, false),
+      success: (data: unknown) => ({ success: true, data }),
+      unknownError: failure("UnknownError", "unknown_error", "Unknown error"),
+      networkError: failure("NetworkError", "NETWORK_ERROR", "Network error"),
+      validationError: failure(
+        "ValidationError",
+        "VALIDATION_ERROR",
+        "Validation error",
+      ),
+    },
+    Submission: {},
+  };
+});
 
 const defaultProps = {
   definition: JSON.stringify({
@@ -429,9 +428,7 @@ describe("SurveyComponent - submissionUpdateGuard Behavior", () => {
       "Network error",
     );
     expect(realSurveyModel.showCompletePage).toBe(true);
-    expect(realSurveyModel.completedHtml).toBe(
-      "<h3>Failed to submit your form</h3>",
-    );
+    expect(realSurveyModel.completedHtml).toBe(FAILURE_TITLE);
 
     // Act: firing a partial update
     await act(async () => {
@@ -459,9 +456,7 @@ describe("SurveyComponent - submissionUpdateGuard Behavior", () => {
     await act(async () => {
       fireCompleteEvent();
     });
-    expect(realSurveyModel.completedHtml).toBe(
-      "<h3>Failed to submit your form</h3>",
-    );
+    expect(realSurveyModel.completedHtml).toBe(FAILURE_TITLE);
 
     await act(async () => {
       fireCompleteEvent();
@@ -894,5 +889,207 @@ describe("SurveyComponent - Embed Fill Mode", () => {
     // Assert: the only observed body background write is the new real
     // color — never reset to the pre-fill-mode value in between.
     expect(bodyBackgroundHistory).toEqual([cssColor("rgb(2, 2, 2)")]);
+  });
+});
+
+describe("SurveyComponent - reCAPTCHA on submit", () => {
+  const thankYouHtml = "<h3>Thank you for completing the survey</h3>";
+  let realSurveyModel: SurveyModel;
+
+  beforeEach(() => {
+    realSurveyModel = new SurveyModel(defaultProps.definition);
+    realSurveyModel.data = { question1: "test" };
+    realSurveyModel.completedHtml = thankYouHtml;
+    vi.mocked(recaptchaConfig.isReCaptchaEnabled).mockReturnValue(true);
+    vi.mocked(getReCaptchaToken).mockResolvedValue("fresh-token");
+    mockWaitForInFlightPartial.mockResolvedValue(undefined);
+    mockSubmitPublicForm.mockResolvedValue({
+      success: true,
+      data: { submissionId: "sub-456" },
+    });
+    mockUseSurveyModel.mockImplementation(() => ({
+      surveyModel: realSurveyModel,
+      isLoading: false,
+      error: null,
+    }));
+  });
+
+  const complete = async () => {
+    const event = {
+      showSaveInProgress: vi.fn(),
+      showSaveSuccess: vi.fn(),
+      showSaveError: vi.fn(),
+    };
+    await act(async () => {
+      realSurveyModel.onComplete.fire(
+        realSurveyModel,
+        event as unknown as CompleteEvent,
+      );
+    });
+    return event;
+  };
+
+  const expectFailureState = (event: Awaited<ReturnType<typeof complete>>) => {
+    expect(realSurveyModel.completedHtml).toBe(FAILURE_TITLE);
+    expect(event.showSaveError).toHaveBeenCalledWith(expect.any(String));
+    expect(event.showSaveError.mock.calls[0][0]).not.toBe("");
+    expect(event.showSaveSuccess).not.toHaveBeenCalled();
+    expect(mockSendEmbedMessage).toHaveBeenCalledWith(
+      "form-error",
+      expect.objectContaining({ success: false }),
+    );
+    expect(mockSendEmbedMessage).not.toHaveBeenCalledWith(
+      "form-complete",
+      expect.anything(),
+    );
+  };
+
+  it("sends the token with the completion", async () => {
+    renderSurveyComponent({ requiresReCaptcha: true });
+
+    await complete();
+
+    expect(getReCaptchaToken).toHaveBeenCalledWith("submit_form");
+    expect(mockSubmitPublicForm).toHaveBeenCalledWith(
+      defaultProps.formId,
+      expect.objectContaining({ reCaptchaToken: "fresh-token" }),
+      undefined,
+    );
+  });
+
+  it("shows the save failure when the token request rejects, and saves nothing", async () => {
+    vi.mocked(getReCaptchaToken).mockRejectedValue(
+      new Error("Invalid site key or not loaded in api.js"),
+    );
+    renderSurveyComponent({ requiresReCaptcha: true });
+
+    const event = await complete();
+
+    expectFailureState(event);
+    expect(event.showSaveError).toHaveBeenCalledWith(
+      "We couldn't run the security check. Disable content blockers and try again.",
+    );
+    expect(mockSubmitPublicForm).not.toHaveBeenCalled();
+  });
+
+  it("shows the save failure when the submit itself throws", async () => {
+    mockSubmitPublicForm.mockRejectedValue(new Error("boom"));
+    renderSurveyComponent({ requiresReCaptcha: true });
+
+    const event = await complete();
+
+    expectFailureState(event);
+  });
+
+  it("shows the API's reCAPTCHA refusal as the save failure", async () => {
+    mockSubmitPublicForm.mockResolvedValue({
+      success: false,
+      error: {
+        type: "ValidationError",
+        message: "reCAPTCHA verification failed",
+        errorCode: "recaptcha_verification_failed",
+      },
+    });
+    renderSurveyComponent({ requiresReCaptcha: true });
+
+    const event = await complete();
+
+    expectFailureState(event);
+    expect(event.showSaveError).toHaveBeenCalledWith(
+      "reCAPTCHA verification failed",
+    );
+    expect(mockSendEmbedMessage).toHaveBeenCalledWith("form-error", {
+      success: false,
+      error: {
+        type: "ValidationError",
+        code: "recaptcha_verification_failed",
+        message: "reCAPTCHA verification failed",
+      },
+    });
+  });
+
+  it("keeps the answers and, on retry, fetches a new token and saves", async () => {
+    vi.mocked(getReCaptchaToken)
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce("second-token");
+    renderSurveyComponent({ requiresReCaptcha: true });
+
+    const failed = await complete();
+    expectFailureState(failed);
+    expect(realSurveyModel.data).toEqual({ question1: "test" });
+
+    const retried = await complete();
+
+    expect(getReCaptchaToken).toHaveBeenCalledTimes(2);
+    expect(mockSubmitPublicForm).toHaveBeenCalledTimes(1);
+    expect(mockSubmitPublicForm).toHaveBeenCalledWith(
+      defaultProps.formId,
+      expect.objectContaining({
+        reCaptchaToken: "second-token",
+        jsonData: expect.stringContaining('"question1": "test"'),
+      }),
+      undefined,
+    );
+    expect(retried.showSaveSuccess).toHaveBeenCalled();
+    expect(realSurveyModel.completedHtml).toBe(thankYouHtml);
+  });
+
+  it("does not say thank you while the token is still pending", async () => {
+    vi.mocked(getReCaptchaToken).mockReturnValue(new Promise(() => {}));
+    renderSurveyComponent({ requiresReCaptcha: true });
+
+    const event = await complete();
+
+    expect(realSurveyModel.completedHtml).toBe(PENDING_TITLE);
+    expect(event.showSaveInProgress).toHaveBeenCalled();
+  });
+
+  it("keeps conditional thank-you copy off the page until the save succeeds", async () => {
+    realSurveyModel.completedHtmlOnCondition = [
+      new HtmlConditionItem("true", "<h3>Conditional thanks</h3>"),
+    ];
+    vi.mocked(getReCaptchaToken)
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce("second-token");
+    renderSurveyComponent({ requiresReCaptcha: true });
+
+    await complete();
+    expect(realSurveyModel.renderedCompletedHtml).toBe(FAILURE_TITLE);
+
+    await complete();
+    expect(realSurveyModel.renderedCompletedHtml).toBe(
+      "<h3>Conditional thanks</h3>",
+    );
+  });
+
+  it("keeps every locale's thank-you copy off the page until the save succeeds", async () => {
+    realSurveyModel.locCompletedHtml.setJson({
+      default: "<h3>Thanks</h3>",
+      de: "<h3>Danke</h3>",
+    });
+    vi.mocked(getReCaptchaToken)
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce("second-token");
+    renderSurveyComponent({ requiresReCaptcha: true });
+
+    await complete();
+    realSurveyModel.locale = "de";
+    expect(realSurveyModel.renderedCompletedHtml).toBe(
+      "<h3>Es ist ein Fehler aufgetreten. Die Ergebnisse konnten nicht gespeichert werden.</h3>",
+    );
+
+    await complete();
+    expect(realSurveyModel.renderedCompletedHtml).toBe("<h3>Danke</h3>");
+    realSurveyModel.locale = "";
+    expect(realSurveyModel.renderedCompletedHtml).toBe("<h3>Thanks</h3>");
+  });
+
+  it("asks for no token when the form does not require reCAPTCHA", async () => {
+    renderSurveyComponent({ requiresReCaptcha: false });
+
+    await complete();
+
+    expect(getReCaptchaToken).not.toHaveBeenCalled();
+    expect(mockSubmitPublicForm).toHaveBeenCalledTimes(1);
   });
 });
