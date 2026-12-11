@@ -229,6 +229,7 @@ describe("proxy", () => {
       ["/branding", true],
       ["/brands/settings", true],
       ["/forms", true],
+      ["/api/health", false],
     ])("matches %s: %s", async (pathname, matched) => {
       // Arrange
       const { config } = await import("@/proxy");
