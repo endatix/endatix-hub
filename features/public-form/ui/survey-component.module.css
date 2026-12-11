@@ -40,6 +40,18 @@
   align-items: center;
   justify-content: center;
   text-align: center;
+  /* SurveyJS adds a 40px gap on top of the heading and paragraph margins of a custom completedHtml. */
+  gap: 0;
+}
+
+/* The thank-you page already says the answers were saved. SurveyJS pins its save toast to the
+   bottom of the viewport, and in a content-sized embed that is on top of the thank-you text.
+   Errors keep their toast. */
+.layoutFullHeight:has(:global(.sd-completedpage))
+  :global(.sv-save-data_root:not(.sv-save-data_error)),
+.embedShell:has(:global(.sd-completedpage))
+  :global(.sv-save-data_root:not(.sv-save-data_error)) {
+  display: none;
 }
 
 /* Standalone: vh is the window. Embed: viewport units are the iframe height we report. */
