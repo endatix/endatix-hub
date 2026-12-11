@@ -85,13 +85,14 @@ for (const [size, viewport] of Object.entries(VIEWPORTS)) {
             if (kind === "iframe") {
               await expect(embedFrame(page, formId)).toBeInViewport();
             }
-            // The success toast comes once the submit returns; it stays in the DOM when hidden.
-            await survey
-              .locator(".sv-save-data_root.sv-save-data_success")
-              .waitFor({ state: "attached" });
-            expect(await coveredWhileToastIsUp(thankYouPage(survey))).toEqual(
-              [],
+            // The success toast comes once the submit returns. It stays a live region, hidden from sight only.
+            const savedToast = survey.locator(
+              ".sv-save-data_root.sv-save-data_success",
             );
+            await savedToast.waitFor({ state: "attached" });
+            await expect(savedToast).toHaveAttribute("role", "alert");
+            await expect(savedToast).toHaveText(/\S/);
+            expect(await coveredLines(thankYouPage(survey))).toEqual([]);
           });
         });
       }
@@ -151,10 +152,11 @@ function embedFrame(page: Page, formId: string): Locator {
 }
 
 /**
- * Watches the thank-you page for the success toast's lifetime and returns each text line a shown
- * toast overlapped. `toBeInViewport` cannot see this: it checks the viewport, not what is on top.
+ * Watches the thank-you page for the success toast's lifetime and returns each text line that a
+ * shown toast overlapped or that is not the topmost element at its centre. `toBeInViewport`
+ * cannot see this: it checks the viewport, not what is on top.
  */
-async function coveredWhileToastIsUp(thankYou: Locator): Promise<string[]> {
+async function coveredLines(thankYou: Locator): Promise<string[]> {
   return thankYou.evaluate(
     (completed, windowMs) =>
       new Promise<string[]>((resolve) => {
@@ -168,13 +170,24 @@ async function coveredWhileToastIsUp(thankYou: Locator): Promise<string[]> {
           [...document.querySelectorAll<HTMLElement>(".sv-save-data_root")]
             .filter((toast) => {
               const style = getComputedStyle(toast);
+              const box = toast.getBoundingClientRect();
               return (
                 style.display !== "none" &&
                 style.visibility !== "hidden" &&
-                Number(style.opacity) > 0
+                style.clipPath === "none" &&
+                Number(style.opacity) > 0 &&
+                box.width > 1 &&
+                box.height > 1
               );
             })
             .map((toast) => toast.getBoundingClientRect());
+        const onTopAtCentre = (line: Element, box: DOMRect) => {
+          const hit = document.elementFromPoint(
+            box.left + box.width / 2,
+            box.top + box.height / 2,
+          );
+          return hit !== null && (hit === line || line.contains(hit));
+        };
         const lines = () => {
           const blocks = [
             ...completed.querySelectorAll<HTMLElement>(":scope > *"),
@@ -186,7 +199,10 @@ async function coveredWhileToastIsUp(thankYou: Locator): Promise<string[]> {
           const toasts = shownToasts();
           for (const line of lines()) {
             const box = line.getBoundingClientRect();
-            if (toasts.some((toast) => overlaps(toast, box))) {
+            if (
+              toasts.some((toast) => overlaps(toast, box)) ||
+              !onTopAtCentre(line, box)
+            ) {
               covered.add((line.textContent ?? "").trim());
             }
           }
