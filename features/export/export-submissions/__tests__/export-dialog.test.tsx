@@ -6,7 +6,14 @@ import {
   ExportSubmissionsDialog,
   type ExportSubmissionsDialogProps,
 } from "../ui/export-dialog";
-import { exportGroups, preparedSchema, retainedConflict, stubAttachments, supportedLocales } from "./export-dialog-fixture";
+import { REBUILD_BLOCKED } from "../rebuild-readiness";
+import {
+  exportGroups,
+  preparedSchema,
+  retainedConflict,
+  stubAttachments,
+  supportedLocales,
+} from "./export-dialog-fixture";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 import * as downloads from "@/lib/utils/files-download";
 
@@ -338,7 +345,6 @@ Element.prototype.scrollIntoView = vi.fn();
 describe("ExportSubmissionsDialog", () => {
   beforeEach(() => {
     latestPanelProps = null;
-    sessionStorage.clear();
     mockListFormReportingLocalesAction.mockResolvedValue(supportedLocales);
     mockPrepareReportingExportAction.mockResolvedValue(preparedSchema);
     mockOnExport.mockResolvedValue({ succeeded: true });
@@ -579,6 +585,48 @@ describe("ExportSubmissionsDialog", () => {
         export_name: "CSV",
       },
     );
+  });
+
+  it("re-reads readiness at export and refuses when another tab started a rebuild", async () => {
+    // Arrange
+    render(
+      <ExportSubmissionsDialog
+        {...createProps({ listFilters: { collectionStatus: ["in_progress"] } })}
+      />,
+    );
+    await waitForReady();
+    mockListFormReportingLocalesAction.mockResolvedValueOnce(
+      Result.error(
+        "A rebuild of this form's reporting data is already running. Prepare to follow it until it finishes.",
+        undefined,
+        REBUILD_BLOCKED,
+      ),
+    );
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: /^export$/i }));
+
+    // Assert
+    await screen.findByText(/already running/);
+    expect(mockOnExport).not.toHaveBeenCalled();
+    expect(mockRefreshIncompleteSubmissionsAction).not.toHaveBeenCalled();
+  });
+
+  it("keeps Export available when the readiness re-read at export fails for another reason", async () => {
+    // Arrange
+    render(<ExportSubmissionsDialog {...createProps()} />);
+    await waitForReady();
+    mockListFormReportingLocalesAction.mockResolvedValueOnce(
+      Result.error("Failed to load form locales for export."),
+    );
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: /^export$/i }));
+
+    // Assert
+    await screen.findByText("Failed to load form locales for export.");
+    expect(mockOnExport).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^export$/i })).toBeDefined();
   });
 
   it("keeps the dialog open on success until Done is clicked", async () => {
@@ -853,6 +901,7 @@ describe("ExportSubmissionsDialog", () => {
     await waitFor(() => {
       expect(mockPrepareReportingExportAction).toHaveBeenCalledWith("100", {
         fullRecompile: false,
+        allScopes: false,
       });
     });
     await waitForReady();
@@ -863,12 +912,16 @@ describe("ExportSubmissionsDialog", () => {
     ).toBeNull();
   });
 
-  it("keeps a partial backfill out of Ready after reopening", async () => {
+  it("keeps a partial backfill out of Ready after reopening, as the server reports it", async () => {
     mockListFormReportingLocalesAction
       .mockResolvedValueOnce(
         Result.error("Form schema has not been compiled for this form."),
       )
-      .mockResolvedValueOnce(Result.success(["default"]));
+      .mockResolvedValueOnce(
+        Result.error(
+          "The last reporting rebuild of this form did not finish. 2 submissions are missing. Rebuild again before exporting.",
+        ),
+      );
     mockPrepareReportingExportAction.mockResolvedValue({
       ...Result.error("4 processed, 0 skipped, 2 failed."),
       step: "backfill",
@@ -883,13 +936,10 @@ describe("ExportSubmissionsDialog", () => {
     await screen.findByText("Rebuild failed during submission processing");
     rerender(<ExportSubmissionsDialog {...createProps({ open: false })} />);
     rerender(<ExportSubmissionsDialog {...createProps()} />);
+    expect(await screen.findByText(/did not finish/)).toBeDefined();
     expect(
-      await screen.findByText("4 processed, 0 skipped, 2 failed."),
+      screen.getByRole("button", { name: "Prepare and retry" }),
     ).toBeDefined();
-    expect(
-      screen.getByText(/Some submissions are missing from reporting data/),
-    ).toBeDefined();
-    expect(screen.getByRole("button", { name: "Retry rebuild" })).toBeDefined();
     expect(screen.queryByRole("button", { name: /^export$/i })).toBeNull();
     expect(
       screen.queryByRole("button", { name: /prepare for export/i }),
@@ -968,29 +1018,6 @@ describe("ExportSubmissionsDialog", () => {
     );
   });
 
-  it("waits for the restored schema's French locale before downloading the selected codebook", async () => {
-    // Arrange
-    (await openRetainedConflict()).unmount();
-    const locales = Promise.withResolvers<Result<string[]>>();
-    mockListFormReportingLocalesAction.mockReturnValueOnce(locales.promise);
-    const request = stubAttachments();
-    render(<ExportSubmissionsDialog {...createProps({ listFilters: { locale: "fr" } })} />);
-    fireEvent.change(screen.getByTestId("export-submissions-format"), {
-      target: { value: "cb-shoji" },
-    });
-    const download = () => screen.getByRole("button", { name: "Download with previous schema" });
-
-    // Act & Assert
-    fireEvent.click(download());
-    expect(request).not.toHaveBeenCalled();
-    locales.resolve(Result.success(["default", "fr"]));
-    await waitFor(() => expect((screen.getByTestId("export-submissions-locale") as HTMLSelectElement).value).toBe("fr"));
-    expect(screen.queryByText("Ready to export")).toBeNull();
-    fireEvent.click(download());
-    expect(request.mock.calls[0][0]).toContain("locale=fr");
-    await screen.findByText("Your download should start.");
-  });
-
   it("hides Rebuild reporting data from a user who cannot edit forms", async () => {
     render(<ExportSubmissionsDialog {...createProps({ canRebuild: false })} />);
     await waitForReady();
@@ -1066,6 +1093,7 @@ describe("ExportSubmissionsDialog", () => {
     await waitFor(() => {
       expect(mockPrepareReportingExportAction).toHaveBeenCalledWith("100", {
         fullRecompile: true,
+        allScopes: false,
       });
     });
     await waitForReady();

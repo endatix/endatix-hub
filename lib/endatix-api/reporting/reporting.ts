@@ -11,8 +11,9 @@ import { SubmissionViews } from "./submission-view";
 import type {
   BackfillSubmissionsRequest,
   BackfillSubmissionsResponse,
-  CompileFormSchemaResponse,
   FormSchemaLocalesResponse,
+  ReportingRebuildView,
+  StartRebuildRequest,
 } from "./types";
 
 export class Reporting {
@@ -55,18 +56,34 @@ export class Reporting {
     return this._submissionViews;
   }
 
-  async compileSchema(
+  async startRebuild(
     formId: string,
-    options: { replace?: boolean } = {},
-  ): Promise<ApiResult<CompileFormSchemaResponse>> {
+    request: StartRebuildRequest = {},
+  ): Promise<ApiResult<ReportingRebuildView>> {
     const validateFormIdResult = validateEndatixId(formId, "formId");
     if (Result.isError(validateFormIdResult)) {
       return ApiResult.validationError(validateFormIdResult.message);
     }
 
-    return this.endatix.post<CompileFormSchemaResponse>(
-      `/forms/${validateFormIdResult.value}/reporting/compile-schema`,
-      options.replace === true ? { replace: true } : {},
+    return this.endatix.post<ReportingRebuildView>(
+      `/forms/${validateFormIdResult.value}/reporting/rebuilds`,
+      {
+        ...(request.replace === true && { replace: true }),
+        ...(request.scopes && { scopes: request.scopes }),
+      },
+    );
+  }
+
+  async getCurrentRebuild(
+    formId: string,
+  ): Promise<ApiResult<ReportingRebuildView>> {
+    const validateFormIdResult = validateEndatixId(formId, "formId");
+    if (Result.isError(validateFormIdResult)) {
+      return ApiResult.validationError(validateFormIdResult.message);
+    }
+
+    return this.endatix.get<ReportingRebuildView>(
+      `/forms/${validateFormIdResult.value}/reporting/rebuilds/current`,
     );
   }
 

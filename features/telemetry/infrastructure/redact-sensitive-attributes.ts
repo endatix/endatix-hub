@@ -19,6 +19,7 @@ const SENSITIVE_QUERY_NAMES = [
   "id_token_hint",
   "refresh_token",
   "code",
+  "resetcode",
   "client_secret",
   "password",
   "api_key",
@@ -37,6 +38,29 @@ const SENSITIVE_QUERY_PARAM = new RegExp(
 );
 
 export const REDACTED = "[REDACTED]";
+
+const PATH_SEGMENT = String.raw`[^/?#\s"'<>\\\x60(),]+`;
+
+/**
+ * Credentials the Hub and the API carry in a URL path: the segment after
+ * `by-token` / `by-access-token`, the token of `links/{token}/redeem` and the
+ * token of a personalized link `/share/{formId}/a/{token}`. A segment that is
+ * already masked or a route template (`[token]`) starts with `[` and is kept.
+ */
+const SENSITIVE_PATH_SEGMENTS = [
+  new RegExp(
+    String.raw`(/(?:by-access-token|by-token)/)(?!\[)${PATH_SEGMENT}`,
+    "gi",
+  ),
+  new RegExp(
+    String.raw`(/links/)(?!\[)(?!preview(?:[/?#\s"'<>]|$))${PATH_SEGMENT}(?=/redeem)`,
+    "gi",
+  ),
+  new RegExp(
+    String.raw`(/share/${PATH_SEGMENT}/a/)(?!\[)${PATH_SEGMENT}`,
+    "gi",
+  ),
+];
 
 /**
  * Booleans and numbers under a credential-like key (`hasToken: true`,
@@ -60,7 +84,57 @@ export function redactSensitiveAttributes<T>(
   );
 }
 
-/** Replaces credential query-param values inside URLs, query strings and messages. */
+/** Replaces credential query-param values and credential path segments inside URLs, query strings and messages. */
 export function redactSensitiveText(value: string): string {
-  return value.replace(SENSITIVE_QUERY_PARAM, `$1${REDACTED}`);
+  return SENSITIVE_PATH_SEGMENTS.reduce(
+    (text, segment) => text.replace(segment, `$1${REDACTED}`),
+    value.replace(SENSITIVE_QUERY_PARAM, `$1${REDACTED}`),
+  );
+}
+
+function isPlainObject(value: object): boolean {
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function hasToJson(value: object): value is { toJSON: () => unknown } {
+  return (
+    !(value instanceof Date) &&
+    typeof (value as { toJSON?: unknown }).toJSON === "function"
+  );
+}
+
+/**
+ * Applies {@link redactSensitiveText} to every string inside plain objects and
+ * arrays (keys included), and the credential-key rule of
+ * {@link redactSensitiveAttributes} to every key. A value with `toJSON` (a `URL`)
+ * is masked as what it serializes to. A repeated reference gets the same copy, so
+ * cycles keep their shape. Other values are kept as they are.
+ */
+export function redactSensitiveTextDeep<T>(
+  value: T,
+  copies = new WeakMap<object, unknown>(),
+): T {
+  if (typeof value === "string") return redactSensitiveText(value) as T;
+  if (!value || typeof value !== "object") return value;
+  if (copies.has(value)) return copies.get(value) as T;
+  if (hasToJson(value)) {
+    return redactSensitiveTextDeep(value.toJSON(), copies) as T;
+  }
+  if (Array.isArray(value)) {
+    const items: unknown[] = [];
+    copies.set(value, items);
+    for (const item of value) items.push(redactSensitiveTextDeep(item, copies));
+    return items as T;
+  }
+  if (!isPlainObject(value)) return value;
+  const copy: Record<string, unknown> = {};
+  copies.set(value, copy);
+  for (const [key, item] of Object.entries(value)) {
+    copy[redactSensitiveText(key)] =
+      SENSITIVE_ATTRIBUTE_KEY.test(key) && isRedactableValue(item)
+        ? REDACTED
+        : redactSensitiveTextDeep(item, copies);
+  }
+  return copy as T;
 }

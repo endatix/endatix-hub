@@ -145,6 +145,73 @@ describe("FilteringSpanProcessor", () => {
     expect(kept.traceFlagsRef.traceFlags).toBe(TraceFlags.SAMPLED);
   });
 
+  it("masks credential path segments on outbound and incoming request spans", () => {
+    // Arrange
+    const processor = new FilteringSpanProcessor();
+    const outbound = span({
+      name: "GET",
+      kind: SpanKind.CLIENT,
+      attributes: {
+        "url.full":
+          "https://api.example.com/api/forms/f1/submissions/by-access-token/path-secret?x=1",
+        "url.path": "/api/forms/f1/submissions/by-access-token/path-secret",
+        "http.url":
+          "https://api.example.com/api/forms/f1/submissions/by-token/path-secret",
+        "url.query": "resetCode=path-secret",
+      },
+    });
+    const redeem = span({
+      name: "POST",
+      kind: SpanKind.CLIENT,
+      attributes: {
+        "url.full":
+          "https://api.example.com/api/forms/f1/audience/links/path-secret/redeem",
+      },
+    });
+    const incoming = span({
+      name: "GET /share/f1/a/path-secret",
+      kind: SpanKind.SERVER,
+      attributes: {
+        "http.target": "/share/f1/a/path-secret",
+        "url.path": "/share/f1/a/path-secret",
+      },
+    });
+
+    // Act
+    processor.onEnd(outbound);
+    processor.onEnd(redeem);
+    processor.onEnd(incoming);
+
+    // Assert
+    const serialized = JSON.stringify(
+      [outbound, redeem, incoming].map((s) => [s.name, s.attributes]),
+    );
+    expect(serialized).not.toMatch(/path-secret/);
+    expect(outbound.attributes["url.path"]).toBe(
+      "/api/forms/f1/submissions/by-access-token/[REDACTED]",
+    );
+    expect(incoming.name).toBe("GET /share/f1/a/[REDACTED]");
+  });
+
+  it("masks the span name Next.js gives a request no route matched", () => {
+    // Arrange
+    const processor = new FilteringSpanProcessor();
+    const unmatched = span({
+      name: "GET",
+      attributes: {
+        "next.span_name": "GET /share/f1/a/path-secret?token=query-secret",
+      },
+    });
+
+    // Act
+    processor.onEnd(unmatched);
+
+    // Assert
+    expect(unmatched.attributes["next.span_name"]).toBe(
+      "GET /share/f1/a/[REDACTED]?token=[REDACTED]",
+    );
+  });
+
   it("resolves flush and shutdown", async () => {
     // Arrange
     const processor = new FilteringSpanProcessor();
