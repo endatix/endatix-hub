@@ -15,7 +15,10 @@ import {
   questionInput,
   shareAccessUrl,
   surveyRoot,
+  surfaceOf,
+  type SurveySurface,
 } from "../../utils/survey-surface";
+import { openEmbedHost } from "../../utils/open-embed-host";
 
 /**
  * endatix-hub#1672: on a form that needs reCAPTCHA, nothing claims success unless the API saved the
@@ -39,8 +42,9 @@ const DEFINITION = JSON.stringify({
 });
 const STUB_TOKEN = "e2e-stub-recaptcha-token";
 const THANK_YOU = "Thank you for completing the survey";
-const FAILURE_TITLE = "Failed to submit your form";
-const GENERIC_FAILURE = /Failed to submit form\. Please try again/;
+/** SurveyJS's own `savingDataError`, which the failure title reuses. */
+const FAILURE_TITLE = "An error occurred and we could not save the results.";
+const SECURITY_CHECK_FAILURE = /couldn't run the security check/;
 const LIVE = process.env.E2E_RECAPTCHA_LIVE === "1";
 /** What the stubbed `execute` does: issue the stub token, or throw like a bad key the first time only. */
 type StubMode = "token" | "throws-once";
@@ -107,13 +111,13 @@ test.describe("Public form submit with reCAPTCHA", () => {
 
         await openAndAnswer(page, shareUrl(formId));
         await clickComplete(page);
-        await expectSaveFailure(page, GENERIC_FAILURE);
+        await expectSaveFailure(page, SECURITY_CHECK_FAILURE);
         const beforeRetry = scriptRequests;
 
         // The retry asks for the script again (a dead button would not), fails the same way, and still posts nothing.
         await page.getByRole("button", { name: "Try again" }).click();
         await expect.poll(() => scriptRequests).toBeGreaterThan(beforeRetry);
-        await expectSaveFailure(page, GENERIC_FAILURE);
+        await expectSaveFailure(page, SECURITY_CHECK_FAILURE);
 
         expect(posts).toEqual([]);
         expect(await completeSubmissions(api, formId)).toHaveLength(0);
@@ -149,7 +153,7 @@ test.describe("Public form submit with reCAPTCHA", () => {
 
         await openAndAnswer(page, shareUrl(formId));
         await clickComplete(page);
-        await expectSaveFailure(page, GENERIC_FAILURE);
+        await expectSaveFailure(page, SECURITY_CHECK_FAILURE);
         expect(posts).toEqual([]);
 
         // The second token is a stub, so the real API refuses it: the retry is proven by the new
@@ -159,6 +163,32 @@ test.describe("Public form submit with reCAPTCHA", () => {
         expect(posts).toEqual([{ token: STUB_TOKEN }]);
         expect(await executeCalls(page)).toBe(2);
         await expectSaveFailure(page);
+      });
+    });
+
+    test("embedded: a token failure posts form-error, not form-complete, and shows no thank-you", async ({
+      page,
+    }) => {
+      await withForm(api, "embed token failure", async (formId) => {
+        await stubReCaptcha(page, "throws-once");
+        await recordEmbedMessages(page);
+
+        await openEmbedHost(page, { formId, baseURL: hubBaseUrl() });
+        const survey = surfaceOf(page, "iframe", formId);
+        await surveyRoot(survey).waitFor({ timeout: 30_000 });
+        await questionInput(survey, QUESTION).fill("Ada");
+        await surveyRoot(survey)
+          .getByRole("button", { name: "Complete" })
+          .click();
+
+        await expectSaveFailure(survey, SECURITY_CHECK_FAILURE);
+        await expect
+          .poll(() => embedMessages(page))
+          .toContain("endatix:form-error");
+        expect(await embedMessages(page)).not.toContain(
+          "endatix:form-complete",
+        );
+        expect(await completeSubmissions(api, formId)).toHaveLength(0);
       });
     });
 
@@ -291,6 +321,28 @@ async function stubReCaptcha(page: Page, mode: StubMode): Promise<void> {
   );
 }
 
+/** Keeps the type of every Endatix message the embed host page receives from the iframe. */
+async function recordEmbedMessages(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    window.addEventListener("message", (event: MessageEvent) => {
+      const type = (event.data as { type?: unknown } | null)?.type;
+      if (typeof type === "string" && type.startsWith("endatix:")) {
+        seen.push(type);
+      }
+    });
+    Object.assign(window, { e2eEmbedMessages: () => seen });
+  });
+}
+
+async function embedMessages(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    (
+      window as unknown as { e2eEmbedMessages: () => string[] }
+    ).e2eEmbedMessages(),
+  );
+}
+
 async function executeCalls(page: Page): Promise<number> {
   return page.evaluate(() =>
     (
@@ -345,7 +397,10 @@ async function clickComplete(page: Page): Promise<void> {
   await surveyRoot(page).getByRole("button", { name: "Complete" }).click();
 }
 
-async function expectSaveFailure(page: Page, message?: RegExp): Promise<void> {
+async function expectSaveFailure(
+  page: SurveySurface,
+  message?: RegExp,
+): Promise<void> {
   await expect(page.getByRole("heading", { name: FAILURE_TITLE })).toBeVisible({
     timeout: 30_000,
   });

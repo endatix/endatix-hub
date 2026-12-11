@@ -3,11 +3,16 @@ import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SurveyComponent from "../survey-component";
 import { CompleteEvent, HtmlConditionItem, SurveyModel } from "survey-core";
+import "survey-core/i18n/german";
 import { ApiResult } from "@/lib/endatix-api";
 import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
 import { DEFAULT_FILL_BACKGROUND_COLOR } from "@/features/embed-form/height-mode";
 import { getReCaptchaToken } from "@/features/recaptcha/infrastructure/recaptcha-client";
 import { recaptchaConfig } from "@/features/recaptcha/recaptcha-config";
+
+const FAILURE_TITLE =
+  "<h3>An error occurred and we could not save the results.</h3>";
+const PENDING_TITLE = "<h3>The results are being saved on the server...</h3>";
 
 function cssColor(value: string): string {
   const probe = document.createElement("div");
@@ -423,9 +428,7 @@ describe("SurveyComponent - submissionUpdateGuard Behavior", () => {
       "Network error",
     );
     expect(realSurveyModel.showCompletePage).toBe(true);
-    expect(realSurveyModel.completedHtml).toBe(
-      "<h3>Failed to submit your form</h3>",
-    );
+    expect(realSurveyModel.completedHtml).toBe(FAILURE_TITLE);
 
     // Act: firing a partial update
     await act(async () => {
@@ -453,9 +456,7 @@ describe("SurveyComponent - submissionUpdateGuard Behavior", () => {
     await act(async () => {
       fireCompleteEvent();
     });
-    expect(realSurveyModel.completedHtml).toBe(
-      "<h3>Failed to submit your form</h3>",
-    );
+    expect(realSurveyModel.completedHtml).toBe(FAILURE_TITLE);
 
     await act(async () => {
       fireCompleteEvent();
@@ -929,9 +930,7 @@ describe("SurveyComponent - reCAPTCHA on submit", () => {
   };
 
   const expectFailureState = (event: Awaited<ReturnType<typeof complete>>) => {
-    expect(realSurveyModel.completedHtml).toBe(
-      "<h3>Failed to submit your form</h3>",
-    );
+    expect(realSurveyModel.completedHtml).toBe(FAILURE_TITLE);
     expect(event.showSaveError).toHaveBeenCalledWith(expect.any(String));
     expect(event.showSaveError.mock.calls[0][0]).not.toBe("");
     expect(event.showSaveSuccess).not.toHaveBeenCalled();
@@ -967,6 +966,9 @@ describe("SurveyComponent - reCAPTCHA on submit", () => {
     const event = await complete();
 
     expectFailureState(event);
+    expect(event.showSaveError).toHaveBeenCalledWith(
+      "We couldn't run the security check. Disable content blockers and try again.",
+    );
     expect(mockSubmitPublicForm).not.toHaveBeenCalled();
   });
 
@@ -1038,7 +1040,7 @@ describe("SurveyComponent - reCAPTCHA on submit", () => {
 
     const event = await complete();
 
-    expect(realSurveyModel.completedHtml).toBe("<h3>Submitting your form</h3>");
+    expect(realSurveyModel.completedHtml).toBe(PENDING_TITLE);
     expect(event.showSaveInProgress).toHaveBeenCalled();
   });
 
@@ -1052,14 +1054,34 @@ describe("SurveyComponent - reCAPTCHA on submit", () => {
     renderSurveyComponent({ requiresReCaptcha: true });
 
     await complete();
-    expect(realSurveyModel.renderedCompletedHtml).toBe(
-      "<h3>Failed to submit your form</h3>",
-    );
+    expect(realSurveyModel.renderedCompletedHtml).toBe(FAILURE_TITLE);
 
     await complete();
     expect(realSurveyModel.renderedCompletedHtml).toBe(
       "<h3>Conditional thanks</h3>",
     );
+  });
+
+  it("keeps every locale's thank-you copy off the page until the save succeeds", async () => {
+    realSurveyModel.locCompletedHtml.setJson({
+      default: "<h3>Thanks</h3>",
+      de: "<h3>Danke</h3>",
+    });
+    vi.mocked(getReCaptchaToken)
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce("second-token");
+    renderSurveyComponent({ requiresReCaptcha: true });
+
+    await complete();
+    realSurveyModel.locale = "de";
+    expect(realSurveyModel.renderedCompletedHtml).toBe(
+      "<h3>Es ist ein Fehler aufgetreten. Die Ergebnisse konnten nicht gespeichert werden.</h3>",
+    );
+
+    await complete();
+    expect(realSurveyModel.renderedCompletedHtml).toBe("<h3>Danke</h3>");
+    realSurveyModel.locale = "";
+    expect(realSurveyModel.renderedCompletedHtml).toBe("<h3>Thanks</h3>");
   });
 
   it("asks for no token when the form does not require reCAPTCHA", async () => {

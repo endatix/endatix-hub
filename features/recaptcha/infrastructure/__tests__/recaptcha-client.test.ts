@@ -82,4 +82,20 @@ describe("getReCaptchaToken", () => {
     await expect(token).rejects.toThrow(/failed to load/);
     expect(injectedScript()).toBeNull();
   });
+
+  it("adds one script tag for a retry while the first load is still pending", async () => {
+    vi.stubGlobal("grecaptcha", undefined);
+
+    const first = getReCaptchaToken("submit_form");
+    const retry = getReCaptchaToken("submit_form");
+
+    expect(
+      document.head.querySelectorAll(
+        'script[src="https://recaptcha.test/api.js"]',
+      ),
+    ).toHaveLength(1);
+    injectedScript()?.dispatchEvent(new Event("error"));
+    await expect(first).rejects.toThrow(/failed to load/);
+    await expect(retry).rejects.toThrow(/failed to load/);
+  });
 });

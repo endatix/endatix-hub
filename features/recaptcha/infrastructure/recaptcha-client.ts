@@ -16,17 +16,26 @@ declare global {
 /** How long a respondent waits for a token before the submit fails and they can retry. */
 export const RECAPTCHA_TOKEN_TIMEOUT_MS = 10_000;
 
+/** The script load in flight: a retry after a timeout waits on it instead of adding a second tag. */
+let pendingScript: Promise<void> | null = null;
+
 /**
  * Loads the reCAPTCHA script into the document head.
  * @returns A promise that resolves when the script is loaded, and rejects when it fails to load.
  */
 export const loadReCaptchaScript = (): Promise<void> => {
-  return new Promise((resolve, reject) => {
-    if (typeof window !== "undefined" && window.grecaptcha) {
-      resolve();
-      return;
-    }
+  if (typeof window !== "undefined" && window.grecaptcha) {
+    return Promise.resolve();
+  }
 
+  pendingScript ??= appendScript().finally(() => {
+    pendingScript = null;
+  });
+  return pendingScript;
+};
+
+function appendScript(): Promise<void> {
+  return new Promise((resolve, reject) => {
     const script = document.createElement("script");
     script.src = recaptchaConfig.JS_URL;
     script.async = true;
@@ -39,7 +48,7 @@ export const loadReCaptchaScript = (): Promise<void> => {
     };
     document.head.appendChild(script);
   });
-};
+}
 
 /**
  * Get the reCAPTCHA token for the given action.
