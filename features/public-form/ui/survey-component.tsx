@@ -11,12 +11,15 @@ import { useSurveyEmbedBehavior } from "@/features/embed-form";
 import { DEFAULT_FILL_BACKGROUND_COLOR } from "@/features/embed-form/height-mode";
 import { getEmbedMessagingContext } from "@/features/embed-form/ui/embed-messaging-context";
 import type { EmbedFormInfo } from "@/features/embed-form/types";
-import type { SubmissionOperation } from "@/features/public-form/application/submit-form-operation";
+import type {
+  SubmissionOperation,
+  SubmissionOperationResult,
+} from "@/features/public-form/application/submit-form-operation";
 import { submitPublicForm } from "@/features/public-form/application/submit-public-form";
 import { getReCaptchaToken } from "@/features/recaptcha/infrastructure/recaptcha-client";
 import { recaptchaConfig } from "@/features/recaptcha/recaptcha-config";
 import { SubmissionData } from "@/features/submissions/types";
-import { ApiResult, Submission } from "@/lib/endatix-api";
+import { ApiResult, Submission, type ApiError } from "@/lib/endatix-api";
 import { useRichText } from "@/lib/survey-features/rich-text";
 import {
   createScreenOutDecision,
@@ -31,6 +34,7 @@ import {
   useRef,
   useTransition,
   type CSSProperties,
+  type RefObject,
   type ReactNode,
 } from "react";
 import {
@@ -238,7 +242,10 @@ export default function SurveyComponent({
     onOpened: (opened) => handleSubmissionIdChange(opened.submissionId),
   });
 
-  const surveyLocales = useMemo(() => surveyModel?.getUsedLocales() ?? [], [surveyModel]);
+  const surveyLocales = useMemo(
+    () => surveyModel?.getUsedLocales() ?? [],
+    [surveyModel],
+  );
 
   const trackPartialChange = useCallback(
     (sender: SurveyModel, _event: PartialUpdateEvent) => {
@@ -263,7 +270,13 @@ export default function SurveyComponent({
       submissionUpdateGuard.current = true;
 
       clearQueue();
+      // The complete page shows while the save runs; until the API saves, it must not say thank you.
       sender.showCompletePage = true;
+      showInterimCompletedHtml(
+        sender,
+        originalCompletedHtmlRef,
+        SUBMIT_PENDING_COMPLETED_HTML,
+      );
       event.showSaveInProgress("Saving your answers...");
       const outcome: SaveOutcome = decideScreenOutRef.current(sender, event)
         ? SCREEN_OUT_OUTCOME
@@ -274,63 +287,68 @@ export default function SurveyComponent({
         surveyLocales.length > 1,
       );
 
-      startSubmitting(async () => {
-        if (recaptchaConfig.isReCaptchaEnabled() && requiresReCaptcha) {
-          const reCaptchaToken = await getReCaptchaToken(
-            recaptchaConfig.ACTIONS.SUBMIT_FORM,
-          );
-          submissionData.reCaptchaToken = reCaptchaToken;
-        }
+      const failSubmission = (error: ApiError["error"]) => {
+        submissionUpdateGuard.current = false;
 
-        await waitForInFlightPartial();
-
-        const result = await submitPublicForm(
-          formId,
-          submissionData,
-          runtimeToken,
+        // Keep showCompletePage true — SurveyJS renders showSaveError on the
+        // complete page. Hiding it leaves a blank screen (surveyjs#4865).
+        // Swap thank-you copy for a failure title; detail stays in the red banner.
+        showInterimCompletedHtml(
+          sender,
+          originalCompletedHtmlRef,
+          SUBMIT_FAILURE_COMPLETED_HTML,
         );
-        if (ApiResult.isSuccess(result)) {
-          if (originalCompletedHtmlRef.current !== null) {
-            sender.completedHtml = originalCompletedHtmlRef.current;
-            originalCompletedHtmlRef.current = null;
-          }
-          updateState({ submissionId: result.data.submissionId });
-          onSubmitSuccess?.(result.data);
-          event.showSaveSuccess("The results were saved successfully!");
-          sendEmbedMessage("form-complete", {
-            submissionId: result.data.submissionId,
-            success: true,
-            isComplete: result.data.isComplete,
-            status: result.data.status,
-            completedAt: result.data.completedAt,
-          });
-        } else {
-          submissionUpdateGuard.current = false;
+        event.showSaveError(error.message ?? SUBMIT_FAILURE_MESSAGE);
+        trackException("Form submission failed", {
+          form_id: formId,
+          error_message: error.message,
+          error_details: error.details?.details ?? null,
+        });
+        sendEmbedMessage("form-error", {
+          success: false,
+          error: {
+            type: error.type,
+            code: error.errorCode,
+            message: error.message,
+          },
+        });
+      };
 
-          // Keep showCompletePage true — SurveyJS renders showSaveError on the
-          // complete page. Hiding it leaves a blank screen (surveyjs#4865).
-          // Swap thank-you copy for a failure title; detail stays in the red banner.
-          if (originalCompletedHtmlRef.current === null) {
-            originalCompletedHtmlRef.current = sender.completedHtml ?? "";
+      startSubmitting(async () => {
+        let result: SubmissionOperationResult;
+        try {
+          if (recaptchaConfig.isReCaptchaEnabled() && requiresReCaptcha) {
+            submissionData.reCaptchaToken = await getReCaptchaToken(
+              recaptchaConfig.ACTIONS.SUBMIT_FORM,
+            );
           }
-          sender.completedHtml = SUBMIT_FAILURE_COMPLETED_HTML;
-          event.showSaveError(
-            result.error.message ??
-              "Failed to submit form. Please try again and contact us if the problem persists.",
-          );
-          trackException("Form submission failed", {
-            form_id: formId,
-            error_message: result.error.message,
-          });
-          sendEmbedMessage("form-error", {
-            success: false,
-            error: {
-              type: result.error.type,
-              code: result.error.errorCode,
-              message: result.error.message,
-            },
+
+          await waitForInFlightPartial();
+          result = await submitPublicForm(formId, submissionData, runtimeToken);
+        } catch (error) {
+          // A token that never came (blocked script, refused key, timeout) or a thrown
+          // submit: nothing was saved, so the respondent gets the failure state and a retry.
+          result = ApiResult.unknownError(SUBMIT_FAILURE_MESSAGE, {
+            details: error instanceof Error ? error.message : String(error),
           });
         }
+
+        if (!ApiResult.isSuccess(result)) {
+          failSubmission(result.error);
+          return;
+        }
+
+        restoreCompletedHtml(sender, originalCompletedHtmlRef);
+        updateState({ submissionId: result.data.submissionId });
+        onSubmitSuccess?.(result.data);
+        event.showSaveSuccess("The results were saved successfully!");
+        sendEmbedMessage("form-complete", {
+          submissionId: result.data.submissionId,
+          success: true,
+          isComplete: result.data.isComplete,
+          status: result.data.status,
+          completedAt: result.data.completedAt,
+        });
       });
     },
     [
@@ -419,9 +437,33 @@ export default function SurveyComponent({
         availableLocales={surveyLocales}
         surveyModel={surveyModel}
       />
-      <RichTextImageDisplay preloadFrom={surveyModel}><Survey model={surveyModel} /></RichTextImageDisplay>
+      <RichTextImageDisplay preloadFrom={surveyModel}>
+        <Survey model={surveyModel} />
+      </RichTextImageDisplay>
     </div>
   );
+}
+
+/** Puts interim copy on the complete page, keeping the form's own copy for a save that succeeds. */
+function showInterimCompletedHtml(
+  sender: SurveyModel,
+  originalHtml: RefObject<string | null>,
+  html: string,
+): void {
+  if (originalHtml.current === null) {
+    originalHtml.current = sender.completedHtml ?? "";
+  }
+  sender.completedHtml = html;
+}
+
+function restoreCompletedHtml(
+  sender: SurveyModel,
+  originalHtml: RefObject<string | null>,
+): void {
+  if (originalHtml.current !== null) {
+    sender.completedHtml = originalHtml.current;
+    originalHtml.current = null;
+  }
 }
 
 /** A partial save, a normal finish, or a screen-out (stored with `isComplete` false). */
@@ -447,4 +489,7 @@ function buildSubmissionData(
   return submissionData;
 }
 
+const SUBMIT_PENDING_COMPLETED_HTML = "<h3>Submitting your form</h3>";
 const SUBMIT_FAILURE_COMPLETED_HTML = "<h3>Failed to submit your form</h3>";
+const SUBMIT_FAILURE_MESSAGE =
+  "Failed to submit form. Please try again and contact us if the problem persists.";

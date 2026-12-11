@@ -13,12 +13,15 @@ declare global {
   }
 }
 
+/** How long a respondent waits for a token before the submit fails and they can retry. */
+export const RECAPTCHA_TOKEN_TIMEOUT_MS = 10_000;
+
 /**
  * Loads the reCAPTCHA script into the document head.
- * @returns A promise that resolves when the script is loaded.
+ * @returns A promise that resolves when the script is loaded, and rejects when it fails to load.
  */
 export const loadReCaptchaScript = (): Promise<void> => {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     if (typeof window !== "undefined" && window.grecaptcha) {
       resolve();
       return;
@@ -29,6 +32,8 @@ export const loadReCaptchaScript = (): Promise<void> => {
     script.async = true;
     script.defer = true;
     script.onload = () => resolve();
+    script.onerror = () =>
+      reject(new Error("The reCAPTCHA script failed to load."));
     document.head.appendChild(script);
   });
 };
@@ -36,16 +41,36 @@ export const loadReCaptchaScript = (): Promise<void> => {
 /**
  * Get the reCAPTCHA token for the given action.
  * @param action - The action to get the token for.
- * @returns The reCAPTCHA token.
+ * @returns The reCAPTCHA token. Rejects when the script fails to load, reCAPTCHA refuses or
+ * throws, or no token arrives within {@link RECAPTCHA_TOKEN_TIMEOUT_MS}.
  */
-export const getReCaptchaToken = async (action: string): Promise<string> => {
+export const getReCaptchaToken = (action: string): Promise<string> =>
+  withTimeout(requestToken(action), RECAPTCHA_TOKEN_TIMEOUT_MS);
+
+async function requestToken(action: string): Promise<string> {
   await loadReCaptchaScript();
 
   return new Promise((resolve, reject) => {
     window.grecaptcha.ready(() => {
-      window.grecaptcha
-        .execute(recaptchaConfig.SITE_KEY, { action })
-        .then(resolve, reject);
+      // `ready` calls back outside this executor, so a throw from `execute` would escape it.
+      try {
+        window.grecaptcha
+          .execute(recaptchaConfig.SITE_KEY, { action })
+          .then(resolve, reject);
+      } catch (error) {
+        reject(error);
+      }
     });
   });
-};
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("reCAPTCHA did not answer in time.")),
+      timeoutMs,
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
