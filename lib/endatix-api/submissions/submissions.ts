@@ -134,7 +134,7 @@ class PublicSubmissions {
     }
 
     return this.endatix.get<Submission>(
-      `/forms/${validateFormIdResult.value}/submissions/by-access-token/${token}`,
+      `/forms/${validateFormIdResult.value}/submissions/by-access-token/${encodeURIComponent(token)}`,
       { requireAuth: false },
     );
   }
@@ -158,7 +158,7 @@ class PublicSubmissions {
     }
 
     return this.endatix.patch<Submission>(
-      `/forms/${validateFormIdResult.value}/submissions/by-access-token/${token}`,
+      `/forms/${validateFormIdResult.value}/submissions/by-access-token/${encodeURIComponent(token)}`,
       submissionData,
       { requireAuth: false },
     );
