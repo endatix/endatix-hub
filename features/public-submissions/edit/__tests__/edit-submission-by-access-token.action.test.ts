@@ -100,6 +100,36 @@ describe("editSubmissionByAccessTokenAction", () => {
     );
   });
 
+  it("sends the respondent only the message and code, never the API's support fields", async () => {
+    updateByAccessToken.mockResolvedValue(
+      ApiResult.forbiddenError("Edit is not permitted", "edit_forbidden", {
+        details: "Submission 42 is locked by tenant policy",
+        traceId: "00-trace-01",
+        statusCode: 403,
+        problemTitle: "Forbidden",
+        problemMediaType: "application/problem+json",
+        existingId: "42",
+      }),
+    );
+
+    const result = await editSubmissionByAccessTokenAction(
+      FORM_ID,
+      TOKEN,
+      changes,
+    );
+
+    expect(Result.isError(result) && result).toMatchObject({
+      message: EDIT_LINK_SAVE_FAILED_MESSAGE,
+      errorCode: "edit_forbidden",
+      details: undefined,
+      traceId: undefined,
+      statusCode: undefined,
+      problemTitle: undefined,
+      problemMediaType: undefined,
+      existingId: undefined,
+    });
+  });
+
   it("logs a thrown failure and returns an error result instead of throwing", async () => {
     const thrown = new Error("Endatix API URL is not configured");
     updateByAccessToken.mockRejectedValue(thrown);

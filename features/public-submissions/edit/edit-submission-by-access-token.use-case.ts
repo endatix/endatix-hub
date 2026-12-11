@@ -49,12 +49,12 @@ function withRespondentMessage(
     return result;
   }
   const refused = getSubmissionLinkFailureKind(result) === "expired";
-  return {
-    ...result,
-    message: refused
-      ? EDIT_LINK_EXPIRED_MESSAGE
-      : EDIT_LINK_SAVE_FAILED_MESSAGE,
-  };
+  // A fresh error: the API's details and support fields stay on the server.
+  return Result.error(
+    refused ? EDIT_LINK_EXPIRED_MESSAGE : EDIT_LINK_SAVE_FAILED_MESSAGE,
+    undefined,
+    result.errorCode,
+  );
 }
 
 function thrownFailure(error: unknown): Result<EditedSubmission> {
