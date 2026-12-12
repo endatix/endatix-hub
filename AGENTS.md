@@ -450,6 +450,8 @@ Single-context. `GLOSSARY.md` and `docs/adr/` at the root are created lazily by 
 - Test: `pnpm test run` (Vitest, one run, no coverage); with coverage as in CI: `pnpm test:coverage`; e2e: `pnpm test:e2e`
 - Lint: `pnpm lint`
 - Check (types): `pnpm typecheck` (`tsc` over app and test files with `tsconfig.vitest.json`; Vitest and `next build` never type-check tests)
+- Check (bundle-budget): when the change touches a path in the `Bundle Budget` workflow's `paths` list (`.github/workflows/bundle-budget.yml`), `pnpm discover-questions && pnpm build:analyze && node scripts/bundle-budget.mjs` (the workflow's steps without `--write`; see Bundle budget below)
+- Measure: `<clean-code skill folder>/scripts/python.sh <clean-code skill folder>/scripts/measure.py . --changed --base main --compare` and `<clean-code skill folder>/scripts/python.sh <clean-code skill folder>/scripts/boundaries.py . --base main --compare`, from this repo's root after `pnpm install` (the measure reads TypeScript from `node_modules`)
 - Run: `pnpm dev` (http://localhost:3000)
 - Debug (slow request): `pnpm dev` turns on Next.js Request Insights (`lib/hosting/request-insights.ts`, `next dev` only). Open the Next.js Dev Tools badge → Request Insights for a request's timeline, server fetches and cache hits. Agents read the same data while `pnpm dev` runs with `pnpm next experimental-request-insights list --json` or the Next MCP server's `get_request_insights` tool
 - Slow route (optional): Vercel's `next-performance` skill (`npx skills add vercel/next.js --skill next-performance`, not installed here) reproduces a request and reads its timeline, and uses the Turbopack Bundle Analyzer for slow browser navigation. Guide: https://nextjs.org/docs/app/guides/request-insights
