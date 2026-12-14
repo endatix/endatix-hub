@@ -37,6 +37,8 @@ import {
 // Linux runner's numbers: `gh run download <bundle-budget run> -n bundle-budget` and copy the file
 // to bundle-budget.json (a local macOS build differs by a few bytes per route).
 
+// A fixed path, so a writable PATH entry cannot stand in for git (Sonar S4036).
+const GIT = "/usr/bin/git";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const budgetFile = join(root, "bundle-budget.json");
 const earnedBudgetFile = join(root, ".next/diagnostics/bundle-budget.json");
