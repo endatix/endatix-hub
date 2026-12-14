@@ -67,7 +67,6 @@ function buildContext(
   return {
     config: clientStorageConfig({ isPrivate: true }),
     enqueuePrivateReadUrls: vi.fn().mockResolvedValue(new Map()),
-    mergePrivateReadUrlCache: vi.fn(),
     getCachedPrivateReadUrl: vi.fn(() => null),
     evictPrivateReadUrl: vi.fn(),
     readUrlCacheVersion: 0,

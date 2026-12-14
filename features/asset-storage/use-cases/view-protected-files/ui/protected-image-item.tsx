@@ -1,5 +1,9 @@
-import { AssetStorageContext } from "@/features/asset-storage/ui/asset-storage.context";
+import {
+  AssetStorageContext,
+  type AssetStorageContextValue,
+} from "@/features/asset-storage/ui/asset-storage.context";
 import { enrichImagesInContainer } from "@/features/asset-storage/use-cases/view-protected-files/enrich-image-urls";
+import { isStorageHostUrl } from "@/features/asset-storage/utils";
 import * as React from "react";
 import {
   ImageItemValue,
@@ -21,6 +25,8 @@ import {
   toCssObjectFit,
 } from "./protected-storage-media";
 import { StoragePresignedImage } from "@/features/asset-storage/ui/storage-presigned-image";
+import { useStorageReadRuntime } from "@/features/asset-storage/ui/use-storage-read-runtime";
+import type { StorageReadRuntime } from "@/features/asset-storage/infrastructure/fetch-storage-read-urls";
 
 let isRegistered = false;
 
@@ -254,8 +260,43 @@ class ProtectedSurveyQuestionImagePicker extends SurveyQuestionImagePicker {
   }
 }
 
+type ImageItemValueAdornerProps = ConstructorParameters<
+  typeof ImageItemValueAdornerComponent
+>[0];
+
+type ProtectedImageItemValueAdornerProps = ImageItemValueAdornerProps & {
+  getReadRuntime: () => StorageReadRuntime | null;
+};
+
+function showBatch(root: HTMLElement, hostName: string | undefined) {
+  return (batch: Map<string, string | null>) =>
+    enrichImagesInContainer(root, (url) => batch.get(url) ?? url, hostName);
+}
+
+function showLiveGrants(
+  root: HTMLElement,
+  storage: AssetStorageContextValue,
+  runtime: StorageReadRuntime | null,
+): void {
+  const hostName = storage.config?.hostName;
+  const unsigned: string[] = [];
+  enrichImagesInContainer(
+    root,
+    (url) => {
+      const live = storage.getCachedPrivateReadUrl(url, runtime);
+      if (live === null && isStorageHostUrl(url, hostName)) unsigned.push(url);
+      return live ?? url;
+    },
+    hostName,
+  );
+  if (unsigned.length > 0) {
+    void storage.enqueuePrivateReadUrls(unsigned, runtime).then(showBatch(root, hostName));
+  }
+}
+
 class ProtectedImageItemValueAdorner extends ImageItemValueAdornerComponent {
   declare context: React.ContextType<typeof AssetStorageContext>;
+  declare props: ProtectedImageItemValueAdornerProps;
 
   private readUrlCacheVersionSeen = 0;
 
@@ -288,14 +329,21 @@ class ProtectedImageItemValueAdorner extends ImageItemValueAdornerComponent {
       const config = context.config;
 
       if (config?.isEnabled && config.isPrivate) {
-        enrichImagesInContainer(
-          root,
-          (url) => context.getCachedPrivateReadUrl(url) ?? url,
-          config.hostName,
-        );
+        showLiveGrants(root, context, this.props.getReadRuntime());
       }
     }, 0);
   }
+}
+
+const RuntimeAwareImageItemValueAdorner =
+  ProtectedImageItemValueAdorner as React.ComponentClass<ProtectedImageItemValueAdornerProps>;
+
+function ProtectedImageItemValueAdornerHost(props: ImageItemValueAdornerProps) {
+  const getReadRuntime = useStorageReadRuntime();
+  return React.createElement(RuntimeAwareImageItemValueAdorner, {
+    ...props,
+    getReadRuntime,
+  });
 }
 
 function registerProtectedImageItem(): void {
@@ -310,7 +358,7 @@ function registerProtectedImageItem(): void {
   ReactElementFactory.Instance.registerElement(
     "svc-image-item-value",
     (props) => {
-      return React.createElement(ProtectedImageItemValueAdorner, props);
+      return React.createElement(ProtectedImageItemValueAdornerHost, props);
     },
   );
 
@@ -325,4 +373,5 @@ export {
   ProtectedSurveyQuestionImagePicker,
   ProtectedImageItemValueAdorner,
   registerProtectedImageItem,
+  type ProtectedImageItemValueAdornerProps,
 };

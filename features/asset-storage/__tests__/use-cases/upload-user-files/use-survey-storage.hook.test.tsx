@@ -223,4 +223,36 @@ describe("useSurveyStorage", () => {
 
     expect(unregisterUpload).toHaveBeenCalled();
   });
+
+  it("is not ready for a new model until storage registers for it", async () => {
+    // Arrange
+    const privateConfig = clientStorageConfig({ isEnabled: true, isPrivate: true });
+    const first = createMockSurveyModel();
+    const second = createMockSurveyModel();
+    let result: { current: ReturnType<typeof useStorageWithSurvey> };
+    let rerender: (props: { model: SurveyModel }) => void = () => {};
+    await act(async () => {
+      const view = renderHook(
+        ({ model }: { model: SurveyModel }) => useStorageWithSurvey({ model, formId: "test-form" }),
+        { wrapper: wrapper(privateConfig), initialProps: { model: first } },
+      );
+      result = view.result;
+      rerender = view.rerender;
+      await Promise.resolve();
+    });
+    act(() => {
+      result!.current.registerStorageHandlers(first);
+    });
+
+    // Act
+    act(() => rerender({ model: second }));
+    const readyBeforeRegistering = result!.current.isStorageReady;
+    act(() => {
+      result!.current.registerStorageHandlers(second);
+    });
+
+    // Assert
+    expect(readyBeforeRegistering).toBe(false);
+    expect(result!.current.isStorageReady).toBe(true);
+  });
 });

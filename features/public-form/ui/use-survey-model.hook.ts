@@ -27,6 +27,20 @@ interface UseSurveyModelProps {
   formRuntime?: FormRuntimeContextValue;
 }
 
+/** survey-core's default `--sd-mobile-width`: a survey narrower than this uses its mobile layout. */
+const SURVEY_MOBILE_WIDTH = 600;
+
+/**
+ * Starts the survey in the layout its width calls for. survey-core measures its root only after
+ * the first paint, so a phone otherwise sees the desktop layout (multi-column choices) for a frame,
+ * then the whole page shifts. The public form fills the viewport, and survey-core's own measure
+ * still corrects any difference.
+ */
+function startInViewportLayout(model: Model): Model {
+  model.setIsMobile(window.innerWidth < SURVEY_MOBILE_WIDTH);
+  return model;
+}
+
 export function useSurveyModel({
   formId,
   definition,
@@ -97,7 +111,7 @@ export function useSurveyModel({
     initQuestionLoopsGlobals();
     let active = true;
     let unbindQuestionLoops: (() => void) | undefined;
-    void createLocalizedModel(definition)
+    void createLocalizedModel(definition).then(startInViewportLayout)
       .then((model) => {
         if (!active) return;
         const initialSubmission = submissionRef.current;

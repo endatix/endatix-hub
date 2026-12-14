@@ -1,6 +1,6 @@
 "use client";
 
-import { JsonEditor } from "@/features/data-lists/ui/json-editor";
+import { JsonEditor } from "@/components/common/json-editor";
 import { FolderSlugField } from "@/features/folders/ui/folder-slug-field";
 import { resolveFolderSlug } from "@/features/folders/folder-slug-utils";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,12 @@ import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { updateFolderAction } from "@/features/folders/server";
+import { TelemetryLogger } from "@/features/telemetry";
+import { formatMetadataForEditing, metadataToSave } from "../folder-metadata";
+
+function logJsonEditorLoadFailure(error: unknown) {
+  TelemetryLogger.error("Failed to load the JSON editor", error);
+}
 
 type FolderEditDialogProps = {
   folder: Folder;
@@ -41,7 +47,7 @@ export function FolderEditDialog({
   const [slug, setSlug] = useState(folder.slug);
   const [slugEditable, setSlugEditable] = useState(false);
   const [description, setDescription] = useState(folder.description ?? "");
-  const [metadata, setMetadata] = useState(folder.metadata ?? "");
+  const [metadata, setMetadata] = useState(() => formatMetadataForEditing(folder.metadata));
   const [isActive, setIsActive] = useState(folder.isActive);
   const [pending, startTransition] = useTransition();
   const isLocked = folder.immutable;
@@ -53,7 +59,7 @@ export function FolderEditDialog({
       setSlug(folder.slug);
       setSlugEditable(false);
       setDescription(folder.description ?? "");
-      setMetadata(folder.metadata ?? "");
+      setMetadata(formatMetadataForEditing(folder.metadata));
       setIsActive(folder.isActive);
     }
   };
@@ -89,7 +95,7 @@ export function FolderEditDialog({
         name: trimmedName,
         slug: resolvedSlug.value,
         description: description.trim() || null,
-        metadata: metadataPayload.length > 0 ? metadataPayload : null,
+        metadata: metadataToSave(metadataPayload, folder.metadata),
         isActive,
       });
 
@@ -210,6 +216,7 @@ export function FolderEditDialog({
                   height="180px"
                   minLines={6}
                   maxLines={12}
+                  onLoadFailed={logJsonEditorLoadFailure}
                 />
               </div>
               <p className="text-xs text-muted-foreground">

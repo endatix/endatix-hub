@@ -50,6 +50,9 @@ export const Permissions = {
     View: "themes.view",
     Create: "themes.create",
   },
+  Templates: {
+    Edit: "templates.edit",
+  },
 } as const;
 
 /**

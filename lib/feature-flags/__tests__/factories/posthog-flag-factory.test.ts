@@ -79,20 +79,40 @@ describe("PostHogFlagFactory", () => {
     );
   });
 
-  it("wires flags/next to the v1 callable adapter, never the v0 builders", () => {
+  it("bounds flag requests: a short timeout and no retries", () => {
+    // Act
+    new PostHogFlagFactory();
+
+    // Assert
+    expect(createPostHogAdapter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        postHogOptions: expect.objectContaining({
+          featureFlagsRequestTimeoutMs: 400,
+          featureFlagsRequestMaxRetries: 0,
+        }),
+      }),
+    );
+  });
+
+  it("wires flags/next to a deciding adapter, never the v0 builders", () => {
+    // Arrange
     const factory = new PostHogFlagFactory();
 
+    // Act
     factory.createFlag({ key: "ai-features", defaultValue: false });
     factory.createFlag({
       key: "object-flag",
       defaultValue: { enabled: false },
     });
 
+    // Assert
     expect(flagCalls).toHaveLength(2);
-    // Value flags pass the callable adapter itself; payload flags pass a resolved adapter.
-    expect(typeof flagCalls[0]?.adapter).toBe("function");
-    expect(flagCalls[0]?.adapter).not.toHaveProperty("isFeatureEnabled");
-    expect(flagCalls[1]?.adapter).toHaveProperty("decide");
+    for (const { adapter } of flagCalls) {
+      expect(adapter).toHaveProperty("decide");
+      expect(adapter).not.toHaveProperty("isFeatureEnabled");
+      // Bulk evaluation would bypass the per-flag deadline.
+      expect(adapter).not.toHaveProperty("bulkDecide");
+    }
   });
 
   describe("parsePayload", () => {

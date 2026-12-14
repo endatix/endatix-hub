@@ -9,6 +9,8 @@ import { runFormStorageGateStrategies } from "./strategies/run-gate-strategies";
 export interface FormStorageGateContext {
   /** Hub user access token — enables public form policy for private forms when no respondent token. */
   hubAccessToken?: string;
+  /** A rich-text read: the access result carries the definition that authorizes it. */
+  withDefinition?: boolean;
 }
 
 export type FormStorageAuthorizeOptions = FormStorageGateContext;
@@ -34,9 +36,7 @@ export function createFormStorageGateService(
         return validated;
       }
 
-      return runFormStorageGateStrategies(validated.value, {
-        hubAccessToken: defaultHubAccessToken,
-      });
+      return runFormStorageGateStrategies(validated.value, context);
     },
 
     async authorizeRespondent(gate, session, options = {}) {
@@ -46,6 +46,7 @@ export function createFormStorageGateService(
       }
 
       return runFormStorageGateStrategies(validated.value, {
+        ...context,
         hubAccessToken: defaultHubAccessToken ?? session?.accessToken,
       });
     },

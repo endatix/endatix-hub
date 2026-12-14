@@ -1,9 +1,10 @@
 "use client";
 
 import { toast } from "@/components/ui/toast";
+import { LoadingState } from "@/components/common/loading-state";
 import { TelemetryLogger } from "@/features/telemetry";
 import { customQuestions } from "@/customizations/questions/question-registry";
-import { useStorageWithCreator } from "@/features/asset-storage/client";
+import { CreatorImageStorage, useStorageWithCreator } from "@/features/asset-storage/client";
 import { useSurveyLicenseKey } from "@/features/config/survey-license-provider";
 import { designerRuntimeDeps } from "./designer-runtime-deps";
 import {
@@ -12,8 +13,7 @@ import {
   ThemeSaveDialog,
   useThemeManagement,
 } from "@/features/themes/manage-theme-editor";
-import { selectedThemeId } from "./selected-theme-id";
-import type { DefinitionRevision } from "@/lib/survey-features/survey-design/definition-revision";
+import { StoredTheme } from "@/features/themes/types";
 import { updateFormThemeAction } from "@/features/themes/update-form-theme";
 import { useDesignerRuntime } from "@/lib/designer-runtime";
 import type { DesignerAudience } from "@/lib/personalization/authoring";
@@ -31,7 +31,7 @@ import {
   ConvertInlineChoicesDialog,
   useConvertInlineChoicesUi,
 } from "@/lib/survey-features/data-lists";
-import { useAcknowledgeDefinition, useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
+import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import {
   applyFormDiagnosticsAudience,
   useFormDiagnostics,
@@ -52,9 +52,10 @@ import { applyEndatixCreatorTheme } from "@/lib/themes/creator-theme";
 import { registerThemes } from "@/lib/themes/survey-theme";
 import { useEndatixCreatorTheme } from "@/lib/themes/use-endatix-themes";
 import { CreateCustomQuestionRequest } from "@/services/api";
-import "ace-builds/src-noconflict/ace";
-import "ace-builds/src-noconflict/ext-searchbox";
-import "ace-builds/src-noconflict/theme-github_light_default";
+import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-json-tab.hook";
+import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
+import { useUnmountCleanup } from "@/lib/utils/hooks";
+import { logJsonEditsNotTracked, logMonacoLoadFailure } from "./json-tab-telemetry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDesignerAudience } from "./use-designer-audience";
 import type { Question } from "survey-core";
@@ -102,6 +103,8 @@ Serializer.addProperty("survey", {
 registerAudioQuestionUI();
 addRandomizeGroupFeature();
 
+const DEFAULT_THEME_NAME = "default";
+
 const translations = getLocaleStrings("en");
 
 translations.pehelp.fileNamesPrefix =
@@ -131,11 +134,8 @@ SvgRegistry.registerIcon("icon-question-loops", questionLoopsIcon);
 registerThemes();
 
 interface FormEditorProps {
-  isSaving?: boolean;
   formId: string;
   formJson: object | null;
-  revision?: DefinitionRevision;
-  proposal?: object | null;
   formName: string;
   options?: ICreatorOptions;
   themeId?: string;
@@ -172,10 +172,7 @@ function nameToTitle(name: string): string {
 }
 
 function FormEditor({
-  revision,
-  isSaving,
   formJson,
-  proposal,
   formId,
   formName,
   options,
@@ -190,8 +187,7 @@ function FormEditor({
   const designerRuntime = useDesignerRuntime();
   const isCreatorInitializedRef = useRef(false);
   // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.
-  const isMountedRef = useRef(false);
-  const unbindCreatorRef = useRef<(() => void) | null>(null);
+  const keepCreatorCleanup = useUnmountCleanup();
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [bindAudience, findParticipantDialog] = useDesignerAudience(formId, audience);
@@ -220,9 +216,13 @@ function FormEditor({
     },
     [setHasJsonErrors, setIsOnJsonTab, setIsJsonModified, setHasUnsavedChanges],
   );
-  const { registerJsonEditor, getJsonModel, captureJsonSave } = useJsonEditor({
+  const { registerJsonEditor, prepareSave } = useJsonEditor({
     onJsonStateChange,
     downloadName: formName,
+    onEditsNotTracked: logJsonEditsNotTracked,
+  });
+  const { bindMonacoTab, jsonTabLoading } = useMonacoJsonTab(creator, {
+    onLoadFailed: logMonacoLoadFailure,
   });
   const { isReady: isExtensionsReady, onCreatorCreated } = useSurveyExtensions({
     runtimeDeps: designerRuntimeDeps(designerRuntime.stateRef),
@@ -255,12 +255,8 @@ function FormEditor({
     creator,
     markFormModified,
   });
-  const acknowledgeDefinition = useAcknowledgeDefinition();
-  const saveCanvas = useCreatorJson(creator, formJson, {
-    captureJsonSave, proposal, revision,
-    onExternalRead: () => acknowledgeDefinition(selectedThemeId(creator?.theme, themeId) !== (themeId ?? DEFAULT_THEME_ID)),
-  });
-  useCreatorTabUrl(creator, isSaving);
+  useCreatorJson(creator, formJson, designerRuntime.definitionId);
+  useCreatorTabUrl(creator);
 
   const saveCustomQuestion = useCallback(
     async (element: Question, questionName: string, questionTitle: string) => {
@@ -322,22 +318,27 @@ function FormEditor({
   );
 
   const saveForm = useCallback(async () => {
-    const jsonResult = getJsonModel(creator);
-    if (Result.isError(jsonResult)) {
-      toast.error(jsonResult.message);
+    const isDraft = false;
+
+    const prepared = prepareSave(creator);
+    if (Result.isError(prepared)) {
+      toast.error(prepared.message);
+      return;
+    }
+    const theme = creator?.theme as StoredTheme;
+    let isThemeUpdated = false;
+
+    const updateDefinitionResult = await updateFormDefinitionJsonAction(
+      formId,
+      isDraft,
+      prepared.value.payload,
+    );
+
+    if (updateDefinitionResult === undefined) {
+      toast.error("Could not proceed with updating form definition");
       return;
     }
 
-    const theme = creator?.theme;
-    const newThemeId = selectedThemeId(theme, themeId);
-    let isThemeUpdated = false;
-
-    const { result, stillSaved } = await saveCanvas(
-      jsonResult.value,
-      definition => updateFormDefinitionJsonAction(formId, false, definition),
-    );
-
-    const updateDefinitionResult = result ?? Result.error("Could not proceed with updating form definition");
     if (Result.isError(updateDefinitionResult)) {
       toast.error(
         updateDefinitionResult.message || "Failed to update form definition",
@@ -345,13 +346,22 @@ function FormEditor({
       return;
     }
 
+    const newThemeId =
+      theme?.themeName?.toLowerCase() === DEFAULT_THEME_NAME
+        ? DEFAULT_THEME_ID
+        : (theme?.id ?? themeId);
     const currentThemeId = themeId ?? DEFAULT_THEME_ID;
 
     if (newThemeId !== currentThemeId) {
-      const updateThemeResult = (await updateFormThemeAction({
+      const updateThemeResult = await updateFormThemeAction({
         formId,
         themeId: newThemeId,
-      })) ?? Result.error("Could not proceed with updating form theme");
+      });
+
+      if (updateThemeResult === undefined) {
+        toast.error("Could not proceed with updating form theme");
+        return;
+      }
 
       if (Result.isError(updateThemeResult)) {
         toast.error(updateThemeResult.message || "Failed to update form theme");
@@ -361,26 +371,27 @@ function FormEditor({
       isThemeUpdated = true;
     }
 
-    if (stillSaved(getJsonModel(creator)) && selectedThemeId(creator?.theme, themeId) === newThemeId) {
-      acknowledgeDefinition();
+    if (prepared.value.acknowledge()) {
+      setHasUnsavedChanges(false);
+      setIsJsonModified(false);
     }
     toast.success(
       <p>
         Form changes saved.{" "}
         {isThemeUpdated && (
           <span>
-            Theme set to <b>{theme?.themeName}</b>
+            Theme set to <b>{theme.themeName}</b>
           </span>
         )}
       </p>,
     );
   }, [
-    getJsonModel,
-    saveCanvas,
+    prepareSave,
     creator,
     formId,
     themeId,
-    acknowledgeDefinition,
+    setHasUnsavedChanges,
+    setIsJsonModified,
   ]);
 
   const [customQuestionRequest, setCustomQuestionRequest] =
@@ -457,15 +468,6 @@ function FormEditor({
   }, [creator, questionClasses]);
 
   useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      unbindCreatorRef.current?.();
-      unbindCreatorRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
     const initializeNewCreator = async () => {
       if (creator || isCreatorInitializedRef.current) {
         return;
@@ -504,6 +506,7 @@ function FormEditor({
         initQuestionLoopsGlobals();
         initFormDiagnosticsGlobals();
         const newCreator = new SurveyCreator(creatorOptions);
+        const unbindMonacoTab = bindMonacoTab(newCreator);
         applyEndatixCreatorTheme(
           newCreator,
           creatorThemeRef.current,
@@ -556,13 +559,10 @@ function FormEditor({
           cleanupFormDiagnostics?.();
           unbindAudience?.();
           unregisterJsonEditor();
+          unbindMonacoTab();
           unregisterStorage();
         };
-        if (isMountedRef.current) {
-          unbindCreatorRef.current = unbindCreator;
-        } else {
-          unbindCreator();
-        }
+        keepCreatorCleanup(unbindCreator);
       } catch (error) {
         console.error("Error loading custom questions:", error);
       } finally {
@@ -584,6 +584,8 @@ function FormEditor({
     bindAudience,
     registerStorageHandlers,
     registerJsonEditor,
+    bindMonacoTab,
+    keepCreatorCleanup,
     isExtensionsReady,
     onCreatorCreated,
     designerRuntime,
@@ -672,7 +674,8 @@ function FormEditor({
   const isCreatorLoading = isLoading || !isStorageReady;
 
   return (
-    <div id="creator">
+    <div id="creator" className="relative">
+      <JsonTabLoading {...jsonTabLoading} />
       <ConvertInlineChoicesDialog {...convertInlineChoicesUi.dialog} />
       <ThemeSaveDialog request={themeSaveRequest} />
       <ThemeDeleteDialog
@@ -687,13 +690,10 @@ function FormEditor({
 
       {isCreatorLoading ? (
         <div className="flex h-[calc(100vh-80px)] items-center justify-center">
-          <div className="flex flex-col items-center gap-4">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-            <p className="text-muted-foreground">Loading designer...</p>
-          </div>
+          <LoadingState label="Loading designer..." />
         </div>
       ) : creator ? (
-        <SurveyCreatorComponent creator={creator} />
+        <CreatorImageStorage creator={creator} itemType="form" itemId={formId}><SurveyCreatorComponent creator={creator} /></CreatorImageStorage>
       ) : (
         <div>Error loading form editor</div>
       )}

@@ -8,7 +8,10 @@ import {
   PROGRESS_INDICATOR_TYPE_PROPERTY,
   SHOW_PROGRESS_INDICATOR_PROPERTY,
 } from "../constants";
-import { bindMatrixCarouselRowSourceToSurvey, bindMatrixCarouselToSurvey } from "./survey-bindings";
+import {
+  bindMatrixCarouselRowSourceToSurvey,
+  bindMatrixCarouselToSurvey,
+} from "./survey-bindings";
 
 let isCreatorHelpRegistered = false;
 
@@ -37,7 +40,7 @@ export function registerMatrixCarouselCreatorHelp(): void {
     'Shows "1 of N" text or a progress bar above the carousel as respondents move through the statements.';
 
   translations.pehelp[PROGRESS_INDICATOR_TYPE_PROPERTY] =
-    "Choose plain text (\"1 of N\") or a filled progress bar.";
+    'Choose plain text ("1 of N") or a filled progress bar.';
 
   translations.pehelp[IMAGE_URL_PROPERTY] =
     "Optional image shown above the statement instead of, or alongside, its text.";
@@ -57,9 +60,9 @@ export function resetMatrixCarouselCreatorHelpForTests(): void {
 }
 
 /**
- * Binds the same survey-bindings used at runtime to Creator's designer/
- * preview survey instances, via the shared bindSurveyToCreatorAreas helper
- * (designer-tab/preview-tab only — not property grids or editor popups).
+ * Binds the same survey-bindings used at runtime to Creator's designer,
+ * Preview and Themes preview survey instances, via the shared
+ * bindSurveyToCreatorAreas helper (not property grids or editor popups).
  *
  * Design-canvas rendering intentionally still uses the live scroll-snap
  * strip (no separate static-preview mode) — this keeps designer behavior
@@ -68,7 +71,9 @@ export function resetMatrixCarouselCreatorHelpForTests(): void {
  * edits too. Flagged in the plan as worth a product check-in, not something
  * this pass resolves differently.
  */
-export function bindMatrixCarouselToCreator(creator: SurveyCreatorModel): () => void {
+export function bindMatrixCarouselToCreator(
+  creator: SurveyCreatorModel,
+): () => void {
   const disposeCarousel = bindSurveyToCreatorAreas(
     creator,
     MATRIX_CAROUSEL_CREATOR_BOUND_KEY,

@@ -15,6 +15,11 @@ export function stripTrailingNewlines(value: string): string {
   return value.slice(0, end);
 }
 
+/** UTF-8 size of a string, e.g. a definition's JSON as the editor submits it. */
+export function getUtf8ByteLength(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
 export type StringifyErrorBehavior = "message" | "emptyString" | "toString";
 
 export type StringifyUnknownOptions = {

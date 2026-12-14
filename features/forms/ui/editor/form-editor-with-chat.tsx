@@ -20,20 +20,18 @@ import ChatBox from "../chat/chat-box";
 import { AssistantFolderSelect } from "@/features/forms/use-cases/design-form/ui/assistant-folder-select";
 import ChatThread from "../chat/chat-thread";
 import DotLoader from "@/components/loaders/dot-loader";
+import { LoadingState } from "@/components/common/loading-state";
 import FormEditorContainer from "./form-editor-container";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { ICreatorOptions } from "survey-creator-core";
 import { useFormAssistant } from "../../use-cases/design-form/form-assistant.context";
 import type { DesignerAudience } from "./form-editor";
-import type { DefinitionRevision } from "@/lib/survey-features/survey-design/definition-revision";
 
 const CRITICAL_WIDTH = 600;
 
 export interface FormEditorWithChatProps {
-  isSaving?: boolean;
   formId: string;
   formJson: object | null;
-  revision?: DefinitionRevision;
   formName: string;
   options?: ICreatorOptions;
   themeId?: string;
@@ -44,26 +42,7 @@ export interface FormEditorWithChatProps {
   onSaveHandlerReady?: (saveHandler: () => Promise<void>) => void;
 }
 
-function useConversationDefinition() {
-  const { chatContext } = useFormAssistant();
-  const { setHasUnsavedChanges } = useSurveyDesigner();
-  const [proposal, setProposal] = useState<object | null>(null);
-  const [conversationLoaded, setConversationLoaded] = useState(false);
-
-  useEffect(() => {
-    if (!chatContext?.error && chatContext?.resultDefinition) {
-      setProposal(chatContext.resultDefinition);
-      setHasUnsavedChanges(true);
-    }
-    setConversationLoaded(true);
-  }, [chatContext?.error, chatContext?.formId, chatContext?.resultDefinition, setHasUnsavedChanges]);
-
-  return { chatContext, proposal, conversationLoaded };
-}
-
 export default function FormEditorWithChat({
-  revision,
-  isSaving,
   formId,
   formJson,
   formName,
@@ -75,16 +54,44 @@ export default function FormEditorWithChat({
   onThemeModificationChange,
   onSaveHandlerReady,
 }: FormEditorWithChatProps) {
-  const { chatContext, proposal, conversationLoaded } = useConversationDefinition();
+  const { setHasUnsavedChanges } = useSurveyDesigner();
   const chatPanelRef = useRef<PanelImperativeHandle>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [updatedFormJson, setUpdatedFormJson] = useState<object | null>(
+    formJson,
+  );
+  const [conversationLoaded, setConversationLoaded] = useState(false);
   const propertyGridControllerRef = useRef<((visible: boolean) => void) | null>(
     null,
   );
+  const { chatContext } = useFormAssistant();
   const isGeneratingResponse = chatContext?.isResponsePending ?? false;
   const hasNonEmptyFormJson = formJson && Object.keys(formJson).length > 0;
   const shouldRenderEditor = hasNonEmptyFormJson || conversationLoaded;
+
+  useEffect(() => {
+    const initializeConversation = () => {
+      if (chatContext?.error) {
+        setConversationLoaded(true);
+        return;
+      }
+
+      // If form definition is empty but conversation has resultJson, load it
+      if (chatContext?.resultDefinition) {
+        setUpdatedFormJson(chatContext?.resultDefinition);
+        setHasUnsavedChanges(true);
+      }
+      setConversationLoaded(true);
+    };
+
+    initializeConversation();
+  }, [
+    chatContext?.error,
+    chatContext?.formId,
+    chatContext?.resultDefinition,
+    setHasUnsavedChanges,
+  ]);
 
   useEffect(() => {
     const checkWidth = () => {
@@ -129,11 +136,8 @@ export default function FormEditorWithChat({
         <ResizablePanel defaultSize={70}>
           {shouldRenderEditor ? (
             <FormEditorContainer
-              revision={revision}
-              isSaving={isSaving}
               formId={formId}
-              formJson={formJson}
-              proposal={proposal}
+              formJson={updatedFormJson}
               formName={formName}
               options={options}
               themeId={themeId}
@@ -248,12 +252,7 @@ export default function FormEditorWithChat({
                   </Alert>
                 ) : !conversationLoaded ? (
                   <div className="flex h-full items-center justify-center">
-                    <div className="flex flex-col items-center gap-4">
-                      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-                      <p className="text-muted-foreground">
-                        Loading conversation...
-                      </p>
-                    </div>
+                    <LoadingState label="Loading conversation..." />
                   </div>
                 ) : (
                   <>
@@ -263,7 +262,9 @@ export default function FormEditorWithChat({
                       <DotLoader className="m-auto flex flex-none items-center" />
                     )}
                     <ChatBox
-                      currentDefinition={JSON.stringify(proposal ?? formJson)}
+                      currentDefinition={JSON.stringify(
+                        updatedFormJson || formJson,
+                      )}
                       className="flex-end flex-none"
                       placeholder="Ask for modifications to your form..."
                     />

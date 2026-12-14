@@ -2,6 +2,7 @@ import type { ReadTokensResult as BulkReadTokensResult } from "../../types";
 import type { ClientStorageConfig } from "./client-storage-config";
 import type {
   BlobPropertiesResult,
+  ReadTokenQuery,
   BulkReadUrlsOptions,
   FileOptions,
   FolderOptions,
@@ -29,12 +30,12 @@ export interface IStorageProvider {
     options: BulkReadUrlsOptions,
   ): Promise<BulkReadTokensResult>;
 
-  /** Presigned GET query string (no leading `?`) for one object key. */
+  /** Presigned GET query (no leading `?`) for one object key, and when that grant expires. */
   generateReadTokenQuery(
     containerName: string,
     objectKey: string,
     expiresInMinutes?: number,
-  ): Promise<string>;
+  ): Promise<ReadTokenQuery>;
 
   generateUploadUrl(
     fileOptions: FileOptions,

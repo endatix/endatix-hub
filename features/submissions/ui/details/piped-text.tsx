@@ -1,12 +1,12 @@
 import { RichText } from "@/components/common/rich-text";
-import { collectAuthorChoiceTexts } from "@/lib/questions/author-choice-texts";
+import { isAuthorText } from "@/lib/questions/author-choice-texts";
 import {
   extractReplacedTokens,
   Token,
 } from "@/lib/questions/personalization/reverse-text-processor";
 import { Result } from "@/lib/result";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
-import { ISurvey, SurveyModel } from "survey-core";
+import { ISurvey } from "survey-core";
 
 /** A question or panel whose title can pipe values (`{var}`, `{panel.x}`). */
 export interface PipedTitleSource {
@@ -16,26 +16,19 @@ export interface PipedTitleSource {
   getProcessedText(text: string): string;
 }
 
-const authorTextsBySurvey = new WeakMap<object, Set<string>>();
-
-function authorTextsOf(survey: ISurvey | null): Set<string> {
-  if (!survey) {
-    return new Set();
-  }
-  let texts = authorTextsBySurvey.get(survey);
-  if (!texts) {
-    texts = collectAuthorChoiceTexts((survey as SurveyModel).toJSON());
-    authorTextsBySurvey.set(survey, texts);
-  }
-  return texts;
-}
-
 interface AuthorTextProps extends Omit<
   React.HTMLAttributes<HTMLElement>,
   "children" | "dangerouslySetInnerHTML"
 > {
   value: string;
   survey: ISurvey | null;
+  /** Text to show when the value shows nothing (an image alone that cannot load). */
+  fallback?: string;
+  /**
+   * Show a value that is only markup (`<img onerror=…>`) as typed, inert text
+   * instead of a blank, when it is not the author's and there is no fallback.
+   */
+  typedWhenBlank?: boolean;
 }
 
 /**
@@ -43,11 +36,19 @@ interface AuthorTextProps extends Omit<
  * text from the definition). A respondent's answer, or any other piped value,
  * renders as plain text, so it can never add links or images to the page.
  */
-export function AuthorText({ value, survey, ...props }: Readonly<AuthorTextProps>) {
-  if (authorTextsOf(survey).has(value)) {
-    return <RichText html={value} {...props} />;
+export function AuthorText({
+  value,
+  survey,
+  fallback,
+  typedWhenBlank = false,
+  ...props
+}: Readonly<AuthorTextProps>) {
+  if (isAuthorText(survey, value)) {
+    return <RichText html={value} fallback={fallback} {...props} />;
   }
-  return <span {...props}>{htmlSanitizer.toPlainText(value)}</span>;
+  const text = htmlSanitizer.toPlainText(value);
+  const blank = typedWhenBlank ? value : undefined;
+  return <span {...props}>{text.trim() ? text : fallback || blank}</span>;
 }
 
 /**

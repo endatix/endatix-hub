@@ -1,5 +1,5 @@
 import { act, render, renderHook, screen } from "@testing-library/react";
-import { Suspense, useLayoutEffect } from "react";
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { ClientStorageConfig } from "@endatix/storage-azure";
 import { IMAGE_SERVICE_CONFIG } from "../../infrastructure/image-service";
@@ -142,14 +142,15 @@ describe("AssetStorageContext", () => {
       consoleSpy.mockRestore();
     });
 
-    it("returns null until read-urls cache is merged", async () => {
+    it("returns null until a read URL is resolved for the runtime", async () => {
       const blobUrl =
         "https://testaccount.blob.core.windows.net/user-files/folder/file.jpg";
       const TestComponent = () => {
         const { getCachedPrivateReadUrl } = useAssetStorage();
         return (
           <div data-testid="resolved">
-            {getCachedPrivateReadUrl(blobUrl) ?? "missing"}
+            {getCachedPrivateReadUrl(blobUrl, { policyName: "hub", formId: "1" }) ??
+              "missing"}
           </div>
         );
       };
@@ -163,34 +164,6 @@ describe("AssetStorageContext", () => {
       });
 
       expect(screen.getByTestId("resolved").textContent).toBe("missing");
-    });
-
-    it("uses presigned URL from mergePrivateReadUrlCache when present", async () => {
-      const blobUrl =
-        "https://testaccount.blob.core.windows.net/user-files/folder/file.jpg";
-      const presigned = `${blobUrl}?sig=from-read-urls`;
-      const TestComponent = () => {
-        const { getCachedPrivateReadUrl, mergePrivateReadUrlCache } =
-          useAssetStorage();
-        useLayoutEffect(() => {
-          mergePrivateReadUrlCache({ [blobUrl]: presigned });
-        }, [mergePrivateReadUrlCache]);
-        return (
-          <div data-testid="resolved">
-            {getCachedPrivateReadUrl(blobUrl) ?? "missing"}
-          </div>
-        );
-      };
-
-      await act(async () => {
-        render(
-          <AssetStorageClientProvider config={mockStorageConfig}>
-            <TestComponent />
-          </AssetStorageClientProvider>,
-        );
-      });
-
-      expect(screen.getByTestId("resolved").textContent).toBe(presigned);
     });
   });
 });

@@ -1,53 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { normalizeWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
+import { trimAsciiWhitespace, unwrapSingleParagraph } from "../rich-text-utils";
 
-describe("normalizeWhitespace", () => {
-  it("should return empty string for empty string", () => {
-    const value = "";
-    const result = normalizeWhitespace(value);
-    expect(result).toBe("");
+describe("trimAsciiWhitespace", () => {
+  it("should trim ASCII whitespace and keep non-breaking spaces", () => {
+    expect(trimAsciiWhitespace(" \n\u00A0\u00A0Item\u00A0\t ")).toBe("\u00A0\u00A0Item\u00A0");
   });
 
-  it("should return empty string for null", () => {
-    const value = null as unknown as string;
-    const result = normalizeWhitespace(value);
-    expect(result).toBe("");
-  });
-
-  it("should return empty string for undefined", () => {
-    const value = undefined as unknown as string;
-    const result = normalizeWhitespace(value);
-    expect(result).toBe("");
-  });
-
-  it("should return trimmed text for normal string", () => {
-    const value = "  hello world  ";
-    const result = normalizeWhitespace(value);
-    expect(result).toBe("hello world");
-  });
-
-  it("should replace non-breaking spaces with regular spaces", () => {
-    const value = "hello\u00A0world";
-    const result = normalizeWhitespace(value);
-    expect(result).toBe("hello world");
-  });
-
-  it("should replace HTML non-breaking spaces with regular spaces", () => {
-    const value = "hello&nbsp;world";
-    const result = normalizeWhitespace(value);
-    expect(result).toBe("hello world");
-  });
-
-  it("should replace multiple non-breaking spaces", () => {
-    const value = "hello\u00A0\u00A0world";
-    const result = normalizeWhitespace(value);
-    expect(result).toBe("hello  world");
-  });
-
-  it("should handle non-breaking spaces and trim together", () => {
-    const value = "\u00A0  hello world  \u00A0";
-    const result = normalizeWhitespace(value);
-    expect(result).toBe("hello world");
+  it("should trim a long run of spaces in linear time", () => {
+    const started = performance.now();
+    expect(trimAsciiWhitespace(`${" ".repeat(200_000)}a${" ".repeat(200_000)}`)).toBe("a");
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });
 

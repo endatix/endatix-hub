@@ -1,5 +1,5 @@
 import { render } from "@testing-library/react";
-import React from "react";
+import React, { createElement } from "react";
 import { Model } from "survey-core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DRAG_CATEGORIZE_TYPE } from "../constants";
@@ -28,16 +28,22 @@ const surveyJson = {
   ],
 };
 
+const image = (props: { src: string; alt: string }) =>
+  createElement("img", props);
+
 function renderAnswer(value?: unknown) {
   const model = new Model(surveyJson);
   const question = model.getQuestionByName("q1")!;
   if (value !== undefined) {
     question.value = value;
   }
-  return render(<DragCategorizeAnswer question={question} />);
+  return render(
+    <DragCategorizeAnswer question={question} renderImage={image} />,
+  );
 }
 
 describe("DragCategorizeAnswer", () => {
+
   beforeAll(() => {
     registerDragCategorizeModel();
   });
@@ -121,7 +127,9 @@ describe("DragCategorizeAnswer", () => {
     question.value = { zone_a: ["item_1"] };
 
     // Act
-    const { container } = render(<DragCategorizeAnswer question={question} />);
+    const { container } = render(
+      <DragCategorizeAnswer question={question} renderImage={image} />,
+    );
 
     // Assert — the runner hides this id, so the viewer must not print it
     expect(container.querySelector("img")?.src).toBe("https://x/1.png");
@@ -135,5 +143,37 @@ describe("DragCategorizeAnswer", () => {
     // Assert — the form was edited after the response came in
     expect(container.textContent).toContain("zone_gone");
     expect(container.textContent).toContain("Item One");
+  });
+
+  it("shows rich zone and item labels as text, never as markup", () => {
+    // Arrange
+    const model = new Model({
+      elements: [
+        {
+          type: DRAG_CATEGORIZE_TYPE,
+          name: "q1",
+          choices: [
+            {
+              value: "item_1",
+              text: "<p><strong>Donde</strong> &amp; esta</p>",
+            },
+            { value: "item_2", text: '<img src="data:image/png;base64,AAAA">' },
+          ],
+          zones: [{ value: "zone_a", text: "<b>Zone</b> A" }],
+        },
+      ],
+    });
+    const question = model.getQuestionByName("q1")!;
+    question.value = { zone_a: ["item_1", "item_2"] };
+
+    // Act
+    const { container } = render(
+      <DragCategorizeAnswer question={question} renderImage={image} />,
+    );
+
+    // Assert
+    expect(container.textContent).toBe("Zone ADonde & esta");
+    expect(container.textContent).not.toContain("item_2");
+    expect(container.querySelector("b, strong, img")).toBeNull();
   });
 });

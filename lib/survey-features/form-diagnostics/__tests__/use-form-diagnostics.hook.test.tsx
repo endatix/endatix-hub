@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
 import {
   DesignerRuntimeProvider,
+  useDesignerRuntime,
   type DesignerRuntimeState,
 } from "@/lib/designer-runtime";
 import { getFormDiagnosticsPlugin } from "../form-diagnostics-context";
@@ -50,5 +51,25 @@ describe("useFormDiagnostics", () => {
       expect(plugin?.folderId).toBe("folder-42");
       expect(plugin?.formName).toBe("Games");
     });
+  });
+
+  it("follows a runtime update, such as a rename", async () => {
+    // Arrange
+    const creator = new SurveyCreatorModel({});
+    const { result } = renderHook(
+      () => ({ diagnostics: useFormDiagnostics(creator), runtime: useDesignerRuntime() }),
+      { wrapper: createWrapper({ formId: "form-1", formName: "Games" }) },
+    );
+    act(() => {
+      result.current.diagnostics.bindToCreator(creator);
+    });
+
+    // Act
+    act(() => {
+      result.current.runtime.updateState({ formName: "Renamed" });
+    });
+
+    // Assert
+    await waitFor(() => expect(getFormDiagnosticsPlugin(creator)?.formName).toBe("Renamed"));
   });
 });

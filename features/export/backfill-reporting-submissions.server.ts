@@ -13,15 +13,59 @@ export type BackfillRunSummary = {
   processed: number;
   skipped: number;
   failed: number;
+  failedSubmissionIds: string[];
   /** False when the batch cap stopped the run with submissions still left. */
   finished: boolean;
 };
+
+/** How many failed submission IDs a run keeps; `failed` still counts them all. */
+export const LISTED_FAILED_SUBMISSIONS = 50;
+
+/** The failed rows a stopped or partial run reports, when there are any. */
+export type FailedRowList = { failed?: number; failedSubmissionIds?: string[] };
+
+export function failedRowList(summary: BackfillRunSummary): FailedRowList {
+  const { failed, failedSubmissionIds } = summary;
+  return failed > 0 ? { failed, failedSubmissionIds } : {};
+}
+
+export function emptyBackfillSummary(): BackfillRunSummary {
+  return {
+    batches: 0,
+    processed: 0,
+    skipped: 0,
+    failed: 0,
+    failedSubmissionIds: [],
+    finished: false,
+  };
+}
+
+/** Adds one page's or one run's counts to `total`, listing failed IDs up to the limit. */
+export function addToSummary(
+  total: BackfillRunSummary,
+  part: Omit<BackfillRunSummary, "finished">,
+) {
+  total.batches += part.batches;
+  total.processed += part.processed;
+  total.skipped += part.skipped;
+  total.failed += part.failed;
+  total.failedSubmissionIds = [
+    ...total.failedSubmissionIds,
+    ...part.failedSubmissionIds,
+  ].slice(0, LISTED_FAILED_SUBMISSIONS);
+}
+
+/** The counts a reader can act on, as one sentence. */
+export function formatBackfillCounts(summary: BackfillRunSummary) {
+  return `${summary.processed} processed, ${summary.skipped} skipped, ${summary.failed} failed.`;
+}
 
 function interruptedPage(page: ResultError, summary: BackfillRunSummary) {
   if (!summary.batches) return page;
   return {
     ...page,
-    message: `${page.message} Before the interruption: ${summary.processed} processed, ${summary.skipped} skipped, ${summary.failed} failed.`,
+    message: `${page.message} Before the interruption: ${formatBackfillCounts(summary)}`,
+    ...failedRowList(summary),
   };
 }
 
@@ -37,13 +81,7 @@ export async function backfillReportingSubmissions(
     loggerName?: string;
   },
 ): Promise<Result<BackfillRunSummary>> {
-  const summary: BackfillRunSummary = {
-    batches: 0,
-    processed: 0,
-    skipped: 0,
-    failed: 0,
-    finished: false,
-  };
+  const summary = emptyBackfillSummary();
   let afterSubmissionId: string | undefined;
 
   while (summary.batches < MAX_BACKFILL_BATCHES) {
@@ -61,10 +99,11 @@ export async function backfillReportingSubmissions(
     });
     if (Result.isError(page)) return interruptedPage(page, summary);
 
-    summary.batches += 1;
-    summary.processed += page.value.processed;
-    summary.skipped += page.value.skipped;
-    summary.failed += page.value.failed;
+    addToSummary(summary, {
+      ...page.value,
+      batches: 1,
+      failedSubmissionIds: page.value.failedSubmissionIds ?? [],
+    });
 
     // Check for the end before the cap, so a run whose last page is batch
     // 100 counts as finished.

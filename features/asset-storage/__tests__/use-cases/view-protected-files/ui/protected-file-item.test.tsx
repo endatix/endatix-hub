@@ -39,7 +39,6 @@ function privateStorageContext(): AssetStorageContextValue {
   return {
     config: clientStorageConfig({ isEnabled: true, isPrivate: true }),
     enqueuePrivateReadUrls: vi.fn(async () => new Map()),
-    mergePrivateReadUrlCache: vi.fn(),
     getCachedPrivateReadUrl: vi.fn(() => null),
     evictPrivateReadUrl: vi.fn(),
     readUrlCacheVersion: 0,

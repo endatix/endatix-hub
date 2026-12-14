@@ -65,3 +65,20 @@ it("resumes on the saved page with translated controls and restored answers", as
   expect(model?.data.name).toBe("Ada");
   expect(model?.getVariable("team")).toBe("West");
 });
+
+it.each([
+  { viewport: "a phone", width: 375, mobile: true },
+  { viewport: "a desktop", width: 1280, mobile: false },
+])("lays the survey out for $viewport from its first render", async ({ width, mobile }) => {
+  // Arrange
+  vi.stubGlobal("innerWidth", width);
+  const definition = JSON.stringify({ elements: [{ type: "checkbox", name: "brands", colCount: 3, choices: ["a", "b", "c"] }] });
+
+  // Act
+  const { result } = renderHook(() => useSurveyModel({ formId: "1", definition }));
+
+  // Assert
+  await waitFor(() => expect(result.current.surveyModel).toBeTruthy());
+  expect(result.current.surveyModel?.isMobile).toBe(mobile);
+  vi.unstubAllGlobals();
+});

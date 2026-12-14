@@ -2,25 +2,25 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { Base, Model, type IPropertyValueChangedEvent } from "survey-core";
-import {
-  TabJsonEditorAcePlugin,
-  type ActiveTabChangedEvent,
-  type JsonEditorBaseModel,
-  type LintSurveyEvent,
-  type SurveyCreatorModel,
-  type TabJsonEditorBasePlugin,
+import type {
+  ActiveTabChangedEvent,
+  JsonEditorBaseModel,
+  LintSurveyEvent,
+  SurveyCreatorModel,
+  TabJsonEditorBasePlugin,
 } from "survey-creator-core";
 import { LINT_RULE } from "@/lib/survey-features/survey-lint";
 import {
   type JsonEditorState,
-  AceJsonPlugin,
   JSON_EDITOR_PLUGIN_NAME,
   JSON_EDITOR_PROPERTY_NAMES,
   NOT_ON_JSON_TAB_STATE,
   createOnJsonTabState,
 } from "./json-editor-state";
 import { addObfuscatedJsonDownload } from "./json-download-menu";
+import { onJsonModelEdit } from "./hub-json-editor-models";
 import { Result } from "@/lib/result";
+import { definitionSource, prepareDefinitionSave } from "../survey-design/definition-source";
 
 const INVALID_JSON_ERROR_MESSAGE =
   "Please fix the errors in the JSON schema and try again.";
@@ -42,63 +42,114 @@ function jsonTabBlocks(model: JsonEditorBaseModel): boolean {
   return model.allowingDeactivate() !== true;
 }
 
+function validateBuffer(text: string): Result<object> {
+  try {
+    const survey = new Model();
+    survey.fromJSON(JSON.parse(text));
+    if (survey.jsonErrors?.length > 0) return Result.validationError(INVALID_JSON_ERROR_MESSAGE);
+    return Result.success(survey.toJSON());
+  } catch {
+    return Result.validationError(MALFORMED_JSON_ERROR_MESSAGE);
+  }
+}
+
+/** The definition a Save submits: the canvas, or the validated JSON tab buffer. */
+export function getJsonModel(creator: SurveyCreatorModel | null): Result<object> {
+  if (!creator) return Result.error(UNEXPECTED_ERROR_MESSAGE);
+  if (creator.activeTab !== JSON_EDITOR_PLUGIN_NAME) return Result.success(creator.JSON);
+  const plugin: TabJsonEditorBasePlugin = creator.getPlugin(JSON_EDITOR_PLUGIN_NAME);
+  if (!plugin) return Result.error(UNEXPECTED_ERROR_MESSAGE);
+  if (jsonTabBlocks(plugin.model)) return Result.validationError(INVALID_JSON_ERROR_MESSAGE);
+  return validateBuffer(plugin.model.text);
+}
+
 export type { JsonEditorState } from "./json-editor-state";
 
 export interface UseJsonEditorOptions {
   onJsonStateChange?: (state: JsonEditorState) => void;
   /** The form's name, for the obfuscated download's file name. */
   downloadName?: string;
+  /**
+   * The JSON tab was built without the Hub's JSON editor (bindMonacoJsonTab), so its
+   * edits never mark the form modified and Save from the tab does nothing.
+   */
+  onEditsNotTracked?: () => void;
 }
 
 interface JsonBuffer {
-  model: AceJsonPlugin;
+  model: JsonEditorBaseModel;
   savedText: string;
   modified: boolean;
 }
 
-// Activation and file import both call Ace.setValue(). Only activation
-// clears Creator's pending flag after setValue returns.
-function listenForJsonEdits(buffer: JsonBuffer, onModified: () => void) {
+function editorText(buffer: JsonBuffer) {
+  return { savedText: buffer.savedText, text: buffer.model.text };
+}
+
+// Activation and file import both set the editor's text. Only activation
+// clears Creator's pending flag after the text is set.
+function listenForJsonEdits(
+  buffer: JsonBuffer,
+  onEdit: (listener: () => void) => () => void,
+  onModified: () => void,
+) {
   const { model } = buffer;
-  const session = model.aceEditor.getSession();
   let listening = true;
   const checkEdit = () => {
-    if (!listening || !model.isJSONChanged || buffer.modified) return;
-    if (model.text === buffer.savedText) return;
+    if (!listening || !model.isJSONChanged || buffer.modified || model.text === buffer.savedText) return;
     buffer.modified = true;
     onModified();
   };
-  const onChange = () => {
-    if (model.isProcessingImmediately) queueMicrotask(checkEdit);
-    else checkEdit();
-  };
-  session.on("change", onChange);
+  const stop = onEdit(() =>
+    model.isProcessingImmediately ? queueMicrotask(checkEdit) : checkEdit(),
+  );
   return () => {
     listening = false;
-    session.off("change", onChange);
+    stop();
   };
 }
 
 function useJsonSaveBuffer() {
   const activeBuffer = useRef<JsonBuffer | null>(null);
+  const latestSave = useRef(0);
   const captureJsonSave = useCallback(() => {
+    const save = ++latestSave.current;
     const buffer = activeBuffer.current;
     const submitted = buffer?.model.text;
     return () => {
-      // A newly opened JSON tab can acknowledge the canvas save only until its first edit.
-      if (activeBuffer.current !== buffer) return activeBuffer.current?.modified === false;
+      if (activeBuffer.current !== buffer || save !== latestSave.current) return false;
       if (!buffer || submitted === undefined) return true;
       buffer.savedText = submitted;
       buffer.modified = buffer.model.text !== submitted;
       return !buffer.modified;
     };
   }, []);
-  return { activeBuffer, captureJsonSave };
+  const prepareSave = usePrepareSave(activeBuffer, captureJsonSave);
+  return { activeBuffer, prepareSave };
+}
+
+function usePrepareSave(activeBuffer: React.RefObject<JsonBuffer | null>, captureJsonSave: () => () => boolean) {
+  return useCallback((creator: SurveyCreatorModel | null) => {
+    const validated = getJsonModel(creator);
+    if (Result.isError(validated)) return validated;
+    const buffer = activeBuffer.current;
+    const request = prepareDefinitionSave(creator, validated.value, buffer ? editorText(buffer) : undefined);
+    if (Result.isError(request)) return request;
+    const acknowledgeBuffer = captureJsonSave();
+    return Result.success({
+      payload: request.value.payload,
+      acknowledge: () => {
+        if (activeBuffer.current !== buffer) return false;
+        const saved = request.value.acknowledge();
+        return acknowledgeBuffer() && saved;
+      },
+    });
+  }, [activeBuffer, captureJsonSave]);
 }
 
 /**
  * Registers JSON editor state and change handling with the Survey Creator.
- * Subscribes to the plugin model's onPropertyChanged for hasErrors and aceCanUndo.
+ * Subscribes to the plugin model's onPropertyChanged for hasErrors.
  * Does not subscribe to creator.onModified; the consumer should do that for unsaved state.
  *
  * @param options.onJsonStateChange - Called when JSON tab, validation, or modified state changes.
@@ -106,8 +157,8 @@ function useJsonSaveBuffer() {
  * @returns { registerJsonEditor } - Call with creator; returns cleanup.
  */
 export function useJsonEditor(options: UseJsonEditorOptions) {
-  const { onJsonStateChange, downloadName = "" } = options;
-  const { activeBuffer, captureJsonSave } = useJsonSaveBuffer();
+  const { onJsonStateChange, downloadName = "", onEditsNotTracked } = options;
+  const { activeBuffer, prepareSave } = useJsonSaveBuffer();
   const downloadNameRef = useRef(downloadName);
   useEffect(() => {
     downloadNameRef.current = downloadName;
@@ -125,6 +176,8 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
       }
 
       function leaveJsonTab() {
+        const buffer = activeBuffer.current;
+        if (buffer?.modified) definitionSource(creator)?.acceptEditorText(editorText(buffer));
         removeModelListener?.();
         removeModelListener = undefined;
         activeBuffer.current = null;
@@ -135,30 +188,25 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         const jsonPlugin: TabJsonEditorBasePlugin = creator.getPlugin(
           JSON_EDITOR_PLUGIN_NAME,
         );
-        const model = jsonPlugin?.model as unknown as AceJsonPlugin;
-        const hasAceEditor = TabJsonEditorAcePlugin.hasAceEditor();
-        if (!model || !hasAceEditor) return;
+        const model = jsonPlugin?.model;
+        if (!model) return;
 
         // Reading creator.text after an edit applies the pending buffer to Designer.
-        // Compare with the saved text captured before Ace starts editing instead.
+        // Compare with the saved text captured before the editor starts editing instead.
         const buffer = { model, savedText: creator.text, modified: false };
         activeBuffer.current = buffer;
-        let unsubscribe: (() => void) | undefined;
+        const onEdit = onJsonModelEdit(model);
+        if (!onEdit) onEditsNotTracked?.();
+        const stopEdits = onEdit
+          ? listenForJsonEdits(buffer, onEdit, () => notify({ hasErrors: jsonTabBlocks(model) }))
+          : () => {};
 
         const onPropertyChanged = (
           _sender: Base,
           options: IPropertyValueChangedEvent,
         ) => {
-          const { name } = options;
-
-          if (name === JSON_EDITOR_PROPERTY_NAMES.hasErrors) {
+          if (options.name === JSON_EDITOR_PROPERTY_NAMES.hasErrors) {
             notify({ hasErrors: jsonTabBlocks(model) });
-          }
-
-          if (!unsubscribe && model.aceEditor) {
-            unsubscribe = listenForJsonEdits(buffer, () =>
-              notify({ hasErrors: jsonTabBlocks(model) }),
-            );
           }
         };
 
@@ -175,7 +223,7 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         removeModelListener = () => {
           model?.onPropertyChanged.remove(onPropertyChanged);
           model.errorList.onPropertyChanged.remove(onErrorListChanged);
-          unsubscribe?.();
+          stopEdits();
         };
 
         notify({ hasErrors: jsonTabBlocks(model) });
@@ -207,50 +255,8 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         activeBuffer.current = null;
       };
     },
-    [activeBuffer, onJsonStateChange],
+    [activeBuffer, onJsonStateChange, onEditsNotTracked],
   );
 
-  const getJsonModel = useCallback(
-    (creator: SurveyCreatorModel | null): Result<any> => {
-      if (!creator) {
-        return Result.error(UNEXPECTED_ERROR_MESSAGE);
-      }
-
-      const currentTab = creator.activeTab;
-
-      if (currentTab !== JSON_EDITOR_PLUGIN_NAME) {
-        return Result.success(creator.JSON);
-      }
-
-      const jsonPlugin: TabJsonEditorBasePlugin = creator.getPlugin(
-        JSON_EDITOR_PLUGIN_NAME,
-      );
-
-      if (!jsonPlugin) {
-        return Result.error(UNEXPECTED_ERROR_MESSAGE);
-      }
-
-      const model = jsonPlugin.model;
-      if (jsonTabBlocks(model)) {
-        return Result.validationError(INVALID_JSON_ERROR_MESSAGE);
-      }
-
-      try {
-        const resultJson = JSON.parse(model.text);
-        const surveyModel = new Model();
-        surveyModel.fromJSON(resultJson);
-
-        if (surveyModel.jsonErrors?.length > 0) {
-          return Result.validationError(INVALID_JSON_ERROR_MESSAGE);
-        }
-
-        return Result.success(surveyModel.toJSON());
-      } catch {
-        return Result.validationError(MALFORMED_JSON_ERROR_MESSAGE);
-      }
-    },
-    [],
-  );
-
-  return { registerJsonEditor, getJsonModel, captureJsonSave };
+  return { registerJsonEditor, prepareSave };
 }

@@ -1,4 +1,4 @@
-import { REFUSED_TOKEN_CODES } from "@/lib/endatix-api/shared/error-codes";
+import type { SubmissionLinkErrorKind } from "@/features/public-submissions/submission-link-failure-kind";
 import {
   PublicStatusPage,
   type PublicStatusTone,
@@ -12,17 +12,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-/** Why a `/view` or `/edit` submission link could not open. */
-export type SubmissionLinkErrorKind =
-  | "invalidLink"
-  | "tokenRequired"
-  | "forbidden"
-  /** Any rejected token - expired or not genuine. The page does not say which. */
-  | "expired"
-  | "notFound"
-  /** The submission can no longer be changed. Does not say why. */
-  | "locked"
-  | "formUnavailable";
+export {
+  getSubmissionLinkFailureKind,
+  type SubmissionLinkErrorKind,
+} from "@/features/public-submissions/submission-link-failure-kind";
 
 /** What the link was for; it is the verb in the copy. */
 export type SubmissionLinkAction = "view" | "edit";
@@ -104,32 +97,4 @@ export function SubmissionLinkError({
   action,
 }: Readonly<{ kind: SubmissionLinkErrorKind; action: SubmissionLinkAction }>) {
   return <PublicStatusPage {...getPresentation(kind, action)} layout="page" />;
-}
-
-
-/**
- * Maps a failed access-token submission load onto a page. A tampered or truncated
- * token lands on the same page as an expired one, never on "not found": that page
- * suggests the submission was deleted, and a distinct answer tells a guesser which
- * check failed.
- */
-export function getSubmissionLinkFailureKind(failure: {
-  message: string;
-  errorCode?: string;
-}): SubmissionLinkErrorKind {
-  const message = failure.message.toLowerCase();
-
-  if (
-    (failure.errorCode && REFUSED_TOKEN_CODES.has(failure.errorCode)) ||
-    message.includes("expired") ||
-    message.includes("invalid access token")
-  ) {
-    return "expired";
-  }
-
-  if (message.includes("permission") || message.includes("forbidden")) {
-    return "forbidden";
-  }
-
-  return "notFound";
 }

@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { parseErrorResponse, parseProblemDetails } from '../problem-details';
+import { describe, expect, it } from "vitest";
+import { parseErrorResponse, parseProblemDetails } from "../problem-details";
 
-describe('parseErrorResponse', () => {
-  it('returns null for an empty error body without throwing', async () => {
+describe("parseErrorResponse", () => {
+  it("returns null for an empty error body without throwing", async () => {
     // Arrange
-    const response = new Response('', { status: 404 });
+    const response = new Response("", { status: 404 });
 
     // Act
     const result = await parseErrorResponse(response);
@@ -13,14 +13,14 @@ describe('parseErrorResponse', () => {
     expect(result).toBeNull();
   });
 
-  it('parses RFC7807-style JSON bodies', async () => {
+  it("parses RFC7807-style JSON bodies", async () => {
     // Arrange
     const body = JSON.stringify({
-      type: 'https://example.com/problems/not-found',
-      title: 'Not Found',
+      type: "https://example.com/problems/not-found",
+      title: "Not Found",
       status: 404,
-      detail: 'Resource was not found.',
-      errorCode: 'resource_not_found',
+      detail: "Resource was not found.",
+      errorCode: "resource_not_found",
     });
     const response = new Response(body, { status: 404 });
 
@@ -29,15 +29,15 @@ describe('parseErrorResponse', () => {
 
     // Assert
     expect(result).not.toBeNull();
-    expect(result?.errorCode).toBe('resource_not_found');
-    expect(result?.detail).toBe('Resource was not found.');
+    expect(result?.errorCode).toBe("resource_not_found");
+    expect(result?.detail).toBe("Resource was not found.");
   });
 });
 
-describe('parseProblemDetails', () => {
-  it('returns null for invalid payloads', () => {
+describe("parseProblemDetails", () => {
+  it("returns null for invalid payloads", () => {
     // Arrange
-    const data = { foo: 'bar' };
+    const data = { foo: "bar" };
 
     // Act
     const result = parseProblemDetails(data);
@@ -47,29 +47,29 @@ describe('parseProblemDetails', () => {
   });
 });
 
-describe('parseProblemDetails existingId', () => {
-  it('reads the submission a submission_exists 409 names', () => {
+describe("parseProblemDetails existingId", () => {
+  it("reads the submission a submission_exists 409 names", () => {
     // Arrange
     const data = {
       status: 409,
-      detail: 'A submission already exists for this user and form.',
-      errorCode: 'submission_exists',
-      submissionId: '1526934587983265792',
+      detail: "A submission already exists for this user and form.",
+      errorCode: "submission_exists",
+      submissionId: "1526934587983265792",
     };
 
     // Act
     const result = parseProblemDetails(data);
 
     // Assert
-    expect(result?.existingId).toBe('1526934587983265792');
+    expect(result?.existingId).toBe("1526934587983265792");
   });
 
-  it('leaves out an existingId that is not an Endatix id', () => {
+  it("leaves out an existingId that is not an Endatix id", () => {
     // Arrange
     const data = {
       status: 409,
-      errorCode: 'submission_exists',
-      submissionId: '../../settings',
+      errorCode: "submission_exists",
+      submissionId: "../../settings",
     };
 
     // Act
@@ -79,9 +79,9 @@ describe('parseProblemDetails existingId', () => {
     expect(result?.existingId).toBeUndefined();
   });
 
-  it('leaves existingId out for other error codes', () => {
+  it("leaves existingId out for other error codes", () => {
     // Arrange
-    const data = { status: 409, errorCode: 'conflict', submissionId: '1' };
+    const data = { status: 409, errorCode: "conflict", submissionId: "1" };
 
     // Act
     const result = parseProblemDetails(data);

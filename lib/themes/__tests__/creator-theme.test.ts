@@ -53,6 +53,19 @@ describe("applyEndatixCreatorTheme", () => {
     expect(creator.applyCreatorTheme).toHaveBeenCalledTimes(1);
   });
 
+  it("gives loaded Monaco editors the same palette", () => {
+    // Arrange
+    const setTheme = vi.fn();
+    vi.stubGlobal("monaco", { editor: { setTheme } });
+    const creator = makeCreator();
+
+    // Act
+    applyEndatixCreatorTheme(creator as never, theme({}, "dark"));
+
+    // Assert
+    expect(setTheme).toHaveBeenCalledWith("endatix-dark");
+  });
+
   it("resolves Hub colours so Creator's JS colour maths can read them", () => {
     // Creator tints selected rows via parseColor(), which cannot read a var().
     const root = document.createElement("div");

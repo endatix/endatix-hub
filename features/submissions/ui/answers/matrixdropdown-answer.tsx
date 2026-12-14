@@ -9,7 +9,12 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { htmlSanitizer } from "@/lib/utils/html-sanitizer";
-import { QuestionMatrixDropdownModel } from "survey-core";
+import {
+  ISurvey,
+  QuestionMatrixDropdownModel,
+  QuestionMatrixDropdownRenderedCell,
+} from "survey-core";
+import { AuthorText } from "../details/piped-text";
 import AnswerViewer from "./answer-viewer";
 
 const FIRST_COLUMN_WIDTH_CSS_CLASSES = "min-w-[90px] max-w-[140px]";
@@ -56,9 +61,7 @@ const MatrixDropdownAnswer = ({
                   )}
                   key={index}
                 >
-                  {cell.hasTitle
-                    ? htmlSanitizer.toPlainText(cell.locTitle?.textOrHtml ?? "")
-                    : null}
+                  <CellTitle cell={cell} survey={question.survey} />
                 </TableHead>
               ))}
             </TableRow>
@@ -95,11 +98,7 @@ const MatrixDropdownAnswer = ({
                         cellClass,
                       )}
                     >
-                      {cell.hasTitle
-                        ? htmlSanitizer.toPlainText(
-                            cell.locTitle.textOrHtml ?? "",
-                          )
-                        : null}
+                      <CellTitle cell={cell} survey={question.survey} />
                     </TableCell>
                   );
                 })}
@@ -111,5 +110,18 @@ const MatrixDropdownAnswer = ({
     </div>
   );
 };
+
+/** A header or row title: author rich text, a piped value plain. */
+function CellTitle({
+  cell,
+  survey,
+}: Readonly<{
+  cell: QuestionMatrixDropdownRenderedCell;
+  survey: ISurvey | null;
+}>) {
+  return cell.hasTitle ? (
+    <AuthorText value={cell.locTitle?.textOrHtml ?? ""} survey={survey} />
+  ) : null;
+}
 
 export default MatrixDropdownAnswer;

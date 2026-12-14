@@ -4,7 +4,7 @@ import { NotFoundComponent } from "@/components/error-handling/not-found";
 import { HubPageLoadError } from "@/components/error-handling/error-page";
 import { Button } from "@/components/ui/button";
 import { AssetStorageProvider } from "@/features/asset-storage/server";
-import { authorization } from "@/features/auth/authorization";
+import { authorization, Permissions } from "@/features/auth/authorization";
 import FormDesignerWrapper, {
   FormDesignerWrapperProps,
 } from "@/features/forms/ui/designer/form-designer-wrapper";
@@ -28,7 +28,6 @@ import { getCurrentConversationUseCase } from "@/features/forms/use-cases/design
 import { aiFeaturesFlag } from "@/lib/feature-flags/flags";
 import { getFormDesignReturn } from "@/features/forms/form-workspace";
 import { parseSurveyJson } from "@/lib/survey-js";
-import { definitionRevision } from "@/lib/survey-features/survey-design/definition-revision";
 import { firstSearchParam, type SearchParamValue } from "@/lib/utils/next-utils";
 import { EndatixApi } from "@/lib/endatix-api";
 import { Result, toResult } from "@/lib/result";
@@ -69,7 +68,9 @@ export default async function FormDesignerPage({
   const chatContextPromise = getCurrentConversationUseCase(formId, session);
 
   const api = new EndatixApi(session?.accessToken);
-  const [settingsRes, foldersRes, formResult, audienceForDesign] =
+  const isAllowed = (permission: string) =>
+    checkPermission(permission).then((result) => result.success);
+  const [settingsRes, foldersRes, formResult, audienceForDesign, canEdit, canCreate] =
     await Promise.all([
       api.tenant.getSettings(),
       api.folders.list(),
@@ -81,6 +82,8 @@ export default async function FormDesignerPage({
         }),
       ),
       loadDesignerAudience({ api, formId, checkPermission }),
+      isAllowed(Permissions.Forms.Edit),
+      isAllowed(Permissions.Forms.Create),
     ]);
 
   if (Result.isError(formResult)) {
@@ -99,7 +102,8 @@ export default async function FormDesignerPage({
       ? foldersRes.data.map((f) => ({ id: f.id, name: f.name }))
       : [];
 
-  let definition: Pick<FormDesignerWrapperProps, "formJson" | "revision"> = { formJson: null };
+  let formJson: object | null = null;
+  let formDefinitionJson: string | undefined;
 
   if (form.activeDefinitionId) {
     const definitionResult = toResult(
@@ -117,15 +121,16 @@ export default async function FormDesignerPage({
       return <HubPageLoadError result={definitionResult} />;
     }
 
-    definition = {
-      formJson: parseSurveyJson(definitionResult.value.jsonData),
-      revision: definitionRevision(definitionResult.value),
-    };
+    formDefinitionJson = definitionResult.value.jsonData;
+    // A stored definition that is not valid JSON must not take the whole route
+    // segment into error.tsx - open the designer empty, as it did before.
+    formJson = parseSurveyJson(formDefinitionJson);
   }
 
+  const designerState = designerScope(form, canEdit, canCreate);
   const props: FormDesignerWrapperProps = {
-    formId,
-    ...definition,
+    formId: formId,
+    formJson: formJson,
     formName: form.name,
     themeId: form.themeId ?? undefined,
     isPublic: form.isPublic,
@@ -142,13 +147,8 @@ export default async function FormDesignerPage({
       <Suspense fallback={<FormEditorLoader />}>
         <SurveyLicenseProvider value={getSurveyLicenseKey()}>
           <DesignerRuntimeProvider
-            initialState={{
-              formId,
-              formName: form.name,
-              folderId: form.folderId,
-              isPublic: form.isPublic,
-              formIsEnabled: form.isEnabled,
-            }}
+            key={formId}
+            initialState={designerState}
           >
             <AssetStorageProvider>
               <FormAssistantProvider
@@ -165,6 +165,19 @@ export default async function FormDesignerPage({
       </Suspense>
     </div>
   );
+}
+
+function designerScope(form: Form, canConvertImages: boolean, canCreate: boolean) {
+  return {
+    formId: form.id,
+    definitionId: form.activeDefinitionId ?? undefined,
+    formName: form.name,
+    folderId: form.folderId,
+    isPublic: form.isPublic,
+    formIsEnabled: form.isEnabled,
+    canConvertImages,
+    canCreateListCopy: canCreate && canConvertImages,
+  };
 }
 
 /** The variables read with the page, and the form's reads and writes behind Preview as. */

@@ -6,13 +6,13 @@ const {
   mockAuth,
   mockGetClientStorageConfig,
   mockParsePublicReadUrlsBody,
-  mockResolvePublicStorageGate,
+  mockResolvePublicReadGate,
   mockResolvePublicReadUrls,
 } = vi.hoisted(() => ({
   mockAuth: vi.fn(),
   mockGetClientStorageConfig: vi.fn(),
   mockParsePublicReadUrlsBody: vi.fn(),
-  mockResolvePublicStorageGate: vi.fn(),
+  mockResolvePublicReadGate: vi.fn(),
   mockResolvePublicReadUrls: vi.fn(),
 }));
 
@@ -30,7 +30,7 @@ vi.mock("@/features/form-access/server", async (importOriginal) => {
   return {
     ...actual,
     parsePublicReadUrlsBody: mockParsePublicReadUrlsBody,
-    resolvePublicStorageGate: mockResolvePublicStorageGate,
+    resolvePublicReadGate: mockResolvePublicReadGate,
   };
 });
 
@@ -61,7 +61,7 @@ describe("POST /api/public/v0/storage/read-urls", () => {
       hostName: "test.blob.core.windows.net",
       containerNames: { USER_FILES: "user-files", CONTENT: "content" },
     });
-    mockResolvePublicStorageGate.mockImplementation(async (gate) =>
+    mockResolvePublicReadGate.mockImplementation(async ({ gate }) =>
       Result.success(gate),
     );
   });
@@ -90,7 +90,7 @@ describe("POST /api/public/v0/storage/read-urls", () => {
         urls: ["https://test.blob.core.windows.net/user-files/s/100/200/a.pdf"],
       }),
     );
-    mockResolvePublicStorageGate.mockResolvedValue(
+    mockResolvePublicReadGate.mockResolvedValue(
       formAccessForbidden("Form access denied"),
     );
 
@@ -98,7 +98,7 @@ describe("POST /api/public/v0/storage/read-urls", () => {
       request({ formId: "100", urls: ["https://example/x"] }),
     );
     expect(response.status).toBe(403);
-    expect(mockResolvePublicStorageGate).toHaveBeenCalled();
+    expect(mockResolvePublicReadGate).toHaveBeenCalled();
   });
 
   it("passes hub session token into resolvePublicReadUrls", async () => {

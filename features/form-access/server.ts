@@ -19,12 +19,20 @@ export {
 } from "./authorize/form-storage-gate.factory";
 export { authorizeFormStorageAccess } from "./authorize/authorize-form-storage-access";
 export { assertPublicObjectAccess } from "./assert-path/assert-public-object-access";
+export {
+  assertAuthoredContentImage,
+  loadAuthoredContentImages,
+} from "./assert-path/assert-authored-content-image";
 export { assertHubObjectAccess } from "./assert-path/assert-hub-object-access";
 export {
   parseHubReadUrlsBody,
   parsePublicReadUrlsBody,
 } from "./parse/parse-read-urls-body";
 export { resolvePublicStorageGate } from "./parse/resolve-public-storage-gate";
+export {
+  resolvePublicReadGate,
+  type PublicReadGateRequest,
+} from "./authorize/resolve-public-read-gate";
 export { resolveStorageGateInput } from "./parse/resolve-gate-from-request";
 export type { ResolveStorageGateInputOptions } from "./parse/resolve-gate-from-request";
 export {

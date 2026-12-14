@@ -4,14 +4,12 @@ import {
 } from "@/features/form-access";
 import type { StorageReadRuntime } from "./storage-read-runtime";
 
-/** Request body for public storage read-urls. */
-export interface PublicStorageReadUrlsRequestBody {
-  formId: string;
-  submissionId?: string;
-  token?: string;
-  tokenType?: FormStorageTokenType;
-  urls: string[];
-}
+/** The read-urls body field a batch asks under: `richTextImages` asks for definition-checked authored images. */
+export type StorageReadRequestType = "urls" | "richTextImages";
+
+/** Request body for public storage read-urls: the gate fields and one read target list. */
+export type PublicStorageReadUrlsRequestBody = PublicStorageGateRequestBody &
+  ({ urls: string[] } | { richTextImages: string[] });
 
 /** Request body for hub storage read-urls. */
 export interface HubStorageReadUrlsRequestBody {
@@ -21,31 +19,23 @@ export interface HubStorageReadUrlsRequestBody {
   submissionId?: string;
 }
 
-/** Builds the request body for public storage read-urls. */
+/** Builds the request body for public storage read-urls; a rich-text batch sends `richTextImages`. */
 export function buildPublicStorageReadUrlsBody(
   urls: string[],
   runtime: StorageReadRuntime,
+  type: StorageReadRequestType = "urls",
 ): PublicStorageReadUrlsRequestBody {
   if (!runtime.formId) {
     throw new Error("formId is required for public storage read-urls");
   }
 
-  return {
-    formId: runtime.formId,
-    urls,
-    ...(runtime.submissionId ? { submissionId: runtime.submissionId } : {}),
-    ...(runtime.token
-      ? {
-          token: runtime.token,
-          ...(runtime.tokenType && isFormStorageTokenType(runtime.tokenType)
-            ? { tokenType: runtime.tokenType }
-            : {}),
-        }
-      : {}),
-  };
+  const gate = buildPublicStorageGateBody({ formId: runtime.formId }, runtime);
+  return type === "richTextImages"
+    ? { ...gate, richTextImages: urls }
+    : { ...gate, urls };
 }
 
-/** Builds the request body for hub storage read-urls. */
+/** Builds the request body for hub storage read-urls; the Hub policy has no rich-text request type. */
 export function buildHubStorageReadUrlsBody(
   urls: string[],
   runtime: StorageReadRuntime,

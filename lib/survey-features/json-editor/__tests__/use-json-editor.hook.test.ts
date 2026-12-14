@@ -2,14 +2,14 @@
 import { renderHook, act } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Result } from "@/lib/result";
-import { TabJsonEditorAcePlugin } from "survey-creator-core";
 import {
   NOT_ON_JSON_TAB_STATE,
   createOnJsonTabState,
 } from "../json-editor-state";
-import { useJsonEditor } from "../use-json-editor.hook";
+import { getJsonModel, useJsonEditor } from "../use-json-editor.hook";
 
-vi.mock("survey-core", () => ({
+vi.mock("survey-core", async (original) => ({
+  ...await original<typeof import("survey-core")>(),
   SvgRegistry: { registerIcon: vi.fn() },
   Model: vi.fn().mockImplementation(function (this: any) {
     this.fromJSON = vi.fn();
@@ -19,11 +19,8 @@ vi.mock("survey-core", () => ({
   }),
 }));
 
-vi.mock("survey-creator-core", () => ({
-  TabJsonEditorAcePlugin: {
-    hasAceEditor: vi.fn().mockReturnValue(false),
-  },
-}));
+vi.mock("survey-creator-core", () => ({}));
+vi.mock("../hub-json-editor-models", () => ({ onJsonModelEdit: () => undefined }));
 
 const NO_TOOLBAR_ACTIONS = { actions: [], getActionById: () => undefined };
 
@@ -31,10 +28,9 @@ describe("useJsonEditor", () => {
   describe("getJsonModel", () => {
     it("should return error when creator is null", () => {
       // Arrange
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(null);
+      const outcome = getJsonModel(null);
 
       // Assert
       expect(Result.isError(outcome)).toBe(true);
@@ -53,10 +49,9 @@ describe("useJsonEditor", () => {
         JSON: mockJson,
         getPlugin: vi.fn(),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isSuccess(outcome)).toBe(true);
@@ -73,10 +68,9 @@ describe("useJsonEditor", () => {
         JSON: {},
         getPlugin: vi.fn().mockReturnValue(null),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isError(outcome)).toBe(true);
@@ -100,10 +94,9 @@ describe("useJsonEditor", () => {
           },
         }),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isError(outcome)).toBe(true);
@@ -127,10 +120,9 @@ describe("useJsonEditor", () => {
           },
         }),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isError(outcome)).toBe(true);
@@ -161,10 +153,9 @@ describe("useJsonEditor", () => {
           },
         }),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isError(outcome)).toBe(true);
@@ -188,10 +179,9 @@ describe("useJsonEditor", () => {
           },
         }),
       };
-      const { result } = renderHook(() => useJsonEditor({}));
 
       // Act
-      const outcome = result.current.getJsonModel(creator as any);
+      const outcome = getJsonModel(creator as any);
 
       // Assert
       expect(Result.isSuccess(outcome)).toBe(true);
@@ -252,8 +242,7 @@ describe("useJsonEditor", () => {
     });
 
     it("should call onJsonStateChange with on-json state when switching to json tab", () => {
-      // Arrange – enterJsonTab only runs when Ace is available
-      vi.mocked(TabJsonEditorAcePlugin.hasAceEditor).mockReturnValue(true);
+      // Arrange
       const onJsonStateChange = vi.fn();
       let tabHandler: ((_s: any, opts: { tabName: string }) => void) | null =
         null;
@@ -273,7 +262,7 @@ describe("useJsonEditor", () => {
             allowingDeactivate: () => false,
             onPropertyChanged: { add: vi.fn(), remove: vi.fn() },
             errorList: { onPropertyChanged: { add: vi.fn(), remove: vi.fn() } },
-            aceEditor: null,
+            monacoEditor: undefined,
           },
         }),
       };

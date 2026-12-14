@@ -8,10 +8,11 @@ export interface BulkReadStorageConfig {
   sasReadExpiryMinutes: number;
 }
 
-/** Represents the expiry of a read token. */
+/** Represents the expiry of a read token and its nominal lifetime. */
 export interface ReadTokenExpiry {
   now: Date;
   expiresOn: Date;
+  expiresInSeconds: number;
 }
 
 /** Computes the expiry of a read token. */
@@ -22,7 +23,7 @@ export function computeReadTokenExpiry(
   const now = new Date(Date.now());
   const expirationMs = (expiresInMinutes ?? defaultMinutes) * 60 * 1000;
   const expiresOn = new Date(now.valueOf() + expirationMs);
-  return { now, expiresOn };
+  return { now, expiresOn, expiresInSeconds: Math.floor(expirationMs / 1_000) };
 }
 
 /** Validates the options for bulk read URLs. */

@@ -10,7 +10,6 @@ export function createAssetStorageContextValue(
   return {
     config: null,
     enqueuePrivateReadUrls: vi.fn<Ctx["enqueuePrivateReadUrls"]>(),
-    mergePrivateReadUrlCache: vi.fn<Ctx["mergePrivateReadUrlCache"]>(),
     getCachedPrivateReadUrl: vi.fn<Ctx["getCachedPrivateReadUrl"]>(() => null),
     evictPrivateReadUrl: vi.fn<Ctx["evictPrivateReadUrl"]>(),
     readUrlCacheVersion: 0,

@@ -1,9 +1,10 @@
 "use client";
 
 import { toast } from "@/components/ui/toast";
-import { editSubmissionByAccessTokenUseCase } from "@/features/public-submissions/edit/edit-submission-by-access-token.use-case";
+import { editSubmissionByAccessTokenAction } from "@/features/public-submissions/edit/edit-submission-by-access-token.action";
 import type { Submission } from "@/lib/endatix-api";
 import { useFormRuntime } from "@/lib/form-runtime/form-runtime.context";
+import { Result, toActionFailure } from "@/lib/result";
 import { useCallback, useEffect } from "react";
 import type { Model } from "survey-core";
 import { EditSubmissionCore } from "./edit-submission-core";
@@ -40,25 +41,16 @@ export function PublicEditSubmission({
 
   const onSave = useCallback(
     async (jsonData: Record<string, unknown>) => {
-      try {
-        await editSubmissionByAccessTokenUseCase(formId, token, {
-          jsonData: JSON.stringify(jsonData),
-        });
-        toast.success("Changes saved");
-      } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message.toLowerCase() : "";
+      const result = await editSubmissionByAccessTokenAction(formId, token, {
+        jsonData: JSON.stringify(jsonData),
+      }).catch(toActionFailure<never>("Failed to save changes"));
 
-        if (errorMessage.includes("expired")) {
-          toast.error(
-            "Your access link has expired. Please request a new one.",
-          );
-        } else {
-          console.error(error);
-          toast.error("Failed to save changes");
-        }
-        throw error;
+      if (Result.isError(result)) {
+        toast.error(result.message);
+        // The rejection keeps the save dialog open for a retry.
+        throw new Error(result.message);
       }
+      toast.success("Changes saved");
     },
     [formId, token],
   );

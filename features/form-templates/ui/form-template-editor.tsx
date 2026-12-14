@@ -3,7 +3,9 @@
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { showActionFailure } from "@/components/error-handling/show-action-failure";
-import { useStorageWithCreator } from "@/features/asset-storage/client";
+import { LoadingState } from "@/components/common/loading-state";
+import { CreatorImageStorage, useStorageWithCreator } from "@/features/asset-storage/client";
+import { useTemplateDiagnostics } from "@/lib/survey-features/form-diagnostics";
 import { TelemetryLogger } from "@/features/telemetry";
 import { useSurveyLicenseKey } from "@/features/config/survey-license-provider";
 import { useDesignerRuntime } from "@/lib/designer-runtime";
@@ -19,13 +21,11 @@ import {
 } from "@/lib/survey-extensions";
 import {
   DesignSurveyProvider,
-  useAcknowledgeDefinition,
   useSurveyDesigner,
 } from "@/lib/survey-features/designer/design-survey.context";
 import { JSON_CHANGED_TYPE } from "@/lib/survey-features/json-editor/json-editor-state";
 import { useJsonEditor } from "@/lib/survey-features/json-editor/use-json-editor.hook";
 import { useRichTextEditing } from "@/lib/survey-features/rich-text";
-import type { DefinitionRevision } from "@/lib/survey-features/survey-design/definition-revision";
 import {
   SurveyDesignSaveButton,
   SurveyDesignStatusBadge,
@@ -35,9 +35,13 @@ import {
 import { applyEndatixCreatorTheme } from "@/lib/themes/creator-theme";
 import { registerThemes } from "@/lib/themes/survey-theme";
 import { useEndatixCreatorTheme } from "@/lib/themes/use-endatix-themes";
-import "ace-builds/src-noconflict/ace";
-import "ace-builds/src-noconflict/ext-searchbox";
-import "ace-builds/src-noconflict/theme-github_light_default";
+import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-json-tab.hook";
+import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
+import { useUnmountCleanup } from "@/lib/utils/hooks";
+import {
+  logJsonEditsNotTracked,
+  logMonacoLoadFailure,
+} from "@/features/forms/ui/editor/json-tab-telemetry";
 import { ArrowLeftIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -52,7 +56,7 @@ import {
 import "survey-creator-core/i18n";
 import "survey-creator-core/survey-creator-core.css";
 import { SurveyCreator, SurveyCreatorComponent } from "survey-creator-react";
-import { updateTemplateJsonAction, type UpdateTemplateJsonResult } from "../application/update-template-json.action";
+import { updateTemplateJsonAction } from "../application/update-template-json.action";
 import { updateTemplateNameAction } from "../application/update-template-name.action";
 
 registerThemes();
@@ -60,7 +64,6 @@ registerThemes();
 export interface FormTemplateEditorProps {
   templateId: string;
   templateJson: object | null;
-  revision?: DefinitionRevision;
   templateName: string;
   description?: string;
   options?: ICreatorOptions;
@@ -86,20 +89,7 @@ const TEMPLATE_EXTENSION_IDS = ALL_EXTENSIONS.filter(
   (extension) => !TEMPLATE_EXCLUDED_EXTENSION_IDS.has(extension.id),
 ).map((extension) => extension.id);
 
-function templateSaveSucceeded(result: UpdateTemplateJsonResult | undefined) {
-  if (!result) {
-    toast.error("Could not proceed with updating template JSON");
-    return false;
-  }
-  if (Result.isError(result)) {
-    showActionFailure(result, "Failed to update template JSON");
-    return false;
-  }
-  return true;
-}
-
 function FormTemplateEditorContent({
-  revision,
   templateJson,
   templateId,
   templateName,
@@ -134,7 +124,8 @@ function FormTemplateEditorContent({
   const [name, setName] = useState(templateName);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [originalName, setOriginalName] = useState(templateName);
-  const { registerJsonEditor, getJsonModel, captureJsonSave } = useJsonEditor({
+  const { registerJsonEditor, prepareSave } = useJsonEditor({
+    onEditsNotTracked: logJsonEditsNotTracked,
     onJsonStateChange: (state) => {
       setHasJsonErrors(state.hasErrors);
       setIsOnJsonTab(state.isOnJsonTab);
@@ -145,15 +136,18 @@ function FormTemplateEditorContent({
     },
     downloadName: originalName,
   });
-  const [pendingWrites, setPendingWrites] = useState(0);
-  const isSaving = pendingWrites > 0;
+  const keepCreatorCleanup = useUnmountCleanup();
+  const { bindMonacoTab, jsonTabLoading } = useMonacoJsonTab(creator, {
+    onLoadFailed: logMonacoLoadFailure,
+  });
+  const [isSaving, setIsSaving] = useState(false);
   const [showSavedSuccess, setShowSavedSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [questionClasses, setQuestionClasses] = useState<any[]>([]);
   useRichTextEditing(creator);
-  const acknowledgeDefinition = useAcknowledgeDefinition();
-  const saveCanvas = useCreatorJson(creator, templateJson, { captureJsonSave, revision, onExternalRead: acknowledgeDefinition });
-  useCreatorTabUrl(creator, isSaving);
+  useCreatorJson(creator, templateJson);
+  useTemplateDiagnostics(creator);
+  useCreatorTabUrl(creator);
 
   const creatorTheme = useEndatixCreatorTheme();
   const creatorThemeRef = useRef(creatorTheme);
@@ -176,7 +170,7 @@ function FormTemplateEditorContent({
   const handleNameSave = useCallback(async () => {
     if (name === originalName) return;
 
-    setPendingWrites(count => count + 1);
+    setIsSaving(true);
 
     try {
       const updateTemplateNameResult = await updateTemplateNameAction(
@@ -199,7 +193,7 @@ function FormTemplateEditorContent({
       toast.success("Template name updated");
       setIsEditingName(false);
     } finally {
-      setPendingWrites(count => count - 1);
+      setIsSaving(false);
     }
   }, [templateId, name, originalName]);
 
@@ -231,6 +225,7 @@ function FormTemplateEditorContent({
           ...(options || defaultCreatorOptions),
           showCreatorThemeSettings: false,
         });
+        const unbindMonacoTab = bindMonacoTab(newCreator);
 
         applyEndatixCreatorTheme(
           newCreator,
@@ -249,10 +244,11 @@ function FormTemplateEditorContent({
 
         isCreatorInitializedRef.current = true;
 
-        return () => {
+        keepCreatorCleanup(() => {
           unregisterJsonEditor();
+          unbindMonacoTab();
           unregisterStorage();
-        };
+        });
       } catch (error) {
         console.error("Error loading custom questions:", error);
       } finally {
@@ -269,6 +265,8 @@ function FormTemplateEditorContent({
     slkVal,
     registerStorageHandlers,
     registerJsonEditor,
+    bindMonacoTab,
+    keepCreatorCleanup,
     creator,
     onCreatorCreated,
     isExtensionsReady,
@@ -355,24 +353,32 @@ function FormTemplateEditorContent({
       return;
     }
 
-    const jsonResult = getJsonModel(creator);
-    if (Result.isError(jsonResult)) {
-      toast.error(jsonResult.message);
+    const prepared = prepareSave(creator);
+    if (Result.isError(prepared)) {
+      toast.error(prepared.message);
       return;
     }
 
-    setPendingWrites(count => count + 1);
+    setIsSaving(true);
     try {
-      const { result, stillSaved } = await saveCanvas(jsonResult.value, definition =>
-        updateTemplateJsonAction(templateId, definition));
-      if (!templateSaveSucceeded(result)) return;
+      const result =
+        (await updateTemplateJsonAction(templateId, prepared.value.payload)) ??
+        Result.error("Could not proceed with updating template JSON");
 
-      if (stillSaved(getJsonModel(creator))) acknowledgeDefinition();
+      if (Result.isError(result)) {
+        showActionFailure(result, "Failed to update template JSON");
+        return;
+      }
+
+      if (prepared.value.acknowledge()) {
+        setHasUnsavedChanges(false);
+        setIsJsonModified(false);
+      }
       setShowSavedSuccess(true);
 
       toast.success("Template saved");
     } finally {
-      setPendingWrites(count => count - 1);
+      setIsSaving(false);
     }
   };
 
@@ -449,16 +455,14 @@ function FormTemplateEditorContent({
         </div>
       </div>
 
-      <div id="surveyCreatorContainer">
+      <div id="surveyCreatorContainer" className="relative">
+        <JsonTabLoading {...jsonTabLoading} />
         {isCreatorLoading ? (
           <div className="flex h-[calc(100vh-80px)] items-center justify-center">
-            <div className="flex flex-col items-center gap-4">
-              <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-              <p className="text-muted-foreground">Loading designer...</p>
-            </div>
+            <LoadingState label="Loading designer..." />
           </div>
         ) : creator ? (
-          <SurveyCreatorComponent creator={creator} />
+          <CreatorImageStorage creator={creator} itemType="template" itemId={templateId}><SurveyCreatorComponent creator={creator} /></CreatorImageStorage>
         ) : (
           <div>Error loading form editor</div>
         )}

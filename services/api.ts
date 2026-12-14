@@ -11,7 +11,7 @@ import {
 import { redirect } from "next/navigation";
 import { HeaderBuilder } from "../lib/endatix-api/shared/header-builder";
 import { withOutboundHeaders } from "../lib/endatix-api/shared/outbound-headers";
-import { ActiveDefinition, Form, FormTemplate } from "../types";
+import { Form, FormTemplate } from "../types";
 
 async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
   return fetch(url, await withOutboundHeaders(init));
@@ -135,41 +135,6 @@ export const deleteForm = async (formId: string): Promise<string> => {
   }
 
   return response.text();
-};
-
-export const getActiveFormDefinition = async (
-  formId: string,
-  allowAnonymous: boolean = false,
-): Promise<ActiveDefinition> => {
-  const requestOptions: RequestInit = {};
-  const headerBuilder = new HeaderBuilder();
-
-  const session = await getSession();
-
-  if (!allowAnonymous && !session.isLoggedIn) {
-    redirect("/login");
-  }
-
-  if (session.isLoggedIn) {
-    headerBuilder.withAuth(session);
-  }
-
-  const validateIdResult = validateEndatixId(formId, "formId");
-  if (Result.isError(validateIdResult)) {
-    throw new TypeError(validateIdResult.message);
-  }
-
-  requestOptions.headers = headerBuilder.build();
-  const response = await apiFetch(
-    `${requireApiUrl()}/forms/${validateIdResult.value}/definition`,
-    requestOptions,
-  );
-
-  if (!response.ok) {
-    throw new Error(`Failed to fetch form definition for formId ${formId}`);
-  }
-
-  return response.json();
 };
 
 export const updateFormDefinition = async (
