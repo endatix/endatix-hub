@@ -259,6 +259,30 @@ describe("SurveyComponent - open", () => {
     );
   });
 
+  it("gives the survey model the share link's token for its query-string save", () => {
+    render(
+      <FormRuntimeProvider
+        initialState={{ formId: defaultProps.formId, token: "link-token" }}
+      >
+        <SurveyComponent {...defaultProps} />
+      </FormRuntimeProvider>,
+    );
+
+    expect(mockUseSurveyModel).toHaveBeenCalledWith(
+      expect.objectContaining({ urlToken: "link-token" }),
+    );
+  });
+
+  it("gives the survey model a test link's write token", () => {
+    renderSurveyComponent({
+      testSubmission: { renderCorner: () => null, writeToken: "test-token" },
+    } as never);
+
+    expect(mockUseSurveyModel).toHaveBeenCalledWith(
+      expect.objectContaining({ urlToken: "test-token" }),
+    );
+  });
+
   it("holds the open while the survey model failed to load", () => {
     mockUseSurveyModel.mockImplementation(() => ({
       surveyModel: null,
