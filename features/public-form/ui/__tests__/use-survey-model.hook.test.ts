@@ -8,9 +8,24 @@ import { useSurveyModel } from "../use-survey-model.hook";
 vi.mock("@/features/telemetry", () => ({
   TelemetryLogger: { error: vi.fn() },
 }));
-vi.mock("../../application/use-search-params-variables.hook", () => {
+const { mockUseSearchParamsVariables } = vi.hoisted(() => {
   const handlers = { processSearchParams: vi.fn(), cleanupUrl: vi.fn() };
-  return { useSearchParamsVariables: () => handlers };
+  return { mockUseSearchParamsVariables: vi.fn(() => handlers) };
+});
+vi.mock("../../application/use-search-params-variables.hook", () => ({
+  useSearchParamsVariables: mockUseSearchParamsVariables,
+}));
+
+it("gives the query-string save the link's token", () => {
+  // Arrange & Act
+  renderHook(() =>
+    useSurveyModel({ formId: "1", definition: "{}", urlToken: "link-token" }),
+  );
+
+  // Assert
+  expect(mockUseSearchParamsVariables).toHaveBeenCalledWith("1", {
+    urlToken: "link-token",
+  });
 });
 
 it("reports an initialization failure without logging definition contents", async () => {
