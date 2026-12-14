@@ -35,6 +35,32 @@ describe("useRecordOpen", () => {
     });
   });
 
+  it("records no open for an edit link, whose submission was already opened", () => {
+    renderHook(() =>
+      useRecordOpen({
+        formId: "1",
+        urlToken: "42.4102444800.rw.signature",
+        isReady: true,
+        onOpened: vi.fn(),
+      }),
+    );
+
+    expect(enqueueOpen).not.toHaveBeenCalled();
+  });
+
+  it("records the open for a share link with the submit permission", () => {
+    renderHook(() =>
+      useRecordOpen({
+        formId: "1",
+        urlToken: "42.4102444800.s.signature",
+        isReady: true,
+        onOpened: vi.fn(),
+      }),
+    );
+
+    expect(enqueueOpen).toHaveBeenCalledTimes(1);
+  });
+
   it("waits until the survey shows", () => {
     const { rerender } = renderHook(
       ({ isReady }) =>
