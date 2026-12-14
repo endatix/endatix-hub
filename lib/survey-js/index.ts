@@ -11,3 +11,4 @@ export {
   serializeCreatorTabUrlSlug,
 } from "./creator/tab-url";
 export { parseSurveyJson } from "./survey-json";
+export { SURVEY_VALUE_PROPERTY_NAMES } from "./value-properties";

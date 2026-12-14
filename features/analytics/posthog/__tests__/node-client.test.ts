@@ -48,6 +48,7 @@ describe("PostHog Server", () => {
         host: defaultConfig.apiHost,
         flushAt: 1,
         flushInterval: 0,
+        beforeSend: expect.any(Function),
       });
     });
 
@@ -97,6 +98,7 @@ describe("PostHog Server", () => {
         host: defaultConfig.apiHost,
         flushAt: 1,
         flushInterval: 0,
+        beforeSend: expect.any(Function),
       });
     });
   });

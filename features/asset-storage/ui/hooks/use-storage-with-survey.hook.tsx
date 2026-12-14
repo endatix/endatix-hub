@@ -15,7 +15,8 @@ interface UseSurveyStorageProps {
 }
 
 /**
- * Orchestrator hook for SurveyJS runtime storage using public or hub storage policy.
+ * Orchestrator hook for SurveyJS runtime storage using public or hub storage policy. Storage is
+ * ready for the model it registered for, so a replaced model waits for its own registration.
  */
 export function useStorageWithSurvey({
   model,
@@ -23,7 +24,7 @@ export function useStorageWithSurvey({
   getSubmissionId,
   onSubmissionIdChange,
 }: UseSurveyStorageProps) {
-  const [isStorageReady, setIsStorageReady] = useState(false);
+  const [readyModel, setReadyModel] = useState<SurveyModel | null>(null);
   const { config: storageConfig } = useAssetStorage();
 
   const getReadRuntime = useStorageReadRuntime({ formId, getSubmissionId });
@@ -59,21 +60,21 @@ export function useStorageWithSurvey({
   const registerStorageHandlers = useCallback(
     (surveyModel: SurveyModel) => {
       if (!storageConfig?.isEnabled) {
-        setIsStorageReady(true);
+        setReadyModel(surveyModel);
         return () => {};
       }
 
       const unregisterUpload = registerUploadHandlers(surveyModel);
 
-      setIsStorageReady(true);
+      setReadyModel(surveyModel);
 
       return () => {
-        setIsStorageReady(false);
+        setReadyModel(null);
         unregisterUpload?.();
       };
     },
     [storageConfig, registerUploadHandlers],
   );
 
-  return { registerStorageHandlers, isStorageReady };
+  return { registerStorageHandlers, isStorageReady: readyModel !== null && readyModel === model };
 }

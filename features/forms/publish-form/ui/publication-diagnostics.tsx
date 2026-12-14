@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { AllChecks, type DiagnosticRow } from "@/lib/survey-features/form-diagnostics/ui/diagnostic-checks";
+import { PublishCheckList, type DiagnosticRow } from "@/lib/survey-features/form-diagnostics/ui/diagnostic-checks";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { usePollWhileVisible } from "@/lib/hooks/use-poll-while-visible";
 import { useEditorDraft } from "../../edit-draft/draft-editor-context";
@@ -86,7 +86,7 @@ function ObservedDiagnostics(inputs: Readonly<Inputs>) {
     </div>
     {state.status === "pending" && !state.error && <p>{pendingHint(online, inputs.canStart)}</p>}
     {state.error && <p role="alert">{state.error}</p>}
-    <AllChecks rows={rows}/>
+    <PublishCheckList rows={rows}/>
   </div>;
 }
 

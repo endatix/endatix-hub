@@ -1,34 +1,46 @@
 import { renderHook } from "@testing-library/react";
-import ace from "ace-builds";
 import {
-  AceJsonEditorModel,
+  MonacoJsonEditorModel,
   SurveyCreatorModel,
-  type TabJsonEditorAcePlugin,
+  type TabJsonEditorMonacoPlugin,
+  type TabJsonEditorTextareaPlugin,
 } from "survey-creator-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
+import { bindHubJsonTab, stubMonaco } from "@/test/stubs/monaco";
+import {
+  HubMonacoJsonEditorModel,
+  HubTextareaJsonEditorModel,
+} from "../hub-json-editor-models";
 import { Result } from "@/lib/result";
-import { useJsonEditor } from "../use-json-editor.hook";
+import { getJsonModel, useJsonEditor } from "../use-json-editor.hook";
+import { conversionSession } from "../../form-diagnostics/conversion-session";
+import { bindDefinitionSource } from "../../survey-design/definition-source";
 
 beforeEach(stubResizeObserver);
 
+let monaco: ReturnType<typeof stubMonaco>;
+beforeEach(() => {
+  monaco = stubMonaco();
+});
+
 function openEditor() {
   const creator = new SurveyCreatorModel();
+  bindHubJsonTab(creator);
   const publish = vi.fn();
   const { result } = renderHook(() =>
     useJsonEditor({ onJsonStateChange: publish }),
   );
   const unregister = result.current.registerJsonEditor(creator);
   creator.activeTab = "json";
-  const { model } = creator.getPlugin<TabJsonEditorAcePlugin>("json");
-  if (!(model instanceof AceJsonEditorModel))
-    throw new Error("Expected the Ace JSON tab");
-  const editor = ace.edit(document.createElement("div"));
-  model.init(editor);
+  const { model } = creator.getPlugin<TabJsonEditorMonacoPlugin>("json");
+  if (!(model instanceof HubMonacoJsonEditorModel))
+    throw new Error("Expected the Hub's Monaco JSON tab");
+  model.init(document.createElement("div"));
+  const editor = monaco.lastEditor();
   const dispose = () => {
     unregister();
     creator.dispose();
-    editor.destroy();
   };
   return {
     creator,
@@ -40,6 +52,12 @@ function openEditor() {
   };
 }
 
+function save({ creator, hook }: ReturnType<typeof openEditor>) {
+  const prepared = hook.prepareSave(creator);
+  if (Result.isError(prepared)) throw new Error(prepared.message);
+  return prepared.value.acknowledge;
+}
+
 let view: ReturnType<typeof openEditor>;
 beforeEach(() => {
   view = openEditor();
@@ -49,7 +67,7 @@ afterEach(() => view.dispose());
 it("opens clean but reports a file import as a change", async () => {
   // Arrange
   const { creator, publish } = view;
-  const plugin = creator.getPlugin<TabJsonEditorAcePlugin>("json");
+  const plugin = creator.getPlugin<TabJsonEditorMonacoPlugin>("json");
   await Promise.resolve();
   expect(publish).not.toHaveBeenCalledWith(
     expect.objectContaining({ isJsonModified: true }),
@@ -70,12 +88,12 @@ it("opens clean but reports a file import as a change", async () => {
 
 it("recognizes another edit after the submitted text was saved", () => {
   // Arrange
-  const { editor, hook, publish } = view;
+  const { editor, publish } = view;
   editor.setValue('{"title":"First"}');
   expect(publish).toHaveBeenLastCalledWith(
     expect.objectContaining({ isJsonModified: true }),
   );
-  const acknowledge = hook.captureJsonSave();
+  const acknowledge = save(view);
 
   // Act
   expect(acknowledge()).toBe(true);
@@ -90,38 +108,38 @@ it("recognizes another edit after the submitted text was saved", () => {
 
 it("keeps a newer edit pending when the previous save completes", () => {
   // Arrange
-  const { editor, hook } = view;
+  const { editor } = view;
   editor.setValue('{"title":"Submitted"}');
-  const acknowledge = hook.captureJsonSave();
+  const acknowledge = save(view);
 
   // Act
   editor.setValue('{"title":"Edited during save"}');
 
   // Assert
   expect(acknowledge()).toBe(false);
-  expect(hook.getJsonModel(view.creator)).toEqual(
+  expect(getJsonModel(view.creator)).toEqual(
     Result.success({ title: "Edited during save" }),
   );
 });
 
 it("keeps the editor usable for retry after invalid JSON is rejected", () => {
   // Arrange
-  const { creator, editor, hook } = view;
+  const { creator, editor } = view;
   editor.setValue("{");
 
   // Act & Assert
-  expect(Result.isError(hook.getJsonModel(creator))).toBe(true);
+  expect(Result.isError(getJsonModel(creator))).toBe(true);
   editor.setValue('{"title":"Corrected"}');
-  expect(hook.getJsonModel(creator)).toEqual(
+  expect(getJsonModel(creator)).toEqual(
     Result.success({ title: "Corrected" }),
   );
-  expect(hook.captureJsonSave()()).toBe(true);
+  expect(save(view)()).toBe(true);
 });
 
 it("disconnects edits and invalidates outstanding saves when the editor is unregistered", () => {
   // Arrange
-  const { editor, hook, publish, unregister } = view;
-  const acknowledge = hook.captureJsonSave();
+  const { editor, publish, unregister } = view;
+  const acknowledge = save(view);
 
   // Act
   unregister();
@@ -135,13 +153,148 @@ it("disconnects edits and invalidates outstanding saves when the editor is unreg
 
 it("allows a Designer save after leaving the JSON tab", () => {
   // Arrange
-  const { creator, hook } = view;
-  const acknowledgeOldTab = hook.captureJsonSave();
+  const { creator } = view;
+  const acknowledgeOldTab = save(view);
 
   // Act
   creator.activeTab = "designer";
 
   // Assert
   expect(acknowledgeOldTab()).toBe(false);
-  expect(hook.captureJsonSave()()).toBe(true);
+  expect(save(view)()).toBe(true);
+});
+
+it("submits validated Monaco edits on top of an exact converted source and rejects an old acknowledgement", () => {
+  // Arrange
+  const { creator, hook } = view;
+  creator.activeTab = "designer";
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  const source = { logo: png, title: { default: "Hello" }, pages: [{ name: "p", visible: true }] };
+  creator.JSON = source;
+  bindDefinitionSource(creator, source);
+  const session = conversionSession(creator)!;
+  const snapshot = session.review();
+  const stored = "https://storage.example/content/f/1/a.png";
+  session.uploads.set(snapshot.inventory.files[0].key, stored);
+  session.apply(snapshot);
+  creator.activeTab = "json";
+  const tab = creator.getPlugin<TabJsonEditorMonacoPlugin>("json").model as MonacoJsonEditorModel;
+  // Monaco's init(element) creates the editor; Ace's took one.
+  tab.init(document.createElement("div"));
+  const editor = monaco.lastEditor();
+  editor.setValue(JSON.stringify({ ...JSON.parse(tab.text), title: "Revised" }));
+
+  // Act
+  const result = hook.prepareSave(creator);
+  if (Result.isError(result)) throw new Error(result.message);
+  editor.setValue("{");
+
+  // Assert
+  expect(result.value.payload).toEqual({ ...source, title: { default: "Revised" }, logo: stored });
+  expect(result.value.acknowledge()).toBe(false);
+  expect(Result.isError(hook.prepareSave(creator))).toBe(true);
+  editor.setValue(JSON.stringify(result.value.payload));
+});
+
+it("honors removing an explicit default from a previously saved Monaco buffer", () => {
+  // Arrange
+  const { creator, hook } = view;
+  creator.activeTab = "designer";
+  const source = { logo: "data:image/png;base64,iVBORw0KGgo=", title: { default: "Hello" } };
+  creator.JSON = source;
+  bindDefinitionSource(creator, source);
+  const session = conversionSession(creator)!;
+  const snapshot = session.review();
+  const logo = "https://storage.example/content/f/1/logo.png";
+  session.uploads.set(snapshot.inventory.files[0].key, logo);
+  session.apply(snapshot);
+  creator.activeTab = "json";
+  const tab = creator.getPlugin<TabJsonEditorMonacoPlugin>("json").model as MonacoJsonEditorModel;
+  // Monaco's init(element) creates the editor; Ace's took one.
+  tab.init(document.createElement("div"));
+  const editor = monaco.lastEditor();
+  const original = JSON.parse(tab.text);
+  editor.setValue(JSON.stringify({ ...original, showTitle: true }));
+  const first = hook.prepareSave(creator);
+  if (Result.isError(first)) throw new Error(first.message);
+  expect(first.value.payload).toMatchObject({ ...source, logo, showTitle: true });
+  expect(first.value.acknowledge()).toBe(true);
+
+  // Act
+  editor.setValue(JSON.stringify(original));
+  const second = hook.prepareSave(creator);
+
+  // Assert
+  if (Result.isError(second)) throw new Error(second.message);
+  expect(second.value.payload).not.toHaveProperty("showTitle");
+  expect(second.value.payload).toMatchObject({ ...source, logo });
+});
+
+it("follows the editor when Creator re-runs init() on the JSON tab", () => {
+  // Arrange: React re-mounts the tab; Creator disposes the first editor and creates another.
+  const { creator, publish } = view;
+  const tab = creator.getPlugin<TabJsonEditorMonacoPlugin>("json").model as MonacoJsonEditorModel;
+  tab.init(document.createElement("div"));
+  return Promise.resolve().then(() => {
+    publish.mockClear();
+
+    // Act
+    monaco.lastEditor().setValue('{"title":"After re-init"}');
+
+    // Assert
+    expect(publish).toHaveBeenLastCalledWith(
+      expect.objectContaining({ isJsonModified: true }),
+    );
+  });
+});
+
+it("reports an edit in the textarea the JSON tab falls back to without Monaco", async () => {
+  // Arrange: Monaco never loaded, so Creator builds its textarea JSON tab.
+  vi.unstubAllGlobals();
+  const creator = new SurveyCreatorModel();
+  bindHubJsonTab(creator);
+  const publish = vi.fn();
+  const { result } = renderHook(() =>
+    useJsonEditor({ onJsonStateChange: publish }),
+  );
+  const unregister = result.current.registerJsonEditor(creator);
+  creator.activeTab = "json";
+  await vi.waitFor(() => expect(creator.activeTab).toBe("json"));
+  const { model } = creator.getPlugin<TabJsonEditorTextareaPlugin>("json");
+  if (!(model instanceof HubTextareaJsonEditorModel))
+    throw new Error("Expected the Hub's textarea JSON tab");
+  await Promise.resolve();
+  expect(publish).not.toHaveBeenCalledWith(
+    expect.objectContaining({ isJsonModified: true }),
+  );
+
+  // Act
+  model.onTextInput('{"title":"Typed"}');
+  await Promise.resolve();
+
+  // Assert
+  expect(publish).toHaveBeenLastCalledWith(
+    expect.objectContaining({ isJsonModified: true }),
+  );
+  const prepared = result.current.prepareSave(creator);
+  if (Result.isError(prepared)) throw new Error(prepared.message);
+  expect(prepared.value.payload).toMatchObject({ title: "Typed" });
+  unregister();
+  creator.dispose();
+});
+
+it("reports a JSON tab whose edits it cannot see", () => {
+  // Arrange: Creator's stock tab, built without the Hub's binding.
+  const creator = new SurveyCreatorModel();
+  const onEditsNotTracked = vi.fn();
+  const { result } = renderHook(() => useJsonEditor({ onEditsNotTracked }));
+  const unregister = result.current.registerJsonEditor(creator);
+
+  // Act
+  creator.activeTab = "json";
+
+  // Assert
+  expect(onEditsNotTracked).toHaveBeenCalledTimes(1);
+  unregister();
+  creator.dispose();
 });

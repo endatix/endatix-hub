@@ -7,6 +7,7 @@ export class ContactFormPage {
   private readonly messageInput: Locator;
   private readonly companyInput: Locator;
   private readonly industrySelect: Locator;
+  private readonly industryCombobox: Locator;
   private readonly sendButton: Locator;
 
   constructor(private page: Page) {
@@ -17,11 +18,14 @@ export class ContactFormPage {
     this.industrySelect = page.locator(
       'div[data-name="industry"] div.sd-selectbase',
     );
-    this.sendButton = page.locator("input[type='button'][value='Send']");
+    this.industryCombobox = page.getByRole("combobox", { name: "Industry" });
+    this.sendButton = page
+      .locator(".sd-root-modern")
+      .getByRole("button", { name: "Send", exact: true });
   }
 
-  async navigate() {
-    await this.page.goto("/share/1266039221823471616");
+  async navigate(formId: string) {
+    await this.page.goto(`/share/${formId}`);
     await this.sendButton.waitFor({ state: "visible" });
   }
 
@@ -52,10 +56,12 @@ export class ContactFormPage {
       await this.companyInput.fill(company);
     }
     if (industry) {
-      await this.industrySelect.click();
-      const option = this.industrySelect.locator(`div[title="${industry}"]`).first();
-      await option.waitFor({ state: "visible", timeout: 2000 });
-      await option.click();
+      // Clicking an option races the popup's open animation; the keyboard does not.
+      await this.industryCombobox.focus();
+      await this.industryCombobox.press("ArrowDown");
+      await this.industryCombobox.pressSequentially(industry);
+      await this.industryCombobox.press("Enter");
+      await expect(this.industrySelect).toContainText(industry);
     }
   }
 

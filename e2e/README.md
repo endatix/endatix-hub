@@ -16,6 +16,19 @@ e2e/
 └── README.md        # This file
 ```
 
+## Nightly CI
+
+The Endatix team runs the `chromium` project every night against Hub `main` on a throwaway stack, which is dropped when the job ends:
+
+- a fresh PostgreSQL 16 database
+- the API, built from [endatix/endatix](https://github.com/endatix/endatix) `main`, seeded with an e2e user and the sample forms
+- this Hub, built with `pnpm build` and served with `pnpm start`, in the Playwright container that matches the locked `@playwright/test`
+- private S3 content storage (RustFS) behind TLS at a named host, which the run passes to the specs as `E2E_STORAGE_HOST`
+
+The API runs on `http://localhost:5000`, so the specs need no dev certificate. `E2E_EMAIL` and `E2E_PASSWORD` are generated per run.
+
+The run sets `E2E_DISPOSABLE_STACK=1`. A spec that cannot pass on that stack yet calls `test.fixme(onDisposableStack, reason)` from `utils/disposable-stack.ts`, and the reason names the issue that tracks it. Local runs still run it.
+
 ## Running Tests
 
 ### All Tests (Excludes Smoke Tests)
@@ -66,9 +79,19 @@ cd hub
 pnpm test:e2e --grep "Screen-out|On-behalf personalization|Upload files|All-questions personalization" --workers=1
 ```
 
-Recorded on `07719b9c`: that command exited 1. Screen-out, on-behalf personalization, and all-questions personalization passed (13 tests). Upload files share timed out waiting for `POST /api/public/v0/storage/resize-image`. The unmodified upload spec times out the same way against this Hub.
+Recorded on `07719b9c`: that command exited 1. Screen-out, on-behalf personalization, and all-questions personalization passed (13 tests). Upload files share timed out waiting for `POST /api/public/v0/storage/resize-image`. The unmodified upload spec times out the same way against this Hub. The upload spec needs content storage and `RESIZE_IMAGES=true`: without them the Hub never requests the resize.
 
 **All-questions personalization.** `tests/audience/all-questions-personalization.spec.ts` seeds the all-questions definition and a three-person CSV (`e2e/fixtures/audience/all-questions-personalized-*`), private and one-per-user. Like screen-out and upload-files, it nests under `share` and `iframe` describes so each channel runs the full flow. Share opens `/share/{formId}/a/{token}`; iframe redeems via the API then opens the embed host with a Hub-minted share token. Between steps it asserts API state: link `issued`/`opened` (with `submissionId` / `openedAt`), submission `personalization`, `collectionStatus`, `isComplete`, and hex-token accept/reject. **Used** in the test name means `opened` plus `isComplete`. Run with `--workers=1` so it does not race other audience specs on the tenant match key.
+
+**Stored images and rich labels.** These specs guard behaviour that jsdom cannot see:
+
+| Spec | What it checks |
+| --- | --- |
+| `tests/forms/stored-rich-text-images.spec.ts` | Stored private images in a question title and choice labels, on the public form, Submission Details, Template preview, Hub edit, and token view and edit. Every storage read is held while the page lays out. No image is requested unsigned, each loads at a signed URL, and each box keeps its size and place once loaded. |
+| `tests/forms/rich-text-theme-preview.spec.ts` | Rich text, data-list choices included, in the designer's Themes preview as in Preview. |
+| `tests/submissions/rich-choice-labels.spec.ts` | HTML choice labels and image-only drag-categorize labels on Submission Details, and the PDF naming image-only labels by their alt text (`utils/pdf-text.ts` reads the PDF's text). |
+
+They need a Hub with `ENDATIX_ENABLE_EXTENSIONS=true` (data lists and drag-categorize are extensions). The stored-image spec also needs private content storage at a named HTTPS host, because the Hub's rich text drops a localhost or IP image host. Set `E2E_STORAGE_HOST` to that host name; without it the spec skips. Images upload through the Hub's own upload grant, so the spec needs no storage credentials. For a local stack whose storage name no DNS knows, set `E2E_STORAGE_LOOPBACK=1` so Chromium resolves it to 127.0.0.1, and resolve it in the test process too (the `verify-endatix` run's `loopback-hosts.mjs` through `NODE_OPTIONS`).
 
 ## Audience fixtures
 
@@ -120,7 +143,6 @@ Playwright loads environment variables from `.env` files. Create a `.env` file i
 ```bash
 # hub/.env (gitignored)
 BASE_URL="http://localhost:3000"
-E2E_EMBED_FORM_ID=1480919870399840256
 # E2E_EMBED_HOST_URL=   # optional; see AGENTS.md → Embed SDK
 
 # For smoke tests (production)
@@ -131,7 +153,6 @@ SMOKE_TEST_BASE_URL="https://hub.endatix.com"
 
 | Variable              | Description                                                           | Default                   |
 | --------------------- | --------------------------------------------------------------------- | ------------------------- |
-| `E2E_EMBED_FORM_ID`   | Form ID to use for embed tests                                        | `1480919870399840256`     |
 | `E2E_EMBED_HOST_URL`  | Optional. Host-page contract: [`AGENTS.md`](../AGENTS.md) → Embed SDK | unset                     |
 | `BASE_URL`            | Base URL for the app                                                  | `http://localhost:3000`   |
 | `SMOKE_TEST_EMAIL`    | Test account email for smoke tests                                    | -                         |
@@ -145,6 +166,8 @@ Host page vs iframe document, playground env, and fill-mode: [`AGENTS.md`](../AG
 - Survey questions render
 - Navigation between pages works
 - Complete button appears on the final page
+
+`tests/embed/embed-form.spec.ts` and `tests/contact/contact-form.spec.ts` publish their own public form (`fixtures/redirect-form.json`, `fixtures/contact-form.json`) through `publishE2eForm` and delete it through `runE2eForms`. They need `E2E_EMAIL` and `E2E_PASSWORD` and skip without them.
 
 ## Paged List Tests
 

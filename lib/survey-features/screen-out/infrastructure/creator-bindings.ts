@@ -20,6 +20,6 @@ export function registerScreenOutCreatorUi(): void {
 export function bindScreenOutToCreator(creator: SurveyCreatorModel): void {
   registerScreenOutCreatorUi();
   // The JSON tab has no trigger picker. Rebuilding it replaces the plugin's
-  // model while its mounted Ace editor is still bound to the previous one.
+  // model while its mounted editor is still bound to the previous one.
   creator.updateLocalizedStrings(creator.activeTab !== SURVEY_CREATOR_BUILT_IN_TAB.json);
 }

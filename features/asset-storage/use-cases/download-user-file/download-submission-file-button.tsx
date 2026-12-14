@@ -26,6 +26,50 @@ interface DownloadSubmissionFileButtonProps {
   className?: string;
 }
 
+async function fetchSubmissionFile(downloadApiUrl: string): Promise<void> {
+  const response = await fetch(downloadApiUrl);
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(
+      (err as { detail?: string }).detail ?? "Failed to get download URL",
+    );
+  }
+
+  const data = (await response.json()) as DownloadUrlResponse;
+  const { url, fileName } = data;
+
+  const blobRes = await fetch(url);
+  if (!blobRes.ok) {
+    throw new Error("Failed to download file");
+  }
+
+  const blob = await blobRes.blob();
+  initiateFileDownload(blob, fileName);
+}
+
+/**
+ * Downloads the file and reports the outcome in a toast. Kept outside the
+ * component: the React Compiler cannot compile throw inside a try/catch.
+ */
+async function downloadSubmissionFile(downloadApiUrl: string): Promise<void> {
+  try {
+    await fetchSubmissionFile(downloadApiUrl);
+
+    toast.success({
+      title: "File downloaded",
+      description: "The file has been downloaded to your downloads folder.",
+    });
+  } catch (err) {
+    console.error(err);
+    if (err instanceof Error) {
+      toast.error({
+        title: "Could not download file",
+        description: err.message ?? "Please try again later.",
+      });
+    }
+  }
+}
+
 export function DownloadSubmissionFileButton({
   downloadApiUrl,
   children,
@@ -37,41 +81,9 @@ export function DownloadSubmissionFileButton({
 
   const handleClick = useCallback(async () => {
     setLoading(true);
-    try {
-      const response = await fetch(downloadApiUrl);
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(
-          (err as { detail?: string }).detail ?? "Failed to get download URL",
-        );
-      }
-
-      const data = (await response.json()) as DownloadUrlResponse;
-      const { url, fileName } = data;
-
-      const blobRes = await fetch(url);
-      if (!blobRes.ok) {
-        throw new Error("Failed to download file");
-      }
-
-      const blob = await blobRes.blob();
-      initiateFileDownload(blob, fileName);
-
-      toast.success({
-        title: "File downloaded",
-        description: "The file has been downloaded to your downloads folder.",
-      });
-    } catch (err) {
-      console.error(err);
-      if (err instanceof Error) {
-        toast.error({
-          title: "Could not download file",
-          description: err.message ?? "Please try again later.",
-        });
-      }
-    } finally {
-      setLoading(false);
-    }
+    await downloadSubmissionFile(downloadApiUrl).finally(() =>
+      setLoading(false),
+    );
   }, [downloadApiUrl]);
 
   return (

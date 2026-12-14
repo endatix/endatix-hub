@@ -36,7 +36,8 @@ it("keeps old API creation-only and explains a disabled new producer", async () 
 
 it("routes an acknowledgement-required Hub diagnostic to the designer before publication", async () => {
   // Arrange
-  const images = Array.from({length:6},(_,i)=>({name:`image${i}`,type:"image",imageLink:"data:image/png;base64,QUJD"}));
+  // A file question that stores answers inline is a critical Hub diagnostic.
+  const elements = [{name:"upload",type:"file",storeDataAsText:true}];
   // Act & Assert
-  expect(await describeCreatedForm({id,draftVersion:"1"},access,JSON.stringify({elements:images}))).toMatchObject({id,review:true});
+  expect(await describeCreatedForm({id,draftVersion:"1"},access,JSON.stringify({pages:[{name:"p1",elements}]}))).toMatchObject({id,review:true});
 });

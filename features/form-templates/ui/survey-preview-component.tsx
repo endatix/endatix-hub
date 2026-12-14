@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  RichTextImageDisplay,
+  useRespondentImagePass,
   useStorageView,
   useStorageReadRuntime,
 } from "@/features/asset-storage/client";
@@ -42,7 +44,7 @@ export default function SurveyPreviewComponent({
       }),
     },
   });
-  useRichText(model);
+  useRichText(model, { renderImage: useRespondentImagePass() });
   useLoopAwareSummaryTable(model);
   const { initGlobals: initAnyAnsweredGlobals } = useAnyAnswered();
   const {
@@ -115,7 +117,7 @@ export default function SurveyPreviewComponent({
 
   return (
     <div className="survey-container mt-4">
-      <Survey model={model} />
+      <RichTextImageDisplay><Survey model={model} /></RichTextImageDisplay>
     </div>
   );
 }

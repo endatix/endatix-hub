@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { FormTemplate } from "@/types";
 import { auth } from "@/auth";
-import { authorization } from "@/features/auth/authorization";
+import { authorization, Permissions } from "@/features/auth/authorization";
 import { AssetStorageProvider } from "@/features/asset-storage/server";
 import { DesignerRuntimeProvider } from "@/lib/designer-runtime";
 import { getSurveyLicenseKey } from "@/features/config/server";
@@ -19,16 +19,17 @@ type Params = {
 
 export default async function FormTemplateEditPage({ params }: Params) {
   const session = await auth();
-  const { requireHubAccess } = await authorization(session);
+  const { requireHubAccess, checkPermission } = await authorization(session);
   await requireHubAccess();
 
   const { templateId } = await params;
-  let template: FormTemplate | null = null;
-  try {
-    template = await getFormTemplate(templateId);
-  } catch (error) {
-    console.error("Error fetching template:", error);
-  }
+  const [canConvertImages, template] = await Promise.all([
+    checkPermission(Permissions.Templates.Edit).then((result) => result.success),
+    getFormTemplate(templateId).catch((error: unknown): FormTemplate | null => {
+      console.error("Error fetching template:", error);
+      return null;
+    }),
+  ]);
 
   if (!template) {
     return (
@@ -64,9 +65,8 @@ export default async function FormTemplateEditPage({ params }: Params) {
       <Suspense fallback={<FormEditorLoader />}>
         <SurveyLicenseProvider value={getSurveyLicenseKey()}>
           <DesignerRuntimeProvider
-            initialState={{
-              templateId,
-            }}
+            key={templateId}
+            initialState={{ templateId, canConvertImages }}
           >
             <AssetStorageProvider>
               <FormTemplateEditorContainer {...props} />

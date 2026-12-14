@@ -1,0 +1,87 @@
+import { TelemetryLogger } from "@/features/telemetry";
+
+export type FlagFailureReason = "timeout" | "error";
+
+/** Safe scalars only: the provider's error text is never logged. */
+export interface FlagFailureDetails {
+  readonly flag?: string;
+  readonly httpStatus?: number;
+  readonly timeoutMs?: number;
+}
+
+export interface FlagDecisionGuardOptions {
+  /** How long a render waits for one flag before it takes the default. */
+  readonly timeoutMs: number;
+  /** How long flags take their default without asking the provider after a failure. */
+  readonly cooldownMs: number;
+}
+
+const LOGGER = "endatix-hub.feature-flags";
+const MESSAGE = "Feature flags fell back to defaults: the flag provider failed";
+const TIMED_OUT = Symbol("flag-decision.timed-out");
+
+/**
+ * Keeps a slow or unreachable flag provider from holding up a render. A decision that
+ * does not settle within `timeoutMs`, or that fails, gives the flag's `defaultValue`.
+ * A failure starts a cooldown in which flags take their default without asking the
+ * provider, so a page that awaits several flags in a row does not wait out each one. One warning per outage: an outage
+ * ends when the provider reports a successful request.
+ */
+export class FlagDecisionGuard {
+  private cooldownUntil = 0;
+  private inOutage = false;
+
+  constructor(private readonly options: FlagDecisionGuardOptions) {}
+
+  async decide<T>(
+    key: string,
+    defaultValue: T,
+    decision: () => Promise<T>,
+  ): Promise<T> {
+    if (Date.now() < this.cooldownUntil) return defaultValue;
+    const { timeoutMs } = this.options;
+    try {
+      const value = await withDeadline(decision(), timeoutMs);
+      if (value !== TIMED_OUT) return value;
+      this.reportFailure("timeout", { flag: key, timeoutMs });
+    } catch {
+      this.reportFailure("error", { flag: key });
+    }
+    return defaultValue;
+  }
+
+  /** A provider request failed: the cooldown starts, and a new outage is logged. */
+  reportFailure(
+    reason: FlagFailureReason,
+    details: FlagFailureDetails = {},
+  ): void {
+    this.cooldownUntil = Date.now() + this.options.cooldownMs;
+    if (this.inOutage) return;
+    this.inOutage = true;
+    TelemetryLogger.warn(MESSAGE, { reason, ...details }, LOGGER);
+  }
+
+  /** A provider request succeeded: the next failure is a new outage. */
+  reportRecovery(): void {
+    this.inOutage = false;
+  }
+}
+
+/** `promise`'s value, or `TIMED_OUT` when it has not settled within `timeoutMs`. */
+async function withDeadline<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+): Promise<T | typeof TIMED_OUT> {
+  promise.catch(() => {
+    // A failure after the deadline has passed: the default is already served.
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<typeof TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMED_OUT), timeoutMs);
+  });
+  try {
+    return await Promise.race([promise, timedOut]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

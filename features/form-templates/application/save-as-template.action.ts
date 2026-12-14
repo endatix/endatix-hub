@@ -4,7 +4,6 @@ import { authorization } from "@/features/auth";
 import { TelemetryLogger } from "@/features/telemetry";
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 import { Result } from "@/lib/result";
-import { getActiveFormDefinition } from "@/services/api";
 import { auth } from "@/auth";
 
 export type SaveAsTemplateRequest = {
@@ -17,6 +16,27 @@ const LOGGER_NAME = "form-templates";
 
 export type SaveAsTemplateResult = Result<string>;
 
+async function readTemplateJson(
+  api: EndatixApi,
+  formId: string,
+): Promise<Result<string>> {
+  const result = await api.forms.getActiveDefinition(formId);
+  if (ApiResult.isError(result)) {
+    TelemetryLogger.error(
+      "Failed to load the form definition for a template",
+      result.error,
+      { formId },
+      LOGGER_NAME,
+    );
+    return Result.error("Failed to save form as template");
+  }
+
+  const jsonData = result.data?.jsonData;
+  return jsonData
+    ? Result.success(jsonData)
+    : Result.error("Form definition not found or has no data");
+}
+
 export async function saveAsTemplateAction(
   request: SaveAsTemplateRequest,
 ): Promise<SaveAsTemplateResult | never> {
@@ -24,20 +44,17 @@ export async function saveAsTemplateAction(
   await requireHubAccess();
 
   try {
-    // Get the form definition to use as template data
-    const formDefinition = await getActiveFormDefinition(request.formId);
-
-    if (!formDefinition || !formDefinition.jsonData) {
-      return Result.error("Form definition not found or has no data");
-    }
-
-    // Create the template
     const session = await auth();
     const api = new EndatixApi(session?.accessToken);
+    const definition = await readTemplateJson(api, request.formId);
+    if (Result.isError(definition)) {
+      return definition;
+    }
+
     const templateResult = await api.formTemplates.create({
       name: request.name,
       description: request.description || "",
-      jsonData: formDefinition.jsonData,
+      jsonData: definition.value,
     });
 
     if (ApiResult.isError(templateResult)) {

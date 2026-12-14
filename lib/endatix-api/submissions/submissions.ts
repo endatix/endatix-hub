@@ -129,12 +129,12 @@ class PublicSubmissions {
       return ApiResult.validationError(validateFormIdResult.message);
     }
 
-    if (!token) {
-      return ApiResult.validationError("Access token is required");
+    if (!isUsableAccessToken(token)) {
+      return ApiResult.validationError("A valid access token is required");
     }
 
     return this.endatix.get<Submission>(
-      `/forms/${validateFormIdResult.value}/submissions/by-access-token/${token}`,
+      `/forms/${validateFormIdResult.value}/submissions/by-access-token/${encodeURIComponent(token)}`,
       { requireAuth: false },
     );
   }
@@ -153,16 +153,24 @@ class PublicSubmissions {
       return ApiResult.validationError(validateFormIdResult.message);
     }
 
-    if (!token) {
-      return ApiResult.validationError("Access token is required");
+    if (!isUsableAccessToken(token)) {
+      return ApiResult.validationError("A valid access token is required");
     }
 
     return this.endatix.patch<Submission>(
-      `/forms/${validateFormIdResult.value}/submissions/by-access-token/${token}`,
+      `/forms/${validateFormIdResult.value}/submissions/by-access-token/${encodeURIComponent(token)}`,
       submissionData,
       { requireAuth: false },
     );
   }
+}
+
+/**
+ * Rejects an empty token and the dot segments: "." and ".." survive encodeURIComponent,
+ * and fetch collapses them into a parent path.
+ */
+function isUsableAccessToken(token: string): boolean {
+  return Boolean(token) && token !== "." && token !== "..";
 }
 
 export class Submissions {

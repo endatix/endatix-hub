@@ -150,6 +150,7 @@ Before building a control, check whether the vocabulary already exists here.
 | `components/common/field-with-help.tsx` — `FieldWithHelp`                                         | A label, its control and the one visible help line under it (§6 Displaying values)                         |
 | `components/common/download-menu.tsx` — `DownloadMenu`                                            | The one Download control: a button for one format, a menu of formats with file marks (§6 Hand over a file) |
 | `components/common/pending-button.tsx` — `PendingButton`                                          | An action button that swaps to a spinner and its running verb (Buttons, below)                             |
+| `components/common/loading-state.tsx` — `LoadingState`                                            | A whole area that waits (the Designer, a submission): the ring and its label as an `<output>`              |
 | `components/common/summary-row.tsx` — `SummaryRow`                                                | Label-left / value-right rows (§6 Displaying values)                                                       |
 | `components/common/locked-value.tsx` — `LockedValue`                                              | A value an overlay can never change, with its `Locked` badge, as a `SummaryRow` value (§6 Controls)        |
 | `components/common/truncated-id.tsx` — `TruncatedId`                                              | A long id shortened to head…tail with a copy affordance                                                    |
@@ -576,8 +577,9 @@ to `value` are `completed`; the `value` step itself is `active`. Reference:
 - **Buttons:** primary (`primary` / `on_primary`, no shadow) for the one high-intent action;
   secondary (`secondary_container`); ghost (`primary` text) for low emphasis; `destructive` only
   to commit something final. A trailing ellipsis (`Reject…`) means "asks for more before it acts".
-  Spinners belong on action buttons, never list rows. A multi-stage action names the stage that
-  is running (`Updating submissions…` → `Exporting…`), in a short verb phrase (`PendingButton`).
+  Spinners belong on action buttons, never list rows; a whole area that waits (the Designer) shows
+  `LoadingState`. A multi-stage action names the stage that is running (`Updating submissions…`
+  → `Exporting…`), in a short verb phrase (`PendingButton`).
   **One primary per page:** when a page has several list sections, the create action of the main
   task is primary and the others are `outline`. A view (§6 Record workspace) counts as a page:
   `Add participant` is primary on a form's Participants view, `Add property` on its Properties view.
@@ -587,6 +589,36 @@ to `value` are `completed`; the `value` step itself is `active`. Reference:
   and shows its URL.
 - **Inputs:** `surface_container_low` fill; on focus the ghost border goes from 15% to 100%
   `primary`. Labels `label-md` in `on_surface_variant`.
+- **Tools inside an input open on demand, from a toggle that never moves** (Google Chat's
+  composer is the reference). The toggle sits at the inline end of the first text line, keeps
+  one name and icon (`Formatting options`, `aria-expanded`), and shows its open state as a brand
+  tint, not by turning into a close `X`. Its panel opens above the text inside the same box and
+  slides in (reduced motion: none). Hover and the focus ring belong to the whole box, never to
+  the editable area inside it, so input and tools read as one control. At rest the toggle is a
+  muted icon; it tints on hover. Buttons inside a box use the box's action radius (box radius
+  minus its padding, `--sjs2-radius-component-formbox-action`), sit at least as far from the edge
+  as from the text, and the first toolbar icon lines up with the text's start. Reference:
+  `lib/survey-features/rich-text/ui/rich-text-field.tsx`.
+- **In a Creator matrix the rich-text column gets the room.** In the choices, rows, columns and
+  rate-values grids, Text takes 50% and Value 20%: Text holds rich text, images and the
+  toolbar, while a value is a short code. In a cell the editor is as tall as the Value input.
+  Reference: `lib/survey-features/infrastructure/creator-property-grid.css`.
+- **Settings dialogs fit without scrolling** (1440×900, Advanced closed). The image dialog is the
+  reference (`lib/survey-features/rich-text/ui/image-settings-dialog.tsx`):
+  - **Objects as a strip, actions as icons.** The images are 48px thumbnail radios, followed by
+    a `+` add tile. Replace and Remove are icon buttons with names and tooltips, shown beside the
+    selected image only.
+  - **A drop zone only when there is nothing to edit.** When adding, it is a one-line "drop or
+    browse" row. Otherwise a drop anywhere on the dialog replaces the image, and an overlay
+    shows only while a file is dragged. A chosen file is one line (name, pixel size, file size)
+    with "Keep current", never a second, larger preview.
+  - **Presets fill a value; they are not a mode.** Width, Maximum width and Maximum height sit in
+    one row and always show what is stored. A presets menu on Width ("Medium · 320 px") fills
+    the input, and its button names the preset that matches.
+  - **One hint per group, not per field.** Short notes go beside the label ("Link · Opens in a
+    new tab"). A checkbox that qualifies a field sits on that field's label row. When its name
+    is jargon (Decorative image), an info tooltip says what it does, and the same text is the
+    checkbox's description for screen readers.
 - **Typed values use the control that produces their wire format**, so the API never refuses a
   value the form let through: a date is `type="date"` (`YYYY-MM-DD`), a date-time
   `datetime-local`, a number `type="number"`, a yes/no a `Select` (`Yes` / `No`), a choice from a
@@ -1422,5 +1454,8 @@ SurveyJS surface.
   `var(--token, <literal>)` via `hubToken()`, and a test pins the literals to `:root`. When the
   palette changes, change both.
 - Hub CSS injected into Creator DOM names `--sjs2-*` tokens only, with no literal fallback.
+- Text in Hub CSS injected into Creator **inherits** `font-family`. The `--sjs2-typography-font-family-*`
+  tokens name `Open Sans`, which the Hub never loads; survey-core rescues itself with a literal
+  stack, so naming the token alone renders the browser serif.
   A mark on a canvas question follows §6 "Marking a question on the designer canvas".
 - Every Hub dialog is a shadcn `Dialog` / `AlertDialog`, never `settings.showDialog`.

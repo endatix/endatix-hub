@@ -144,7 +144,6 @@ const renderLogoImageComponentWithContext = (
           config: null,
           getCachedPrivateReadUrl: vi.fn(() => null),
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         })
       }
@@ -183,7 +182,6 @@ describe("ProtectedLogoImage", () => {
           config: disabledConfig,
           getCachedPrivateReadUrl: vi.fn(() => null),
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         }),
       );
@@ -205,7 +203,6 @@ describe("ProtectedLogoImage", () => {
           config: publicConfig,
           getCachedPrivateReadUrl: vi.fn(() => null),
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         }),
       );
@@ -226,7 +223,6 @@ describe("ProtectedLogoImage", () => {
           config: privateConfig,
           getCachedPrivateReadUrl: vi.fn(() => null),
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         }),
       );
@@ -254,7 +250,6 @@ describe("ProtectedLogoImage", () => {
           config: privateConfig,
           getCachedPrivateReadUrl: mockResolveStorageUrl,
           enqueuePrivateReadUrls: vi.fn(),
-          mergePrivateReadUrlCache: vi.fn(),
           readUrlCacheVersion: 0,
         }),
       );
@@ -294,7 +289,6 @@ describe("ProtectedLogoImageComponent", () => {
         config: privateConfig,
         getCachedPrivateReadUrl: vi.fn(() => null),
         enqueuePrivateReadUrls: vi.fn(),
-        mergePrivateReadUrlCache: vi.fn(),
         readUrlCacheVersion: 0,
       }),
     );

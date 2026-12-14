@@ -5,4 +5,6 @@ export {
   READ_URL_FLUSH_MAX_WAIT_MS,
   type FetchReadUrlBatch,
   type PrivateReadUrlBatchQueueDeps,
+  type ReadUrlGrant,
 } from "./private-read-url-batch-queue";
+export { SignedReadUrlCache, SIGNED_URL_REFRESH_SHARE } from "./signed-read-url-cache";

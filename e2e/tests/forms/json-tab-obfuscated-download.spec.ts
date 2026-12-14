@@ -8,7 +8,7 @@ import {
   e2eCredentials,
   signInE2eApi,
 } from "../../utils/screen-out-api";
-import { openJsonTab, pasteIntoAce, saveEvidence } from "../../utils/json-tab";
+import { openJsonTab, pasteIntoJsonEditor, saveEvidence } from "../../utils/json-tab";
 
 const FIXTURE = readFileSync(
   path.join(
@@ -77,7 +77,7 @@ test.describe("JSON tab obfuscated download", () => {
       await signIn.performSignInFlow(credentials.email, credentials.password);
       await page.goto(`/forms/${formId}/design`);
       await openJsonTab(page);
-      await pasteIntoAce(page, FIXTURE, "Patient intake");
+      await pasteIntoJsonEditor(page, FIXTURE, "Patient intake");
 
       await page.getByRole("button", { name: "Export", exact: true }).click();
       await expect(
@@ -102,7 +102,7 @@ test.describe("JSON tab obfuscated download", () => {
       }
       expect(JSON.parse(obfuscatedText).title).toHaveProperty("de");
 
-      await pasteIntoAce(page, obfuscatedText, '"page1"');
+      await pasteIntoJsonEditor(page, obfuscatedText, '"page1"');
       await page.getByText("Preview", { exact: true }).click();
       const cigarettes = page.locator('[data-name="q3"]');
       await expect(page.locator('[data-name="q2"]')).toBeVisible();

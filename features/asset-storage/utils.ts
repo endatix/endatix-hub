@@ -19,6 +19,9 @@ export interface ParsedStorageObjectUrl {
   isPrivate: boolean;
 }
 
+const FILE_EXTENSION_REQUIRED =
+  "File extension is required. Please provide a valid file.";
+
 /**
  * Generates a unique file name by appending a UUID to the file name.
  * @param fileName - The name of the file to generate a unique name for.
@@ -35,9 +38,7 @@ function generateUniqueFileName(fileName: string): Result<string> {
     fileNameParts.length > 1 ? fileNameParts.pop() : undefined;
 
   if (!fileExtension) {
-    return Result.validationError(
-      "File extension is required. Please provide a valid file.",
-    );
+    return Result.validationError(FILE_EXTENSION_REQUIRED);
   }
 
   return Result.success(`${uuid}.${fileExtension}`);
@@ -136,6 +137,17 @@ function parseStorageObjectUrl(
   } catch {
     return null;
   }
+}
+
+/** Canonical content references use the configured origin and the exact provider object path. */
+function canonicalContentImage(
+  source: string,
+  config: ClientStorageConfig,
+): string | null {
+  const object = parseStorageObjectUrl(source, config);
+  if (object?.containerType !== "CONTENT") return null;
+  const canonical = `${getStorageContainerUrl(object.containerName, config)}/${object.blobName}`;
+  return source === canonical ? canonical : null;
 }
 
 /**
@@ -281,6 +293,8 @@ function extractStorageUrls(
 }
 
 export {
+  FILE_EXTENSION_REQUIRED,
+  canonicalContentImage,
   enhanceUrlWithToken,
   escapeRegex,
   extractStorageUrls,

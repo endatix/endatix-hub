@@ -4,7 +4,8 @@ import { Form } from "@/types";
 import FormCard from "./form-card";
 import type { FormFolderContext } from "@/features/forms/list-forms/utils";
 import type { FormFolderChipProps } from "./form-folder-chip";
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
+import { warmMonaco } from "@/lib/monaco/load-monaco";
 import FormSheet from "./form-sheet";
 import { SaveAsTemplateDialog } from "./save-as-template-dialog";
 import {
@@ -27,6 +28,8 @@ const FormsList = ({
 }: FormDataProps) => {
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
   const [isSaveAsTemplateOpen, setIsSaveAsTemplateOpen] = useState(false);
+  // The Designer's JSON Editor tab opens without a wait when Monaco is already cached.
+  useEffect(() => warmMonaco(), []);
   const [saveAsTemplateFormId, setSaveAsTemplateFormId] = useState<
     string | null
   >(null);

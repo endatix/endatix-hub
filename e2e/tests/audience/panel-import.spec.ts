@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { EndatixApi } from "@/lib/endatix-api/endatix-api";
 import { SignInPage } from "../../pages/auth/sign-in.page";
 import {
   importPanelCsv,
-  panelCsv,
   preparePanelForm,
   signInForAudience,
 } from "../../utils/audience-import-api";
@@ -29,12 +29,22 @@ function recordServerActions(page: Page): string[] {
   return calls;
 }
 
-/** The 5,000-row sample with one more person, one over the cap. */
-function oneRowOverTheCap(): Buffer {
-  const csv = panelCsv(SAMPLE_5000).trimEnd();
-  const lastRow = csv.slice(csv.lastIndexOf("\n") + 1);
-  const extra = lastRow.replace(/^[^,]+/, "CG-OVER-CAP-01");
-  return Buffer.from(`${csv}\n${extra}\n`, "utf8");
+/** The rows the host imports at most; larger when the API runs imports in the background. */
+async function hostMaxRows(api: EndatixApi): Promise<number> {
+  const settings = await api.audience.getSettings();
+  if (!settings.success) {
+    throw new Error(`Read audience settings failed: ${settings.error.message}`);
+  }
+  return settings.data.importLimits.maxRows;
+}
+
+/** A one-column file with one person more than the host imports; the row count is checked first. */
+function oneRowOverTheCap(maxRows: number): Buffer {
+  const rows = Array.from(
+    { length: maxRows + 1 },
+    (_, index) => `CG-OVER-CAP-${index + 1}`,
+  );
+  return Buffer.from(`external_id\n${rows.join("\n")}\n`, "utf8");
 }
 
 test.describe("Participants panel CSV", () => {
@@ -64,10 +74,12 @@ test.describe("Participants panel CSV", () => {
 
       await page.getByRole("button", { name: "Continue" }).click();
       await expect(page.getByText(/Suggested from its name/)).toBeVisible();
-      await expect(page.getByText("11 of 11 imported")).toBeVisible();
+      await expect(
+        page.getByText("11 mapped, 0 to create, 0 ignored"),
+      ).toBeVisible();
 
       await page.getByRole("button", { name: "Continue" }).click();
-      await page.getByRole("button", { name: "Import 20 participants" }).click();
+      await page.getByRole("button", { name: "Import 20 rows" }).click();
 
       await expect(
         page.getByText("Import finished", { exact: true }),
@@ -80,13 +92,14 @@ test.describe("Participants panel CSV", () => {
     }
   });
 
-  test("the wizard refuses a file over 5,000 rows and sends nothing", async ({
+  test("the wizard refuses a file over the host's row limit and sends nothing", async ({
     page,
   }) => {
     const api = await signInForAudience();
     if (!api) {
       throw new Error("E2E sign-in failed");
     }
+    const maxRows = await hostMaxRows(api);
     const form = await preparePanelForm(api, "Cedar Grove Pulse cap", SAMPLE);
     try {
       await openAudience(page, form.formId);
@@ -98,11 +111,15 @@ test.describe("Participants panel CSV", () => {
       await page.getByLabel("CSV file").setInputFiles({
         name: "over-the-cap.csv",
         mimeType: "text/csv",
-        buffer: oneRowOverTheCap(),
+        buffer: oneRowOverTheCap(maxRows),
       });
 
+      const rows = (maxRows + 1).toLocaleString("en-US");
+      const cap = maxRows.toLocaleString("en-US");
       await expect(
-        page.getByText(/The file has 5,001 rows\. Import up to 5,000/),
+        page.getByText(
+          `The file has ${rows} rows. Import up to ${cap} at a time`,
+        ),
       ).toBeVisible();
       await expect(
         page.getByRole("button", { name: "Continue" }),
@@ -147,7 +164,7 @@ test.describe("Participants panel CSV", () => {
     }
   });
 
-  test("5000-row sample imports at the MVP cap", async () => {
+  test("the 5,000-row sample imports in full", async () => {
     const api = await signInForAudience();
     if (!api) {
       throw new Error("E2E sign-in failed");

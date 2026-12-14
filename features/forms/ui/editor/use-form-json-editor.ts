@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent } from "react";
 import type { ModifiedEvent, SurveyCreatorModel, TabJsonEditorBasePlugin } from "survey-creator-core";
-import { JSON_CHANGED_TYPE } from "@/lib/survey-features/json-editor/json-editor-state";
+import { JSON_CHANGED_TYPE, JSON_EDITOR_PLUGIN_NAME } from "@/lib/survey-features/json-editor/json-editor-state";
+import { onJsonModelEdit } from "@/lib/survey-features/json-editor/hub-json-editor-models";
 import { captureJournal } from "@endatix/survey-journal";
 import { useEditorDraft } from "../../edit-draft/draft-editor-context";
 import type { DraftAutosave } from "@/lib/survey-features/draft-autosave/controller";
@@ -48,12 +49,14 @@ export function useCreatorModified(creator: SurveyCreatorModel | null, controlle
 export function useFormJsonEditor(
   creator: SurveyCreatorModel | null,
   formName: string,
+  onEditsNotTracked?: () => void,
 ) {
   const draft = useEditorDraft();
   const controller = draft?.controller;
   const json = useJsonEditor({
     onJsonStateChange: useJsonTabState(),
     downloadName: formName,
+    onEditsNotTracked,
     onJsonEdit(model,text) {
       if (!controller) return;
       const parsed = json.getJsonModel(model);
@@ -79,25 +82,27 @@ function useJournalCapture(creator: SurveyCreatorModel | null, draft: ReturnType
   }, [creator, controller, setCreator]);
 }
 
+// Creator builds the JSON tab's editor when the tab first opens, and may hold the
+// switch while Monaco loads; restore once the Hub's editor model is active.
 export function useRestoreJsonInput(creator: SurveyCreatorModel | null, controller?: DraftAutosave) {
   useEffect(() => {
     if (!creator || controller?.rawText === undefined) return;
     const raw = controller.rawText;
-    creator.activeTab = "json";
-    const model = (creator.getPlugin("json") as TabJsonEditorBasePlugin).model;
     let active = true;
     const restore = () => {
-      if (active && creator.activeTab === "json" && "aceEditor" in model && model.aceEditor) {
-        active = false;
-        model.onPropertyChanged.remove(ready);
-        model.text = raw;
-      }
+      if (!active || creator.activeTab !== JSON_EDITOR_PLUGIN_NAME) return;
+      const plugin = creator.getPlugin(JSON_EDITOR_PLUGIN_NAME, false) as TabJsonEditorBasePlugin | undefined;
+      if (!plugin?.model || !onJsonModelEdit(plugin.model)) return;
+      active = false;
+      creator.onActiveTabChanged.remove(changed);
+      plugin.model.text = raw;
     };
-    const ready = () => queueMicrotask(restore);
-    model.onPropertyChanged.add(ready);
-    ready();
-    return () => {active = false; model.onPropertyChanged.remove(ready);};
-  }, [creator,controller]);
+    const changed = () => queueMicrotask(restore);
+    creator.onActiveTabChanged.add(changed);
+    creator.activeTab = JSON_EDITOR_PLUGIN_NAME;
+    changed();
+    return () => { active = false; creator.onActiveTabChanged.remove(changed); };
+  }, [creator, controller]);
 }
 
 export function matchesSavedJson(model: SurveyCreatorModel | null, json: Pick<ReturnType<typeof useJsonEditor>, "getJsonModel">, saved: string) {

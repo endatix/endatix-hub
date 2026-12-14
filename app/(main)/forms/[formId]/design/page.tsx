@@ -3,7 +3,7 @@ import { NotFoundComponent } from "@/components/error-handling/not-found";
 import { HubPageLoadError } from "@/components/error-handling/error-page";
 import { Button } from "@/components/ui/button";
 import { AssetStorageProvider } from "@/features/asset-storage/server";
-import { authorization } from "@/features/auth/authorization";
+import { authorization, Permissions } from "@/features/auth/authorization";
 import FormDesignerWrapper, {
   FormDesignerWrapperProps,
 } from "@/features/forms/ui/designer/form-designer-wrapper";
@@ -70,27 +70,27 @@ export default async function FormDesignerPage({
   const chatContextPromise = getCurrentConversationUseCase(formId, session);
 
   const api = new EndatixApi(session?.accessToken);
-  const [
-    settingsRes,
-    foldersRes,
-    formResult,
-    audienceForDesign,
-  ] = await Promise.all([
-    api.tenant.getSettings(),
-    api.folders.list(),
-    api.forms.get(formId).then((apiResult) =>
-      toResult(apiResult, {
-        fallbackMessage: "Failed to load form.",
-        logMessage: "Failed to load form for design.",
-        loggerName: "forms.design",
+  const isAllowed = (permission: string) =>
+    access.checkPermission(permission).then((result) => result.success);
+  const [settingsRes, foldersRes, formResult, audienceForDesign, canEdit, canCreate] =
+    await Promise.all([
+      api.tenant.getSettings(),
+      api.folders.list(),
+      api.forms.get(formId).then((apiResult) =>
+        toResult(apiResult, {
+          fallbackMessage: "Failed to load form.",
+          logMessage: "Failed to load form for design.",
+          loggerName: "forms.design",
+        }),
+      ),
+      loadDesignerAudience({
+        api,
+        formId,
+        checkPermission: access.checkPermission,
       }),
-    ),
-    loadDesignerAudience({
-      api,
-      formId,
-      checkPermission: access.checkPermission,
-    }),
-  ]);
+      isAllowed(Permissions.Forms.Edit),
+      isAllowed(Permissions.Forms.Create),
+    ]);
 
   if (Result.isError(formResult)) {
     if (formResult.statusCode === 404) {
@@ -111,6 +111,7 @@ export default async function FormDesignerPage({
   const source = await loadEditorSource(api, form, access);
   if (Result.isError(source)) return <HubPageLoadError result={source} />;
 
+  const designerState = designerScope(form, canEdit, canCreate);
   const props: FormDesignerWrapperProps = {
     formId: formId,
     source: source.value,
@@ -130,13 +131,8 @@ export default async function FormDesignerPage({
       <Suspense fallback={<FormEditorLoader />}>
         <SurveyLicenseProvider value={getSurveyLicenseKey()}>
           <DesignerRuntimeProvider
-            initialState={{
-              formId,
-              formName: form.name,
-              folderId: form.folderId,
-              isPublic: form.isPublic,
-              formIsEnabled: form.isEnabled,
-            }}
+            key={formId}
+            initialState={designerState}
           >
             <AssetStorageProvider>
               <FormAssistantProvider
@@ -154,6 +150,19 @@ export default async function FormDesignerPage({
       </Suspense>
     </div>
   );
+}
+
+function designerScope(form: Form, canConvertImages: boolean, canCreate: boolean) {
+  return {
+    formId: form.id,
+    definitionId: form.activeDefinitionId ?? undefined,
+    formName: form.name,
+    folderId: form.folderId,
+    isPublic: form.isPublic,
+    formIsEnabled: form.isEnabled,
+    canConvertImages,
+    canCreateListCopy: canCreate && canConvertImages,
+  };
 }
 
 /** The variables read with the page, and the form's reads and writes behind Preview as. */

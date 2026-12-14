@@ -62,9 +62,17 @@ vi.mock("@/lib/designer-runtime", () => ({
 }));
 
 vi.mock("@/features/asset-storage/client", () => ({
+  CreatorImageStorage: ({ children }: React.PropsWithChildren) => children,
   useStorageWithCreator: () => ({
     registerStorageHandlers: () => vi.fn(),
     isStorageReady: true,
+  }),
+}));
+
+vi.mock("@/lib/survey-features/json-editor/use-monaco-json-tab.hook", () => ({
+  useMonacoJsonTab: () => ({
+    bindMonacoTab: () => vi.fn(),
+    jsonTabLoading: { visible: false, onCancel: vi.fn() },
   }),
 }));
 
@@ -73,6 +81,7 @@ vi.mock("@/lib/survey-features/json-editor/use-json-editor.hook", () => ({
     registerJsonEditor: () => vi.fn(),
     getJsonModel: () => Result.success({ ...canvas }),
     captureJsonSave: () => () => true,
+    prepareSave: () => Result.success({ payload: { ...canvas }, acknowledge: () => true }),
   }),
 }));
 
@@ -97,6 +106,7 @@ vi.mock("@/lib/survey-features/any-answered", () => ({
 
 vi.mock("@/lib/survey-features/form-diagnostics", () => ({
   applyFormDiagnosticsAudience: vi.fn(),
+  useTemplateDiagnostics: vi.fn(),
   useFormDiagnostics: () => ({
     initGlobals: vi.fn(),
     bindToCreator: () => vi.fn(),

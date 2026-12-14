@@ -10,6 +10,7 @@ import {
 import { parseDataListId } from "./data-list-survey-integration";
 import { bindDataListsToSurvey } from "./survey-bindings";
 import type { ExtensionRuntimeDeps } from "@/lib/survey-extensions/types";
+import { THEME_SETTINGS_GRID_SURVEY_AREA } from "@/lib/survey-features/infrastructure/creator-survey-bindings";
 import { bindConvertInlineChoicesTitleActions } from "./convert-inline-choices-title-actions";
 import { bindDataListCreatorTranslations } from "./creator-translation-bindings";
 import {
@@ -23,6 +24,11 @@ const DATA_LIST_CREATOR_BOUND_KEY = "__endatixDataListsCreatorBound";
 const LAZY_REFRESH_PROPERTY_NAMES = new Set<string>(
   PROPERTY_GRID_LAZY_REFRESH_PROPERTY_NAMES,
 );
+
+/** Theme settings hold no data-list questions. The Themes preview ("theme-tab") is bound like Preview. */
+function isUnboundCreatorArea(area: string): boolean {
+  return area === THEME_SETTINGS_GRID_SURVEY_AREA;
+}
 
 export function bindDataListsToCreator(
   creator: SurveyCreatorModel,
@@ -77,7 +83,7 @@ export function bindDataListsToCreator(
     _: unknown,
     options: SurveyInstanceCreatedEvent,
   ) => {
-    if (options.area.startsWith("theme-tab")) {
+    if (isUnboundCreatorArea(options.area)) {
       return;
     }
 

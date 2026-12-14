@@ -1,9 +1,10 @@
 "use client";
 
 import { toast } from "@/components/ui/toast";
+import { LoadingState } from "@/components/common/loading-state";
 import { TelemetryLogger } from "@/features/telemetry";
 import { customQuestions } from "@/customizations/questions/question-registry";
-import { useStorageWithCreator } from "@/features/asset-storage/client";
+import { CreatorImageStorage, useStorageWithCreator } from "@/features/asset-storage/client";
 import { useSurveyLicenseKey } from "@/features/config/survey-license-provider";
 import { designerRuntimeDeps } from "./designer-runtime-deps";
 import {
@@ -46,9 +47,10 @@ import { applyEndatixCreatorTheme } from "@/lib/themes/creator-theme";
 import { registerThemes } from "@/lib/themes/survey-theme";
 import { useEndatixCreatorTheme } from "@/lib/themes/use-endatix-themes";
 import { CreateCustomQuestionRequest } from "@/services/api";
-import "ace-builds/src-noconflict/ace";
-import "ace-builds/src-noconflict/ext-searchbox";
-import "ace-builds/src-noconflict/theme-github_light_default";
+import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-json-tab.hook";
+import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
+import { useUnmountCleanup } from "@/lib/utils/hooks";
+import { logJsonEditsNotTracked, logMonacoLoadFailure } from "./json-tab-telemetry";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDesignerAudience } from "./use-designer-audience";
 import type { Question } from "survey-core";
@@ -176,8 +178,7 @@ function FormEditor({
   const designerRuntime = useDesignerRuntime();
   const isCreatorInitializedRef = useRef(false);
   // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.
-  const isMountedRef = useRef(false);
-  const unbindCreatorRef = useRef<(() => void) | null>(null);
+  const keepCreatorCleanup = useUnmountCleanup();
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [bindAudience, findParticipantDialog] = useDesignerAudience(
@@ -196,9 +197,12 @@ function FormEditor({
     itemId: formId,
     itemType: "form",
   });
-  const { registerJsonEditor, getJsonModel, captureJsonSave, controller, conflict } =
-    useFormJsonEditor(creator, formName);
+  const { registerJsonEditor, getJsonModel, prepareSave, controller, conflict } =
+    useFormJsonEditor(creator, formName, logJsonEditsNotTracked);
   const saveDocument = useSaveEditorDocument(formId, controller);
+  const { bindMonacoTab, jsonTabLoading } = useMonacoJsonTab(creator, {
+    onLoadFailed: logMonacoLoadFailure,
+  });
   const { isReady: isExtensionsReady, onCreatorCreated } = useSurveyExtensions({
     runtimeDeps: designerRuntimeDeps(designerRuntime.stateRef),
   });
@@ -231,7 +235,7 @@ function FormEditor({
     creator,
     markFormModified,
   });
-  useCreatorJson(creator, formJson);
+  useCreatorJson(creator, formJson, designerRuntime.definitionId);
   useCreatorTabUrl(creator);
   useRestoreJsonInput(creator,controller);
 
@@ -297,22 +301,24 @@ function FormEditor({
   const [assignedTheme, setAssignedTheme] = useState(themeId ?? DEFAULT_THEME_ID);
   const saveForm = useCallback(async () => {
     const signal = controller?.editSignal;
-    const jsonResult = getJsonModel(creator);
-    if (Result.isError(jsonResult)) {
-      toast.error(jsonResult.message);
+    // The payload replays authored sources (converted or resized images) over the canvas.
+    const prepared = prepareSave(creator);
+    if (Result.isError(prepared)) {
+      toast.error(prepared.message);
       return;
     }
-
-    const acknowledgeJsonSave = captureJsonSave();
+    // prepareSave validated this projection; comparing it after the save tells whether the canvas moved.
+    const projection = getJsonModel(creator);
+    const projected = Result.isSuccess(projection) ? JSON.stringify(projection.value) : "";
     const theme = creator?.theme as StoredTheme;
-    const json = JSON.stringify(jsonResult.value);
+    const json = JSON.stringify(prepared.value.payload);
     const saved = await saveDocument(json);
     if (!canContinueSave(saved, signal)) return;
     const selection = await saveEditorTheme(formId, assignedTheme, theme);
     if (!canContinueSave(selection, signal)) return;
     setAssignedTheme(selectedThemeId(theme,assignedTheme));
 
-    if (!matchesSavedJson(creator, { getJsonModel }, json) || !acknowledgeJsonSave()) {
+    if (!matchesSavedJson(creator, { getJsonModel }, projected) || !prepared.value.acknowledge()) {
       setHasUnsavedChanges(true);
       return;
     }
@@ -330,7 +336,7 @@ function FormEditor({
     );
   }, [
     getJsonModel,
-    captureJsonSave,
+    prepareSave,
     controller,
     saveDocument,
     creator,
@@ -411,15 +417,6 @@ function FormEditor({
   }, [creator, questionClasses]);
 
   useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      unbindCreatorRef.current?.();
-      unbindCreatorRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
     const initializeNewCreator = async () => {
       if (creator || isCreatorInitializedRef.current) {
         return;
@@ -458,6 +455,7 @@ function FormEditor({
         initQuestionLoopsGlobals();
         initFormDiagnosticsGlobals();
         const newCreator = new SurveyCreator(creatorOptions);
+        const unbindMonacoTab = bindMonacoTab(newCreator);
         applyEndatixCreatorTheme(
           newCreator,
           creatorThemeRef.current,
@@ -510,13 +508,10 @@ function FormEditor({
           cleanupFormDiagnostics?.();
           unbindAudience?.();
           unregisterJsonEditor();
+          unbindMonacoTab();
           unregisterStorage();
         };
-        if (isMountedRef.current) {
-          unbindCreatorRef.current = unbindCreator;
-        } else {
-          unbindCreator();
-        }
+        keepCreatorCleanup(unbindCreator);
       } catch (error) {
         console.error("Error loading custom questions:", error);
       } finally {
@@ -538,6 +533,8 @@ function FormEditor({
     bindAudience,
     registerStorageHandlers,
     registerJsonEditor,
+    bindMonacoTab,
+    keepCreatorCleanup,
     isExtensionsReady,
     onCreatorCreated,
     designerRuntime,
@@ -605,7 +602,8 @@ function FormEditor({
   if (conflict) return <p className="p-4 text-muted-foreground">Editing is paused until you resolve the draft.</p>;
 
   return (
-    <div id="creator">
+    <div id="creator" className="relative">
+      <JsonTabLoading {...jsonTabLoading} />
       <ConvertInlineChoicesDialog {...convertInlineChoicesUi.dialog} />
       <ThemeSaveDialog request={themeSaveRequest} />
       <ThemeDeleteDialog
@@ -620,13 +618,10 @@ function FormEditor({
 
       {isCreatorLoading ? (
         <div className="flex h-[calc(100vh-80px)] items-center justify-center">
-          <div className="flex flex-col items-center gap-4">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
-            <p className="text-muted-foreground">Loading designer...</p>
-          </div>
+          <LoadingState label="Loading designer..." />
         </div>
       ) : creator ? (
-        <SurveyCreatorComponent creator={creator} />
+        <CreatorImageStorage creator={creator} itemType="form" itemId={formId}><SurveyCreatorComponent creator={creator} /></CreatorImageStorage>
       ) : (
         <div>Error loading form editor</div>
       )}

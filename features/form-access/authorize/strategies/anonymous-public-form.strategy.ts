@@ -4,14 +4,12 @@ import { formAccessForbidden } from "../../http/form-access-result";
 import type { FormStorageAccess } from "../../types";
 import type { FormStorageGateRunContext } from "./gate-context";
 
-/** Anonymous form definition — public forms only (no Hub session). */
+/** Anonymous form definition — public forms only. The read sends no credential, so a Hub session cannot make a private form public. */
 export async function anonymousPublicFormStrategy(
-  context: FormStorageGateRunContext,
+  { gate }: FormStorageGateRunContext,
 ): Promise<Result<FormStorageAccess>> {
-  const { gate } = context;
-  const definitionResult = await new EndatixApi().get<unknown>(
-    `/forms/${gate.formId}/definition`,
-    { requireAuth: false },
+  const definitionResult = await new EndatixApi().forms.getActiveDefinition(
+    gate.formId,
   );
 
   if (ApiResult.isError(definitionResult)) {
@@ -19,6 +17,7 @@ export async function anonymousPublicFormStrategy(
   }
 
   return Result.success({
+    definitionJson: definitionResult.data?.jsonData ?? null,
     formId: gate.formId,
     submissionId: gate.submissionId,
     isPublicForm: true,
