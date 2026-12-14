@@ -22,7 +22,9 @@ describe("useSearchParamsVariables on a link page", () => {
   const submit = submitPublicForm as Mock;
 
   beforeEach(() => {
-    submit.mockReset().mockResolvedValue(ApiResult.success({ submissionId: "1" }));
+    submit
+      .mockReset()
+      .mockResolvedValue(ApiResult.success({ submissionId: "1" }));
     [...searchParams.keys()].forEach((key) => searchParams.delete(key));
   });
 
