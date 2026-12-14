@@ -7,11 +7,10 @@ const CLIENT_JS = /^\[client-fs\]\/_next\/static\/.+\.js$/;
 const INITIAL_KINDS = new Set(["bootstrap", "render_dependent"]);
 const KNOWN_KINDS = new Set([...INITIAL_KINDS, "async"]);
 
-export const MAX_GROWTH_BYTES = 20_000;
-export const MAX_GROWTH_RATIO = 0.05;
-// Node's zlib picks CPU-specific code paths, so the same chunk gzips a few bytes apart on
-// different machines (up to 19 bytes per route between macOS arm64 and the Linux runner).
-export const GZIP_NOISE_BYTES = 1_000;
+// A limit sits this far above what main measured when it was re-baselined, so a small
+// shared-code change and the few bytes gzip varies by CPU (up to 19 per route between macOS
+// arm64 and the Linux runner) do not fail a route.
+export const DEFAULT_HEADROOM = 0.02;
 const METRICS = ["initial", "total"];
 
 // Locale-independent, so the budget file has the same order on every machine.
@@ -97,11 +96,14 @@ export function measureRoutes(routes, sizeOf) {
 }
 
 /**
- * One row per route and metric. A route fails when it grows by more than 20 kB or 5%, when it
- * shrank by more than gzip noise (the budget only goes down, in the PR that earns it), or when the budget and the build
- * disagree on which routes exist.
+ * One row per route and metric. A route fails when it is over its limit, when it shrank by more
+ * than the headroom below what main measured (the limit would hide that gain until someone
+ * re-baselines), or when the budget and the build disagree on which routes exist.
+ * @param {Record<string, any>} budget bundle-budget.json routes
+ * @param {Record<string, { initial: number, total: number }>} measured this build
+ * @param {number} headroom
  */
-export function compareToBudget(budget, measured) {
+export function compareToBudget(budget, measured, headroom = DEFAULT_HEADROOM) {
   const routes = [
     ...new Set([...Object.keys(budget), ...Object.keys(measured)]),
   ].sort(byCodePoint);
@@ -111,20 +113,21 @@ export function compareToBudget(budget, measured) {
         route,
         metric,
         budget[route]?.[metric],
+        budget[route]?.main?.[metric],
         measured[route]?.[metric],
+        headroom,
       ),
     ),
   );
-  return { rows, passed: rows.every((row) => !row.failed) };
+  return { rows, passed: rows.every((row) => !row.failed), headroom };
 }
 
-function compareRow(route, metric, budget, head) {
-  const row = { route, metric, budget, head };
-  if (budget === undefined) return { ...row, status: "new", failed: true };
+function compareRow(route, metric, limit, main, head, headroom) {
+  const row = { route, metric, budget: limit, main, head };
+  if (limit === undefined) return { ...row, status: "new", failed: true };
   if (head === undefined) return { ...row, status: "removed", failed: true };
-  const delta = head - budget;
-  const over = delta > MAX_GROWTH_BYTES || delta > budget * MAX_GROWTH_RATIO;
-  const status = over ? "over" : statusOfDelta(delta);
+  const delta = head - limit;
+  const status = statusOf(head, limit, main, headroom);
   return {
     ...row,
     delta,
@@ -133,82 +136,85 @@ function compareRow(route, metric, budget, head) {
   };
 }
 
-function statusOfDelta(delta) {
-  if (delta === 0) return "same";
-  if (Math.abs(delta) <= GZIP_NOISE_BYTES) return "noise";
-  return delta > 0 ? "grew" : "shrank";
+function statusOf(head, limit, main, headroom) {
+  if (head > limit) return "over";
+  if (main !== undefined && head < main * (1 - headroom)) return "shrank";
+  return head === main ? "same" : "within";
 }
 
 /**
- * The budget this build earns: a route that shrank by more than gzip noise comes down to its
- * size, a new route gets its size, a gone route is dropped. No route goes up: raising a budget
- * is a hand edit of its line, visible in review.
+ * The budget a build earns when re-baselined: every route's `main` is what this build measured
+ * and its limit is that plus the headroom, rounded up. New routes are added and gone ones
+ * dropped; a limit goes down as readily as up, so run it on main, never on a PR that grew a route.
+ * @param {Record<string, { initial: number, total: number }>} measured
+ * @param {number} headroom
  */
-export function lowerBudget(budget, measured) {
-  const lowered = (route, metric) => {
-    const current = budget[route]?.[metric];
-    const head = measured[route][metric];
-    if (current === undefined) return head;
-    return current - head > GZIP_NOISE_BYTES ? head : current;
-  };
+export function rebaseline(measured, headroom = DEFAULT_HEADROOM) {
+  const limit = (bytes) => Math.ceil(bytes * (1 + headroom));
   return Object.fromEntries(
-    Object.keys(measured).map((route) => [
+    Object.entries(measured).map(([route, { initial, total }]) => [
       route,
-      { initial: lowered(route, "initial"), total: lowered(route, "total") },
+      {
+        initial: limit(initial),
+        total: limit(total),
+        main: { initial, total },
+      },
     ]),
   );
 }
 
 /** The budget file: routes sorted, one per line, so a raise or a cut is a one-line diff. */
-export function formatBudget(measured) {
-  const lines = Object.keys(measured)
+export function formatBudget(routes, headroom = DEFAULT_HEADROOM) {
+  const lines = Object.keys(routes)
     .sort(byCodePoint)
-    .map(
-      (route) =>
-        `    ${JSON.stringify(route)}: { "initial": ${measured[route].initial}, "total": ${measured[route].total} }`,
-    );
-  return `{\n  "routes": {\n${lines.join(",\n")}\n  }\n}\n`;
+    .map((route) => {
+      const { initial, total, main } = routes[route];
+      return `    ${JSON.stringify(route)}: { "initial": ${initial}, "total": ${total}, "main": { "initial": ${main.initial}, "total": ${main.total} } }`;
+    });
+  return `{\n  "headroom": ${headroom},\n  "routes": {\n${lines.join(",\n")}\n  }\n}\n`;
 }
 
 const STATUS_LABELS = {
-  same: "✅ on budget",
-  grew: "✅ within limit",
-  noise: "✅ on budget (gzip noise)",
-  over: "❌ over budget",
-  shrank: "❌ smaller: lower the budget",
+  same: "✅ same as main",
+  within: "✅ within limit",
+  over: "❌ over limit",
+  shrank: "❌ smaller than main: re-baseline",
   new: "❌ not in the budget",
   removed: "❌ route is gone",
 };
 
 const number = new Intl.NumberFormat("en-US");
 
+const format = (bytes) => (bytes === undefined ? "—" : number.format(bytes));
+
+/** Head against main's last measured size, so a reviewer sees whether the PR or old drift moved it. */
 function formatChange(row) {
-  if (row.delta === undefined) return "—";
-  const sign = row.delta > 0 ? "+" : "";
-  const percent = ((row.delta / row.budget) * 100).toFixed(1);
-  return `${sign}${number.format(row.delta)} (${sign}${percent}%)`;
+  if (row.main === undefined || row.head === undefined) return "—";
+  const delta = row.head - row.main;
+  const sign = delta > 0 ? "+" : "";
+  const percent = ((delta / row.main) * 100).toFixed(1);
+  return `${sign}${number.format(delta)} (${sign}${percent}%)`;
 }
 
 function table(rows) {
-  const format = (bytes) => (bytes === undefined ? "—" : number.format(bytes));
   return [
-    "| Route | JS | Budget | Head | Change | Status |",
-    "|---|---|---:|---:|---:|---|",
+    "| Route | JS | Limit | Main | Head | Head vs main | Status |",
+    "|---|---|---:|---:|---:|---:|---|",
     ...rows.map(
       (row) =>
-        `| \`${row.route}\` | ${row.metric} | ${format(row.budget)} | ${format(row.head)} | ${formatChange(row)} | ${STATUS_LABELS[row.status]} |`,
+        `| \`${row.route}\` | ${row.metric} | ${format(row.budget)} | ${format(row.main)} | ${format(row.head)} | ${formatChange(row)} | ${STATUS_LABELS[row.status]} |`,
     ),
   ].join("\n");
 }
 
 /** Markdown for $GITHUB_STEP_SUMMARY: the verdict, changed rows, then every route collapsed. */
-export function renderSummary({ rows, passed }) {
+export function renderSummary({ rows, passed, headroom }) {
   const failed = rows.filter((row) => row.failed).length;
   const verdict = passed
     ? `✅ ${rows.length} of ${rows.length} checks passed.`
     : `❌ ${failed} of ${rows.length} checks failed.`;
   const changed = rows
-    .filter((row) => row.status !== "same" && row.status !== "noise")
+    .filter((row) => row.status !== "same")
     .sort((a, b) => Number(b.failed) - Number(a.failed));
   const routes = new Set(rows.map((row) => row.route)).size;
   return [
@@ -217,8 +223,8 @@ export function renderSummary({ rows, passed }) {
     verdict,
     "",
     "Gzipped bytes of client JavaScript per route, from `next analyze export`, against `bundle-budget.json`. " +
-      "**initial** loads with the route; **total** adds its dynamic imports. A route fails when it grows by more " +
-      `than ${number.format(MAX_GROWTH_BYTES)} bytes or ${MAX_GROWTH_RATIO * 100}%, or when it got smaller by more than ${number.format(GZIP_NOISE_BYTES)} bytes and the budget did not come down.`,
+      "**initial** loads with the route; **total** adds its dynamic imports. **Main** is the size main measured at the last re-baseline; " +
+      `the limit is that plus ${headroom * 100}%. A route fails when it is over its limit, or when it is more than ${headroom * 100}% smaller than main and the budget was not re-baselined.`,
     ...(changed.length > 0 ? ["", "### Changed", "", table(changed)] : []),
     "",
     `<details><summary>All ${routes} routes</summary>`,

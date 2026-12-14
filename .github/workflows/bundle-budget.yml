@@ -6,14 +6,14 @@ name: Bundle Budget
 # It runs only when a file that can change the client JavaScript (or the budget, the check, or
 # this workflow) changes. A path-filtered check cannot be a required one: a PR that skips it
 # shows no result.
-#   • PR: fails when a route grows by more than 20 kB or 5%, or shrank by more than 1,000 bytes
-#     and its budget did not come down, or when routes were added or removed. The per-route
-#     table is in the run summary.
+#   • PR: fails when a route is over its limit (what main measured at the last re-baseline plus
+#     2%), or is more than 2% smaller than that and the budget was not re-baselined, or when
+#     routes were added or removed. The per-route table, with main's size, is in the run summary.
 #   • push to main: the same report, but report-only: the code is already merged. A red
 #     report there (two PRs that each fit the budget, merged together) needs a budget PR.
-# Both upload the budget this build earns as the `bundle-budget` artifact: routes that shrank
-# come down, new routes are added, none goes up. Commit it as bundle-budget.json. Raising a
-# budget is a hand edit of its line, visible in review.
+# Both upload the budget this build earns as the `bundle-budget` artifact, every limit reset from
+# this build. Commit it as bundle-budget.json on a clean main, or run `pnpm bundle-budget:rebaseline`
+# locally. To accept growth in a PR, raise that route's `initial`/`total` line by hand: visible in review.
 
 on:
   pull_request:
@@ -85,7 +85,7 @@ jobs:
       - name: 📦 Check routes against the budget
         continue-on-error: ${{ github.event_name == 'push' }}
         env:
-          BUNDLE_BUDGET_HINT: "To lower budgets that shrank and add or drop routes, commit this run's `bundle-budget` artifact as `bundle-budget.json`. To accept growth, raise that route's line in `bundle-budget.json` by hand."
+          BUNDLE_BUDGET_HINT: "To reset every limit from this build (main, or a PR with no product change), commit this run's `bundle-budget` artifact as `bundle-budget.json` or run `pnpm bundle-budget:rebaseline`. To accept growth in a PR, raise that route's limit in `bundle-budget.json` by hand."
         run: node scripts/bundle-budget.mjs --write
 
       - name: 📤 Upload this build's sizes

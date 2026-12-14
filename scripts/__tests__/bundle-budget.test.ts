@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   compareToBudget,
   formatBudget,
-  lowerBudget,
   measureRoutes,
   readRouteFiles,
+  rebaseline,
   renderSummary,
 } from "../lib/bundle-budget.mjs";
 
@@ -156,13 +156,20 @@ describe("measureRoutes", () => {
 });
 
 describe("compareToBudget", () => {
-  const budget = { "/forms": { initial: 1_000_000, total: 1_000_000 } };
+  // Main measured 1,000,000; the limit is that plus 2%.
+  const budget = {
+    "/forms": {
+      initial: 1_020_000,
+      total: 1_020_000,
+      main: { initial: 1_000_000, total: 1_000_000 },
+    },
+  };
 
   function statusOf(
     head: { initial: number; total: number },
     metric = "initial",
   ) {
-    const result = compareToBudget(budget, { "/forms": head });
+    const result = compareToBudget(budget, { "/forms": head }, 0.02);
     return {
       passed: result.passed,
       status: result.rows.find((r: { metric: string }) => r.metric === metric)!
@@ -170,35 +177,18 @@ describe("compareToBudget", () => {
     };
   }
 
-  it("passes a route that grows by 20 kB or less", () => {
+  it("passes a route up to its limit", () => {
     expect(statusOf({ initial: 1_020_000, total: 1_000_000 })).toEqual({
       passed: true,
-      status: "grew",
+      status: "within",
     });
   });
 
-  it("fails a route that grows by more than 20 kB", () => {
+  it("fails a route one byte over its limit", () => {
     expect(statusOf({ initial: 1_020_001, total: 1_000_000 })).toEqual({
       passed: false,
       status: "over",
     });
-  });
-
-  it("fails a small route that grows by more than 5%", () => {
-    // Arrange
-    const small = { "/signin": { initial: 100_000, total: 100_000 } };
-
-    // Act
-    const result = compareToBudget(small, {
-      "/signin": { initial: 105_001, total: 105_000 },
-    });
-
-    // Assert
-    expect(result.passed).toBe(false);
-    expect(result.rows.map((r: { status: string }) => r.status)).toEqual([
-      "over",
-      "grew",
-    ]);
   });
 
   it("checks total JavaScript as well as initial", () => {
@@ -207,28 +197,21 @@ describe("compareToBudget", () => {
     );
   });
 
-  it("fails a route that shrank by more than 1,000 bytes until the budget comes down to it", () => {
-    expect(statusOf({ initial: 998_999, total: 1_000_000 })).toEqual({
+  it("fails a route more than the headroom below main until the budget is re-baselined", () => {
+    expect(statusOf({ initial: 979_999, total: 1_000_000 })).toEqual({
       passed: false,
       status: "shrank",
     });
   });
 
-  it("calls a change of 1,000 bytes or less either way gzip noise", () => {
-    expect(statusOf({ initial: 1_001_000, total: 1_000_000 })).toEqual({
+  it("passes a route that shrank by no more than the headroom", () => {
+    expect(statusOf({ initial: 980_000, total: 1_000_000 })).toEqual({
       passed: true,
-      status: "noise",
+      status: "within",
     });
   });
 
-  it("passes a route 1,000 bytes or less under budget, since gzip output varies by CPU", () => {
-    expect(statusOf({ initial: 999_000, total: 1_000_000 })).toEqual({
-      passed: true,
-      status: "noise",
-    });
-  });
-
-  it("passes a route on budget", () => {
+  it("passes a route at main's size", () => {
     expect(statusOf({ initial: 1_000_000, total: 1_000_000 })).toEqual({
       passed: true,
       status: "same",
@@ -256,66 +239,71 @@ describe("compareToBudget", () => {
   });
 });
 
-describe("lowerBudget", () => {
-  it("lowers a route that shrank, adds new routes, drops gone ones and never raises one", () => {
-    // Arrange
-    const budget = {
-      "/grew": { initial: 100_000, total: 200_000 },
-      "/shrank": { initial: 100_000, total: 200_000 },
-      "/noise": { initial: 100_000, total: 200_000 },
-      "/gone": { initial: 1, total: 1 },
-    };
-    const measured = {
-      "/grew": { initial: 119_000, total: 200_000 },
-      "/shrank": { initial: 90_000, total: 200_000 },
-      "/noise": { initial: 99_100, total: 200_000 },
-      "/new": { initial: 5, total: 6 },
-    };
-
+describe("rebaseline", () => {
+  it("resets every limit to the measured size plus headroom, up or down, adding new routes", () => {
     // Act
-    const next = lowerBudget(budget, measured);
+    const next = rebaseline(
+      {
+        "/a": { initial: 1_000, total: 2_001 },
+        "/new": { initial: 5, total: 6 },
+      },
+      0.02,
+    );
 
     // Assert
     expect(next).toEqual({
-      "/grew": { initial: 100_000, total: 200_000 },
-      "/shrank": { initial: 90_000, total: 200_000 },
-      "/noise": { initial: 100_000, total: 200_000 },
-      "/new": { initial: 5, total: 6 },
+      "/a": {
+        initial: 1_020,
+        total: 2_042,
+        main: { initial: 1_000, total: 2_001 },
+      },
+      "/new": { initial: 6, total: 7, main: { initial: 5, total: 6 } },
     });
   });
 });
 
 describe("formatBudget", () => {
-  it("writes routes in sorted order, one per line, so a raise is a one-line diff", () => {
+  it("writes the headroom, then routes in sorted order, one per line, so a raise is a one-line diff", () => {
     // Act
-    const text = formatBudget({
-      "/z": { initial: 2, total: 3 },
-      "/a": { initial: 1, total: 1 },
-    });
+    const text = formatBudget(
+      rebaseline({
+        "/z": { initial: 100, total: 100 },
+        "/a": { initial: 50, total: 50 },
+      }),
+      0.02,
+    );
 
     // Assert
+    expect(text.indexOf('"/a"')).toBeLessThan(text.indexOf('"/z"'));
     expect(text).toContain(
-      '"/a": { "initial": 1, "total": 1 },\n    "/z": { "initial": 2, "total": 3 }\n',
+      '"/a": { "initial": 51, "total": 51, "main": { "initial": 50, "total": 50 } },\n',
     );
-    expect(JSON.parse(text).routes).toEqual({
-      "/a": { initial: 1, total: 1 },
-      "/z": { initial: 2, total: 3 },
+    expect(JSON.parse(text)).toEqual({
+      headroom: 0.02,
+      routes: {
+        "/a": { initial: 51, total: 51, main: { initial: 50, total: 50 } },
+        "/z": { initial: 102, total: 102, main: { initial: 100, total: 100 } },
+      },
     });
   });
 });
 
 describe("renderSummary", () => {
-  it("lists the failing rows first and every route in a collapsed table", () => {
+  const entry = (main: number) => ({
+    initial: Math.ceil(main * 1.02),
+    total: Math.ceil(main * 1.02),
+    main: { initial: main, total: main },
+  });
+
+  it("lists the failing rows first, with main's size beside the limit and the head", () => {
     // Arrange
     const result = compareToBudget(
-      {
-        "/forms": { initial: 1_000_000, total: 1_000_000 },
-        "/signin": { initial: 500_000, total: 500_000 },
-      },
+      { "/forms": entry(1_000_000), "/signin": entry(500_000) },
       {
         "/forms": { initial: 1_030_000, total: 1_000_000 },
         "/signin": { initial: 500_000, total: 500_000 },
       },
+      0.02,
     );
 
     // Act
@@ -324,21 +312,22 @@ describe("renderSummary", () => {
     // Assert
     expect(summary).toContain("❌ 1 of 4 checks failed");
     expect(summary).toMatch(
-      /\| `\/forms` \| initial \| 1,000,000 \| 1,030,000 \| \+30,000 \(\+3\.0%\) \| ❌ over budget \|/,
+      /\| `\/forms` \| initial \| 1,020,000 \| 1,000,000 \| 1,030,000 \| \+30,000 \(\+3\.0%\) \| ❌ over limit \|/,
     );
     expect(summary.indexOf("<details>")).toBeGreaterThan(
-      summary.indexOf("over budget"),
+      summary.indexOf("over limit"),
     );
     expect(summary).toContain(
-      "| `/signin` | total | 500,000 | 500,000 | 0 (0.0%) | ✅ on budget |",
+      "| `/signin` | total | 510,000 | 500,000 | 500,000 | 0 (0.0%) | ✅ same as main |",
     );
   });
 
-  it("says every route is on budget when nothing changed beyond gzip noise", () => {
+  it("omits the changed table when every route is the size main measured", () => {
     // Arrange
     const result = compareToBudget(
+      { "/a": entry(5_000) },
       { "/a": { initial: 5_000, total: 5_000 } },
-      { "/a": { initial: 5_000, total: 4_990 } },
+      0.02,
     );
 
     // Act
