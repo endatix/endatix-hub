@@ -11,6 +11,9 @@ const KNOWN_KINDS = new Set([...INITIAL_KINDS, "async"]);
 // shared-code change and the few bytes gzip varies by CPU (up to 19 per route between macOS
 // arm64 and the Linux runner) do not fail a route.
 export const DEFAULT_HEADROOM = 0.02;
+// A route within this many bytes of main counts as the same size, so gzip noise between a
+// local build and the runner stays out of the Changed table.
+export const SAME_BYTES = 100;
 const METRICS = ["initial", "total"];
 
 // Locale-independent, so the budget file has the same order on every machine.
@@ -132,14 +135,17 @@ function compareRow(route, metric, limit, main, head, headroom) {
     ...row,
     delta,
     status,
-    failed: status === "over" || status === "shrank",
+    failed: FAILING.has(status),
   };
 }
 
+const FAILING = new Set(["over", "shrank", "unbaselined"]);
+
 function statusOf(head, limit, main, headroom) {
   if (head > limit) return "over";
-  if (main !== undefined && head < main * (1 - headroom)) return "shrank";
-  return head === main ? "same" : "within";
+  if (main === undefined) return "unbaselined";
+  if (head < main * (1 - headroom)) return "shrank";
+  return Math.abs(head - main) <= SAME_BYTES ? "same" : "within";
 }
 
 /**
@@ -163,6 +169,35 @@ export function rebaseline(measured, headroom = DEFAULT_HEADROOM) {
   );
 }
 
+/**
+ * The safe re-baseline for a PR: a metric that is smaller than main by more than gzip noise
+ * comes down to this build (limit included), a new route is added, a gone one dropped, and
+ * nothing goes up. A route the PR grew keeps its limit: raising one is a hand edit.
+ * @param {Record<string, any>} budget bundle-budget.json routes
+ * @param {Record<string, { initial: number, total: number }>} measured
+ * @param {number} headroom
+ */
+export function shrinkOnly(budget, measured, headroom = DEFAULT_HEADROOM) {
+  const fresh = rebaseline(measured, headroom);
+  return Object.fromEntries(
+    Object.entries(fresh).map(([route, next]) => {
+      const current = budget[route];
+      if (!current) return [route, next];
+      const entry = { main: {} };
+      for (const metric of METRICS) {
+        const main = current.main?.[metric];
+        const lowered =
+          main === undefined || next.main[metric] < main - SAME_BYTES;
+        entry[metric] = lowered
+          ? Math.min(current[metric], next[metric])
+          : current[metric];
+        entry.main[metric] = lowered ? next.main[metric] : main;
+      }
+      return [route, entry];
+    }),
+  );
+}
+
 /** The budget file: routes sorted, one per line, so a raise or a cut is a one-line diff. */
 export function formatBudget(routes, headroom = DEFAULT_HEADROOM) {
   const lines = Object.keys(routes)
@@ -178,7 +213,9 @@ const STATUS_LABELS = {
   same: "✅ same as main",
   within: "✅ within limit",
   over: "❌ over limit",
-  shrank: "❌ smaller than main: re-baseline",
+  shrank:
+    "❌ smaller than main: run `pnpm bundle-budget:rebaseline --shrink-only`",
+  unbaselined: "❌ no `main` size: re-baseline",
   new: "❌ not in the budget",
   removed: "❌ route is gone",
 };
@@ -198,7 +235,7 @@ function formatChange(row) {
 
 function table(rows) {
   return [
-    "| Route | JS | Limit | Main | Head | Head vs main | Status |",
+    "| Route | JS | Limit | Main (last re-baseline) | Head | Head vs main | Status |",
     "|---|---|---:|---:|---:|---:|---|",
     ...rows.map(
       (row) =>
@@ -223,7 +260,7 @@ export function renderSummary({ rows, passed, headroom }) {
     verdict,
     "",
     "Gzipped bytes of client JavaScript per route, from `next analyze export`, against `bundle-budget.json`. " +
-      "**initial** loads with the route; **total** adds its dynamic imports. **Main** is the size main measured at the last re-baseline; " +
+      "**initial** loads with the route; **total** adds its dynamic imports. **Main (last re-baseline)** is the size main measured then, not main today; " +
       `the limit is that plus ${headroom * 100}%. A route fails when it is over its limit, or when it is more than ${headroom * 100}% smaller than main and the budget was not re-baselined.`,
     ...(changed.length > 0 ? ["", "### Changed", "", table(changed)] : []),
     "",

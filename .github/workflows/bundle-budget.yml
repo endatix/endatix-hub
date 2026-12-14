@@ -85,7 +85,7 @@ jobs:
       - name: 📦 Check routes against the budget
         continue-on-error: ${{ github.event_name == 'push' }}
         env:
-          BUNDLE_BUDGET_HINT: "To reset every limit from this build (main, or a PR with no product change), commit this run's `bundle-budget` artifact as `bundle-budget.json` or run `pnpm bundle-budget:rebaseline`. To accept growth in a PR, raise that route's limit in `bundle-budget.json` by hand."
+          BUNDLE_BUDGET_HINT: "To lower a route that shrank, run `pnpm bundle-budget:rebaseline --shrink-only` (it never raises a limit). To reset every limit on main, commit this run's `bundle-budget` artifact as `bundle-budget.json`. To accept growth in a PR, raise that route's limit in `bundle-budget.json` by hand."
         run: node scripts/bundle-budget.mjs --write
 
       - name: 📤 Upload this build's sizes

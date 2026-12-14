@@ -6,6 +6,7 @@ import {
   readRouteFiles,
   rebaseline,
   renderSummary,
+  shrinkOnly,
 } from "../lib/bundle-budget.mjs";
 
 // A tiny `next analyze export` stream: one page route with a bootstrap, a render-dependent and
@@ -218,6 +219,33 @@ describe("compareToBudget", () => {
     });
   });
 
+  it("calls a route within 100 bytes of main the same, gzip noise included", () => {
+    expect(statusOf({ initial: 1_000_100, total: 1_000_000 })).toMatchObject({
+      status: "same",
+    });
+    expect(statusOf({ initial: 999_900, total: 1_000_000 })).toMatchObject({
+      status: "same",
+    });
+    expect(statusOf({ initial: 1_000_101, total: 1_000_000 })).toMatchObject({
+      status: "within",
+    });
+  });
+
+  it("fails a budget entry with no main size instead of skipping the shrink check", () => {
+    // Act
+    const result = compareToBudget(
+      { "/forms": { initial: 1_020_000, total: 1_020_000 } },
+      { "/forms": { initial: 500_000, total: 1_000_000 } },
+    );
+
+    // Assert
+    expect(result.passed).toBe(false);
+    expect(result.rows.map((r: { status: string }) => r.status)).toEqual([
+      "unbaselined",
+      "unbaselined",
+    ]);
+  });
+
   it("fails a route missing from the budget and a budget entry whose route is gone", () => {
     // Act
     const result = compareToBudget(budget, {
@@ -258,6 +286,57 @@ describe("rebaseline", () => {
         main: { initial: 1_000, total: 2_001 },
       },
       "/new": { initial: 6, total: 7, main: { initial: 5, total: 6 } },
+    });
+  });
+});
+
+describe("shrinkOnly", () => {
+  it("lowers a route that shrank, keeps a grown or same one, adds new routes and drops gone ones", () => {
+    // Arrange
+    const budget = {
+      ...rebaseline({
+        "/grew": { initial: 100_000, total: 200_000 },
+        "/shrank": { initial: 100_000, total: 200_000 },
+        "/noise": { initial: 100_000, total: 200_000 },
+        "/gone": { initial: 1, total: 1 },
+      }),
+    };
+    const measured = {
+      "/grew": { initial: 119_000, total: 200_000 },
+      "/shrank": { initial: 90_000, total: 200_000 },
+      "/noise": { initial: 99_950, total: 200_000 },
+      "/new": { initial: 5, total: 6 },
+    };
+
+    // Act
+    const next = shrinkOnly(budget, measured, 0.02);
+
+    // Assert
+    expect(next).toEqual({
+      "/grew": budget["/grew"],
+      "/shrank": {
+        initial: 91_800,
+        total: 204_000,
+        main: { initial: 90_000, total: 200_000 },
+      },
+      "/noise": budget["/noise"],
+      "/new": { initial: 6, total: 7, main: { initial: 5, total: 6 } },
+    });
+  });
+
+  it("never raises the limit of an entry that has no main size", () => {
+    // Act
+    const next = shrinkOnly(
+      { "/a": { initial: 100, total: 100 } },
+      { "/a": { initial: 500, total: 50 } },
+      0.02,
+    );
+
+    // Assert
+    expect(next["/a"]).toEqual({
+      initial: 100,
+      total: 51,
+      main: { initial: 500, total: 50 },
     });
   });
 });

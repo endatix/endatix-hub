@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
   appendFileSync,
   existsSync,
@@ -17,6 +17,7 @@ import {
   measureRoutes,
   readRouteFiles,
   rebaseline,
+  shrinkOnly,
   renderSummary,
 } from "./lib/bundle-budget.mjs";
 
@@ -26,9 +27,13 @@ import {
 //   node scripts/bundle-budget.mjs --write         also write the budget this build earns to
 //                                                  .next/diagnostics/bundle-budget.json (CI uploads it)
 //   node scripts/bundle-budget.mjs --rebaseline    reset every limit from this build, in place
+//   node scripts/bundle-budget.mjs --shrink-only  lower only the routes that shrank, in place;
+//                                                  safe in a PR, never raises a limit
 //   ... --headroom 0.03                            with a different headroom (default 2%)
-// `pnpm bundle-budget:rebaseline` builds first and then re-baselines. Run it on a clean `main`
-// (or a branch with no product change): a limit goes down or up to this build's size plus headroom.
+// `pnpm bundle-budget:rebaseline [--shrink-only]` builds first. A full --rebaseline refuses a dirty
+// tree or a branch other than main without --force: its limits go up as well as down. Prefer the
+// Linux runner's numbers: `gh run download <bundle-budget run> -n bundle-budget` and copy the file
+// to bundle-budget.json (a local macOS build differs by a few bytes per route).
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const budgetFile = join(root, "bundle-budget.json");
@@ -37,6 +42,8 @@ const { values } = parseArgs({
   options: {
     write: { type: "boolean" },
     rebaseline: { type: "boolean" },
+    "shrink-only": { type: "boolean" },
+    force: { type: "boolean" },
     headroom: { type: "string" },
   },
 });
@@ -107,10 +114,35 @@ if (process.env.GITHUB_STEP_SUMMARY)
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 const earned = formatBudget(rebaseline(measured, headroom), headroom);
 if (values.write) writeFileSync(earnedBudgetFile, earned);
-if (values.rebaseline) {
-  writeFileSync(budgetFile, earned);
-  console.log(
-    `Re-baselined bundle-budget.json at ${headroom * 100}% headroom.`,
-  );
+if (values["shrink-only"]) {
+  const next = shrinkOnly(stored.routes ?? {}, measured, headroom);
+  writeFileSync(budgetFile, formatBudget(next, headroom));
+  console.log("Lowered the routes that shrank in bundle-budget.json.");
   process.exitCode = 0;
+} else if (values.rebaseline) {
+  const problem = values.force ? undefined : rebaselineRefusal();
+  if (problem) {
+    console.error(`${problem}\nRe-run with --force, or use --shrink-only.`);
+    process.exitCode = 1;
+  } else {
+    writeFileSync(budgetFile, earned);
+    console.log(
+      `Re-baselined bundle-budget.json at ${headroom * 100}% headroom.`,
+    );
+    process.exitCode = 0;
+  }
 } else process.exitCode = result.passed ? 0 : 1;
+
+/** A full re-baseline raises limits too, so only a clean main gives numbers worth committing. */
+function rebaselineRefusal() {
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  const branch = git("branch", "--show-current");
+  const dirty = git("status", "--porcelain")
+    .split("\n")
+    .filter((line) => line && !line.endsWith("bundle-budget.json"));
+  if (branch !== "main")
+    return `Refusing a full re-baseline on "${branch}": it measures main only.`;
+  if (dirty.length > 0)
+    return `Refusing a full re-baseline on a dirty tree (${dirty.length} changed files).`;
+}
