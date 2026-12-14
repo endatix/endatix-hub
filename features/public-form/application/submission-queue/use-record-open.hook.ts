@@ -21,8 +21,8 @@ export type RecordOpen = {
  * Records the respondent's open once per page view, when the survey shows and before any save, so
  * the submission's time starts there. The API marks a test submission on create, as it does for a
  * first save. A completed or closed submission never mounts the survey, so it records nothing.
- * An edit link (an access token without `submit`) records nothing either: its submission was
- * opened already, and the API refuses the open.
+ * An edit link (an access token without `submit`) records nothing either: the API refuses the open
+ * for a token without the `submit` permission.
  */
 export function useRecordOpen({
   formId,

@@ -35,7 +35,7 @@ describe("useRecordOpen", () => {
     });
   });
 
-  it("records no open for an edit link, whose submission was already opened", () => {
+  it("records no open for an edit link, which the API refuses for lacking submit", () => {
     renderHook(() =>
       useRecordOpen({
         formId: "1",
