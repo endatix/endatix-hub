@@ -100,8 +100,11 @@ export function measureRoutes(routes, sizeOf) {
  * One row per route and metric. A route fails when it grows by more than 20 kB or 5%, when it
  * shrank by more than gzip noise (the budget only goes down, in the PR that earns it), or when the budget and the build
  * disagree on which routes exist.
+ * `base` is main's last measured sizes (endatix-hub#1689). Main's push run is report-only, so
+ * main can sit over a line; growth is then measured from main's size, so a PR pays only for
+ * its own. The shrank rule still reads the committed line.
  */
-export function compareToBudget(budget, measured) {
+export function compareToBudget(budget, measured, base = {}) {
   const routes = [
     ...new Set([...Object.keys(budget), ...Object.keys(measured)]),
   ].sort(byCodePoint);
@@ -112,25 +115,34 @@ export function compareToBudget(budget, measured) {
         metric,
         budget[route]?.[metric],
         measured[route]?.[metric],
+        base[route]?.[metric],
       ),
     ),
   );
   return { rows, passed: rows.every((row) => !row.failed) };
 }
 
-function compareRow(route, metric, budget, head) {
-  const row = { route, metric, budget, head };
+function compareRow(route, metric, budget, head, main) {
+  const row = { route, metric, budget, head, main };
   if (budget === undefined) return { ...row, status: "new", failed: true };
   if (head === undefined) return { ...row, status: "removed", failed: true };
-  const delta = head - budget;
-  const over = delta > MAX_GROWTH_BYTES || delta > budget * MAX_GROWTH_RATIO;
-  const status = over ? "over" : statusOfDelta(delta);
+  const reference = main !== undefined && main > budget ? main : budget;
+  const delta = head - reference;
+  const over = delta > MAX_GROWTH_BYTES || delta > reference * MAX_GROWTH_RATIO;
+  const status = over ? "over" : statusOfRow(head, budget, reference, delta);
   return {
     ...row,
+    reference,
     delta,
     status,
     failed: status === "over" || status === "shrank",
   };
+}
+
+function statusOfRow(head, budget, reference, delta) {
+  if (budget - head > GZIP_NOISE_BYTES) return "shrank";
+  if (reference > budget && -delta > GZIP_NOISE_BYTES) return "below-main";
+  return statusOfDelta(delta);
 }
 
 function statusOfDelta(delta) {
@@ -176,6 +188,7 @@ const STATUS_LABELS = {
   noise: "✅ on budget (gzip noise)",
   over: "❌ over budget",
   shrank: "❌ smaller: lower the budget",
+  "below-main": "✅ smaller than main",
   new: "❌ not in the budget",
   removed: "❌ route is gone",
 };
@@ -185,24 +198,29 @@ const number = new Intl.NumberFormat("en-US");
 function formatChange(row) {
   if (row.delta === undefined) return "—";
   const sign = row.delta > 0 ? "+" : "";
-  const percent = ((row.delta / row.budget) * 100).toFixed(1);
+  const percent = ((row.delta / (row.reference ?? row.budget)) * 100).toFixed(
+    1,
+  );
   return `${sign}${number.format(row.delta)} (${sign}${percent}%)`;
 }
 
 function table(rows) {
   const format = (bytes) => (bytes === undefined ? "—" : number.format(bytes));
+  // The Main column appears only when main's last run was read.
+  const withMain = rows.some((row) => row.main !== undefined);
+  const main = (row) => (withMain ? ` ${format(row.main)} |` : "");
   return [
-    "| Route | JS | Budget | Head | Change | Status |",
-    "|---|---|---:|---:|---:|---|",
+    `| Route | JS | Budget |${withMain ? " Main |" : ""} Head | Change | Status |`,
+    `|---|---|---:|${withMain ? "---:|" : ""}---:|---:|---|`,
     ...rows.map(
       (row) =>
-        `| \`${row.route}\` | ${row.metric} | ${format(row.budget)} | ${format(row.head)} | ${formatChange(row)} | ${STATUS_LABELS[row.status]} |`,
+        `| \`${row.route}\` | ${row.metric} | ${format(row.budget)} |${main(row)} ${format(row.head)} | ${formatChange(row)} | ${STATUS_LABELS[row.status]} |`,
     ),
   ].join("\n");
 }
 
 /** Markdown for $GITHUB_STEP_SUMMARY: the verdict, changed rows, then every route collapsed. */
-export function renderSummary({ rows, passed }) {
+export function renderSummary({ rows, passed }, { baseNote } = {}) {
   const failed = rows.filter((row) => row.failed).length;
   const verdict = passed
     ? `✅ ${rows.length} of ${rows.length} checks passed.`
@@ -219,6 +237,7 @@ export function renderSummary({ rows, passed }) {
     "Gzipped bytes of client JavaScript per route, from `next analyze export`, against `bundle-budget.json`. " +
       "**initial** loads with the route; **total** adds its dynamic imports. A route fails when it grows by more " +
       `than ${number.format(MAX_GROWTH_BYTES)} bytes or ${MAX_GROWTH_RATIO * 100}%, or when it got smaller by more than ${number.format(GZIP_NOISE_BYTES)} bytes and the budget did not come down.`,
+    ...(baseNote ? ["", baseNote] : []),
     ...(changed.length > 0 ? ["", "### Changed", "", table(changed)] : []),
     "",
     `<details><summary>All ${routes} routes</summary>`,

@@ -11,6 +11,9 @@ name: Bundle Budget
 #     table is in the run summary.
 #   • push to main: the same report, but report-only: the code is already merged. A red
 #     report there (two PRs that each fit the budget, merged together) needs a budget PR.
+#   • Main's push run is report-only, so main can sit over a line. A PR then reads the sizes of
+#     main's last run (`bundle-sizes.json` in its artifact) and measures growth from main's size
+#     where main is over the line, so a PR pays only for its own growth (endatix-hub#1689).
 # Both upload the budget this build earns as the `bundle-budget` artifact: routes that shrank
 # come down, new routes are added, none goes up. Commit it as bundle-budget.json. Raising a
 # budget is a hand edit of its line, visible in review.
@@ -51,6 +54,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read # gh run download: main's last sizes
 
 jobs:
   bundle-budget:
@@ -82,18 +86,34 @@ jobs:
       - name: 🏗️ Build with bundle analysis
         run: pnpm build:analyze
 
+      - name: 📥 Download main's last sizes
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          run_id="$(gh run list -R "$REPO" --workflow bundle-budget.yml --branch main --event push --status success --limit 1 --json databaseId -q '.[0].databaseId')"
+          if [ -n "$run_id" ] && gh run download "$run_id" -R "$REPO" -n bundle-budget -D .next/main-sizes \
+            && [ -f .next/main-sizes/bundle-sizes.json ]; then
+            echo "BUNDLE_BUDGET_BASE=.next/main-sizes/bundle-sizes.json" >> "$GITHUB_ENV"
+          else
+            echo "BUNDLE_BUDGET_NO_BASE=No sizes from a main run to read, so growth is measured from the budget lines." >> "$GITHUB_ENV"
+          fi
+
       - name: 📦 Check routes against the budget
         continue-on-error: ${{ github.event_name == 'push' }}
         env:
           BUNDLE_BUDGET_HINT: "To lower budgets that shrank and add or drop routes, commit this run's `bundle-budget` artifact as `bundle-budget.json`. To accept growth, raise that route's line in `bundle-budget.json` by hand."
-        run: node scripts/bundle-budget.mjs --write
+        run: node scripts/bundle-budget.mjs --write ${BUNDLE_BUDGET_BASE:+--base "$BUNDLE_BUDGET_BASE"}
 
       - name: 📤 Upload this build's sizes
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle-budget
-          path: .next/diagnostics/bundle-budget.json
+          path: |
+            .next/diagnostics/bundle-budget.json
+            .next/diagnostics/bundle-sizes.json
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14

@@ -23,14 +23,21 @@ import {
 // Run after `pnpm build:analyze`:
 //   node scripts/bundle-budget.mjs           check, exit 1 on a failing route
 //   node scripts/bundle-budget.mjs --write   also write the budget this build earns to
-//                                            .next/diagnostics/bundle-budget.json
+//                                            .next/diagnostics/bundle-budget.json and its
+//                                            measured sizes to .next/diagnostics/bundle-sizes.json
+//   node scripts/bundle-budget.mjs --base <bundle-sizes.json>
+//                                            measure growth from main's last run where main is
+//                                            over a budget line (endatix-hub#1689)
 // The written budget only lowers routes that shrank and adds or drops routes; CI uploads it as an
 // artifact to commit. Raising a budget is a hand edit of its line in bundle-budget.json.
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const budgetFile = join(root, "bundle-budget.json");
 const earnedBudgetFile = join(root, ".next/diagnostics/bundle-budget.json");
-const { values } = parseArgs({ options: { write: { type: "boolean" } } });
+const sizesFile = join(root, ".next/diagnostics/bundle-sizes.json");
+const { values } = parseArgs({
+  options: { write: { type: "boolean" }, base: { type: "string" } },
+});
 
 /** Streams `next analyze export` (the last analyze build's data) line by line. */
 async function exportedRoutes() {
@@ -81,16 +88,25 @@ const measured = measureRoutes(await exportedRoutes(), gzippedSize);
 const budget = existsSync(budgetFile)
   ? JSON.parse(readFileSync(budgetFile, "utf8")).routes
   : {};
-const result = compareToBudget(budget, measured);
+const base =
+  values.base && existsSync(values.base)
+    ? JSON.parse(readFileSync(values.base, "utf8")).routes
+    : undefined;
+const baseNote = base
+  ? "Growth is measured from main's last run where main is over a budget line (the Main column)."
+  : process.env.BUNDLE_BUDGET_NO_BASE;
+const result = compareToBudget(budget, measured, base);
 const nextStep =
   process.env.BUNDLE_BUDGET_HINT && !result.passed
     ? `${process.env.BUNDLE_BUDGET_HINT}\n`
     : "";
-const summary = renderSummary(result) + nextStep;
+const summary = renderSummary(result, { baseNote }) + nextStep;
 
 console.log(summary);
 if (process.env.GITHUB_STEP_SUMMARY)
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
-if (values.write)
+if (values.write) {
   writeFileSync(earnedBudgetFile, formatBudget(lowerBudget(budget, measured)));
+  writeFileSync(sizesFile, formatBudget(measured));
+}
 process.exitCode = result.passed ? 0 : 1;

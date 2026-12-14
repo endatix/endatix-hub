@@ -256,6 +256,73 @@ describe("compareToBudget", () => {
   });
 });
 
+describe("compareToBudget with main's last run", () => {
+  const budget = { "/forms": { initial: 1_000_000, total: 1_000_000 } };
+  // Main merged 16 kB of growth its report-only run did not stop.
+  const main = { "/forms": { initial: 1_016_000, total: 1_000_000 } };
+
+  function initialRow(head: number, base = main) {
+    const result = compareToBudget(
+      budget,
+      { "/forms": { initial: head, total: 1_000_000 } },
+      base,
+    );
+    const row = result.rows.find(
+      (r: { metric: string }) => r.metric === "initial",
+    )!;
+    return { passed: result.passed, status: row.status, delta: row.delta };
+  }
+
+  it("checks growth against main when main is over the budget line", () => {
+    expect(initialRow(1_030_000)).toEqual({
+      passed: true,
+      status: "grew",
+      delta: 14_000,
+    });
+  });
+
+  it("fails a route that grows more than 20 kB beyond main", () => {
+    expect(initialRow(1_036_001).status).toBe("over");
+  });
+
+  it("passes a route smaller than main but still over its line", () => {
+    expect(initialRow(1_010_000)).toEqual({
+      passed: true,
+      status: "below-main",
+      delta: -6_000,
+    });
+  });
+
+  it("still fails a route under its committed line until the budget comes down", () => {
+    expect(initialRow(998_000).status).toBe("shrank");
+  });
+
+  it("shows main's size and the note in the summary when main's run was read", () => {
+    const result = compareToBudget(
+      budget,
+      { "/forms": { initial: 1_030_000, total: 1_000_000 } },
+      main,
+    );
+
+    const summary = renderSummary(result, { baseNote: "Main: run 42." });
+
+    expect(summary).toContain(
+      "| Route | JS | Budget | Main | Head | Change | Status |",
+    );
+    expect(summary).toContain("| 1,016,000 | 1,030,000 | +14,000 (+1.4%) |");
+    expect(summary).toContain("Main: run 42.");
+  });
+
+  it("uses the budget line when main is under it", () => {
+    const leaner = { "/forms": { initial: 990_000, total: 1_000_000 } };
+    expect(initialRow(1_015_000, leaner)).toEqual({
+      passed: true,
+      status: "grew",
+      delta: 15_000,
+    });
+  });
+});
+
 describe("lowerBudget", () => {
   it("lowers a route that shrank, adds new routes, drops gone ones and never raises one", () => {
     // Arrange
