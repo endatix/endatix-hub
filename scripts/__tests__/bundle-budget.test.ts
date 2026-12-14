@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   compareToBudget,
   formatBudget,
+  formatHeadroom,
   measureRoutes,
   readRouteFiles,
   rebaseline,
+  rebaselineRefusal,
   renderSummary,
   shrinkOnly,
 } from "../lib/bundle-budget.mjs";
@@ -415,5 +417,36 @@ describe("renderSummary", () => {
     // Assert
     expect(summary).toContain("✅ 2 of 2 checks passed");
     expect(summary).not.toContain("### Changed");
+  });
+});
+
+describe("rebaselineRefusal", () => {
+  it("allows a clean main, or one where only bundle-budget.json changed", () => {
+    expect(rebaselineRefusal("main", "")).toBeUndefined();
+    expect(
+      rebaselineRefusal("main", " M bundle-budget.json\n"),
+    ).toBeUndefined();
+  });
+
+  it("refuses another branch and a detached head", () => {
+    expect(rebaselineRefusal("feat/x", "")).toMatch(/on "feat\/x"/);
+    expect(rebaselineRefusal("", "")).toMatch(/on ""/);
+  });
+
+  it("refuses a dirty tree and counts the changed files", () => {
+    expect(
+      rebaselineRefusal(
+        "main",
+        " M package.json\n?? notes.md\n M bundle-budget.json\n",
+      ),
+    ).toMatch(/dirty tree \(2 changed files\)/);
+  });
+});
+
+describe("formatHeadroom", () => {
+  it("prints the headroom as a percentage without float noise", () => {
+    expect(formatHeadroom(0.02)).toBe("2%");
+    expect(formatHeadroom(0.07)).toBe("7%");
+    expect(formatHeadroom(0.025)).toBe("2.5%");
   });
 });

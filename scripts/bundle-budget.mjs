@@ -16,7 +16,9 @@ import {
   formatBudget,
   measureRoutes,
   readRouteFiles,
+  formatHeadroom,
   rebaseline,
+  rebaselineRefusal,
   shrinkOnly,
   renderSummary,
 } from "./lib/bundle-budget.mjs";
@@ -115,34 +117,32 @@ if (process.env.GITHUB_STEP_SUMMARY)
 const earned = formatBudget(rebaseline(measured, headroom), headroom);
 if (values.write) writeFileSync(earnedBudgetFile, earned);
 if (values["shrink-only"]) {
-  const next = shrinkOnly(stored.routes ?? {}, measured, headroom);
-  writeFileSync(budgetFile, formatBudget(next, headroom));
+  // The routes it keeps were built at the stored headroom, so the file keeps that headroom too.
+  const kept = stored.headroom ?? headroom;
+  const next = shrinkOnly(stored.routes ?? {}, measured, kept);
+  writeFileSync(budgetFile, formatBudget(next, kept));
   console.log("Lowered the routes that shrank in bundle-budget.json.");
   process.exitCode = 0;
 } else if (values.rebaseline) {
-  const problem = values.force ? undefined : rebaselineRefusal();
+  const problem = values.force ? undefined : gitRefusal();
   if (problem) {
     console.error(`${problem}\nRe-run with --force, or use --shrink-only.`);
     process.exitCode = 1;
   } else {
     writeFileSync(budgetFile, earned);
     console.log(
-      `Re-baselined bundle-budget.json at ${headroom * 100}% headroom.`,
+      `Re-baselined bundle-budget.json at ${formatHeadroom(headroom)} headroom.`,
     );
     process.exitCode = 0;
   }
 } else process.exitCode = result.passed ? 0 : 1;
 
-/** A full re-baseline raises limits too, so only a clean main gives numbers worth committing. */
-function rebaselineRefusal() {
+/** Reads the branch and the working tree for rebaselineRefusal. */
+function gitRefusal() {
   const git = (...args) =>
-    execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-  const branch = git("branch", "--show-current");
-  const dirty = git("status", "--porcelain")
-    .split("\n")
-    .filter((line) => line && !line.endsWith("bundle-budget.json"));
-  if (branch !== "main")
-    return `Refusing a full re-baseline on "${branch}": it measures main only.`;
-  if (dirty.length > 0)
-    return `Refusing a full re-baseline on a dirty tree (${dirty.length} changed files).`;
+    execFileSync(GIT, args, { cwd: root, encoding: "utf8" });
+  return rebaselineRefusal(
+    git("branch", "--show-current").trim(),
+    git("status", "--porcelain"),
+  );
 }

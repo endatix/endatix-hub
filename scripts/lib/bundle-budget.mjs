@@ -129,11 +129,9 @@ function compareRow(route, metric, limit, main, head, headroom) {
   const row = { route, metric, budget: limit, main, head };
   if (limit === undefined) return { ...row, status: "new", failed: true };
   if (head === undefined) return { ...row, status: "removed", failed: true };
-  const delta = head - limit;
   const status = statusOf(head, limit, main, headroom);
   return {
     ...row,
-    delta,
     status,
     failed: FAILING.has(status),
   };
@@ -222,6 +220,28 @@ const STATUS_LABELS = {
 
 const number = new Intl.NumberFormat("en-US");
 
+/** The headroom as a percentage, without float noise (0.07 is "7%", not "7.000000000000001%"). */
+export function formatHeadroom(headroom) {
+  return `${Number((headroom * 100).toFixed(2))}%`;
+}
+
+/**
+ * Why a full re-baseline must not run here, or undefined on a clean main. It raises limits too,
+ * so only a clean main gives numbers worth committing; bundle-budget.json itself may be changed.
+ * @param {string} branch `git branch --show-current`
+ * @param {string} porcelain `git status --porcelain`
+ */
+export function rebaselineRefusal(branch, porcelain) {
+  const dirty = porcelain
+    .split("\n")
+    .filter((line) => line.trim() && !line.endsWith("bundle-budget.json"));
+  if (branch !== "main")
+    return `Refusing a full re-baseline on "${branch}": it measures main only.`;
+  if (dirty.length > 0)
+    return `Refusing a full re-baseline on a dirty tree (${dirty.length} changed files).`;
+  return undefined;
+}
+
 const format = (bytes) => (bytes === undefined ? "—" : number.format(bytes));
 
 /** Head against main's last measured size, so a reviewer sees whether the PR or old drift moved it. */
@@ -261,7 +281,7 @@ export function renderSummary({ rows, passed, headroom }) {
     "",
     "Gzipped bytes of client JavaScript per route, from `next analyze export`, against `bundle-budget.json`. " +
       "**initial** loads with the route; **total** adds its dynamic imports. **Main (last re-baseline)** is the size main measured then, not main today; " +
-      `the limit is that plus ${headroom * 100}%. A route fails when it is over its limit, or when it is more than ${headroom * 100}% smaller than main and the budget was not re-baselined.`,
+      `the limit is that plus ${formatHeadroom(headroom)}. A route fails when it is over its limit, or when it is more than ${formatHeadroom(headroom)} smaller than main and the budget was not re-baselined.`,
     ...(changed.length > 0 ? ["", "### Changed", "", table(changed)] : []),
     "",
     `<details><summary>All ${routes} routes</summary>`,
