@@ -12,6 +12,7 @@
     "dev:embed": "node scripts/build-embed.mjs --watch",
     "build": "next build && node scripts/check-linked-externals.mjs",
     "build:analyze": "next build --analyze",
+    "bundle-budget:rebaseline": "pnpm discover-questions && pnpm build:analyze && node scripts/bundle-budget.mjs --rebaseline",
     "build:standalone": "pnpm build && node scripts/copy-standalone.mjs",
     "check:runtime-storage": "node scripts/check-runtime-storage.mjs",
     "check:dereferenced-standalone": "node scripts/check-dereferenced-standalone.mjs",
