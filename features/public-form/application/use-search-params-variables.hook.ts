@@ -10,6 +10,8 @@ import { SurveyModel } from "survey-react-ui";
 interface UseSearchParamsVarsOptions {
   removeAfterProcessing?: boolean;
   debugMode?: boolean;
+  /** The link's token (share or test link): the save goes to that submission, not a new one. */
+  urlToken?: string;
 }
 
 const IGNORED_PARAMS = new Set([
@@ -62,10 +64,14 @@ export const useSearchParamsVariables = (
   formId: string,
   options?: UseSearchParamsVarsOptions,
 ) => {
-  const { removeAfterProcessing = false, debugMode = false } = options ?? {};
+  const {
+    removeAfterProcessing = false,
+    debugMode = false,
+    urlToken,
+  } = options ?? {};
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { enqueueSubmission } = useSubmissionQueue(formId);
+  const { enqueueSubmission } = useSubmissionQueue(formId, urlToken);
   const hasCleanedUpRef = useRef(false);
 
   const processSearchParams = useCallback(
