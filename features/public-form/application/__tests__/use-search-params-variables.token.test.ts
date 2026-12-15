@@ -29,16 +29,19 @@ describe("useSearchParamsVariables on a link page", () => {
   });
 
   it("saves query-string variables with the link's token", async () => {
+    // Arrange
     searchParams.set("token", "link-token");
     searchParams.set("utm_source", "newsletter");
     const { result } = renderHook(() =>
       useSearchParamsVariables("form-1", { urlToken: "link-token" }),
     );
 
+    // Act
     act(() => {
       result.current.processSearchParams(new SurveyModel());
     });
 
+    // Assert
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     expect(submit).toHaveBeenCalledWith(
       "form-1",

@@ -36,6 +36,7 @@ describe("useRecordOpen", () => {
   });
 
   it("records no open for an edit link, which the API refuses for lacking submit", () => {
+    // Arrange & Act
     renderHook(() =>
       useRecordOpen({
         formId: "1",
@@ -45,10 +46,12 @@ describe("useRecordOpen", () => {
       }),
     );
 
+    // Assert
     expect(enqueueOpen).not.toHaveBeenCalled();
   });
 
   it("records the open for a share link with the submit permission", () => {
+    // Arrange & Act
     renderHook(() =>
       useRecordOpen({
         formId: "1",
@@ -58,6 +61,7 @@ describe("useRecordOpen", () => {
       }),
     );
 
+    // Assert
     expect(enqueueOpen).toHaveBeenCalledTimes(1);
   });
 
