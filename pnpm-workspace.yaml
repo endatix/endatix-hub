@@ -12,7 +12,8 @@ nodeLinker: hoisted
 # Supply-chain defaults. pnpm 11+ ships these; pnpm 10 defaults are laxer
 # (minimumReleaseAge 0, blockExoticSubdeps false), so set them explicitly and both
 # majors behave identically. For a genuine same-day CVE patch add the package to
-# minimumReleaseAgeExclude rather than lowering the age.
+# minimumReleaseAgeExclude rather than lowering the age. Pin the version, and list each
+# package by its exact name: a name pattern (`@next/*`) cannot carry a version.
 minimumReleaseAge: 1440 # minutes - no same-day publishes
 # Next.js 16.5.2 (2026-12-15T18:55Z) is the December 2026 security release (hub#1699).
 # Exact versions only; remove these once 16.5.2 is a day old (after 2026-12-16T18:55Z).
