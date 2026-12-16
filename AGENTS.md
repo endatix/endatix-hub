@@ -466,9 +466,9 @@ No verify skill in this repo. Run the Hub with `pnpm dev` against an API and che
 
 ### Shared folders
 
-- Always in the main checkout, also from a worktree: `common=$(git rev-parse --path-format=absolute --git-common-dir)`, then `dirname "$common"` when its name is `.git`, else `git --git-dir="$common" rev-parse --show-toplevel` (a submodule). Removing a worktree deletes its gitignored files.
-- Work files (plans, review reports, handoffs): `.agents/work/<YYYY-MM-DD>-<slug>/`
-- Evidence (screenshots, videos, logs): `.agents/evidence/<YYYY-MM-DD>-<slug>/`
+- Always in the workspace root's `.agents` (this checkout, or the parent repo's root when the Hub is a submodule), also from a worktree. `agent-folders.sh` resolves it; do not resolve the checkout yourself. Removing a worktree deletes its gitignored files.
+- One folder per branch: work files (review reports, handoffs) in `.agents/work/<branch>/`, evidence (screenshots, videos, logs) in `.agents/evidence/<branch>/`, with `/` in the branch turned into `-`. On the default branch the name is `<YYYY-MM-DD>-<slug>`.
+- Never build a name yourself: `scripts/agent-folders.sh` in the `setup-endatix-skills` skill's folder prints it (`work`, `evidence`, or `next work review.md` to claim a round).
 - A skill ends its report with the absolute path of every file it wrote there.
 - Model roles: `.agents/endatix-models.local.yaml`, one section per harness. Gitignored and per checkout: each worktree has its own copy, lost when the worktree is removed.
 
