@@ -14,14 +14,21 @@ nodeLinker: hoisted
 # majors behave identically. For a genuine same-day CVE patch add the package to
 # minimumReleaseAgeExclude rather than lowering the age.
 minimumReleaseAge: 1440 # minutes - no same-day publishes
-# SurveyJS 3.3.1 (2026-12-08) carries the fix for surveyjs/survey-library#12514, which kept
-# the Hub on 3.2.7. Exact versions only; remove these once 3.3.1 is a day old.
+# Next.js 16.5.2 (2026-12-15T18:55Z) is the December 2026 security release (hub#1699).
+# Exact versions only; remove these once 16.5.2 is a day old (after 2026-12-16T18:55Z).
 minimumReleaseAgeExclude:
-  - survey-analytics@3.3.1
-  - survey-core@3.3.1
-  - survey-creator-core@3.3.1
-  - survey-creator-react@3.3.1
-  - survey-react-ui@3.3.1
+  - next@16.5.2
+  - eslint-config-next@16.5.2
+  - "@next/env@16.5.2"
+  - "@next/eslint-plugin-next@16.5.2"
+  - "@next/swc-darwin-arm64@16.5.2"
+  - "@next/swc-darwin-x64@16.5.2"
+  - "@next/swc-linux-arm64-gnu@16.5.2"
+  - "@next/swc-linux-arm64-musl@16.5.2"
+  - "@next/swc-linux-x64-gnu@16.5.2"
+  - "@next/swc-linux-x64-musl@16.5.2"
+  - "@next/swc-win32-arm64-msvc@16.5.2"
+  - "@next/swc-win32-x64-msvc@16.5.2"
 blockExoticSubdeps: true
 strictDepBuilds: true
 verifyDepsBeforeRun: install
