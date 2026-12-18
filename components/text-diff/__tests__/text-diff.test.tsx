@@ -106,6 +106,26 @@ describe("TextDiff", () => {
     expect(diff.textContent).toBe("No changes");
   });
 
+  it("shows every line as added when the old text is empty", () => {
+    // Act
+    const diff = renderDiff("", "first\nsecond\n");
+
+    // Assert
+    expect(diff.textContent).toContain("added: +first");
+    expect(diff.textContent).toContain("added: +second");
+    expect(diff.textContent).not.toContain("removed:");
+  });
+
+  it("shows every line as removed when the new text is empty", () => {
+    // Act
+    const diff = renderDiff("first\nsecond\n", "");
+
+    // Assert
+    expect(diff.textContent).toContain("removed: -first");
+    expect(diff.textContent).toContain("removed: -second");
+    expect(diff.textContent).not.toContain("added:");
+  });
+
   it("shows No changes when the texts are identical", () => {
     // Act
     const diff = renderDiff("same\ntext\n", "same\ntext\n");
@@ -133,6 +153,40 @@ describe("TextDiff", () => {
     const diff = screen.getByRole("region", { name: "Terms changes" });
     expect(diff.textContent).toContain("Publishedold textDraftnew text");
     expect(diff.textContent).not.toContain("No changes");
+  });
+
+  it("shows both texts without diffing when a text is over the line cap", () => {
+    // Act
+    render(
+      <TextDiff
+        before={"a\nb\nc"}
+        after={"a\nb"}
+        maxLines={2}
+        aria-label="Terms changes"
+      />,
+    );
+
+    // Assert
+    const diff = screen.getByRole("region", { name: "Terms changes" });
+    expect(diffCalls).toHaveLength(0);
+    expect(diff.textContent).toBe("Beforea\nb\ncAftera\nb");
+  });
+
+  it("caps the diff at 5000 lines by default", () => {
+    // Act
+    render(<TextDiff before={lines(5001).join("\n")} after="" />);
+
+    // Assert
+    expect(diffCalls).toHaveLength(0);
+  });
+
+  it("diffs a text exactly at the line cap", () => {
+    // Act
+    render(<TextDiff before={"a\nb"} after={"a\nc"} maxLines={2} />);
+
+    // Assert
+    expect(diffCalls).toHaveLength(1);
+    expect(screen.getByRole("region").textContent).toContain("added: +c");
   });
 
   it("gives the diff a 300 ms time limit and 3 lines of context by default", () => {
