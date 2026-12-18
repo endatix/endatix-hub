@@ -28,8 +28,22 @@ export type TextDiffProps = Readonly<{
 }>;
 
 const lineMarkers = new Map([
-  ["+", { style: "bg-success-background text-foreground", label: "added: " }],
-  ["-", { style: "bg-destructive/10 text-foreground", label: "removed: " }],
+  [
+    "+",
+    {
+      style:
+        "border-l-2 border-success bg-success-background pl-2.5 text-foreground",
+      label: "added: ",
+    },
+  ],
+  [
+    "-",
+    {
+      style:
+        "border-l-2 border-destructive bg-destructive/10 pl-2.5 text-foreground dark:bg-destructive/25",
+      label: "removed: ",
+    },
+  ],
   ["\\", { style: "text-muted-foreground", label: "" }],
 ]);
 
