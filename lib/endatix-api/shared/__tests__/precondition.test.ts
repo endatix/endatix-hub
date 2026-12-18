@@ -6,6 +6,7 @@ import {
   ERROR_CODE,
   isPreconditionFailed,
   isPreconditionRequired,
+  isValidationError,
 } from "../api-result";
 import { getErrorMessage } from "../error-codes";
 import { mapResponseToApiError } from "../http-error-mapper";
@@ -50,6 +51,23 @@ describe("412 Precondition Failed", () => {
       eTag: '"7"',
       payload: { version: "7", draft: { name: "Theirs" } },
     });
+  });
+
+  it("takes the version from a strong ETag when the body has none", async () => {
+    const result = await map(
+      new Response(null, { status: 412, headers: { ETag: '"8"' } }),
+    );
+
+    if (result.success) throw new Error("expected an error");
+    expect(result.error.details).toMatchObject({ version: "8", eTag: '"8"' });
+  });
+
+  it("keeps the body's version and drops an ETag that disagrees with it", async () => {
+    const result = await stale({ version: "8" }, { ETag: '"9"' });
+
+    if (result.success) throw new Error("expected an error");
+    expect(result.error.details?.version).toBe("8");
+    expect(result.error.details?.eTag).toBeUndefined();
   });
 
   it("drops a version that is not a decimal Version", async () => {
@@ -122,6 +140,9 @@ describe("428 Precondition Required", () => {
       getErrorMessage(ERROR_CODE.PRECONDITION_REQUIRED),
     );
     expect(result.error.errorCode).toBe(ERROR_CODE.PRECONDITION_REQUIRED);
+    expect(result.error.message).toBe(
+      "Something went wrong while saving. Please reload and try again.",
+    );
     expect(result.error.details?.statusCode).toBe(428);
   });
 });
@@ -166,15 +187,32 @@ describe("preconditionPayload", () => {
   });
 });
 
+const ifMatchHeader = (version: string) => {
+  const header = ifMatch(version);
+  return header.success ? header.data.headers["If-Match"] : undefined;
+};
+
 describe("ifMatch", () => {
   it.each(["7", '"7"'])('sends %s as the strong tag "7"', (version) => {
-    expect(ifMatch(version)).toEqual({ headers: { "If-Match": '"7"' } });
+    expect(ifMatch(version)).toEqual(
+      ApiResult.success({ headers: { "If-Match": '"7"' } }),
+    );
   });
 
-  it.each(['W/"7"', '"7', '7"', "", '""', "7; drop", "-7", "1.5"])(
-    "refuses %j, which is neither a version nor its strong tag",
+  it.each([
+    'W/"7"',
+    '"7',
+    '7"',
+    "",
+    '""',
+    "7; drop",
+    "-7",
+    "1.5",
+    "12345678901234567890",
+  ])(
+    "returns a validation error for %j, which is neither a version nor its strong tag",
     (version) => {
-      expect(() => ifMatch(version)).toThrow(/If-Match/);
+      expect(isValidationError(ifMatch(version))).toBe(true);
     },
   );
 
@@ -183,7 +221,27 @@ describe("ifMatch", () => {
     if (result.success) throw new Error("expected an error");
     const { version, eTag } = result.error.details ?? {};
 
-    expect(ifMatch(version!).headers["If-Match"]).toBe('"8"');
-    expect(ifMatch(eTag!).headers["If-Match"]).toBe('"8"');
+    expect(ifMatchHeader(version!)).toBe('"8"');
+    expect(ifMatchHeader(eTag!)).toBe('"8"');
+  });
+});
+
+describe("precondition guards", () => {
+  it("narrow to their own error type", async () => {
+    const result = await stale({ version: "7" });
+
+    if (!isPreconditionFailed(result)) throw new Error("expected a 412");
+    const type: ApiErrorType.PreconditionFailed = result.error.type;
+    expect(type).toBe(ApiErrorType.PreconditionFailed);
+  });
+
+  it("leave every other error in the union when they are false", () => {
+    const result: ApiResult<number> = ApiResult.serverError("Boom.");
+
+    if (isPreconditionFailed(result) || isPreconditionRequired(result)) {
+      throw new Error("expected another error");
+    }
+    if (result.success) throw new Error("expected an error");
+    expect(result.error.type).toBe(ApiErrorType.ServerError);
   });
 });

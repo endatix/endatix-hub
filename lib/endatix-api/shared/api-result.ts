@@ -76,6 +76,16 @@ export type ApiError = {
 
 export type ApiResult<T> = ApiSuccess<T> | ApiError;
 
+/** A 412. Keeps the `type` discriminant, so a false guard leaves every other error in the union. */
+export type PreconditionFailedError = ApiError & {
+  error: ApiError["error"] & { type: ApiErrorType.PreconditionFailed };
+};
+
+/** A 428, narrowed the same way as `PreconditionFailedError`. */
+export type PreconditionRequiredError = ApiError & {
+  error: ApiError["error"] & { type: ApiErrorType.PreconditionRequired };
+};
+
 export const ApiResult = {
   success: <T>(data: T): ApiSuccess<T> => ({
     success: true,
@@ -366,12 +376,12 @@ const STATUS_ERRORS: Readonly<
 /** A stale write: kept apart from `isConflictError`, which a 412 never matches. */
 export const isPreconditionFailed = <T>(
   result: ApiResult<T>,
-): result is ApiError =>
+): result is PreconditionFailedError =>
   !result.success && result.error.type === ApiErrorType.PreconditionFailed;
 
 export const isPreconditionRequired = <T>(
   result: ApiResult<T>,
-): result is ApiError =>
+): result is PreconditionRequiredError =>
   !result.success && result.error.type === ApiErrorType.PreconditionRequired;
 
 export const isNetworkError = <T>(result: ApiResult<T>): boolean =>

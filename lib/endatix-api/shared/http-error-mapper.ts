@@ -77,20 +77,26 @@ function preconditionDetails(
   problemDetails: ProblemDetails | null,
 ): ApiErrorDetails {
   if (response.status !== 412) return {};
-  const version = problemDetails?.extensions?.version;
+  const bodyVersion = decimalVersion(problemDetails?.extensions?.version);
+  const tagVersion = strongTagVersion(response.headers.get("ETag"));
+  const version = bodyVersion ?? tagVersion;
   return {
-    version:
-      typeof version === "string" && isDecimalDigitString(version)
-        ? version
-        : undefined,
-    eTag: strongVersionTag(response.headers.get("ETag")),
+    version,
+    // The body wins: an ETag naming another version would send the retry to the wrong one.
+    eTag: tagVersion && tagVersion === version ? `"${tagVersion}"` : undefined,
     payload: problemDetails?.extensions,
   };
 }
 
+function decimalVersion(value: unknown): string | undefined {
+  return typeof value === "string" && isDecimalDigitString(value)
+    ? value
+    : undefined;
+}
+
 /** An Endatix ETag is its Version, strongly quoted (`"7"`); anything else cannot go back as If-Match. */
-function strongVersionTag(eTag: string | null): string | undefined {
-  return eTag && /^"\d+"$/.test(eTag) ? eTag : undefined;
+function strongTagVersion(eTag: string | null): string | undefined {
+  return /^"(\d+)"$/.exec(eTag ?? "")?.[1];
 }
 
 function mediaTypeOf(response: Response): string | undefined {

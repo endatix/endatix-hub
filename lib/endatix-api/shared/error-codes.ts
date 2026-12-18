@@ -16,7 +16,8 @@ const ERROR_CODES = Object.freeze({
   conflict: "This action conflicts with the current state. Please try again.",
   precondition_failed:
     "This changed since you opened it. Reload it and try again.",
-  precondition_required: "This change must name the version it was made on.",
+  precondition_required:
+    "Something went wrong while saving. Please reload and try again.",
   rate_limit_exceeded: "Too many requests. Please try again later.",
   server_error: "Server error occurred. Please try again later.",
   validation_error: "The provided data is invalid.",

@@ -1,20 +1,20 @@
 import type { z } from "zod";
-import { isPreconditionFailed, type ApiResult } from "./api-result";
+import { ApiResult, isPreconditionFailed } from "./api-result";
 
 /** A decimal Version, bare (`7`) or as its strong ETag (`"7"`); a weak `W/` tag is not one. */
-const VERSION_OR_STRONG_TAG = /^("?)(\d+)\1$/;
+const VERSION_OR_STRONG_TAG = /^("?)(\d{1,19})\1$/;
+
+export type IfMatchHeaders = { headers: { "If-Match": string } };
 
 /**
  * The `If-Match` header of a write guarded by the version the caller read (ARCHITECTURE.md, If-Match row).
  * Takes the bare version or its strong ETag, so a 412's `version` or `eTag` can be sent back as is.
- * Throws on anything else: the API answers a malformed If-Match with 400, never the 412 retry flow.
+ * Anything else is a validation error, returned before the call: the API would answer it with 400.
  */
-export function ifMatch(version: string): { headers: { "If-Match": string } } {
+export function ifMatch(version: string): ApiResult<IfMatchHeaders> {
   const match = VERSION_OR_STRONG_TAG.exec(version);
-  if (!match) {
-    throw new Error(`If-Match needs a version or its strong ETag: ${version}`);
-  }
-  return { headers: { "If-Match": `"${match[2]}"` } };
+  if (!match) return ApiResult.validationError("Invalid version.");
+  return ApiResult.success({ headers: { "If-Match": `"${match[2]}"` } });
 }
 
 /**

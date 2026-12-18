@@ -94,15 +94,16 @@ export class Forms {
     if (Result.isError(id)) return ApiResult.validationError(id.message);
     if (
       typeof settings?.version !== "string" ||
-      !/^\d{1,19}$/.test(settings.version) ||
       typeof settings.pdf?.usesFormTheme !== "boolean"
     ) {
       return ApiResult.validationError("Invalid PDF settings or version.");
     }
+    const header = ifMatch(settings.version);
+    if (!header.success) return header;
     return this.endatix.patch(
       `/forms/${id.value}/settings`,
       { pdf: { usesFormTheme: settings.pdf.usesFormTheme } },
-      ifMatch(settings.version),
+      header.data,
     );
   }
 

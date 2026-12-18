@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { EndatixApi } from "../../endatix-api";
-import { isPreconditionFailed } from "../../shared/api-result";
+import {
+  isPreconditionFailed,
+  isValidationError,
+} from "../../shared/api-result";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -77,3 +80,22 @@ it("returns a stale write as PreconditionFailed with the version that won", asyn
     eTag: '"8"',
   });
 });
+
+it.each(['W/"7"', "", "abc"])(
+  "returns a validation error without calling the API for version %j",
+  async (version) => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const api = new EndatixApi("session", {
+      baseUrl: "https://example.test/api",
+    });
+
+    const result = await api.forms.updatePdfSettings("42", {
+      version,
+      pdf: { usesFormTheme: true },
+    });
+
+    expect(isValidationError(result)).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  },
+);

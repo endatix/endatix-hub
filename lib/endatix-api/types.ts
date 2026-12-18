@@ -22,10 +22,13 @@ export type {
   ApiSuccess,
   ApiError,
   ApiErrorDetails,
+  PreconditionFailedError,
+  PreconditionRequiredError,
 } from "./shared/api-result";
 
 // shared/precondition
 export { ifMatch, preconditionPayload } from "./shared/precondition";
+export type { IfMatchHeaders } from "./shared/precondition";
 
 // shared/error-codes
 export {
