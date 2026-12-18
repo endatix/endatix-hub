@@ -29,23 +29,29 @@ it("replaces just the PDF section using the exact version the editor read", asyn
   );
 });
 
+/** The API's answer to a write whose If-Match is no longer current. */
+function staleResponse(current: string) {
+  return new Response(
+    JSON.stringify({
+      type: "about:blank",
+      title: "Precondition failed",
+      status: 412,
+      detail: "The settings changed since they were read.",
+      version: current,
+    }),
+    {
+      status: 412,
+      headers: {
+        "content-type": "application/problem+json",
+        ETag: `"${current}"`,
+      },
+    },
+  );
+}
+
 it("returns a stale write as PreconditionFailed with the version that won", async () => {
   // Arrange
-  const fetchMock = vi.fn().mockResolvedValue(
-    new Response(
-      JSON.stringify({
-        type: "about:blank",
-        title: "Precondition failed",
-        status: 412,
-        detail: "The settings changed since they were read.",
-        version: "8",
-      }),
-      {
-        status: 412,
-        headers: { "content-type": "application/problem+json", ETag: '"8"' },
-      },
-    ),
-  );
+  const fetchMock = vi.fn().mockResolvedValue(staleResponse("8"));
   vi.stubGlobal("fetch", fetchMock);
   const api = new EndatixApi("session", {
     baseUrl: "https://example.test/api",
