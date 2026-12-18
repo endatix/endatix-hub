@@ -14,6 +14,10 @@ const ERROR_CODES = Object.freeze({
   form_unavailable: "This survey is no longer available.",
   resource_not_found: "The requested resource was not found.",
   conflict: "This action conflicts with the current state. Please try again.",
+  precondition_failed:
+    "This changed since you opened it. Reload it and try again.",
+  precondition_required:
+    "Something went wrong while saving. Please reload and try again.",
   rate_limit_exceeded: "Too many requests. Please try again later.",
   server_error: "Server error occurred. Please try again later.",
   validation_error: "The provided data is invalid.",
@@ -40,6 +44,8 @@ const ERROR_CODE = Object.freeze({
   FORM_UNAVAILABLE: "form_unavailable",
   RESOURCE_NOT_FOUND: "resource_not_found",
   CONFLICT: "conflict",
+  PRECONDITION_FAILED: "precondition_failed",
+  PRECONDITION_REQUIRED: "precondition_required",
   RATE_LIMIT_EXCEEDED: "rate_limit_exceeded",
   SERVER_ERROR: "server_error",
   VALIDATION_ERROR: "validation_error",
