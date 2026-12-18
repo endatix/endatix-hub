@@ -13,6 +13,8 @@ export enum ApiErrorType {
   ForbiddenError = "ForbiddenError", // Forbidden error e.g. user does not have permission to access the resource
   ValidationError = "ValidationError", // Client data issues e.g. validation issues or bad request
   ConflictError = "ConflictError", // Resource conflict e.g. duplicate submission
+  PreconditionFailed = "PreconditionFailed", // 412: the If-Match version is no longer current
+  PreconditionRequired = "PreconditionRequired", // 428: the write sent no If-Match
   ServerError = "ServerError", // Server issues e.g. internal server error
   NotFoundError = "NotFoundError", // Resource not found e.g. form not found
   RateLimitError = "RateLimitError", // Rate limit exceeded e.g. too many requests
@@ -35,6 +37,12 @@ export interface ApiErrorDetails {
   /** The resource a 409 ran into, e.g. the existing submission of `submission_exists`. */
   existingId?: string;
   previousSchemaRetained?: boolean;
+  /** The current Version a 412 names, so the caller can read it again and retry. */
+  version?: string;
+  /** The `ETag` header of a 412, as sent (quoted). */
+  eTag?: string;
+  /** A 412's problem extension members, unchecked; read them with `preconditionPayload`. */
+  payload?: Record<string, unknown>;
   /** Undici/Node `error.cause.code` when `fetch` throws (e.g. ETIMEDOUT). */
   causeCode?: string;
   /** Undici/Node `error.cause.name` when `fetch` throws. */
@@ -236,6 +244,15 @@ export const ApiResult = {
     if (statusCode >= 500 && statusCode < 600) {
       return ApiResult.serverError(message, enrichedDetails, errorCode);
     }
+    const precondition = PRECONDITION_ERRORS[statusCode];
+    if (precondition) {
+      return preconditionError(
+        precondition,
+        message,
+        errorCode,
+        enrichedDetails,
+      );
+    }
 
     switch (statusCode) {
       case 400:
@@ -309,7 +326,43 @@ export const ApiResult = {
   },
 };
 
+const PRECONDITION_ERRORS: Readonly<
+  Record<number, { type: ApiErrorType; message: string }>
+> = {
+  412: {
+    type: ApiErrorType.PreconditionFailed,
+    message: "Precondition failed.",
+  },
+  428: {
+    type: ApiErrorType.PreconditionRequired,
+    message: "Precondition required.",
+  },
+};
+
+function preconditionError(
+  fallback: { type: ApiErrorType; message: string },
+  message: string | undefined,
+  errorCode: string | undefined,
+  details: ApiErrorDetails,
+): ApiError {
+  return {
+    success: false,
+    error: {
+      type: fallback.type,
+      message: message || fallback.message,
+      errorCode,
+      details,
+    },
+  };
+}
+
 // Helper type guards for specific error types
+export const isPreconditionFailed = <T>(result: ApiResult<T>): boolean =>
+  !result.success && result.error.type === ApiErrorType.PreconditionFailed;
+
+export const isPreconditionRequired = <T>(result: ApiResult<T>): boolean =>
+  !result.success && result.error.type === ApiErrorType.PreconditionRequired;
+
 export const isNetworkError = <T>(result: ApiResult<T>): boolean =>
   !result.success && result.error.type === ApiErrorType.NetworkError;
 

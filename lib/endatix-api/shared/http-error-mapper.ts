@@ -1,6 +1,7 @@
 import { ApiErrorDetails, ApiResult } from "./api-result";
 import { getErrorMessageWithFallback } from "./error-codes";
 import { parseErrorResponse, type ProblemDetails } from "./problem-details";
+import { isDecimalDigitString } from "@/lib/utils/type-validators";
 
 /**
  * Maps a non-OK fetch Response to an ApiResult error using shared problem-details parsing
@@ -58,6 +59,7 @@ function enrichDetails(
   const problemMediaType = mediaTypeOf(response);
   return {
     ...details,
+    ...preconditionDetails(response, problemDetails),
     statusCode: details.statusCode ?? response.status,
     details: problemDetails?.detail ?? details.details,
     traceId: problemDetails?.traceId ?? details.traceId,
@@ -66,6 +68,23 @@ function enrichDetails(
     existingId: problemDetails?.existingId ?? details.existingId,
     previousSchemaRetained:
       problemDetails?.previousSchemaRetained ?? details.previousSchemaRetained,
+  };
+}
+
+/** What a 412 tells the caller to retry with: the current version, its ETag, the winning resource. */
+function preconditionDetails(
+  response: Response,
+  problemDetails: ProblemDetails | null,
+): ApiErrorDetails {
+  if (response.status !== 412) return {};
+  const version = problemDetails?.extensions?.version;
+  return {
+    version:
+      typeof version === "string" && isDecimalDigitString(version)
+        ? version
+        : undefined,
+    eTag: response.headers.get("ETag") ?? undefined,
+    payload: problemDetails?.extensions,
   };
 }
 

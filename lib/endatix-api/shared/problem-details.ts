@@ -33,6 +33,8 @@ export type ProblemDetails = z.infer<typeof ProblemDetailsSchema> & {
   detail: string;
   /** The resource a 409 ran into (the API's `ExistingResource`), when its error code names one. */
   existingId?: string;
+  /** The members RFC7807 calls extensions: every field this schema does not name. */
+  extensions?: Record<string, unknown>;
 };
 
 /** The extension field each `ExistingResource` error code puts its id under. */
@@ -48,6 +50,14 @@ function readExistingId(record: Record<string, unknown>): string | undefined {
   const id = field ? record[field] : undefined;
   // An Endatix id only: the Hub builds routes from it.
   return typeof id === "string" && isDecimalDigitString(id) ? id : undefined;
+}
+
+function readExtensions(record: Record<string, unknown>) {
+  return Object.fromEntries(
+    Object.entries(record).filter(
+      ([key]) => !(key in ProblemDetailsSchema.shape),
+    ),
+  );
 }
 
 /**
@@ -101,6 +111,7 @@ export function parseProblemDetails(data: unknown): ProblemDetails | null {
     // producer omitted it.
     detail: result.data.detail ?? title,
     existingId: readExistingId(normalized as Record<string, unknown>),
+    extensions: readExtensions(normalized as Record<string, unknown>),
   };
 }
 

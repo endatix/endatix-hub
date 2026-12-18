@@ -6,6 +6,7 @@ import {
 } from "../shared/query-params";
 import { EndatixApi } from "../endatix-api";
 import { ApiResult } from "../shared/api-result";
+import { ifMatch } from "../shared/precondition";
 import type { PagedResponse } from "../shared/types";
 import { ActiveDefinition, Form } from "@/types";
 import { Result } from "@/lib/result";
@@ -101,7 +102,7 @@ export class Forms {
     return this.endatix.patch(
       `/forms/${id.value}/settings`,
       { pdf: { usesFormTheme: settings.pdf.usesFormTheme } },
-      { headers: { "If-Match": `"${settings.version}"` } },
+      ifMatch(settings.version),
     );
   }
 
