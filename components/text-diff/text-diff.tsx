@@ -24,6 +24,7 @@ export type TextDiffProps = Readonly<{
 const lineMarkers = new Map([
   ["+", { style: "bg-success-background text-success", label: "added: " }],
   ["-", { style: "bg-destructive/10 text-destructive", label: "removed: " }],
+  ["\\", { style: "text-muted-foreground", label: "" }],
 ]);
 
 const isNoNewlineMarker = (line: string) => line.startsWith("\\");
@@ -32,7 +33,7 @@ function DiffLine({ line }: Readonly<{ line: string }>) {
   const marker = lineMarkers.get(line[0]);
   return (
     <span className={`block w-fit min-w-full px-3 ${marker?.style ?? ""}`}>
-      {marker && <span className="sr-only">{marker.label}</span>}
+      {marker?.label && <span className="sr-only">{marker.label}</span>}
       {line}
     </span>
   );
@@ -45,11 +46,9 @@ function DiffHunk({ hunk }: Readonly<{ hunk: StructuredPatchHunk }>) {
       <span className="block px-3 text-muted-foreground">
         @@ -{oldStart},{oldLines} +{newStart},{newLines} @@
       </span>
-      {hunk.lines.map((line, offset) =>
-        isNoNewlineMarker(line) ? null : (
-          <DiffLine key={`${oldStart}:${newStart}:${offset}`} line={line} />
-        ),
-      )}
+      {hunk.lines.map((line, offset) => (
+        <DiffLine key={`${oldStart}:${newStart}:${offset}`} line={line} />
+      ))}
     </span>
   );
 }
@@ -75,22 +74,29 @@ function BothTexts({ texts }: Readonly<{ texts: Texts }>) {
   );
 }
 
-function linePatch(texts: Texts, options: DiffOptions) {
-  const { before, after, beforeLabel, afterLabel } = texts;
-  const noHeader = undefined;
-  return structuredPatch(
-    beforeLabel,
-    afterLabel,
-    before,
-    after,
-    noHeader,
-    noHeader,
-    options,
-  );
+const endsWithNewline = (text: string) => /\r?\n$/.test(text);
+
+const withoutNoNewlineMarkers = (hunk: StructuredPatchHunk) => ({
+  ...hunk,
+  lines: hunk.lines.filter((line) => !isNoNewlineMarker(line)),
+});
+
+// The "\ No newline at end of file" marker is kept only when it is the change.
+function linePatch(before: string, after: string, options: DiffOptions) {
+  const diffOptions = { ...options, stripTrailingCr: true };
+  const patch = structuredPatch("", "", before, after, "", "", diffOptions);
+  if (!patch || endsWithNewline(before) !== endsWithNewline(after)) {
+    return patch;
+  }
+  return {
+    ...patch,
+    hunks: patch.hunks.map((hunk) => withoutNoNewlineMarkers(hunk)),
+  };
 }
 
 function DiffBody(props: Readonly<{ texts: Texts; options: DiffOptions }>) {
-  const patch = linePatch(props.texts, props.options);
+  const { before, after } = props.texts;
+  const patch = linePatch(before, after, props.options);
   if (!patch) return <BothTexts texts={props.texts} />;
   if (patch.hunks.length === 0) {
     return (

@@ -88,6 +88,24 @@ describe("TextDiff", () => {
     expect(diff.textContent).not.toContain("No newline");
   });
 
+  it("shows the no-newline marker when only the final line break changed", () => {
+    // Act
+    const diff = renderDiff("# Terms\nlast", "# Terms\nlast\n");
+
+    // Assert
+    expect(diff.textContent).toContain("removed: -last");
+    expect(diff.textContent).toContain("No newline at end of file");
+    expect(diff.textContent).toContain("added: +last");
+  });
+
+  it("ignores Windows line endings", () => {
+    // Act
+    const diff = renderDiff("one\r\ntwo\r\n", "one\ntwo\n");
+
+    // Assert
+    expect(diff.textContent).toBe("No changes");
+  });
+
   it("shows No changes when the texts are identical", () => {
     // Act
     const diff = renderDiff("same\ntext\n", "same\ntext\n");
@@ -122,7 +140,10 @@ describe("TextDiff", () => {
     renderDiff("a", "b");
 
     // Assert
-    expect(diffCalls.at(-1)?.at(-1)).toEqual({ context: 3, timeout: 300 });
+    expect(diffCalls.at(-1)?.at(-1)).toMatchObject({
+      context: 3,
+      timeout: 300,
+    });
   });
 
   it("passes a custom time limit to the diff", () => {
