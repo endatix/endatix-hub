@@ -83,9 +83,14 @@ function preconditionDetails(
       typeof version === "string" && isDecimalDigitString(version)
         ? version
         : undefined,
-    eTag: response.headers.get("ETag") ?? undefined,
+    eTag: strongVersionTag(response.headers.get("ETag")),
     payload: problemDetails?.extensions,
   };
+}
+
+/** An Endatix ETag is its Version, strongly quoted (`"7"`); anything else cannot go back as If-Match. */
+function strongVersionTag(eTag: string | null): string | undefined {
+  return eTag && /^"\d+"$/.test(eTag) ? eTag : undefined;
 }
 
 function mediaTypeOf(response: Response): string | undefined {

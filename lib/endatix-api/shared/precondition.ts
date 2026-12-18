@@ -1,13 +1,13 @@
 import type { z } from "zod";
-import { ApiErrorType, type ApiResult } from "./api-result";
+import { isPreconditionFailed, type ApiResult } from "./api-result";
 
 /**
  * The `If-Match` header of a write guarded by the version the caller read (ARCHITECTURE.md, If-Match row).
- * Takes the bare version or the quoted ETag a response carried, so a 412's either can be sent back as is.
+ * Takes the bare version or its strong ETag (`"7"`), so a 412's `version` or `eTag` can be sent back as is.
  */
 export function ifMatch(version: string): { headers: { "If-Match": string } } {
-  const tag = version.startsWith('"') ? version : `"${version}"`;
-  return { headers: { "If-Match": tag } };
+  const bare = version.replace(/^"(.*)"$/, "$1");
+  return { headers: { "If-Match": `"${bare}"` } };
 }
 
 /**
@@ -18,9 +18,7 @@ export function preconditionPayload<T>(
   result: ApiResult<unknown>,
   schema: z.ZodType<T>,
 ): T | undefined {
-  if (result.success || result.error.type !== ApiErrorType.PreconditionFailed) {
-    return undefined;
-  }
+  if (!isPreconditionFailed(result)) return undefined;
   const parsed = schema.safeParse(result.error.details?.payload);
   return parsed.success ? parsed.data : undefined;
 }

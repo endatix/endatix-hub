@@ -3,9 +3,11 @@ import { z } from "zod";
 import {
   ApiErrorType,
   ApiResult,
+  ERROR_CODE,
   isPreconditionFailed,
   isPreconditionRequired,
 } from "../api-result";
+import { getErrorMessage } from "../error-codes";
 import { mapResponseToApiError } from "../http-error-mapper";
 import { ifMatch, preconditionPayload } from "../precondition";
 
@@ -55,7 +57,45 @@ describe("412 Precondition Failed", () => {
 
     if (result.success) throw new Error("expected an error");
     expect(result.error.details?.version).toBeUndefined();
-    expect(result.error.details?.eTag).toBeUndefined();
+  });
+
+  it.each(['W/"7"', "7", '"7', '"abc"'])(
+    "drops an ETag that is not a strong Version tag: %s",
+    async (eTag) => {
+      const result = await stale({ version: "7" }, { ETag: eTag });
+
+      if (result.success) throw new Error("expected an error");
+      expect(result.error.details?.eTag).toBeUndefined();
+    },
+  );
+
+  it("defaults the error code when the server sends none", async () => {
+    const result = await stale({});
+
+    if (result.success) throw new Error("expected an error");
+    expect(result.error.errorCode).toBe(ERROR_CODE.PRECONDITION_FAILED);
+  });
+
+  it("keeps only extension members of a PascalCase .NET body", async () => {
+    const body = JSON.stringify({
+      Type: "about:blank",
+      Title: "Precondition failed",
+      Status: 412,
+      Detail: "Changed.",
+      TraceId: "t-1",
+      version: "7",
+    });
+    const result = await map(new Response(body, { status: 412 }));
+
+    if (result.success) throw new Error("expected an error");
+    expect(result.error.details?.payload).toEqual({ version: "7" });
+  });
+
+  it("gives a problem with no extension members no payload", async () => {
+    const result = await stale({});
+
+    if (result.success) throw new Error("expected an error");
+    expect(result.error.details?.payload).toBeUndefined();
   });
 
   it("falls back to a default message when the body is empty", async () => {
@@ -63,7 +103,9 @@ describe("412 Precondition Failed", () => {
 
     expect(isPreconditionFailed(result)).toBe(true);
     if (result.success) return;
-    expect(result.error.message).toBe("Precondition failed.");
+    expect(result.error.message).toBe(
+      getErrorMessage(ERROR_CODE.PRECONDITION_FAILED),
+    );
     expect(result.error.details?.payload).toBeUndefined();
   });
 });
@@ -76,7 +118,10 @@ describe("428 Precondition Required", () => {
     expect(isPreconditionFailed(result)).toBe(false);
     if (result.success) return;
     expect(result.error.type).toBe(ApiErrorType.PreconditionRequired);
-    expect(result.error.message).toBe("Precondition required.");
+    expect(result.error.message).toBe(
+      getErrorMessage(ERROR_CODE.PRECONDITION_REQUIRED),
+    );
+    expect(result.error.errorCode).toBe(ERROR_CODE.PRECONDITION_REQUIRED);
     expect(result.error.details?.statusCode).toBe(428);
   });
 });

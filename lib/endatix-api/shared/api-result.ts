@@ -157,6 +157,39 @@ export const ApiResult = {
     },
   }),
 
+  /** 412: the If-Match version is no longer current; details carry the current one. */
+  preconditionFailed: <T>(
+    message?: string,
+    details?: ApiErrorDetails,
+    errorCode?: string,
+  ): ApiResult<T> => ({
+    success: false,
+    error: {
+      type: ApiErrorType.PreconditionFailed,
+      message:
+        message || getErrorMessageWithFallback(ERROR_CODE.PRECONDITION_FAILED),
+      errorCode: errorCode || ERROR_CODE.PRECONDITION_FAILED,
+      details,
+    },
+  }),
+
+  /** 428: the write sent no If-Match, a Hub bug rather than a race. */
+  preconditionRequired: <T>(
+    message?: string,
+    details?: ApiErrorDetails,
+    errorCode?: string,
+  ): ApiResult<T> => ({
+    success: false,
+    error: {
+      type: ApiErrorType.PreconditionRequired,
+      message:
+        message ||
+        getErrorMessageWithFallback(ERROR_CODE.PRECONDITION_REQUIRED),
+      errorCode: errorCode || ERROR_CODE.PRECONDITION_REQUIRED,
+      details,
+    },
+  }),
+
   serverError: <T>(
     message?: string,
     details?: ApiErrorDetails,
@@ -299,16 +332,6 @@ type StatusError = {
   fields?: Record<string, string[]>;
 };
 
-function preconditionError(
-  type: ApiErrorType.PreconditionFailed | ApiErrorType.PreconditionRequired,
-  fallbackMessage: string,
-): (error: StatusError) => ApiError {
-  return ({ message, errorCode, details }) => ({
-    success: false,
-    error: { type, message: message || fallbackMessage, errorCode, details },
-  });
-}
-
 /** The 4xx statuses with their own error type; any other maps to `unknownError`. */
 const STATUS_ERRORS: Readonly<
   Record<number, (error: StatusError) => ApiResult<never>>
@@ -334,22 +357,21 @@ const STATUS_ERRORS: Readonly<
     ),
   404: (e) => ApiResult.notFoundError(e.message, e.details, e.errorCode),
   409: (e) => ApiResult.conflictError(e.message, e.details, e.errorCode),
-  412: preconditionError(
-    ApiErrorType.PreconditionFailed,
-    "Precondition failed.",
-  ),
-  428: preconditionError(
-    ApiErrorType.PreconditionRequired,
-    "Precondition required.",
-  ),
+  412: (e) => ApiResult.preconditionFailed(e.message, e.details, e.errorCode),
+  428: (e) => ApiResult.preconditionRequired(e.message, e.details, e.errorCode),
   429: (e) => ApiResult.rateLimitError(e.message, e.details, e.errorCode),
 };
 
 // Helper type guards for specific error types
-export const isPreconditionFailed = <T>(result: ApiResult<T>): boolean =>
+/** A stale write: kept apart from `isConflictError`, which a 412 never matches. */
+export const isPreconditionFailed = <T>(
+  result: ApiResult<T>,
+): result is ApiError =>
   !result.success && result.error.type === ApiErrorType.PreconditionFailed;
 
-export const isPreconditionRequired = <T>(result: ApiResult<T>): boolean =>
+export const isPreconditionRequired = <T>(
+  result: ApiResult<T>,
+): result is ApiError =>
   !result.success && result.error.type === ApiErrorType.PreconditionRequired;
 
 export const isNetworkError = <T>(result: ApiResult<T>): boolean =>

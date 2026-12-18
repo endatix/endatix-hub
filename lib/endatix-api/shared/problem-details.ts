@@ -52,12 +52,18 @@ function readExistingId(record: Record<string, unknown>): string | undefined {
   return typeof id === "string" && isDecimalDigitString(id) ? id : undefined;
 }
 
-function readExtensions(record: Record<string, unknown>) {
-  return Object.fromEntries(
-    Object.entries(record).filter(
-      ([key]) => !(key in ProblemDetailsSchema.shape),
-    ),
+const PROBLEM_MEMBERS = new Set(
+  Object.keys(ProblemDetailsSchema.shape).map((key) => key.toLowerCase()),
+);
+
+/** The members the schema does not name, in either casing; `undefined` when there are none. */
+function readExtensions(
+  record: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const entries = Object.entries(record).filter(
+    ([key]) => !PROBLEM_MEMBERS.has(key.toLowerCase()),
   );
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 /**

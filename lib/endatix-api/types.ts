@@ -11,6 +11,8 @@ export {
   isServerError,
   isNotFoundError,
   isRateLimitError,
+  isPreconditionFailed,
+  isPreconditionRequired,
   hasErrorCode,
   isRecaptchaError,
   isTokenInvalidError,
@@ -21,6 +23,9 @@ export type {
   ApiError,
   ApiErrorDetails,
 } from "./shared/api-result";
+
+// shared/precondition
+export { ifMatch, preconditionPayload } from "./shared/precondition";
 
 // shared/error-codes
 export {

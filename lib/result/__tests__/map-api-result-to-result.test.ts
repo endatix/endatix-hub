@@ -259,6 +259,20 @@ describe("mapApiResultToResult", () => {
     expect(telemetryLoggerMock.error).not.toHaveBeenCalled();
   });
 
+  it("does not log a stale write but logs a missing If-Match", () => {
+    const options = {
+      fallbackMessage: "Failed to save",
+      logMessage: "Failed to save",
+      loggerName: "drafts",
+    };
+
+    mapToResult(ApiResult.preconditionFailed("Changed."), options);
+    expect(telemetryLoggerMock.error).not.toHaveBeenCalled();
+
+    mapToResult(ApiResult.preconditionRequired(), options);
+    expect(telemetryLoggerMock.error).toHaveBeenCalledTimes(1);
+  });
+
   it("does not log operational errors when no log message is provided", () => {
     // Arrange
     const apiResult: ApiResultType<void> = ApiResult.networkError(
