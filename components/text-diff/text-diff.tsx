@@ -40,7 +40,7 @@ const lineMarkers = new Map([
     "-",
     {
       style:
-        "border-l-2 border-destructive bg-destructive/10 pl-2.5 text-foreground dark:bg-destructive/25",
+        "border-l-2 border-destructive bg-destructive/10 pl-2.5 text-foreground dark:bg-destructive/35",
       label: "removed: ",
     },
   ],
