@@ -1,5 +1,10 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { EndatixApi } from "../../endatix-api";
+import { isPreconditionFailed } from "../../shared/api-result";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 it("replaces just the PDF section using the exact version the editor read", async () => {
   // Arrange
@@ -22,4 +27,47 @@ it("replaces just the PDF section using the exact version the editor read", asyn
       headers: { "If-Match": '"9007199254740993"' },
     },
   );
+});
+
+it("returns a stale write as PreconditionFailed with the version that won", async () => {
+  // Arrange
+  const fetchMock = vi.fn().mockResolvedValue(
+    new Response(
+      JSON.stringify({
+        type: "about:blank",
+        title: "Precondition failed",
+        status: 412,
+        detail: "The settings changed since they were read.",
+        version: "8",
+      }),
+      {
+        status: 412,
+        headers: { "content-type": "application/problem+json", ETag: '"8"' },
+      },
+    ),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  const api = new EndatixApi("session", {
+    baseUrl: "https://example.test/api",
+  });
+
+  // Act
+  const result = await api.forms.updatePdfSettings("42", {
+    version: "7",
+    pdf: { usesFormTheme: false },
+  });
+
+  // Assert
+  const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(new Headers(init.headers).get("If-Match")).toBe('"7"');
+  expect(isPreconditionFailed(result)).toBe(true);
+  if (result.success) return;
+  expect(result.error.message).toBe(
+    "The settings changed since they were read.",
+  );
+  expect(result.error.details).toMatchObject({
+    statusCode: 412,
+    version: "8",
+    eTag: '"8"',
+  });
 });

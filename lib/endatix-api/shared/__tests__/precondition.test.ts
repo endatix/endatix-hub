@@ -167,9 +167,16 @@ describe("preconditionPayload", () => {
 });
 
 describe("ifMatch", () => {
-  it("quotes a bare version as a strong tag", () => {
-    expect(ifMatch("7")).toEqual({ headers: { "If-Match": '"7"' } });
+  it.each(["7", '"7"'])('sends %s as the strong tag "7"', (version) => {
+    expect(ifMatch(version)).toEqual({ headers: { "If-Match": '"7"' } });
   });
+
+  it.each(['W/"7"', '"7', '7"', "", '""', "7; drop", "-7", "1.5"])(
+    "refuses %j, which is neither a version nor its strong tag",
+    (version) => {
+      expect(() => ifMatch(version)).toThrow(/If-Match/);
+    },
+  );
 
   it("sends a stale write's version or ETag back unchanged as the next If-Match", async () => {
     const result = await stale({ version: "8" }, { ETag: '"8"' });
