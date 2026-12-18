@@ -244,49 +244,14 @@ export const ApiResult = {
     if (statusCode >= 500 && statusCode < 600) {
       return ApiResult.serverError(message, enrichedDetails, errorCode);
     }
-    const precondition = PRECONDITION_ERRORS[statusCode];
-    if (precondition) {
-      return preconditionError(
-        precondition,
-        message,
-        errorCode,
-        enrichedDetails,
-      );
-    }
-
-    switch (statusCode) {
-      case 400:
-        return ApiResult.validationError(
-          message,
-          errorCode ?? ERROR_CODE.VALIDATION_ERROR,
-          enrichedDetails,
-          fields,
-        );
-      case 401:
-        return ApiResult.authError(
-          message,
-          errorCode ?? ERROR_CODE.AUTHENTICATION_REQUIRED,
-          enrichedDetails,
-        );
-      case 403:
-        return ApiResult.forbiddenError(
-          message,
-          errorCode ?? ERROR_CODE.ACCESS_FORBIDDEN,
-          enrichedDetails,
-        );
-      case 404:
-        return ApiResult.notFoundError(message, enrichedDetails, errorCode);
-      case 409:
-        return ApiResult.conflictError(message, enrichedDetails, errorCode);
-      case 429:
-        return ApiResult.rateLimitError(message, enrichedDetails, errorCode);
-      default:
-        return ApiResult.unknownError(
-          message ?? `HTTP ${statusCode}`,
-          enrichedDetails,
-          errorCode,
-        );
-    }
+    const error = { message, errorCode, details: enrichedDetails, fields };
+    const toError = STATUS_ERRORS[statusCode];
+    if (toError) return toError(error);
+    return ApiResult.unknownError(
+      message ?? `HTTP ${statusCode}`,
+      enrichedDetails,
+      errorCode,
+    );
   },
 
   isSuccess: <T>(result: ApiResult<T>): result is ApiSuccess<T> =>
@@ -326,35 +291,59 @@ export const ApiResult = {
   },
 };
 
-const PRECONDITION_ERRORS: Readonly<
-  Record<number, { type: ApiErrorType; message: string }>
-> = {
-  412: {
-    type: ApiErrorType.PreconditionFailed,
-    message: "Precondition failed.",
-  },
-  428: {
-    type: ApiErrorType.PreconditionRequired,
-    message: "Precondition required.",
-  },
+/** What `httpStatusError` knows of a 4xx response, already enriched with its status. */
+type StatusError = {
+  message?: string;
+  errorCode?: string;
+  details: ApiErrorDetails;
+  fields?: Record<string, string[]>;
 };
 
 function preconditionError(
-  fallback: { type: ApiErrorType; message: string },
-  message: string | undefined,
-  errorCode: string | undefined,
-  details: ApiErrorDetails,
-): ApiError {
-  return {
+  type: ApiErrorType.PreconditionFailed | ApiErrorType.PreconditionRequired,
+  fallbackMessage: string,
+): (error: StatusError) => ApiError {
+  return ({ message, errorCode, details }) => ({
     success: false,
-    error: {
-      type: fallback.type,
-      message: message || fallback.message,
-      errorCode,
-      details,
-    },
-  };
+    error: { type, message: message || fallbackMessage, errorCode, details },
+  });
 }
+
+/** The 4xx statuses with their own error type; any other maps to `unknownError`. */
+const STATUS_ERRORS: Readonly<
+  Record<number, (error: StatusError) => ApiResult<never>>
+> = {
+  400: (e) =>
+    ApiResult.validationError(
+      e.message,
+      e.errorCode ?? ERROR_CODE.VALIDATION_ERROR,
+      e.details,
+      e.fields,
+    ),
+  401: (e) =>
+    ApiResult.authError(
+      e.message,
+      e.errorCode ?? ERROR_CODE.AUTHENTICATION_REQUIRED,
+      e.details,
+    ),
+  403: (e) =>
+    ApiResult.forbiddenError(
+      e.message,
+      e.errorCode ?? ERROR_CODE.ACCESS_FORBIDDEN,
+      e.details,
+    ),
+  404: (e) => ApiResult.notFoundError(e.message, e.details, e.errorCode),
+  409: (e) => ApiResult.conflictError(e.message, e.details, e.errorCode),
+  412: preconditionError(
+    ApiErrorType.PreconditionFailed,
+    "Precondition failed.",
+  ),
+  428: preconditionError(
+    ApiErrorType.PreconditionRequired,
+    "Precondition required.",
+  ),
+  429: (e) => ApiResult.rateLimitError(e.message, e.details, e.errorCode),
+};
 
 // Helper type guards for specific error types
 export const isPreconditionFailed = <T>(result: ApiResult<T>): boolean =>
