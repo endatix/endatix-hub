@@ -2,7 +2,6 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TextDiff } from "..";
 
-const diffTimedOut = vi.hoisted(() => ({ value: false }));
 const diffCalls = vi.hoisted(() => [] as unknown[][]);
 
 vi.mock("diff", async (importOriginal) => {
@@ -11,7 +10,7 @@ vi.mock("diff", async (importOriginal) => {
     ...actual,
     structuredPatch: (...args: Parameters<typeof actual.structuredPatch>) => {
       diffCalls.push(args);
-      return diffTimedOut.value ? undefined : actual.structuredPatch(...args);
+      return actual.structuredPatch(...args);
     },
   };
 });
@@ -26,7 +25,6 @@ function renderDiff(before: string, after: string) {
 
 describe("TextDiff", () => {
   afterEach(() => {
-    diffTimedOut.value = false;
     diffCalls.length = 0;
   });
 
@@ -134,25 +132,22 @@ describe("TextDiff", () => {
     expect(diff.textContent).toBe("No changes");
   });
 
-  it("shows both texts under their labels when the diff times out", () => {
-    // Arrange
-    diffTimedOut.value = true;
-
+  it("shows both texts under their labels when the diff passes the edit limit", () => {
     // Act
     render(
       <TextDiff
-        before="old text"
-        after="new text"
+        before={"a\nb\nc"}
+        after={"x\ny\nz"}
         beforeLabel="Published"
         afterLabel="Draft"
+        maxEditLength={2}
         aria-label="Terms changes"
       />,
     );
 
     // Assert
     const diff = screen.getByRole("region", { name: "Terms changes" });
-    expect(diff.textContent).toContain("Publishedold textDraftnew text");
-    expect(diff.textContent).not.toContain("No changes");
+    expect(diff.textContent).toBe("Publisheda\nb\ncDraftx\ny\nz");
   });
 
   it("shows both texts without diffing when a text is over the line cap", () => {
@@ -189,22 +184,31 @@ describe("TextDiff", () => {
     expect(screen.getByRole("region").textContent).toContain("added: +c");
   });
 
-  it("gives the diff a 300 ms time limit and 3 lines of context by default", () => {
+  it("does not count a trailing line break as a line", () => {
+    // Act
+    render(<TextDiff before={"a\nb\n"} after={"a\nc\n"} maxLines={2} />);
+
+    // Assert
+    expect(diffCalls).toHaveLength(1);
+    expect(screen.getByRole("region").textContent).toContain("added: +c");
+  });
+
+  it("gives the diff a 1000-line edit limit and 3 lines of context by default", () => {
     // Act
     renderDiff("a", "b");
 
     // Assert
     expect(diffCalls.at(-1)?.at(-1)).toMatchObject({
       context: 3,
-      timeout: 300,
+      maxEditLength: 1000,
     });
   });
 
-  it("passes a custom time limit to the diff", () => {
+  it("passes a custom edit limit to the diff", () => {
     // Act
-    render(<TextDiff before="a" after="b" timeout={50} />);
+    render(<TextDiff before="a" after="b" maxEditLength={50} />);
 
     // Assert
-    expect(diffCalls.at(-1)?.at(-1)).toMatchObject({ timeout: 50 });
+    expect(diffCalls.at(-1)?.at(-1)).toMatchObject({ maxEditLength: 50 });
   });
 });

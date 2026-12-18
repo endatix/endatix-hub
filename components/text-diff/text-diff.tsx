@@ -9,7 +9,7 @@ type Texts = Readonly<{
 
 type DiffOptions = Readonly<{
   context: number;
-  timeout: number;
+  maxEditLength: number;
   maxLines: number;
 }>;
 
@@ -23,8 +23,8 @@ export type TextDiffProps = Readonly<{
   context?: number;
   /** Longest text, in lines, that is diffed; a longer one shows both texts. */
   maxLines?: number;
-  /** Last guard: milliseconds before the diff gives up and shows both texts. */
-  timeout?: number;
+  /** Most added plus removed lines the diff looks for before it shows both texts. */
+  maxEditLength?: number;
 }>;
 
 const lineMarkers = new Map([
@@ -52,7 +52,7 @@ const isNoNewlineMarker = (line: string) => line.startsWith("\\");
 function DiffLine({ line }: Readonly<{ line: string }>) {
   const marker = lineMarkers.get(line[0]);
   return (
-    <span className={`block w-fit min-w-full px-3 ${marker?.style ?? ""}`}>
+    <span className={`block px-3 ${marker?.style ?? ""}`}>
       {marker?.label && <span className="sr-only">{marker.label}</span>}
       {line}
     </span>
@@ -94,7 +94,17 @@ function BothTexts({ texts }: Readonly<{ texts: Texts }>) {
   );
 }
 
-const lineCount = (text: string) => text.split("\n").length;
+// A trailing line break does not start another line.
+function isOverLines(text: string, maxLines: number) {
+  let lines = 1;
+  let at = text.indexOf("\n");
+  while (at !== -1 && at < text.length - 1) {
+    lines += 1;
+    if (lines > maxLines) return true;
+    at = text.indexOf("\n", at + 1);
+  }
+  return false;
+}
 
 const endsWithNewline = (text: string) => /\r?\n$/.test(text);
 
@@ -105,9 +115,9 @@ const withoutNoNewlineMarkers = (hunk: StructuredPatchHunk) => ({
 
 // The "\ No newline at end of file" marker is kept only when it is the change.
 function linePatch(before: string, after: string, options: DiffOptions) {
-  const { context, timeout, maxLines } = options;
-  if (Math.max(lineCount(before), lineCount(after)) > maxLines) return;
-  const diffOptions = { context, timeout, stripTrailingCr: true };
+  const { context, maxEditLength, maxLines } = options;
+  if (isOverLines(before, maxLines) || isOverLines(after, maxLines)) return;
+  const diffOptions = { context, maxEditLength, stripTrailingCr: true };
   const patch = structuredPatch("", "", before, after, "", "", diffOptions);
   if (!patch || endsWithNewline(before) !== endsWithNewline(after)) {
     return patch;
@@ -136,21 +146,22 @@ function DiffBody(props: Readonly<{ texts: Texts; options: DiffOptions }>) {
 
 /**
  * Shows two texts as a line diff. Unchanged stretches collapse to `context` lines
- * around each change. A text over `maxLines` shows both texts, so server and client
- * render the same; `timeout` only guards against a slow diff under that cap.
+ * around each change. A text over `maxLines`, or a diff over `maxEditLength` added
+ * plus removed lines, shows both texts instead. Both limits count lines, not time,
+ * so the server and the client always render the same. Lines wrap; the caller owns
+ * the height.
  */
 export function TextDiff(props: TextDiffProps) {
   const { before, after, beforeLabel = "Before", afterLabel = "After" } = props;
   const options = {
     context: props.context ?? 3,
-    timeout: props.timeout ?? 300,
+    maxEditLength: props.maxEditLength ?? 1000,
     maxLines: props.maxLines ?? 5000,
   };
   return (
     <section
       aria-label={props["aria-label"] ?? "Changes"}
-      tabIndex={0}
-      className="max-h-[300px] overflow-auto rounded-lg border bg-card py-2 font-mono text-xs leading-relaxed whitespace-pre"
+      className="rounded-lg border bg-card py-2 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
     >
       <DiffBody
         texts={{ before, after, beforeLabel, afterLabel }}
