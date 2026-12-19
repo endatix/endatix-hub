@@ -36,7 +36,7 @@ function emissionBuffer(creator: SurveyCreatorModel, onRecord: OnRecord) {
     { record }: { record: IJournalRecord },
   ) => {
     if (!pending.length) queueMicrotask(flush);
-    pending.push(JSON.parse(JSON.stringify(record)));
+    pending.push(structuredClone(record));
   };
   return { capture, flush };
 }
