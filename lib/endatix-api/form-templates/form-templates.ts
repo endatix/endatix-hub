@@ -49,6 +49,14 @@ export class FormTemplates {
     return this.endatix.post<FormTemplate>("/form-templates", body);
   }
 
+  async get(templateId: string): Promise<ApiResult<FormTemplate>> {
+    const idResult = validateEndatixId(templateId, "templateId");
+    if (Result.isError(idResult)) {
+      return ApiResult.validationError(idResult.message);
+    }
+    return this.endatix.get<FormTemplate>(`/form-templates/${idResult.value}`);
+  }
+
   /**
    * Drains every page into a flat array (template pickers have no paging control).
    * Mirrors `Themes.listAll` - see `lib/endatix-api/themes/themes.ts`, the reference

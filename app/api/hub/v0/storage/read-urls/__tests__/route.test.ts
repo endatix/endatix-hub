@@ -60,7 +60,7 @@ import { POST } from "../route";
 
 describe("POST /api/hub/v0/storage/read-urls", () => {
   beforeEach(() => {
-    mockAuth.mockResolvedValue({ user: { id: "user-1" } });
+    mockAuth.mockResolvedValue({ user: { id: "user-1" }, accessToken: "caller-token" });
     mockCheckAllPermissions.mockResolvedValue(AuthorizationResult.success());
     mockGetClientStorageConfig.mockReturnValue({
       isEnabled: true,
@@ -127,6 +127,7 @@ describe("POST /api/hub/v0/storage/read-urls", () => {
     expect(mockResolveHubReadUrls).toHaveBeenCalledWith(
       expect.objectContaining({
         scope: { formId: "42" },
+        accessToken: "caller-token",
       }),
     );
   });

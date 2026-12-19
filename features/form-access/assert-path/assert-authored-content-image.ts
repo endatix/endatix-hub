@@ -1,14 +1,14 @@
 import { parseSurveyJson } from "@/lib/survey-js";
 import { TelemetryLogger } from "@/features/telemetry";
 import type { FormStorageAccess } from "../types";
-import { collectRichTextImageSources } from "./rich-text-image-sources";
+import { collectAuthoredContentSources } from "./authored-content-sources";
 
 const definitionLoadFailed = "Form definition could not be loaded";
 
 /** The images a form definition's authored content references, or why the definition is unusable. */
 export type AuthoredContentImages = Set<string> | typeof definitionLoadFailed;
 
-type DefinitionAccess = Pick<FormStorageAccess, "formId" | "definitionJson">;
+type DefinitionAccess = Pick<FormStorageAccess, "formId" | "definitionJson" | "themeJson">;
 
 /** The definition the gate selected; `null` when it is empty. Throws when there is none or it is not a JSON object. */
 function readDefinition({ definitionJson: json }: DefinitionAccess): object | null {
@@ -20,15 +20,18 @@ function readDefinition({ definitionJson: json }: DefinitionAccess): object | nu
   return definition;
 }
 
-/** Collects the authored images of the definition the gate selected; fails closed when it cannot be read. */
+/** Collects the authored content links of the definition the gate selected; fails closed when it cannot be read. */
 export function loadAuthoredContentImages(
   access: DefinitionAccess,
 ): AuthoredContentImages {
   try {
-    return collectRichTextImageSources(readDefinition(access));
+    const sources = collectAuthoredContentSources(readDefinition(access));
+    const theme = parseSurveyJson(access.themeJson ?? undefined);
+    collectAuthoredContentSources(theme).forEach((source) => sources.add(source));
+    return sources;
   } catch (error) {
     TelemetryLogger.error(
-      "Failed to load the form definition for rich-text images",
+      "Failed to load the form definition for authored content",
       error,
       { formId: access.formId },
       "asset-storage.read-urls",

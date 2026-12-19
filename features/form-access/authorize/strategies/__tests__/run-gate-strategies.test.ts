@@ -142,6 +142,42 @@ describe("runFormStorageGateStrategies", () => {
       expect(mockGetActiveDefinition).toHaveBeenCalledExactlyOnceWith("hub-jwt", "100");
     });
 
+    it.each([
+      ["form policy", { formId: "100" }, () => mockGetPublicFormAccess.mockResolvedValue(ApiResult.success(viewPolicy))],
+      ["anonymous public form", { formId: "100" }, () => undefined],
+      [
+        "submission token",
+        { formId: "100", token: "submission-token", tokenType: "SubmissionToken" as const },
+        () => mockGetByToken.mockResolvedValue(ApiResult.success({ id: "7" })),
+      ],
+    ])("%s carries the definition's theme with it", async (_label, gate, arrange) => {
+      arrange();
+      mockGetActiveDefinition.mockResolvedValue(
+        ApiResult.success({ jsonData: "{}", themeModel: '{"backgroundImage":"b"}' }),
+      );
+
+      const result = await runFormStorageGateStrategies(gate, { withDefinition: true });
+
+      expect(Result.isSuccess(result) && result.value.themeJson).toBe('{"backgroundImage":"b"}');
+    });
+
+    it("an access token carries the theme of its submission's definition", async () => {
+      mockGetByAccessToken.mockResolvedValue(
+        ApiResult.success({
+          id: "7",
+          isComplete: true,
+          formDefinition: { jsonData: "{}", themeModel: '{"backgroundImage":"s"}' },
+        }),
+      );
+
+      const result = await runFormStorageGateStrategies(
+        { formId: "100", token: "access-token", tokenType: "AccessToken" },
+        { withDefinition: true },
+      );
+
+      expect(Result.isSuccess(result) && result.value.themeJson).toBe('{"backgroundImage":"s"}');
+    });
+
     it("keeps a failed definition read on the access result", async () => {
       mockGetActiveDefinition.mockResolvedValue(
         ApiResult.serverError("API down"),

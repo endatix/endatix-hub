@@ -1,13 +1,16 @@
 import { Result } from "@/lib/result";
+import { TelemetryLogger } from "@/features/telemetry";
 import {
   assertAuthoredContentImage,
   assertHubObjectAccess,
   assertPublicObjectAccess,
   authorizeFormStorageAccess,
+  createHubContentAccess,
   formAccessForbidden,
   loadAuthoredContentImages,
 } from "@/features/form-access/server";
 import type {
+  HubContentAccess,
   HubStorageScope,
   FormStorageAccess,
   FormStorageGateInput,
@@ -73,14 +76,15 @@ interface PublicReadBatch {
 
 /**
  * Public form read-urls: form-access gate, per-object path checks, then provider presign.
- * A `richTextImages` batch also requires each image to appear in the definition the gate selected.
+ * Every content object also has to appear in the definition the gate selected.
  */
 export async function resolvePublicReadUrls(
   input: PublicReadBatch,
 ): Promise<Result<ReadUrlsResponse>> {
+  const withDefinition = readsContent(input);
   const accessResult = await authorizeFormStorageAccess(input.gate, {
     hubAccessToken: input.hubAccessToken,
-    withDefinition: input.richTextImages,
+    withDefinition,
   });
   if (Result.isError(accessResult)) {
     return accessResult;
@@ -91,53 +95,109 @@ export async function resolvePublicReadUrls(
     return formAccessForbidden("File view is not permitted");
   }
 
-  return resolveAuthorizedReadBatch(input, access);
+  return resolveAuthorizedReadBatch(input, access, withDefinition);
 }
 
 async function resolveAuthorizedReadBatch(
   input: PublicReadBatch,
   access: FormStorageAccess,
+  withDefinition: boolean,
 ) {
   const accessForPaths = {
     ...access,
     submissionId: access.submissionId ?? input.gate.submissionId,
   };
 
-  const assertImage = authoredImageCheck(input, access);
+  const assertAuthored = authoredContentCheck(input, access, withDefinition);
   return resolvePresignedReadUrls({
     urls: input.urls,
     clientConfig: input.clientConfig,
     assertObject: (parsed, url) =>
       assertPublicObjectAccess(parsed, accessForPaths, input.clientConfig) ??
-      assertImage(url),
+      assertAuthored(parsed, url),
   });
 }
 
-/** A `richTextImages` batch also requires each image to appear in the definition the gate selected. */
-function authoredImageCheck(
+/** Whether the batch needs the selected definition: rich-text images, or any content object. */
+function readsContent(input: PublicReadBatch): boolean {
+  return (
+    input.richTextImages === true ||
+    input.urls.some(
+      (url) => parseStorageObjectUrl(url, input.clientConfig)?.containerType === "CONTENT",
+    )
+  );
+}
+
+/** Each content object, and each rich-text image, has to appear in the definition the gate selected. */
+function authoredContentCheck(
   input: PublicReadBatch,
   access: FormStorageAccess,
-): (url: string) => string | null {
-  if (!input.richTextImages) return () => null;
+  withDefinition: boolean,
+): StorageObjectAccessAssert {
+  if (!withDefinition) return () => null;
   const images = loadAuthoredContentImages(access);
-  return (url) =>
-    assertAuthoredContentImage(images, canonicalContentImage(url, input.clientConfig));
+  return (parsed, url) =>
+    input.richTextImages || parsed.containerType === "CONTENT"
+      ? assertAuthoredContentImage(images, canonicalContentImage(url, input.clientConfig))
+      : null;
+}
+
+const contentNotAvailable = "Content object is not available";
+const contentAccessUnchecked = "Content access could not be checked";
+
+interface HubReadBatch {
+  scope: HubStorageScope;
+  accessToken?: string;
+  urls: string[];
+  clientConfig: ClientStorageConfig;
 }
 
 /**
- * Hub read-urls: authenticated session + per-object hub path rules.
+ * Hub read-urls: authenticated session, per-object hub path rules, and for each content object a form
+ * or template of the caller's tenant (see `createHubContentAccess`).
  */
-export async function resolveHubReadUrls(input: {
-  scope: HubStorageScope;
-  urls: string[];
-  clientConfig: ClientStorageConfig;
-}): Promise<Result<ReadUrlsResponse>> {
+export async function resolveHubReadUrls(
+  input: HubReadBatch,
+): Promise<Result<ReadUrlsResponse>> {
+  const refused = await refusedContentObjects(input);
   return resolvePresignedReadUrls({
     urls: input.urls,
     clientConfig: input.clientConfig,
-    assertObject: (parsed) =>
-      assertHubObjectAccess(parsed, input.scope, input.clientConfig),
+    assertObject: (parsed, url) =>
+      assertHubObjectAccess(parsed, input.scope, input.clientConfig) ??
+      refused.get(url) ??
+      null,
   });
+}
+
+/** The content objects of a signable batch that pass the path rules but the caller may not read. */
+async function refusedContentObjects(input: HubReadBatch): Promise<Map<string, string>> {
+  const { clientConfig: config } = input;
+  if (!config.isEnabled || !config.hostName || !config.isPrivate) return new Map();
+  const access = createHubContentAccess(input.accessToken, input.scope);
+  const checks = await Promise.all(
+    input.urls.map(async (url) => {
+      const object = parseStorageObjectUrl(url, config);
+      if (object?.containerType !== "CONTENT") return null;
+      if (assertHubObjectAccess(object, input.scope, config) !== null) return null;
+      const refusal = await contentReadRefusal(access, object.blobName, canonicalContentImage(url, config));
+      return refusal === null ? null : ([url, refusal] as const);
+    }),
+  );
+  return new Map(checks.filter((check) => check !== null));
+}
+
+async function contentReadRefusal(
+  access: HubContentAccess,
+  blobName: string,
+  canonicalUrl: string | null,
+): Promise<string | null> {
+  try {
+    return (await access.canReadObject(blobName, canonicalUrl)) ? null : contentNotAvailable;
+  } catch (error) {
+    TelemetryLogger.error("Failed to check content access", error, { blobName }, "asset-storage.read-urls");
+    return contentAccessUnchecked;
+  }
 }
 
 async function resolvePresignedReadUrls(
