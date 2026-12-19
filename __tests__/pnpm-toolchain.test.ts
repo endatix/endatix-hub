@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import semver from "semver";
 import { describe, expect, it } from "vitest";
@@ -18,6 +18,15 @@ const read = (file: string) =>
 
 const packageJson = JSON.parse(read("package.json")) as Record<string, unknown>;
 const workspaceYaml = read("pnpm-workspace.yaml");
+
+const workspacePackages = () =>
+  readdirSync(path.join(REPO_ROOT, "packages"), { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        existsSync(path.join(REPO_ROOT, "packages", entry.name, "package.json")),
+    )
+    .map((entry) => entry.name);
 
 /** Every place the pinned pnpm version is written, and how to find it. */
 const PNPM_VERSION_PINS: Array<[file: string, pattern: RegExp]> = [
@@ -72,9 +81,41 @@ describe("pnpm configuration stays in pnpm-workspace.yaml", () => {
     // pnpm 10 install with ERR_PNPM_MISSING_HOISTED_LOCATIONS.
     expect(workspaceYaml).not.toMatch(/^\s*sharedWorkspaceLockfile\s*:/m);
   });
+
+  it("copies every workspace package manifest into the image before its install", () => {
+    // The image installs from the manifests alone, before `COPY . .`, so each package
+    // under packages/ needs its own COPY line ahead of `RUN pnpm ci`.
+    const dockerfile = read("Dockerfile");
+    const install = dockerfile.indexOf("RUN pnpm ci");
+    for (const name of workspacePackages()) {
+      const copy = dockerfile.indexOf(
+        `COPY packages/${name}/package.json ./packages/${name}/`,
+      );
+      expect(
+        copy,
+        `Dockerfile has no COPY for packages/${name}`,
+      ).toBeGreaterThan(-1);
+      expect(copy, `packages/${name} is copied after RUN pnpm ci`).toBeLessThan(
+        install,
+      );
+    }
+  });
 });
 
 describe("pnpm toolchain pins agree", () => {
+  it("versions every workspace package with the root, and stamps them together in the image", () => {
+    // Release builds stamp HUB_VERSION into package.json; the packages carry the same version.
+    for (const name of workspacePackages()) {
+      const manifest = JSON.parse(read(`packages/${name}/package.json`));
+      expect(manifest.version, `packages/${name} version`).toBe(
+        packageJson.version,
+      );
+    }
+    expect(read("Dockerfile")).toContain(
+      'for p in packages/*/; do (cd "$p" && npm pkg set version="${HUB_VERSION}"); done',
+    );
+  });
+
   it("declares no packageManager field, because Corepack cannot run pnpm 12", () => {
     expect(packageJson).not.toHaveProperty("packageManager");
   });

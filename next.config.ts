@@ -38,6 +38,8 @@ const nextConfig: NextConfig = {
   // sibling dependencies on hosts that dereference symlinks (Azure Static Web Apps,
   // endatix-hub#1269). Loaded by name, sanitize-html finds its postcss in its own folder.
   serverExternalPackages: [...OTEL_SERVER_EXTERNAL_PACKAGES, "sanitize-html"],
+  // Workspace packages export TypeScript sources; Next compiles them like app code.
+  transpilePackages: ["@endatix/survey-journal"],
   // Opt-in HUB_DEV_INDICATORS=false hides the dev badge for screenshots; unset keeps it.
   ...resolveDevIndicators(),
   typedRoutes: true,

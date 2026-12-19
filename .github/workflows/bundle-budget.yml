@@ -31,6 +31,7 @@ on:
       - "features/**"
       - "components/**"
       - "lib/**"
+      - "packages/**"
       - "customizations/**"
       - "extensions/**"
       - "services/**"
