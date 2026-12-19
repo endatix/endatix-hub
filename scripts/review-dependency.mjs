@@ -12,8 +12,8 @@
  *          --include-pins  (overrides) also test exact-version pins such as @types/react
  *
  * Never modifies the checkout. Every install runs against a scratch copy of package.json,
- * pnpm-workspace.yaml and pnpm-lock.yaml in the OS temp dir; the script prints the commands
- * and edits to apply. CLI input is allowlisted before it reaches argv, and spawnSync runs with
+ * pnpm-workspace.yaml, pnpm-lock.yaml and each workspace package's package.json in the OS
+ * temp dir; the script prints the commands and edits to apply. CLI input is allowlisted before it reaches argv, and spawnSync runs with
  * shell: false (CWE-78).
  *
  * Exit codes: 0 nothing to do / safe to merge, 1 action needed, 2 usage or tool error.
@@ -22,7 +22,9 @@
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -49,6 +51,11 @@ const PR_RE =
 const REF_RE = /^[\w./-]{1,200}$/;
 const SHA_RE = /^[0-9a-f]{40}$/;
 const SCRATCH_FILES = new Set([...MANIFESTS, ...OPTIONAL_FILES]);
+// A workspace package's manifest, as `<dir>/<name>/package.json`: pnpm needs it to install.
+const WORKSPACE_MANIFEST_RE =
+  /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*\/package\.json$/;
+const isScratchFile = (name) =>
+  SCRATCH_FILES.has(name) || WORKSPACE_MANIFEST_RE.test(name);
 
 class ToolError extends Error {}
 class UsageError extends Error {}
@@ -255,29 +262,56 @@ function scratch(files, label) {
   scratchDirs.push(dir);
   scratchLabels.set(dir, `scratch: ${label}`);
   for (const [name, content] of Object.entries(files)) {
-    if (!SCRATCH_FILES.has(name)) {
+    if (!isScratchFile(name)) {
       throw new ToolError(`Refusing to write ${name} into scratch`);
     }
-    if (content != null) writeFileSync(join(dir, name), content);
+    if (content == null) continue;
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), content);
   }
   return dir;
 }
 
 const readScratch = (dir, name) => readFileSync(join(dir, name), "utf8");
-const scratchFiles = (dir) =>
-  Object.fromEntries(
-    [...MANIFESTS, ...OPTIONAL_FILES]
-      .filter((f) => existsSync(join(dir, f)))
-      .map((f) => [f, readScratch(dir, f)]),
-  );
 
-function readCheckout() {
-  return Object.fromEntries(
-    [...MANIFESTS, ...OPTIONAL_FILES]
-      .filter((f) => existsSync(join(HUB, f)))
-      .map((f) => [f, readFileSync(join(HUB, f), "utf8")]),
+/** The `<dir>` of each `<dir>/*` entry in pnpm-workspace.yaml's packages list. */
+function workspaceDirs(workspaceYaml) {
+  const globs = parseYaml(workspaceYaml ?? "")?.packages ?? [];
+  return globs.map((glob) => {
+    const dir = /^([a-z0-9][a-z0-9._-]*)\/\*$/.exec(glob)?.[1];
+    if (!dir) throw new ToolError(`Unsupported workspace glob: ${glob}`);
+    return dir;
+  });
+}
+
+/** Workspace manifests under `root`, for the dirs its pnpm-workspace.yaml names. */
+function workspaceManifestsIn(root, workspaceYaml) {
+  return workspaceDirs(workspaceYaml).flatMap((dir) =>
+    existsSync(join(root, dir))
+      ? readdirSync(join(root, dir), { withFileTypes: true })
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => `${dir}/${entry.name}/package.json`)
+          .filter(
+            (f) => WORKSPACE_MANIFEST_RE.test(f) && existsSync(join(root, f)),
+          )
+      : [],
   );
 }
+
+/** The manifests in a directory: the root ones and every workspace package's. */
+function manifestsIn(root) {
+  const read = (f) => [f, readFileSync(join(root, f), "utf8")];
+  const files = Object.fromEntries(
+    [...MANIFESTS, ...OPTIONAL_FILES]
+      .filter((f) => existsSync(join(root, f)))
+      .map(read),
+  );
+  const workspace = workspaceManifestsIn(root, files["pnpm-workspace.yaml"]);
+  return { ...files, ...Object.fromEntries(workspace.map(read)) };
+}
+
+const scratchFiles = (dir) => manifestsIn(dir);
+const readCheckout = () => manifestsIn(HUB);
 
 // ---------------------------------------------------------------------------
 // pnpm wrappers (all lockfile-only, scripts off)
@@ -1364,7 +1398,7 @@ function assertSha(sha, label) {
 
 function gitShow(ref, path) {
   assertSha(ref, "git object");
-  if (!SCRATCH_FILES.has(path)) {
+  if (!isScratchFile(path)) {
     throw new ToolError(`Refusing to read ${path} from git`);
   }
   const result = run("git", ["show", `${ref}:${path}`], {
@@ -1372,6 +1406,22 @@ function gitShow(ref, path) {
     quiet: true,
   });
   return result.status === 0 ? result.stdout : null;
+}
+
+/** Workspace manifests at a commit, for the dirs its pnpm-workspace.yaml names. */
+function gitWorkspaceManifests(ref, workspaceYaml) {
+  return workspaceDirs(workspaceYaml).flatMap((dir) => {
+    const listing = run("git", ["ls-tree", "--name-only", `${ref}:${dir}`], {
+      allowFail: true,
+      quiet: true,
+    });
+    if (listing.status !== 0) return [];
+    return listing.stdout
+      .split("\n")
+      .filter(Boolean)
+      .map((name) => `${dir}/${name}/package.json`)
+      .filter((f) => WORKSPACE_MANIFEST_RE.test(f));
+  });
 }
 
 function cmdPr(input) {
@@ -1423,10 +1473,16 @@ function cmdPr(input) {
     `- head ${head.slice(0, 10)}, merge-base ${base.slice(0, 10)} on ${pr.baseRefName}`,
   );
 
-  const load = (ref) =>
-    Object.fromEntries(
+  const load = (ref) => {
+    const files = Object.fromEntries(
       [...MANIFESTS, ...OPTIONAL_FILES].map((f) => [f, gitShow(ref, f)]),
     );
+    const workspace = gitWorkspaceManifests(ref, files["pnpm-workspace.yaml"]);
+    return {
+      ...files,
+      ...Object.fromEntries(workspace.map((f) => [f, gitShow(ref, f)])),
+    };
+  };
   const headFiles = load(head);
   const baseFiles = load(base);
   for (const f of MANIFESTS)
@@ -1661,7 +1717,7 @@ function printEvidence() {
     "Every command the review ran, in order. `[evidence #n]` on a line above cites these rows.",
   );
   out(
-    "Scratch workspaces are temp copies of package.json, pnpm-workspace.yaml and pnpm-lock.yaml; the checkout is never modified.\n",
+    "Scratch workspaces are temp copies of package.json, pnpm-workspace.yaml, pnpm-lock.yaml and the workspace package manifests; the checkout is never modified.\n",
   );
   out("| # | Step | Workspace | Command | Exit | Time | Result |");
   out("| - | ---- | --------- | ------- | ---- | ---- | ------ |");
