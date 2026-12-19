@@ -132,6 +132,15 @@ describe("canReadObject", () => {
     expect(getActiveDefinition).toHaveBeenCalledWith("1");
   });
 
+  it("refuses the same object when the owned form's definition does not use it", async () => {
+    // Arrange
+    const access = createHubContentAccess("caller-token", { formId: "1" });
+
+    // Act & Assert
+    await expect(access.canReadObject("t/3/logo.png", link("t/3/logo.png"))).resolves.toBe(false);
+    expect(getActiveDefinition).toHaveBeenCalledWith("1");
+  });
+
   it("allows an object the owned template's definition uses", async () => {
     // Arrange
     const copied = link("f/4/logo.png");
