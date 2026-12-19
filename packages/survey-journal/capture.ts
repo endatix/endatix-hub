@@ -42,7 +42,10 @@ function guardRecorder(recorder: JournalRecorder) {
   const original = handler.onCreatorModified.bind(handler);
   const fallback = fallbackSnapshot(recorder);
   handler.onCreatorModified = (event) => {
-    if (fallback.failed()) return fallback.snapshot();
+    if (fallback.failed()) {
+      fallback.snapshot();
+      return;
+    }
     try {
       original(event);
     } catch {

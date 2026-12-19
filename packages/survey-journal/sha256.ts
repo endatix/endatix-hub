@@ -71,7 +71,7 @@ function compress(state: Uint32Array, words: Uint32Array) {
   let registers = [...state] as Registers;
   for (let i = 0; i < 64; i++)
     registers = round(registers, (ROUND[i] + words[i]) | 0);
-  registers.forEach((word, i) => (state[i] += word));
+  for (let i = 0; i < 8; i++) state[i] += registers[i];
 }
 
 export function sha256(bytes: Uint8Array) {
