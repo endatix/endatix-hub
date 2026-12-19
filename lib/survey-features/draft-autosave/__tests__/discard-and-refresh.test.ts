@@ -167,9 +167,9 @@ it("does not navigate when a newer edit arrives while preparing recovery for rel
   const pending = controller.reloadAfterDiscard(reload);
   controller.edit('{"new":1}');
   wait.resolve();
-  expect(await pending).toBe(false);
+  expect(await pending).toBe("changed");
   expect(reload).not.toHaveBeenCalled();
-  expect(await controller.reloadAfterDiscard(reload)).toBe(true);
+  expect(await controller.reloadAfterDiscard(reload)).toBe("reloaded");
   expect(reload).toHaveBeenCalledOnce();
   await controller.close();
 });
@@ -301,17 +301,61 @@ it("retains typing during a refresh write while updating the live badge in memor
   await controller.close();
 });
 
-it("still reloads when recovery cannot be stored, without claiming the changes are kept", async () => {
+async function unreadableWinnerWithWork() {
   const changed = { ...base, activeNumber: 2, hasUnpublishedChanges: true };
-  const { controller, ports } = editor(DraftAutosave.empty(changed), changed);
-  await controller.discard(changed, async () => ({ kind: "stale" }));
-  const message = ports.change.mock.lastCall?.[0].message;
-  controller.edit('{"title":"new work"}');
+  const session = editor(DraftAutosave.empty(changed), changed);
+  await session.controller.discard(changed, async () => ({ kind: "stale" }));
+  session.controller.edit('{"title":"new work"}');
+  await vi.waitFor(() =>
+    expect(session.stored().edits.at(-1)?.jsonData).toBe(
+      '{"title":"new work"}',
+    ),
+  );
+  return session;
+}
+
+const UNKEPT_RELOAD =
+  "Your changes can't be kept on this device. Reload anyway to read the server version, or keep editing.";
+
+it("does not reload when recovery cannot be stored, and says what the author can do", async () => {
+  const { controller, ports } = await unreadableWinnerWithWork();
   ports.persist.mockRejectedValueOnce(new Error("quota"));
   const reload = vi.fn();
-  expect(await controller.reloadAfterDiscard(reload)).toBe(true);
+  expect(await controller.reloadAfterDiscard(reload)).toBe("unkept");
+  expect(reload).not.toHaveBeenCalled();
+  expect(ports.change.mock.lastCall?.[0]).toMatchObject({
+    status: "error",
+    message: UNKEPT_RELOAD,
+  });
+});
+
+it("reloads anyway when the author asks after recovery could not be stored", async () => {
+  const { controller, ports } = await unreadableWinnerWithWork();
+  ports.persist.mockRejectedValueOnce(new Error("quota"));
+  const reload = vi.fn();
+  await controller.reloadAfterDiscard(reload);
+  const writes = ports.persist.mock.calls.length;
+  expect(await controller.reloadAfterDiscard(reload, { anyway: true })).toBe(
+    "reloaded",
+  );
   expect(reload).toHaveBeenCalledOnce();
-  expect(message).toBe("The draft changed on the server. Reload to read it.");
+  expect(ports.persist).toHaveBeenCalledTimes(writes);
+});
+
+it("keeps the edits in memory when the author keeps editing after recovery could not be stored", async () => {
+  const { controller, ports } = await unreadableWinnerWithWork();
+  ports.persist.mockRejectedValueOnce(new Error("quota"));
+  const reload = vi.fn();
+  await controller.reloadAfterDiscard(reload);
+  controller.edit('{"title":"newer work"}');
+  await new Promise((done) => setTimeout(done, 0));
+  expect(controller.localDocument).toBe('{"title":"newer work"}');
+  expect(controller.hasLocalWork).toBe(true);
+  expect(reload).not.toHaveBeenCalled();
+  expect(await controller.reloadAfterDiscard(reload)).toBe("reloaded");
+  expect(ports.persist.mock.lastCall?.[0].edits.at(-1)?.jsonData).toBe(
+    '{"title":"newer work"}',
+  );
 });
 
 it("waits for a device write queued by a discard callback that throws, then rethrows", async () => {

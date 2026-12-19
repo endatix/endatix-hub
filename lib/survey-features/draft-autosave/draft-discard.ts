@@ -23,6 +23,12 @@ export interface DiscardHost {
   flush(): Promise<void>;
 }
 
+/** `unkept`: the local work could not be stored, so the page did not reload. */
+export type ReloadResult = "reloaded" | "unkept" | "changed";
+
+const UNKEPT_RELOAD =
+  "Your changes can't be kept on this device. Reload anyway to read the server version, or keep editing.";
+
 const changed = {
   kind: "error",
   message: "The draft changed. Review it before discarding.",
@@ -68,17 +74,34 @@ export class DraftDiscard {
     }
   }
 
-  async reloadAfterDiscard(reload: () => void) {
+  /**
+   * Reloads after an unreadable winner, keeping local work for recovery first. When this device
+   * cannot keep it, nothing reloads: the author reloads anyway (losing it) or keeps editing.
+   */
+  async reloadAfterDiscard(
+    reload: () => void,
+    { anyway = false } = {},
+  ): Promise<ReloadResult> {
     const { core } = this;
     const revision = core.editRevision;
-    if (this.winnerUnreadable && core.hasLocalWork) {
-      core.queue = { ...core.queue, recovery: true };
-      // A failed device write shows unkept; the reload still runs so the author is not stuck.
-      await core.keep();
+    const kept = anyway || (await this.keepForRecovery());
+    if (core.closed || revision !== core.editRevision) return "changed";
+    if (!kept) {
+      core.show("error", UNKEPT_RELOAD);
+      return "unkept";
     }
-    if (core.closed || revision !== core.editRevision) return false;
     reload();
-    return true;
+    return "reloaded";
+  }
+
+  private async keepForRecovery() {
+    const { core } = this;
+    if (!this.winnerUnreadable || !core.hasLocalWork) return true;
+    core.queue = { ...core.queue, recovery: true };
+    return core.persist().then(
+      () => true,
+      () => false,
+    );
   }
 
   private canDiscard(observed: FormDraft) {

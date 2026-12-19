@@ -70,6 +70,74 @@ it("reloads the canvas when it opens with nothing pending after taking edits dur
   expect(controller.hasLocalWork).toBe(false);
 });
 
+it("takes assistant proposals again when it opens with nothing pending after a conflict", () => {
+  const { controller } = editor();
+  controller.publicationConflict(winner);
+  controller.open(base);
+  expect(controller.editSignal.aborted).toBe(false);
+});
+
+it("takes assistant proposals again when it opens to send local work after a conflict", async () => {
+  const { controller, ports } = editor();
+  controller.edit('{"mine":1}');
+  controller.publicationConflict(winner);
+  controller.open({ ...base, jsonData: '{"mine":1}' });
+  expect(ports.load).toHaveBeenCalledWith('{"mine":1}');
+  expect(controller.editSignal.aborted).toBe(false);
+  await controller.close();
+});
+
+it("keeps proposals cancelled when it opens after closing", async () => {
+  const { controller } = editor();
+  controller.publicationConflict(winner);
+  await controller.close();
+  controller.open(base);
+  expect(controller.editSignal.aborted).toBe(true);
+});
+
+it("leaves a newer conflict from a review in place when it lands while the choice is stored", async () => {
+  const { controller, ports, stored } = await inConflict();
+  const newer = {
+    ...winner,
+    version: "9007199254741000",
+    contentHash: "newer",
+  };
+  const held = Promise.withResolvers<void>();
+  ports.persist.mockReturnValueOnce(held.promise);
+  const choosing = controller.resolve(false);
+  await vi.waitFor(() =>
+    expect(ports.persist.mock.lastCall?.[0].base).toEqual(winner),
+  );
+  expect(controller.reviewHead(winner, newer)).toBe(false);
+  held.resolve();
+  await choosing;
+  expect(controller.editingPaused).toBe(true);
+  expect(controller.serverMoved).toBe(true);
+  expect(ports.load).not.toHaveBeenCalled();
+  expect(stored().edits.at(-1)?.jsonData).toBe('{"mine":1}');
+});
+
+it("leaves a publication conflict in place when it lands while the choice is stored", async () => {
+  const { controller, ports, stored } = await inConflict();
+  const published = {
+    ...winner,
+    version: "9007199254741000",
+    contentHash: "pub",
+  };
+  const held = Promise.withResolvers<void>();
+  ports.persist.mockReturnValueOnce(held.promise);
+  const choosing = controller.resolve(false);
+  await vi.waitFor(() =>
+    expect(ports.persist.mock.lastCall?.[0].base).toEqual(winner),
+  );
+  controller.publicationConflict(published);
+  held.resolve();
+  await choosing;
+  expect(controller.editingPaused).toBe(true);
+  expect(ports.load).not.toHaveBeenCalled();
+  expect(stored().edits.at(-1)?.jsonData).toBe('{"mine":1}');
+});
+
 it("cancels pending assistant proposals when the journal goes to recovery", async () => {
   const { controller, status } = editor();
   const terminal = JSON.stringify({ ...fixture.terminal, title: "Unrecorded" });

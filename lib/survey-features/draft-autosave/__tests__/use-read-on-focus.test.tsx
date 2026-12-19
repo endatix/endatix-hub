@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  POLL_INTERVAL_MS,
-  usePollWhileVisible,
-} from "../use-poll-while-visible";
+import { useReadOnFocus } from "../use-read-on-focus";
 
 function setVisibility(state: DocumentVisibilityState) {
   Object.defineProperty(document, "visibilityState", {
@@ -14,35 +11,48 @@ function setVisibility(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event("visibilitychange"));
 }
 
+const focus = () => window.dispatchEvent(new Event("focus"));
+
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   setVisibility("visible");
   vi.useRealTimers();
 });
 
-describe("usePollWhileVisible", () => {
-  it("reads on each interval and hands the value over", async () => {
+describe("useReadOnFocus", () => {
+  it("never reads on a timer, and not on mount", async () => {
+    // Arrange
+    const read = vi.fn(async () => 7);
+    renderHook(() => useReadOnFocus("draft", read, vi.fn()));
+
+    // Act
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    // Assert
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("reads when the window takes focus and hands the value over", async () => {
     // Arrange
     const read = vi.fn(async () => 7);
     const receive = vi.fn();
-    renderHook(() => usePollWhileVisible("draft", read, receive));
+    renderHook(() => useReadOnFocus("draft", read, receive));
 
     // Act
-    await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS));
+    await act(async () => focus());
 
     // Assert
     expect(read).toHaveBeenCalledOnce();
     expect(receive).toHaveBeenCalledWith(7);
   });
 
-  it("skips while the tab is hidden and reads as soon as it shows again", async () => {
+  it("reads when the tab shows again, not when it hides", async () => {
     // Arrange
     const read = vi.fn(async () => 1);
-    renderHook(() => usePollWhileVisible("draft", read, vi.fn()));
-    setVisibility("hidden");
+    renderHook(() => useReadOnFocus("draft", read, vi.fn()));
 
     // Act
-    await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 2));
+    await act(async () => setVisibility("hidden"));
     const whileHidden = read.mock.calls.length;
     await act(async () => setVisibility("visible"));
 
@@ -51,14 +61,17 @@ describe("usePollWhileVisible", () => {
     expect(read).toHaveBeenCalledOnce();
   });
 
-  it("keeps one read outstanding at a time", async () => {
+  it("keeps one read outstanding when focus and visibility arrive together", async () => {
     // Arrange
     const pending = Promise.withResolvers<number>();
     const read = vi.fn(() => pending.promise);
-    renderHook(() => usePollWhileVisible("draft", read, vi.fn()));
+    renderHook(() => useReadOnFocus("draft", read, vi.fn()));
 
     // Act
-    await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 3));
+    await act(async () => {
+      setVisibility("visible");
+      focus();
+    });
 
     // Assert
     expect(read).toHaveBeenCalledOnce();
@@ -70,10 +83,8 @@ describe("usePollWhileVisible", () => {
     const pending = Promise.withResolvers<number>();
     const read = vi.fn(() => pending.promise);
     const receive = vi.fn();
-    const { result } = renderHook(() =>
-      usePollWhileVisible("draft", read, receive),
-    );
-    await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS));
+    const { result } = renderHook(() => useReadOnFocus("draft", read, receive));
+    await act(async () => focus());
 
     // Act
     let retried = false;
@@ -91,35 +102,35 @@ describe("usePollWhileVisible", () => {
     expect(read).toHaveBeenCalledOnce();
   });
 
-  it("drops a late reply after the watch stops, and a retry then does nothing", async () => {
+  it("drops a late reply after the watch stops, and stops listening", async () => {
     // Arrange
     const pending = Promise.withResolvers<number>();
     const read = vi.fn(() => pending.promise);
     const receive = vi.fn();
     const { result, unmount } = renderHook(() =>
-      usePollWhileVisible("draft", read, receive),
+      useReadOnFocus("draft", read, receive),
     );
-    await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS));
+    await act(async () => focus());
 
     // Act
     unmount();
     await act(async () => pending.resolve(3));
     await result.current();
+    await act(async () => focus());
 
     // Assert
     expect(receive).not.toHaveBeenCalled();
     expect(read).toHaveBeenCalledOnce();
   });
 
-  it("does not poll without a key, and a retry reads at once while watching", async () => {
+  it("does not listen without a key, and a retry reads at once while watching", async () => {
     // Arrange
     const read = vi.fn(async () => 2);
     const receive = vi.fn();
-    const idle = renderHook(() => usePollWhileVisible(null, read, receive));
-    await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS));
-    const { result } = renderHook(() =>
-      usePollWhileVisible("draft", read, receive),
-    );
+    const idle = renderHook(() => useReadOnFocus(null, read, receive));
+    await act(async () => focus());
+    idle.unmount();
+    const { result } = renderHook(() => useReadOnFocus("draft", read, receive));
 
     // Act
     await act(() => result.current());
@@ -132,18 +143,18 @@ describe("usePollWhileVisible", () => {
 });
 
 describe("a failed read", () => {
-  it("is retried on the next tick instead of stopping the poll", async () => {
+  it("is read again on the next focus", async () => {
     // Arrange
-    vi.useFakeTimers();
     const read = vi
       .fn()
       .mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(5);
     const receive = vi.fn();
-    renderHook(() => usePollWhileVisible("draft", read, receive));
+    renderHook(() => useReadOnFocus("draft", read, receive));
 
     // Act
-    await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 2));
+    await act(async () => focus());
+    await act(async () => focus());
 
     // Assert
     expect(read).toHaveBeenCalledTimes(2);

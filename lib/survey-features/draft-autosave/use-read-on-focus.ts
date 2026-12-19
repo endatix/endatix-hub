@@ -1,12 +1,10 @@
 "use client";
 import { useEffect, useRef, type RefObject } from "react";
 
-export const POLL_INTERVAL_MS = 2_000;
-
 type Retry = () => Promise<void>;
 type Latest<T> = { read: () => Promise<T>; receive: (value: T) => void };
 
-/** Runs `read` unless the tab is hidden; a call during a read joins it. A failed read is retried next tick. */
+/** Runs `read` unless the tab is hidden; a call during a read joins it. A failed read waits for the next return. */
 function singleFlight(read: () => Promise<void>) {
   let running: Promise<void> | undefined;
   return function tick(): Promise<void> {
@@ -14,7 +12,7 @@ function singleFlight(read: () => Promise<void>) {
     if (document.visibilityState === "hidden") return Promise.resolve();
     running = read()
       .catch(() => {
-        // The next tick reads again.
+        // The next focus or visibility change reads again.
       })
       .finally(() => {
         running = undefined;
@@ -23,13 +21,15 @@ function singleFlight(read: () => Promise<void>) {
   };
 }
 
-function everyWhileVisible(read: () => Promise<void>) {
+/** Reads when the tab shows again or the window takes focus; never on a timer. */
+function onReturn(read: () => Promise<void>) {
   const tick = singleFlight(read);
-  const timer = setInterval(tick, POLL_INTERVAL_MS);
-  document.addEventListener("visibilitychange", tick);
+  const listen = () => void tick();
+  document.addEventListener("visibilitychange", listen);
+  window.addEventListener("focus", listen);
   const stop = () => {
-    clearInterval(timer);
-    document.removeEventListener("visibilitychange", tick);
+    document.removeEventListener("visibilitychange", listen);
+    window.removeEventListener("focus", listen);
   };
   return { tick, stop };
 }
@@ -39,20 +39,24 @@ const idle: Retry = async () => {};
 /** Starts a watch and returns its cleanup; a reply that lands after cleanup is dropped. */
 function watch<T>(latest: RefObject<Latest<T>>, retry: RefObject<Retry>) {
   let live = true;
-  const poll = everyWhileVisible(async () => {
+  const reads = onReturn(async () => {
     const value = await latest.current.read();
     if (live) latest.current.receive(value);
   });
-  retry.current = poll.tick;
+  retry.current = reads.tick;
   return () => {
     live = false;
     retry.current = idle;
-    poll.stop();
+    reads.stop();
   };
 }
 
-/** Only one outstanding read, and a late response from a previous watch is ignored. */
-export function usePollWhileVisible<T>(
+/**
+ * Reads again when the author comes back to the tab: on `visibilitychange` to visible and on
+ * window `focus`. Not on mount (the page loaded the value) and never on an interval. One read
+ * at a time, and a late reply from a previous watch is ignored. Returns a read-now call.
+ */
+export function useReadOnFocus<T>(
   key: string | null,
   read: () => Promise<T>,
   receive: (value: T) => void,

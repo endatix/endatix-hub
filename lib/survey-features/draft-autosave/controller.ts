@@ -5,7 +5,11 @@ import {
   sameObservation,
 } from "@/lib/endatix-api/forms/draft-observation";
 import { DraftCore } from "./draft-core";
-import { DraftDiscard, type DiscardRequest } from "./draft-discard";
+import {
+  DraftDiscard,
+  type DiscardRequest,
+  type ReloadResult,
+} from "./draft-discard";
 import {
   emptyQueue,
   restartQueue,
@@ -27,6 +31,7 @@ export type {
   DraftWrite,
   WriteResult,
 } from "./draft-queue";
+export type { ReloadResult };
 
 const SAVE_DELAY_MS = 1500;
 
@@ -164,8 +169,8 @@ export class DraftAutosave {
     return this.discards.discard(observed, send);
   }
 
-  reloadAfterDiscard(reload: () => void) {
-    return this.discards.reloadAfterDiscard(reload);
+  reloadAfterDiscard(reload: () => void, options?: { anyway?: boolean }) {
+    return this.discards.reloadAfterDiscard(reload, options);
   }
 
   publicationConflict(head: FormDraft, message?: string) {
@@ -245,6 +250,8 @@ export class DraftAutosave {
     const dropped = core.droppedEdits;
     core.remote = undefined;
     core.droppedEdits = false;
+    if (core.editLifetime.signal.aborted && !core.closed)
+      core.editLifetime = new AbortController();
     return dropped;
   }
 
@@ -268,15 +275,21 @@ export class DraftAutosave {
     );
   }
 
-  /** A failed device write does not hold the choice back: the editor carries on in memory, shown as unkept. */
+  /**
+   * A failed device write does not hold the choice back: the editor carries on in memory, shown as unkept.
+   * An edit or a newer conflict during the write wins, and the device gets the queue in memory back.
+   */
   private async adopt(next: DraftQueue, keepCanvas: boolean) {
     const { core } = this;
-    const revision = core.editRevision;
+    const { editRevision: revision, remote } = core;
     await core.keep(next);
-    if (core.closed || revision !== core.editRevision) return;
+    if (core.closed) return;
+    if (revision !== core.editRevision || remote !== core.remote) {
+      await core.keep();
+      return;
+    }
     core.queue = next;
     const dropped = this.leaveConflict();
-    core.editLifetime = new AbortController();
     if (!keepCanvas || dropped) core.ports.load(core.localDocument);
     core.show("saving");
     await this.flush();
