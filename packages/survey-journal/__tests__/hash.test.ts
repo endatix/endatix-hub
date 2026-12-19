@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { canonicalSurvey, writerHash } from "../hash";
+import { sha256 } from "../sha256";
 
 describe("canonicalSurvey", () => {
   it("sorts object keys at every depth and keeps array order", () => {
@@ -65,5 +67,46 @@ describe("writerHash", () => {
     const second = await writerHash('{"pages":[],"title":"T"}');
 
     expect(first).toBe(second);
+  });
+});
+
+describe("writerHash without crypto.subtle", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("gives the same digest over plain HTTP, where crypto.subtle is missing", async () => {
+    // Arrange
+    const jsonData = JSON.stringify({ b: { d: null, c: [3, 1] }, a: 1 });
+    vi.stubGlobal("crypto", {});
+
+    // Act
+    const hash = await writerHash(jsonData);
+
+    // Assert
+    expect(hash).toBe(
+      "94b7d74600c5be670c51985ed030ce65f8ca1918dce212980cbfa751690ea44d",
+    );
+  });
+});
+
+describe("sha256", () => {
+  const hex = (bytes: Uint8Array) => Buffer.from(bytes).toString("hex");
+  const node = (bytes: Uint8Array) =>
+    createHash("sha256").update(bytes).digest("hex");
+
+  it("matches Node at every length across the padding and block edges", () => {
+    for (let length = 0; length <= 130; length++) {
+      const bytes = Uint8Array.from({ length }, (_, i) => (i * 31 + 7) % 256);
+      expect(hex(sha256(bytes)), `length ${length}`).toBe(node(bytes));
+    }
+  });
+
+  it("matches Node on multi-byte UTF-8 text", () => {
+    // Arrange
+    const bytes = new TextEncoder().encode("Анкета ～ 😀 ".repeat(40));
+
+    // Act + Assert
+    expect(hex(sha256(bytes))).toBe(node(bytes));
   });
 });

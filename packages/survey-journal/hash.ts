@@ -1,3 +1,5 @@
+import { sha256 } from "./sha256";
+
 // Keys sort by UTF-16 code unit, independent of the browser's locale. Object keys are
 // unique, so two keys are never equal. Integer-like keys ("2", "10") still come first in
 // ascending numeric order, because JavaScript objects enumerate them that way.
@@ -18,10 +20,15 @@ export function canonicalSurvey(jsonData: string): string {
   });
 }
 
+async function digest(bytes: Uint8Array) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return sha256(bytes);
+  return new Uint8Array(await subtle.digest("SHA-256", bytes));
+}
+
 export async function writerHash(jsonData: string) {
   const canonical = new TextEncoder().encode(canonicalSurvey(jsonData));
-  const digest = await crypto.subtle.digest("SHA-256", canonical);
-  return Array.from(new Uint8Array(digest), (byte) =>
+  return Array.from(await digest(canonical), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
 }
