@@ -4,6 +4,7 @@ import {
   getContainerNames,
   type ContentItemType,
 } from "@/features/asset-storage/server";
+import { createHubContentAccess } from "@/features/form-access/server";
 import { requireActiveStorageProvider } from "@/features/asset-storage/storage-runtime";
 import { generateUniqueFileName } from "@/features/asset-storage";
 import { buildContentFolderPath } from "@/features/asset-storage/infrastructure/storage-utils";
@@ -69,6 +70,14 @@ export async function POST(request: Request): Promise<Response> {
     return apiResponses.badRequest({
       detail: folderPathResult.message ?? "Invalid item",
     });
+  }
+
+  const owned = await createHubContentAccess(session?.accessToken).ownsItem({
+    kind: itemType,
+    id: itemId.trim(),
+  });
+  if (!owned) {
+    return apiResponses.notFound({ detail: "Item not found" });
   }
 
   const containerNames = getContainerNames();

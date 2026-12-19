@@ -1,7 +1,7 @@
 import { parseSurveyJson } from "@/lib/survey-js";
 import { TelemetryLogger } from "@/features/telemetry";
 import type { FormStorageAccess } from "../types";
-import { collectRichTextImageSources } from "./rich-text-image-sources";
+import { collectAuthoredContentSources } from "./authored-content-sources";
 
 const definitionLoadFailed = "Form definition could not be loaded";
 
@@ -20,15 +20,15 @@ function readDefinition({ definitionJson: json }: DefinitionAccess): object | nu
   return definition;
 }
 
-/** Collects the authored images of the definition the gate selected; fails closed when it cannot be read. */
+/** Collects the authored content links of the definition the gate selected; fails closed when it cannot be read. */
 export function loadAuthoredContentImages(
   access: DefinitionAccess,
 ): AuthoredContentImages {
   try {
-    return collectRichTextImageSources(readDefinition(access));
+    return collectAuthoredContentSources(readDefinition(access));
   } catch (error) {
     TelemetryLogger.error(
-      "Failed to load the form definition for rich-text images",
+      "Failed to load the form definition for authored content",
       error,
       { formId: access.formId },
       "asset-storage.read-urls",

@@ -90,7 +90,7 @@ it("uses only referenced authored images from the gate's snapshot", async () => 
   expect(sign).toHaveBeenCalledTimes(1);
 });
 
-it("keeps private images supplied by a native choice catalog on the normal read path", async () => {
+it("refuses private images that only a remote choice catalog supplies", async () => {
   // Act
   const result = await resolvePublicReadUrls({
     ...batch,
@@ -100,15 +100,10 @@ it("keeps private images supplied by a native choice catalog on the normal read 
   // Assert
   expect(result).toEqual(
     Result.success({
-      resolved: {
-        [catalogImage]: {
-          url: `${catalogImage}?signature`,
-          expiresOn: "2026-12-02T10:15:00.000Z",
-          expiresInSeconds: 900,
-        },
-      },
+      resolved: { [catalogImage]: { error: "Image is not in the form definition" } },
     }),
   );
+  expect(sign).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -138,7 +133,7 @@ it.each([
   );
   expect(sign).not.toHaveBeenCalled();
   expect(logError).toHaveBeenCalledExactlyOnceWith(
-    "Failed to load the form definition for rich-text images",
+    "Failed to load the form definition for authored content",
     expect.objectContaining({ message: cause }),
     { formId: access.formId },
     "asset-storage.read-urls",
@@ -173,7 +168,7 @@ it.each([
   );
   expect(sign).not.toHaveBeenCalled();
   expect(logError).toHaveBeenCalledExactlyOnceWith(
-    "Failed to load the form definition for rich-text images",
+    "Failed to load the form definition for authored content",
     expect.any(Error),
     { formId: access.formId },
     "asset-storage.read-urls",

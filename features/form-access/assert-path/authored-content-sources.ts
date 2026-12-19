@@ -14,8 +14,15 @@ function collectHtml(value: string, sources: Set<string>) {
   });
 }
 
+const PLAIN_LINK = /^https?:\/\/\S+$/i;
+
+function collectString(value: string, sources: Set<string>) {
+  if (PLAIN_LINK.test(value)) sources.add(value);
+  else collectHtml(value, sources);
+}
+
 function collectAuthored(value: unknown, sources: Set<string>) {
-  if (typeof value === "string") return collectHtml(value, sources);
+  if (typeof value === "string") return collectString(value, sources);
   if (Array.isArray(value)) return value.forEach((item) => collectAuthored(item, sources));
   if (!value || typeof value !== "object") return;
   for (const [key, child] of Object.entries(value)) {
@@ -23,8 +30,11 @@ function collectAuthored(value: unknown, sources: Set<string>) {
   }
 }
 
-/** Every authored string in the definition participates; answers and remote catalogs do not. */
-export function collectRichTextImageSources(definition: unknown): Set<string> {
+/**
+ * The links the definition's authored content holds: plain link values (logo, background, image links)
+ * and image sources in authored HTML. Answers and remote catalogs do not participate.
+ */
+export function collectAuthoredContentSources(definition: unknown): Set<string> {
   const sources = new Set<string>();
   collectAuthored(definition, sources);
   return sources;

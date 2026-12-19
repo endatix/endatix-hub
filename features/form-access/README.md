@@ -8,7 +8,12 @@ run the strategies, then check each object path.
 Body: `formId` (required), optional `submissionId`, `token`, `tokenType`, and exactly one read target list
 (at most 50 strings):
 
-- `urls`: storage objects the respondent reads, such as uploaded answer files.
+- `urls`: storage objects the respondent reads, such as uploaded answer files and the form's logo or
+  images. A content object (`f/…`, `t/…`) must appear in the form definition the gate selects, as a
+  plain link (logo, background image, image and image-picker `imageLink`, signature background,
+  row and choice `imageUrl`) or as an image in authored HTML. It gets the same two errors as
+  `richTextImages` below. Answer files keep their `s/{formId}/{submissionId}/` path rule, and a batch
+  with no content object does not load the definition.
 - `richTextImages`: images in the form's authored rich text (titles, descriptions, choices, HTML
   questions). Each one must also appear in the form definition the gate selects. An image that does not
   appears as `Image is not in the form definition`, and a definition that fails to load as
@@ -27,3 +32,16 @@ answers that the partial submission does not exist (not found), the gate falls b
 definition under form policy (file view required) and grants reads only. Any other failure (refused,
 invalid, unknown) is denied. An explicit `token`, a `submissionId`, or a personalized link is never
 optional.
+
+## Hub content (`POST /api/hub/v0/storage/read-urls`, `POST /api/hub/v0/storage/content/upload-urls`)
+
+`authorize/hub-content-access.ts` reads forms and templates with the caller's credential, so the API's
+tenant filter decides, and it reads each item once per request.
+
+- **Read:** with private storage, a content object (`f/{formId}/…`, `t/{templateId}/…`) is signed when its
+  form or template belongs to the caller's tenant, or when the request's own form or template (the
+  `formId` or `templateId` scope, also the caller's) uses the link in its definition. That covers a copy
+  whose source template or form is gone, or one the caller cannot open. Otherwise the object gets
+  `Content object is not available`.
+- **Upload:** links are issued only for a form or template of the caller's tenant. Any other `itemId`
+  gets `404 Item not found`, the same answer as a missing item.

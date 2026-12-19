@@ -4,6 +4,7 @@ import {
   assertHubObjectAccess,
   assertPublicObjectAccess,
   authorizeFormStorageAccess,
+  createHubContentAccess,
   formAccessForbidden,
   loadAuthoredContentImages,
 } from "@/features/form-access/server";
@@ -73,14 +74,14 @@ interface PublicReadBatch {
 
 /**
  * Public form read-urls: form-access gate, per-object path checks, then provider presign.
- * A `richTextImages` batch also requires each image to appear in the definition the gate selected.
+ * Every content object also has to appear in the definition the gate selected.
  */
 export async function resolvePublicReadUrls(
   input: PublicReadBatch,
 ): Promise<Result<ReadUrlsResponse>> {
   const accessResult = await authorizeFormStorageAccess(input.gate, {
     hubAccessToken: input.hubAccessToken,
-    withDefinition: input.richTextImages,
+    withDefinition: readsContent(input),
   });
   if (Result.isError(accessResult)) {
     return accessResult;
@@ -113,31 +114,71 @@ async function resolveAuthorizedReadBatch(
   });
 }
 
-/** A `richTextImages` batch also requires each image to appear in the definition the gate selected. */
+function isContentObject(url: string, config: ClientStorageConfig): boolean {
+  return parseStorageObjectUrl(url, config)?.containerType === "CONTENT";
+}
+
+/** Whether the batch needs the selected definition: rich-text images, or any content object. */
+function readsContent(input: PublicReadBatch): boolean {
+  return (
+    input.richTextImages === true ||
+    input.urls.some((url) => isContentObject(url, input.clientConfig))
+  );
+}
+
+/** Each content object, and each rich-text image, has to appear in the definition the gate selected. */
 function authoredImageCheck(
   input: PublicReadBatch,
   access: FormStorageAccess,
 ): (url: string) => string | null {
-  if (!input.richTextImages) return () => null;
+  if (!readsContent(input)) return () => null;
   const images = loadAuthoredContentImages(access);
   return (url) =>
-    assertAuthoredContentImage(images, canonicalContentImage(url, input.clientConfig));
+    input.richTextImages || isContentObject(url, input.clientConfig)
+      ? assertAuthoredContentImage(images, canonicalContentImage(url, input.clientConfig))
+      : null;
 }
 
+const contentNotAvailable = "Content object is not available";
+
 /**
- * Hub read-urls: authenticated session + per-object hub path rules.
+ * Hub read-urls: authenticated session, per-object hub path rules, and for each content object a form
+ * or template of the caller's tenant (see `createHubContentAccess`).
  */
 export async function resolveHubReadUrls(input: {
   scope: HubStorageScope;
+  accessToken?: string;
   urls: string[];
   clientConfig: ClientStorageConfig;
 }): Promise<Result<ReadUrlsResponse>> {
+  const unreadable = await unreadableContentObjects(input);
   return resolvePresignedReadUrls({
     urls: input.urls,
     clientConfig: input.clientConfig,
-    assertObject: (parsed) =>
-      assertHubObjectAccess(parsed, input.scope, input.clientConfig),
+    assertObject: (parsed, url) =>
+      assertHubObjectAccess(parsed, input.scope, input.clientConfig) ??
+      (unreadable.has(url) ? contentNotAvailable : null),
   });
+}
+
+/** The content objects in a private batch that the caller's tenant may not read. */
+async function unreadableContentObjects(input: {
+  scope: HubStorageScope;
+  accessToken?: string;
+  urls: string[];
+  clientConfig: ClientStorageConfig;
+}): Promise<Set<string>> {
+  if (!input.clientConfig.isPrivate) return new Set();
+  const access = createHubContentAccess(input.accessToken, input.scope);
+  const checks = await Promise.all(
+    input.urls.map(async (url) => {
+      const object = parseStorageObjectUrl(url, input.clientConfig);
+      if (object?.containerType !== "CONTENT") return null;
+      const canonical = canonicalContentImage(url, input.clientConfig);
+      return (await access.canReadObject(object.blobName, canonical)) ? null : url;
+    }),
+  );
+  return new Set(checks.filter((url) => url !== null));
 }
 
 async function resolvePresignedReadUrls(

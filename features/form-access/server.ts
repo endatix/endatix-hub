@@ -25,6 +25,12 @@ export {
 } from "./assert-path/assert-authored-content-image";
 export { assertHubObjectAccess } from "./assert-path/assert-hub-object-access";
 export {
+  contentItemOf,
+  createHubContentAccess,
+  type ContentItem,
+  type HubContentAccess,
+} from "./authorize/hub-content-access";
+export {
   parseHubReadUrlsBody,
   parsePublicReadUrlsBody,
 } from "./parse/parse-read-urls-body";
