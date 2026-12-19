@@ -32,10 +32,10 @@ function fallbackSnapshot(recorder: JournalRecorder) {
   return { snapshot, failed: () => failed };
 }
 
+// A recorder exception escaping into Creator leaves the undo transaction open.
+// SurveyJS does not expose this callback publicly; guard it before dispatch.
+// A JSON tab apply reaches the recorder too, which answers it with a full snapshot.
 function guardRecorder(recorder: JournalRecorder) {
-  // A recorder exception escaping into Creator leaves the undo transaction open.
-  // SurveyJS does not expose this callback publicly; guard it before dispatch.
-  // A JSON tab apply reaches the recorder too, which answers it with a full snapshot.
   const handler = recorder as unknown as {
     onCreatorModified(event: ModifiedEvent): void;
   };
