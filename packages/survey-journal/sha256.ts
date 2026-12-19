@@ -47,26 +47,31 @@ function schedule(view: DataView, offset: number) {
   return words;
 }
 
+type Registers = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+];
+
+function round([a, b, c, d, e, f, g, h]: Registers, k: number): Registers {
+  const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+  const choice = (e & f) ^ (~e & g);
+  const t1 = (h + s1 + choice + k) | 0;
+  const s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+  const majority = (a & b) ^ (a & c) ^ (b & c);
+  return [(t1 + s0 + majority) | 0, a, b, c, (d + t1) | 0, e, f, g];
+}
+
 function compress(state: Uint32Array, words: Uint32Array) {
-  let [a, b, c, d, e, f, g, h] = state;
-  for (let i = 0; i < 64; i++) {
-    const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
-    const choice = (e & f) ^ (~e & g);
-    const t1 = (h + s1 + choice + ROUND[i] + words[i]) | 0;
-    const s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
-    const majority = (a & b) ^ (a & c) ^ (b & c);
-    [h, g, f, e, d, c, b, a] = [
-      g,
-      f,
-      e,
-      (d + t1) | 0,
-      c,
-      b,
-      a,
-      (t1 + s0 + majority) | 0,
-    ];
-  }
-  [a, b, c, d, e, f, g, h].forEach((word, i) => (state[i] += word));
+  let registers = [...state] as Registers;
+  for (let i = 0; i < 64; i++)
+    registers = round(registers, (ROUND[i] + words[i]) | 0);
+  registers.forEach((word, i) => (state[i] += word));
 }
 
 export function sha256(bytes: Uint8Array) {

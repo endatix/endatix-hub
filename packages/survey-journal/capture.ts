@@ -18,6 +18,20 @@ export type JournalCapture = {
   snapshot(): void;
 };
 
+/** Snapshots the whole document; a failed attempt is retried on the next change. */
+function fallbackSnapshot(recorder: JournalRecorder) {
+  let failed = false;
+  const snapshot = () => {
+    try {
+      recorder.snapshot();
+      failed = false;
+    } catch {
+      failed = true;
+    }
+  };
+  return { snapshot, failed: () => failed };
+}
+
 function guardRecorder(recorder: JournalRecorder) {
   // A recorder exception escaping into Creator leaves the undo transaction open.
   // SurveyJS does not expose this callback publicly; guard it before dispatch.
@@ -26,21 +40,13 @@ function guardRecorder(recorder: JournalRecorder) {
     onCreatorModified(event: ModifiedEvent): void;
   };
   const original = handler.onCreatorModified.bind(handler);
-  let resync = false;
-  const snapshot = () => {
-    try {
-      recorder.snapshot();
-      resync = false;
-    } catch {
-      resync = true; // Retried on the next change, so the journal does not keep a gap.
-    }
-  };
+  const fallback = fallbackSnapshot(recorder);
   handler.onCreatorModified = (event) => {
-    if (resync) return snapshot();
+    if (fallback.failed()) return fallback.snapshot();
     try {
       original(event);
     } catch {
-      snapshot();
+      fallback.snapshot();
     }
   };
 }
@@ -52,51 +58,73 @@ function upsert(pending: IJournalRecord[], record: IJournalRecord) {
   else pending[at] = record;
 }
 
-function emissionBuffer(
-  creator: SurveyCreatorModel,
-  recorder: JournalRecorder,
-  onRecord: OnRecord,
-  startSeq: number,
-) {
-  let pending: IJournalRecord[] = [];
-  let scheduled = false;
-  let closed = false;
-  const flush = () => {
-    scheduled = false;
-    if (closed || !pending.length) return;
-    const records = pending;
-    pending = [];
+type EmissionSource = {
+  creator: SurveyCreatorModel;
+  recorder: JournalRecorder;
+  onRecord: OnRecord;
+  startSeq: number;
+};
+
+class EmissionBuffer {
+  private pending: IJournalRecord[] = [];
+  private scheduled = false;
+  private closed = false;
+
+  constructor(private readonly source: EmissionSource) {}
+
+  readonly capture = (
+    _: JournalRecorder,
+    { record }: { record: IJournalRecord },
+  ) => {
+    if (!this.scheduled) queueMicrotask(this.scheduledFlush);
+    this.scheduled = true;
+    const copy = structuredClone(record);
+    copy.seq += this.source.startSeq;
+    upsert(this.pending, copy);
+  };
+
+  /** Delivers the pending records; on a throw they stay pending and the error propagates. */
+  flush() {
+    this.scheduled = false;
+    if (this.closed || !this.pending.length) return;
+    const records = this.pending;
+    this.pending = [];
+    const { creator, recorder, onRecord } = this.source;
     try {
       onRecord(records, JSON.stringify(creator.JSON));
     } catch (error) {
-      pending = records.concat(pending);
+      this.pending = records.concat(this.pending);
       throw error;
     }
     recorder.clear();
-  };
-  const scheduledFlush = () => {
+  }
+
+  /** A detach that threw has reported its batch to the caller; nothing is delivered after it. */
+  close() {
+    this.closed = true;
+    this.pending = [];
+  }
+
+  private readonly scheduledFlush = () => {
     try {
-      flush();
+      this.flush();
     } catch {
       // The batch stays pending and goes out with the next change or on detach.
     }
   };
-  const capture = (
-    _: JournalRecorder,
-    { record }: { record: IJournalRecord },
-  ) => {
-    if (!scheduled) queueMicrotask(scheduledFlush);
-    scheduled = true;
-    const copy = structuredClone(record);
-    copy.seq += startSeq;
-    upsert(pending, copy);
+}
+
+function detacher(recorder: JournalRecorder, buffer: EmissionBuffer) {
+  return () => {
+    try {
+      buffer.flush();
+    } finally {
+      recorder.onRecordAdded.remove(buffer.capture);
+      recorder.onRecordChanged.remove(buffer.capture);
+      recorder.dispose();
+      buffer.close();
+    }
   };
-  // A detach that threw has reported its batch to the caller; nothing is delivered after it.
-  const close = () => {
-    closed = true;
-    pending = [];
-  };
-  return { capture, flush, close };
 }
 
 /**
@@ -110,21 +138,11 @@ export function captureJournal(
 ): JournalCapture {
   const recorder = new JournalRecorder(creator);
   guardRecorder(recorder);
-  const buffer = emissionBuffer(creator, recorder, onRecord, startSeq);
-  const { capture } = buffer;
-  recorder.onRecordAdded.add(capture);
-  recorder.onRecordChanged.add(capture);
+  const buffer = new EmissionBuffer({ creator, recorder, onRecord, startSeq });
+  recorder.onRecordAdded.add(buffer.capture);
+  recorder.onRecordChanged.add(buffer.capture);
   return {
-    detach() {
-      try {
-        buffer.flush();
-      } finally {
-        recorder.onRecordAdded.remove(capture);
-        recorder.onRecordChanged.remove(capture);
-        recorder.dispose();
-        buffer.close();
-      }
-    },
+    detach: detacher(recorder, buffer),
     snapshot() {
       recorder.snapshot();
       buffer.flush();
