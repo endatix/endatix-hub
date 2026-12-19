@@ -231,7 +231,8 @@ export class DraftAutosave {
     this.core.closed = true;
     this.core.editLifetime.abort();
     clearTimeout(this.timer);
-    const running = [this.loop.pending, this.discards.running];
+    const discarding = this.discards.running ?? Promise.resolve();
+    const running = [this.loop.pending, discarding];
     const settled = await Promise.allSettled(running);
     await this.core.stored;
     for (const result of settled)
