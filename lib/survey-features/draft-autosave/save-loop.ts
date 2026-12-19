@@ -78,7 +78,10 @@ export class SaveLoop {
 
   private async sendFirst(edit: LocalEdit) {
     const retry = !!this.core.queue.request;
-    if (!hasBaseline(this.core.queue.base)) return this.requireRecovery();
+    if (!hasBaseline(this.core.queue.base)) {
+      await this.requireRecovery();
+      return false;
+    }
     if (this.core.queue.rejected) return this.correctRejected();
     const request = await this.nextRequest(edit);
     if (!request || this.core.editingPaused) return false;
@@ -130,12 +133,11 @@ export class SaveLoop {
 
   private failSave(message: string) {
     this.core.show("error", message);
-    return false;
   }
 
   private async requireRecovery() {
     const { core } = this;
-    if (core.editingPaused) return false;
+    if (core.editingPaused) return;
     core.remote = core.queue.base;
     core.queue = { ...core.queue, recovery: true };
     await core.persist();
@@ -143,7 +145,6 @@ export class SaveLoop {
       "recovery",
       "The changes could not be replayed. Your local copy is available.",
     );
-    return false;
   }
 
   private async acknowledge(head: FormDraft) {
@@ -167,7 +168,8 @@ export class SaveLoop {
     if (result.kind === "rejected") {
       this.core.queue = { ...this.core.queue, rejected: true };
       await this.core.persist();
-      return this.failSave(result.message);
+      this.failSave(result.message);
+      return false;
     }
     if (result.kind === "auth" && !retry) {
       this.core.queue = { ...this.core.queue, request: undefined };
