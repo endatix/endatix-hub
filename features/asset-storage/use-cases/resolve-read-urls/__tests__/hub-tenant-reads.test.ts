@@ -28,7 +28,7 @@ vi.mock("@/features/asset-storage/storage-runtime", () => ({
 const config = clientStorageConfig({ isPrivate: true });
 const content = (key: string) => `https://${config.hostName}/content/${key}`;
 const own = content("f/1/own.png");
-const foreign = content("f/9/foreign.png");
+const otherItem = content("f/9/other.png");
 const ownTemplate = content("t/7/own.png");
 
 beforeEach(() => {
@@ -42,11 +42,11 @@ beforeEach(() => {
   getDefinition.mockReset().mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
 });
 
-it("signs objects of the caller's forms and templates and refuses another tenant's", async () => {
+it("signs objects of the signed-in tenant's forms and templates only", async () => {
   // Act
   const result = await resolveHubReadUrls({
     scope: { formId: "1" },
-    urls: [own, ownTemplate, foreign],
+    urls: [own, ownTemplate, otherItem],
     clientConfig: config,
   });
 
@@ -56,7 +56,7 @@ it("signs objects of the caller's forms and templates and refuses another tenant
       resolved: {
         [own]: expect.objectContaining({ url: `${own}?signature` }),
         [ownTemplate]: expect.objectContaining({ url: `${ownTemplate}?signature` }),
-        [foreign]: { error: "Content object is not available" },
+        [otherItem]: { error: "Content object is not available" },
       },
     }),
   );

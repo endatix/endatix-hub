@@ -43,9 +43,9 @@ and refused with its own message.
 
 - **Read:** with private storage, a content object (`f/{formId}/…`, `t/{templateId}/…`) is signed when its
   form or template belongs to the caller's tenant, or when the request's own form or template (the
-  `formId` or `templateId` scope, also the caller's) uses the link in its definition (a form's active
-  definition, read with the caller's credential, so a closed form counts). That covers a copy
-  whose source template or form is gone, or one the caller cannot open. Otherwise the object gets
+  `formId` or `templateId` scope, also the caller's) uses the link in its definition or a form's theme
+  (a form's active definition and its theme, read with the caller's credential, so a closed form
+  counts). That covers a copy whose source template or form is gone. Otherwise the object gets
   `Content object is not available`, or `Content access could not be checked` when the API gave no
   answer. Only objects that pass the path rules are checked.
 - **Upload:** the caller needs `forms.edit` (form) or `templates.edit` (template), and links are issued

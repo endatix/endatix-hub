@@ -53,7 +53,7 @@ function scopeItemOf(scope: HubStorageScope): ContentItem | null {
 /** What one Hub request may do with content objects. */
 export interface HubContentAccess {
   /**
-   * Whether the caller's tenant owns the item; a missing and a foreign item answer the same.
+   * Whether the caller's tenant owns the item; any item outside it answers as missing.
    * Rejects with {@link ContentItemReadError} when the API gives no answer.
    */
   ownsItem(item: ContentItem): Promise<boolean>;
@@ -112,24 +112,39 @@ class CallerContentAccess implements HubContentAccess {
   private async loadScopeSources(): Promise<Set<string>> {
     const item = scopeItemOf(this.scope);
     if (!item || !(await this.ownsItem(item))) return new Set();
-    const json = await this.definitionOf(item);
-    return collectAuthoredContentSources(parseSurveyJson(json ?? undefined));
+    const sources = new Set<string>();
+    for (const json of await this.authoredJsonOf(item)) {
+      collectAuthoredContentSources(parseSurveyJson(json ?? undefined)).forEach((source) => sources.add(source));
+    }
+    return sources;
   }
 
-  /** The scope item's definition (authenticated, so a closed form reads too); throws when the API gives no answer. */
-  private async definitionOf(item: ContentItem): Promise<string | null | undefined> {
+  /**
+   * The scope item's definition and, for a form, its theme (authenticated, so a closed form reads too).
+   * Throws when the API gives no answer.
+   */
+  private async authoredJsonOf(item: ContentItem): Promise<(string | null | undefined)[]> {
     if (item.kind === "template") {
       const template = await this.readTemplate(item.id);
-      return ApiResult.isSuccess(template) ? template.data.jsonData : null;
+      return [ApiResult.isSuccess(template) ? template.data.jsonData : null];
     }
     const form = await this.readForm(item.id);
-    const definitionId = ApiResult.isSuccess(form) ? form.data.activeDefinitionId : undefined;
-    if (!definitionId) return null;
-    const definition = await this.api.definitions.get(item.id, definitionId);
-    if (ApiResult.isSuccess(definition)) return definition.data.jsonData;
-    if (NOT_OWNED.has(ApiResult.getErrorType(definition))) return null;
-    throw new ContentItemReadError(item, ApiResult.getErrorMessage(definition));
+    if (!ApiResult.isSuccess(form)) return [];
+    const { activeDefinitionId, themeId } = form.data;
+    const [definition, theme] = await Promise.all([
+      activeDefinitionId ? this.api.definitions.get(item.id, activeDefinitionId) : null,
+      themeId ? this.api.themes.get(themeId) : null,
+    ]);
+    return [jsonOf(definition, item), jsonOf(theme, item)];
   }
+}
+
+/** The read's `jsonData`, null when absent or not the caller's; throws when the API gives no answer. */
+function jsonOf(result: ApiResult<{ jsonData?: string }> | null, item: ContentItem): string | null | undefined {
+  if (result === null) return null;
+  if (ApiResult.isSuccess(result)) return result.data.jsonData;
+  if (NOT_OWNED.has(ApiResult.getErrorType(result))) return null;
+  throw new ContentItemReadError(item, ApiResult.getErrorMessage(result));
 }
 
 /** Content access for one Hub request, read with the caller's credential and memoized per item. */

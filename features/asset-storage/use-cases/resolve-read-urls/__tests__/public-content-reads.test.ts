@@ -99,7 +99,7 @@ it("signs the background image of the theme the selected definition carries", as
   );
 });
 
-it("refuses a content link the selected definition does not use", async () => {
+it("signs only the content links the selected definition references", async () => {
   // Act
   const result = await resolvePublicReadUrls({
     gate,

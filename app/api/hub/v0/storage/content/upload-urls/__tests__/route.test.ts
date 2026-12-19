@@ -76,7 +76,7 @@ describe("POST /api/hub/v0/storage/content/upload-urls", () => {
   );
 
   it.each(["form", "template"] as const)(
-    "issues no upload link for a %s of another tenant",
+    "issues upload links only for a %s the signed-in tenant has",
     async (itemType) => {
       // Act
       const response = await POST(request(body(itemType, "9")));

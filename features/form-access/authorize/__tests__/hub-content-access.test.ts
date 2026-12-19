@@ -2,10 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiResult } from "@/lib/endatix-api";
 import { ContentItemReadError, createHubContentAccess } from "../hub-content-access";
 
-const { getForm, getDefinition, getTemplate, tokens } = vi.hoisted(() => ({
+const { getForm, getDefinition, getTemplate, getTheme, tokens } = vi.hoisted(() => ({
   getForm: vi.fn(),
   getDefinition: vi.fn(),
   getTemplate: vi.fn(),
+  getTheme: vi.fn(),
   tokens: [] as (string | undefined)[],
 }));
 
@@ -18,6 +19,7 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => {
     forms = { get: getForm };
     definitions = { get: getDefinition };
     formTemplates = { get: getTemplate };
+    themes = { get: getTheme };
   }
   return { ...actual, EndatixApi: MockEndatixApi };
 });
@@ -37,6 +39,7 @@ beforeEach(() => {
     ownTemplates.has(id) ? ApiResult.success({ id, jsonData: "{}" }) : notFound(),
   );
   getDefinition.mockReset().mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
+  getTheme.mockReset().mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
 });
 
 describe("ownsItem", () => {
@@ -101,7 +104,7 @@ describe("canReadObject", () => {
     await expect(access.canReadObject("t/7/b.png", link("t/7/b.png"))).resolves.toBe(true);
   });
 
-  it("refuses an object of a form or template of another tenant", async () => {
+  it("allows only objects of the signed-in tenant's forms and templates", async () => {
     // Arrange
     const access = createHubContentAccess("caller-token", { formId: "1" });
 
@@ -133,13 +136,41 @@ describe("canReadObject", () => {
     expect(getDefinition).toHaveBeenCalledWith("1", "11");
   });
 
-  it("refuses the same object when the owned form's definition does not use it", async () => {
+  it("limits the fallback to objects the owned form's definition uses", async () => {
     // Arrange
     const access = createHubContentAccess("caller-token", { formId: "1" });
 
     // Act & Assert
     await expect(access.canReadObject("t/3/logo.png", link("t/3/logo.png"))).resolves.toBe(false);
     expect(getDefinition).toHaveBeenCalledWith("1", "11");
+  });
+
+  it("allows an object the owned form's theme uses", async () => {
+    // Arrange
+    const background = link("f/4/background.png");
+    getForm.mockImplementation(async (id: string) =>
+      id === "1" ? ApiResult.success({ id, activeDefinitionId: "11", themeId: "21" }) : notFound(),
+    );
+    getTheme.mockResolvedValue(ApiResult.success({ jsonData: JSON.stringify({ backgroundImage: background }) }));
+    const access = createHubContentAccess("caller-token", { formId: "1" });
+
+    // Act & Assert
+    await expect(access.canReadObject("f/4/background.png", background)).resolves.toBe(true);
+    expect(getTheme).toHaveBeenCalledWith("21");
+  });
+
+  it("rejects when the scope form's theme read gives no answer", async () => {
+    // Arrange
+    getForm.mockImplementation(async (id: string) =>
+      id === "1" ? ApiResult.success({ id, activeDefinitionId: "11", themeId: "21" }) : notFound(),
+    );
+    getTheme.mockResolvedValue(ApiResult.serverError("API down"));
+    const access = createHubContentAccess("caller-token", { formId: "1" });
+
+    // Act & Assert
+    await expect(access.canReadObject("t/3/logo.png", link("t/3/logo.png"))).rejects.toBeInstanceOf(
+      ContentItemReadError,
+    );
   });
 
   it("allows an object the owned template's definition uses", async () => {
@@ -154,7 +185,7 @@ describe("canReadObject", () => {
     await expect(access.canReadObject("f/4/logo.png", copied)).resolves.toBe(true);
   });
 
-  it("refuses the fallback when the scope item belongs to another tenant", async () => {
+  it("uses the fallback only for a scope item of the signed-in tenant", async () => {
     // Arrange
     const copied = link("t/3/logo.png");
     getDefinition.mockResolvedValue(ApiResult.success({ jsonData: JSON.stringify({ logo: copied }) }));
@@ -194,6 +225,7 @@ describe("canReadObject", () => {
     // Act & Assert
     await expect(access.canReadObject("t/3/logo.png", link("t/3/logo.png"))).resolves.toBe(false);
     expect(getDefinition).not.toHaveBeenCalled();
+    expect(getTheme).not.toHaveBeenCalled();
   });
 
   it("refuses a key outside a form or template folder", async () => {

@@ -75,7 +75,7 @@ async function itemRefusal(check: UploadItemCheck): Promise<Response | null> {
   if (!allowed.success) return apiResponses.forbidden({ detail: "Forbidden" });
   try {
     const owned = await createHubContentAccess(check.session?.accessToken).ownsItem({ kind, id });
-    // A missing item and one of another tenant answer the same.
+    // Any item outside the signed-in tenant answers as missing.
     return owned ? null : apiResponses.notFound({ detail: "Item not found" });
   } catch (error) {
     TelemetryLogger.error("Failed to check the upload item", error, { kind, id }, "asset-storage.upload");

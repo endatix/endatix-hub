@@ -22,7 +22,7 @@ vi.mock("@/features/asset-storage/storage-runtime", () => ({
 
 const config = clientStorageConfig({ isPrivate: true });
 const own = `https://${config.hostName}/content/f/1/own.png`;
-const foreign = `https://${config.hostName}/content/f/9/foreign.png`;
+const otherItem = `https://${config.hostName}/content/f/9/other.png`;
 const answerFile = `https://${config.hostName}/user-files/s/1/5/answer.pdf`;
 const scope = { formId: "1", submissionId: "5" };
 
@@ -36,7 +36,7 @@ it("signs only the content objects the caller may read, with the caller's creden
   const result = await resolveHubReadUrls({
     scope,
     accessToken: "caller-token",
-    urls: [own, foreign, answerFile],
+    urls: [own, otherItem, answerFile],
     clientConfig: config,
   });
 
@@ -45,20 +45,20 @@ it("signs only the content objects the caller may read, with the caller's creden
     Result.success({
       resolved: {
         [own]: expect.objectContaining({ url: `${own}?signature` }),
-        [foreign]: { error: "Content object is not available" },
+        [otherItem]: { error: "Content object is not available" },
         [answerFile]: expect.objectContaining({ url: `${answerFile}?signature` }),
       },
     }),
   );
   expect(createHubContentAccess).toHaveBeenCalledWith("caller-token", scope);
-  expect(canReadObject).toHaveBeenCalledWith("f/9/foreign.png", foreign);
+  expect(canReadObject).toHaveBeenCalledWith("f/9/other.png", otherItem);
   expect(sign).toHaveBeenCalledTimes(2);
 });
 
 it("makes no ownership reads for public storage", async () => {
   // Arrange
   const publicConfig = clientStorageConfig({ isPrivate: false });
-  const url = `https://${publicConfig.hostName}/content/f/9/foreign.png`;
+  const url = `https://${publicConfig.hostName}/content/f/9/other.png`;
 
   // Act
   const result = await resolveHubReadUrls({ scope, urls: [url], clientConfig: publicConfig });
