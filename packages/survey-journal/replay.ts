@@ -27,11 +27,6 @@ export function replaySegment(
   }
 }
 
-function assertTerminal(actual: string, expected: string) {
-  if (canonicalSurvey(actual) !== expected)
-    throw new Error("Draft journal differs from the local document.");
-}
-
 /** Offsets are one-based record counts: each one after the last, none past the journal. */
 function assertOffsets(offsets: readonly number[], recordCount: number) {
   let previous = 0;
@@ -44,12 +39,12 @@ function assertOffsets(offsets: readonly number[], recordCount: number) {
   }
 }
 
+/** Each checkpoint reloads the previous one; the chain must end at the local document. */
 export function verifiedCheckpoints(
   survey: { base: string; terminal: string },
   records: readonly IJournalRecord[],
   offsets: readonly number[],
 ) {
-  if (!offsets.length) return [];
   assertOffsets(offsets, records.length);
   let document = survey.base;
   let previous = 0;
@@ -58,9 +53,9 @@ export function verifiedCheckpoints(
     previous = afterRecord;
     return { afterRecord, jsonData: document };
   });
-  const terminal = replaySegment(document, records.slice(previous));
-  const expected = canonicalSurvey(survey.terminal);
-  assertTerminal(terminal, expected);
-  assertTerminal(replaySegment(survey.base, records), expected);
+  if (previous < records.length)
+    document = replaySegment(document, records.slice(previous));
+  if (canonicalSurvey(document) !== canonicalSurvey(survey.terminal))
+    throw new Error("Draft journal differs from the local document.");
   return checkpoints;
 }

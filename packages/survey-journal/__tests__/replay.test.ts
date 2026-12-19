@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
-import type { IJournalRecord } from "survey-creator-core/collaboration";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  JournalApplier,
+  type IJournalRecord,
+} from "survey-creator-core/collaboration";
 import { canonicalSurvey } from "../hash";
 import { replaySegment, verifiedCheckpoints } from "../replay";
 import fixture from "./fixtures/title-and-rename.json";
@@ -44,6 +47,10 @@ describe("replaySegment", () => {
 });
 
 describe("verifiedCheckpoints", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("returns the document after each offset", () => {
     // Act
     const checkpoints = verifiedCheckpoints({ base, terminal }, records, [1]);
@@ -56,10 +63,29 @@ describe("verifiedCheckpoints", () => {
     );
   });
 
-  it("returns no checkpoints and replays nothing when there are no offsets", () => {
-    expect(verifiedCheckpoints({ base, terminal: "{}" }, records, [])).toEqual(
-      [],
-    );
+  it("verifies the whole journal when there are no offsets", () => {
+    // Act
+    const checkpoints = verifiedCheckpoints({ base, terminal }, records, []);
+
+    // Assert
+    expect(checkpoints).toEqual([]);
+  });
+
+  it("throws on a differing document when there are no offsets", () => {
+    expect(() =>
+      verifiedCheckpoints({ base, terminal: "{}" }, records, []),
+    ).toThrow("Draft journal differs from the local document.");
+  });
+
+  it("replays each record once and skips an empty tail", () => {
+    // Arrange
+    const apply = vi.spyOn(JournalApplier.prototype, "apply");
+
+    // Act
+    verifiedCheckpoints({ base, terminal }, records, [1, 2]);
+
+    // Assert
+    expect(apply.mock.calls.map(([batch]) => batch.length)).toEqual([1, 1]);
   });
 
   it.each([
