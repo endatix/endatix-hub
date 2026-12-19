@@ -18,16 +18,16 @@ export function canonicalSurvey(jsonData: string): string {
   });
 }
 
+export const SECURE_CONNECTION_REQUIRED =
+  "Saving drafts needs a secure connection (HTTPS or localhost).";
+
 /**
  * Autosave needs a secure context, because Web Crypto exists only there: HTTPS, or
  * http://localhost in local development. Elsewhere this throws instead of hashing.
  */
 export async function writerHash(jsonData: string) {
   const subtle = globalThis.crypto?.subtle;
-  if (!subtle)
-    throw new Error(
-      "Saving drafts needs a secure connection (HTTPS or localhost).",
-    );
+  if (!subtle) throw new Error(SECURE_CONNECTION_REQUIRED);
   const canonical = new TextEncoder().encode(canonicalSurvey(jsonData));
   const digest = await subtle.digest("SHA-256", canonical);
   return Array.from(new Uint8Array(digest), (byte) =>

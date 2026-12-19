@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { SurveyCreatorModel } from "survey-creator-core";
+import {
+  JournalOp,
+  type IJournalRecord,
+} from "survey-creator-core/collaboration";
+import { canonicalSurvey } from "@endatix/survey-journal/hash";
+import { replaySegment } from "@endatix/survey-journal/replay";
+import { attachCreatorJournal, type CreatorJournal } from "../creator-journal";
+import { base, editor } from "./draft-editor-fixture";
+import type { DraftWrite } from "../controller";
+
+const creators: SurveyCreatorModel[] = [];
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  for (const creator of creators.splice(0)) creator.dispose();
+});
+
+function designer() {
+  const session = editor();
+  const creator = new SurveyCreatorModel({});
+  creators.push(creator);
+  creator.JSON = JSON.parse(base.jsonData);
+  let journal = attachCreatorJournal(creator, session.controller);
+  session.ports.load.mockImplementation((jsonData: string) =>
+    journal.load(jsonData),
+  );
+  const reattach = () => {
+    journal.detach();
+    journal = attachCreatorJournal(creator, session.controller);
+    return journal;
+  };
+  return {
+    ...session,
+    creator,
+    journal: (): CreatorJournal => journal,
+    reattach,
+  };
+}
+
+const savedAs = (request: DraftWrite) => ({
+  kind: "saved" as const,
+  head: {
+    ...base,
+    version: String(BigInt(request.version) + BigInt(1)),
+    jsonData: request.jsonData,
+  },
+});
+const records = (request: DraftWrite) =>
+  request.batch!.records as unknown as IJournalRecord[];
+const seqs = (request: DraftWrite) =>
+  records(request).map((record) => record.seq);
+const flushMicrotasks = () => new Promise<void>((done) => queueMicrotask(done));
+
+describe("journal capture contract", () => {
+  it("loads a newer server head without saving it, and later edits replay from that head", async () => {
+    // Arrange
+    const { controller, ports, creator } = designer();
+    const head = {
+      ...base,
+      version: "9007199254741000",
+      jsonData: JSON.stringify({ title: "Server" }),
+    };
+    ports.send.mockImplementation(async (request) => savedAs(request));
+
+    // Act
+    await controller.refreshPublishedHead(head);
+    await flushMicrotasks();
+    const workAfterLoad = controller.hasLocalWork;
+    creator.survey.title = "Mine";
+    await flushMicrotasks();
+    await controller.flush();
+
+    // Assert
+    expect(ports.load).toHaveBeenCalledWith(head.jsonData, "refresh");
+    const [request] = ports.send.mock.calls.map(([sent]) => sent);
+    expect(ports.send).toHaveBeenCalledOnce();
+    expect(workAfterLoad).toBe(false);
+    expect(request.version).toBe(head.version);
+    expect(records(request).map((record) => record.op)).toEqual([
+      JournalOp.PropertyChanged,
+    ]);
+    expect(
+      canonicalSurvey(replaySegment(head.jsonData, records(request))),
+    ).toBe(canonicalSurvey(JSON.stringify(creator.JSON)));
+  });
+
+  it("continues seqs from the stored queue when the designer attaches again after a full save", async () => {
+    // Arrange
+    const { controller, ports, creator, reattach } = designer();
+    ports.send.mockImplementation(async (request) => savedAs(request));
+    creator.survey.title = "First";
+    await flushMicrotasks();
+    await controller.flush();
+
+    // Act
+    reattach();
+    creator.survey.title = "Second";
+    await flushMicrotasks();
+    await controller.flush();
+
+    // Assert
+    const [first, second] = ports.send.mock.calls.map(([sent]) => sent);
+    expect(controller.hasLocalWork).toBe(false);
+    expect(seqs(first)).toEqual([1]);
+    expect(seqs(second)).toEqual([2]);
+  });
+
+  it("queues a JSON tab apply once, as a full snapshot", async () => {
+    // Arrange
+    const { controller, ports, creator, stored } = designer();
+    const typed = {
+      pages: [{ name: "p", elements: [{ type: "text", name: "typed" }] }],
+    };
+
+    // Act
+    creator.JSON = typed;
+    creator.setModified({ type: "JSON_EDITOR" });
+    await flushMicrotasks();
+    controller.recordJsonInput(
+      JSON.stringify(creator.JSON),
+      JSON.stringify(creator.JSON),
+    );
+    await controller.close();
+
+    // Assert
+    expect(stored().edits).toHaveLength(1);
+    expect(stored().edits[0].records.map((record) => record.op)).toEqual([
+      JournalOp.FullSnapshot,
+    ]);
+    expect(ports.send).not.toHaveBeenCalled();
+  });
+});
+
+describe("records keyed by seq", () => {
+  it("ignores a redelivered seq and keeps the new ones", async () => {
+    // Arrange
+    const { controller, stored } = editor();
+    const first = {
+      seq: 1,
+      op: JournalOp.PropertyChanged,
+      payload: { target: "/title", value: "a" },
+    };
+    const second = {
+      seq: 2,
+      op: JournalOp.PropertyChanged,
+      payload: { target: "/title", value: "b" },
+    };
+
+    // Act
+    controller.edit('{"title":"a"}', [first]);
+    controller.edit('{"title":"a"}', [first]);
+    controller.edit('{"title":"b"}', [first, second]);
+    await controller.close();
+
+    // Assert
+    expect(stored().edits).toHaveLength(1);
+    expect(stored().edits[0].records.map((record) => record.seq)).toEqual([
+      1, 2,
+    ]);
+    expect(stored().lastSeq).toBe(2);
+  });
+});
+
+describe("insecure connection", () => {
+  it("reports the HTTPS message as a save failure and keeps the queue for a retry", async () => {
+    // Arrange
+    const { controller, ports, stored } = designer();
+    ports.send.mockImplementation(async (request) => savedAs(request));
+    const record = {
+      seq: 1,
+      op: JournalOp.PropertyChanged,
+      payload: { target: "/title", value: "x" },
+    };
+    const subtle = globalThis.crypto.subtle;
+    vi.stubGlobal("crypto", {});
+
+    // Act
+    controller.edit('{"title":"x"}', [record]);
+    await controller.flush();
+    const failure = ports.change.mock.lastCall?.[0];
+    const sentWhileInsecure = ports.send.mock.calls.length;
+    vi.stubGlobal("crypto", { subtle });
+    await controller.resume();
+
+    // Assert
+    expect(failure).toMatchObject({
+      status: "error",
+      message: "Saving drafts needs a secure connection (HTTPS or localhost).",
+    });
+    expect(sentWhileInsecure).toBe(0);
+    expect(ports.send).toHaveBeenCalledOnce();
+    expect(stored().edits).toEqual([]);
+  });
+});
