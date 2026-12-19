@@ -1,7 +1,7 @@
 {
   "name": "@endatix/survey-journal",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.0.0-local",
   "exports": {
     ".": "./capture.ts",
     "./hash": "./hash.ts",
