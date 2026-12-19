@@ -20,7 +20,7 @@ export function canonicalSurvey(jsonData: string): string {
   });
 }
 
-async function digest(bytes: Uint8Array) {
+async function digest(bytes: Uint8Array<ArrayBuffer>) {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) return sha256(bytes);
   return new Uint8Array(await subtle.digest("SHA-256", bytes));

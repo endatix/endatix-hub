@@ -85,7 +85,9 @@ describe("verifiedCheckpoints", () => {
     verifiedCheckpoints({ base, terminal }, records, [1, 2]);
 
     // Assert
-    expect(apply.mock.calls.map(([batch]) => batch.length)).toEqual([1, 1]);
+    expect(
+      apply.mock.calls.map(([batch]) => (batch as IJournalRecord[]).length),
+    ).toEqual([1, 1]);
   });
 
   it.each([
