@@ -128,7 +128,7 @@ it("sends a comparison's quoted ETag back as the guarded discard's version", asy
   reply(draft);
 
   await forms.drafts.discard(formId, {
-    version: comparison.data.eTag!,
+    version: comparison.data.eTag,
     baselineToken,
     liveTarget: { publishedNumber: 3, liveTargetToken },
   });
@@ -136,6 +136,17 @@ it("sends a comparison's quoted ETag back as the guarded discard's version", asy
   expect(sentHeaders().get("If-Match")).toBe('"0"');
   expect(sentHeaders().get("If-Draft-Baseline")).toBe(baselineToken);
   expect(sentHeaders().get("If-Live-Target")).toBe(liveTargetToken);
+});
+
+it("refuses a comparison without its ETag, the only Version it carries", async () => {
+  reply({ publishedNumber: 3, changes: [] });
+
+  const result = await forms.drafts.compare(formId);
+
+  expect(result).toMatchObject({
+    success: false,
+    error: { type: ApiErrorType.JsonParseError },
+  });
 });
 
 it("reports a comparison body that is not JSON", async () => {
@@ -321,6 +332,23 @@ it("has no winning draft when the 412 carries none or another error came back", 
 
   expect(staleDraft(without)).toBeUndefined();
   expect(staleDraft(missing)).toBeUndefined();
+});
+
+it("has no winning draft when the 412's draft is not the documented shape", async () => {
+  reply(
+    {
+      status: 412,
+      title: "Precondition failed",
+      draft: { ...draft, version: 7 },
+    },
+    412,
+  );
+
+  const result = await forms.drafts.replace(formId, "4", "{}");
+
+  expect(isPreconditionFailed(result)).toBe(true);
+  expect(() => staleDraft(result)).not.toThrow();
+  expect(staleDraft(result)).toBeUndefined();
 });
 
 it.each([

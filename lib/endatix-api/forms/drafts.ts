@@ -78,6 +78,10 @@ export class FormDrafts {
     const comparison = checked(body, draftComparisonSchema, "draft comparison");
     if (!comparison.success) return comparison;
     const eTag = reply.data.headers.get("ETag");
+    // Without its ETag a comparison cannot be acted on: it is the only Version it carries.
+    if (!eTag) {
+      return ApiResult.jsonParseError("The draft comparison has no ETag.");
+    }
     return ApiResult.success({ ...comparison.data, eTag });
   }
 

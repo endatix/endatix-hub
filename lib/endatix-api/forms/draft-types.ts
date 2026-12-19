@@ -75,9 +75,9 @@ export const draftComparisonSchema = z.object({
 
 export type DraftComparison = z.infer<typeof draftComparisonSchema>;
 
-/** A comparison with the draft's `ETag`, as sent (quoted). */
+/** A comparison with the draft's `ETag`, as sent (quoted): the Version a guarded discard sends back. */
 export interface VersionedDraftComparison extends DraftComparison {
-  eTag: string | null;
+  eTag: string;
 }
 
 /** The live version the author reviewed before discarding, from a draft or comparison read. */
