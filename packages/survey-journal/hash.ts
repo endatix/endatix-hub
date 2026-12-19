@@ -1,5 +1,3 @@
-import { sha256 } from "./sha256";
-
 // Keys sort by UTF-16 code unit, independent of the browser's locale. Object keys are
 // unique, so two keys are never equal. Integer-like keys ("2", "10") still come first in
 // ascending numeric order, because JavaScript objects enumerate them that way.
@@ -20,15 +18,19 @@ export function canonicalSurvey(jsonData: string): string {
   });
 }
 
-async function digest(bytes: Uint8Array<ArrayBuffer>) {
-  const subtle = globalThis.crypto?.subtle;
-  if (!subtle) return sha256(bytes);
-  return new Uint8Array(await subtle.digest("SHA-256", bytes));
-}
-
+/**
+ * Autosave needs a secure context, because Web Crypto exists only there: HTTPS, or
+ * http://localhost in local development. Elsewhere this throws instead of hashing.
+ */
 export async function writerHash(jsonData: string) {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle)
+    throw new Error(
+      "Saving drafts needs a secure connection (HTTPS or localhost).",
+    );
   const canonical = new TextEncoder().encode(canonicalSurvey(jsonData));
-  return Array.from(await digest(canonical), (byte) =>
+  const digest = await subtle.digest("SHA-256", canonical);
+  return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
 }
