@@ -32,12 +32,25 @@ function assertTerminal(actual: string, expected: string) {
     throw new Error("Draft journal differs from the local document.");
 }
 
+/** Offsets are one-based record counts: each one after the last, none past the journal. */
+function assertOffsets(offsets: readonly number[], recordCount: number) {
+  let previous = 0;
+  for (const offset of offsets) {
+    if (!Number.isInteger(offset) || offset <= previous || offset > recordCount)
+      throw new RangeError(
+        "Checkpoint offsets must be ascending record counts within the journal.",
+      );
+    previous = offset;
+  }
+}
+
 export function verifiedCheckpoints(
   survey: { base: string; terminal: string },
   records: readonly IJournalRecord[],
   offsets: readonly number[],
 ) {
   if (!offsets.length) return [];
+  assertOffsets(offsets, records.length);
   let document = survey.base;
   let previous = 0;
   const checkpoints = offsets.map((afterRecord) => {

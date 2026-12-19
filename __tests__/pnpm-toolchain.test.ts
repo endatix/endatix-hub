@@ -78,7 +78,17 @@ describe("pnpm configuration stays in pnpm-workspace.yaml", () => {
     // under packages/ needs its own COPY line ahead of `RUN pnpm ci`.
     const dockerfile = read("Dockerfile");
     const install = dockerfile.indexOf("RUN pnpm ci");
-    const packages = readdirSync(path.join(REPO_ROOT, "packages"));
+    const packages = readdirSync(path.join(REPO_ROOT, "packages"), {
+      withFileTypes: true,
+    })
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          existsSync(
+            path.join(REPO_ROOT, "packages", entry.name, "package.json"),
+          ),
+      )
+      .map((entry) => entry.name);
 
     for (const name of packages) {
       const copy = dockerfile.indexOf(

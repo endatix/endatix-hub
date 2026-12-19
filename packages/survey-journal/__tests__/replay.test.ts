@@ -62,6 +62,29 @@ describe("verifiedCheckpoints", () => {
     );
   });
 
+  it.each([
+    ["not ascending", [1, 1]],
+    ["past the journal", [3]],
+    ["zero", [0]],
+    ["not a whole number", [1.5]],
+  ])("rejects offsets that are %s", (_, offsets) => {
+    expect(() =>
+      verifiedCheckpoints({ base, terminal }, records, offsets),
+    ).toThrow(RangeError);
+  });
+
+  it("accepts an offset at the end of the journal", () => {
+    const checkpoints = verifiedCheckpoints(
+      { base, terminal },
+      records,
+      [1, 2],
+    );
+
+    expect(checkpoints.map((checkpoint) => checkpoint.afterRecord)).toEqual([
+      1, 2,
+    ]);
+  });
+
   it("throws when the replayed journal differs from the local document", () => {
     // Arrange
     const local = JSON.stringify({
