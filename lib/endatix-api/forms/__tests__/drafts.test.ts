@@ -92,6 +92,10 @@ it("compares with the published form and keeps the ETag as sent", async () => {
 it.each([
   ["a numeric version", { ...draft, version: 7 }],
   ["no journal cursor", { ...draft, recordsSinceSnapshot: undefined }],
+  [
+    "a live target token that is not 64-hex",
+    { ...draft, liveTargetToken: "opaque" },
+  ],
 ])("refuses a draft read with %s", async (_, body) => {
   reply(body);
 
@@ -189,18 +193,26 @@ it("replaces an unsaved draft with the observed baseline", async () => {
 
 it("sends the baseline on every version-zero write and omits it on a persisted head", async () => {
   const observed = { version: "0", baselineToken: "b".repeat(64) };
-  for (const write of [
-    () => forms.drafts.append(formId, observed, batch),
-    () => forms.drafts.discard(formId, observed),
-  ]) {
-    reply({});
-    await write();
+  const ack = {
+    version: "1",
+    contentHash: draft.contentHash,
+    saveNo: 8,
+    recordsSinceSnapshot: 2,
+  };
+  for (const [write, body] of [
+    [() => forms.drafts.append(formId, observed, batch), ack],
+    [() => forms.drafts.discard(formId, observed), draft],
+  ] as const) {
+    reply(body);
+    expect((await write()).success).toBe(true);
     expect(sentHeaders().get("If-Match")).toBe('"0"');
     expect(sentHeaders().get("If-Draft-Baseline")).toBe(observed.baselineToken);
   }
 
-  reply({});
-  await forms.drafts.discard(formId, { ...observed, version: "8" });
+  reply(draft);
+  expect(
+    (await forms.drafts.discard(formId, { ...observed, version: "8" })).success,
+  ).toBe(true);
 
   expect(sentHeaders().has("If-Draft-Baseline")).toBe(false);
 });
@@ -309,6 +321,21 @@ it("has no winning draft when the 412 carries none or another error came back", 
 
   expect(staleDraft(without)).toBeUndefined();
   expect(staleDraft(missing)).toBeUndefined();
+});
+
+it.each([
+  ["replace", () => forms.drafts.replace(formId, "4", "{}")],
+  ["append", () => forms.drafts.append(formId, "4", batch)],
+  ["discard", () => forms.drafts.discard(formId, "4")],
+])("refuses a %s reply that is not the documented shape", async (_, write) => {
+  reply({});
+
+  const result = await write();
+
+  expect(result).toMatchObject({
+    success: false,
+    error: { type: ApiErrorType.JsonParseError },
+  });
 });
 
 it("keeps a 428 as a missing precondition with no winning draft", async () => {

@@ -1,14 +1,12 @@
 import { z } from "zod";
 import { isFormVersion } from "@/lib/utils/type-validators";
+import { draftTokenSchema } from "./draft-observation";
 
 /** `GET /forms/{formId}/draft` and the draft a `PUT` or `DELETE` returns. Int64 values arrive as strings. */
 export const formDraftSchema = z.object({
   version: z.string().refine(isFormVersion),
-  baselineToken: z
-    .string()
-    .regex(/^[a-f0-9]{64}$/)
-    .nullish(),
-  liveTargetToken: z.string().nullish(),
+  baselineToken: draftTokenSchema.nullish(),
+  liveTargetToken: draftTokenSchema.nullish(),
   jsonData: z.string(),
   contentHash: z.string(),
   activeNumber: z.int().nullish(),
@@ -44,12 +42,14 @@ export interface DraftJournalBatch {
 }
 
 /** The reply to an autosave batch; it does not return the survey. */
-export interface DraftAcknowledgement {
-  version: string;
-  contentHash: string;
-  saveNo: number;
-  recordsSinceSnapshot: number;
-}
+export const draftAcknowledgementSchema = z.object({
+  version: z.string().refine(isFormVersion),
+  contentHash: z.string(),
+  saveNo: z.int().nonnegative(),
+  recordsSinceSnapshot: z.int().nonnegative(),
+});
+
+export type DraftAcknowledgement = z.infer<typeof draftAcknowledgementSchema>;
 
 /** One change from the live survey to the draft. Absent fields are not carried; JSON null is `null`. */
 export const draftChangeSchema = z.object({
@@ -69,8 +69,8 @@ export const draftComparisonSchema = z.object({
   changes: z.array(draftChangeSchema),
   publishedJson: z.string().optional(),
   draftJson: z.string().optional(),
-  liveTargetToken: z.string().nullish(),
-  baselineToken: z.string().nullish(),
+  liveTargetToken: draftTokenSchema.nullish(),
+  baselineToken: draftTokenSchema.nullish(),
 });
 
 export type DraftComparison = z.infer<typeof draftComparisonSchema>;

@@ -6,6 +6,7 @@ import { ApiResult } from "../shared/api-result";
 import { preconditionPayload } from "../shared/precondition";
 import { isDraftToken, type DraftObservation } from "./draft-observation";
 import {
+  draftAcknowledgementSchema,
   draftComparisonSchema,
   formDraftSchema,
   type DraftAcknowledgement,
@@ -28,7 +29,7 @@ export function staleDraft(result: ApiResult<unknown>): FormDraft | undefined {
   return preconditionPayload(result, staleDraftPayload)?.draft;
 }
 
-// A read whose body is not the shape the API documents is refused, not passed on as typed.
+// A reply whose body is not the shape the API documents is refused, not passed on as typed.
 function checked<T>(
   result: ApiResult<unknown>,
   schema: z.ZodType<T>,
@@ -88,7 +89,12 @@ export class FormDrafts {
     const request = versionedFormRequest(formId, observed);
     if (!request.success) return request;
     const { path, options } = request.data;
-    return this.api.put(`${path}/draft`, { jsonData }, options);
+    const saved = await this.api.put<unknown>(
+      `${path}/draft`,
+      { jsonData },
+      options,
+    );
+    return checked(saved, formDraftSchema, "saved draft");
   }
 
   async append(
@@ -99,7 +105,8 @@ export class FormDrafts {
     const request = versionedFormRequest(formId, observed);
     if (!request.success) return request;
     const { path, options } = request.data;
-    return this.api.patch(`${path}/draft`, batch, options);
+    const ack = await this.api.patch<unknown>(`${path}/draft`, batch, options);
+    return checked(ack, draftAcknowledgementSchema, "autosave acknowledgement");
   }
 
   /** Restores the live survey to the draft. With `liveTarget`, fails with 412 when the live version changed. */
@@ -118,6 +125,7 @@ export class FormDrafts {
       }
       options.headers["If-Live-Target"] = observed.liveTarget.liveTargetToken;
     }
-    return this.api.delete(`${path}/draft`, options);
+    const restored = await this.api.delete<unknown>(`${path}/draft`, options);
+    return checked(restored, formDraftSchema, "restored draft");
   }
 }
