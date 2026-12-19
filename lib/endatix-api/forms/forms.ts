@@ -21,9 +21,18 @@ import {
   UpdateFormRequest,
 } from "./types";
 import { CreateFormRequest } from "@/lib/form-types";
+import { FormDrafts } from "./drafts";
 
 export class Forms {
+  private _drafts?: FormDrafts;
+
   constructor(private readonly endatix: EndatixApi) {}
+
+  /** The form's draft: read, write, discard and compare with the published form. */
+  get drafts(): FormDrafts {
+    this._drafts ??= new FormDrafts(this.endatix);
+    return this._drafts;
+  }
 
   async create(request: CreateFormRequest): Promise<ApiResult<Form>> {
     return this.endatix.post<Form>("/forms", request);

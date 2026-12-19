@@ -6,6 +6,15 @@ const NET_LONG_MAX_VALUE = BigInt("9223372036854775807");
 const NUMERIC_STRING_PATTERN = /^\d+$/;
 const HEX_STRING_PATTERN = /^[0-9A-Fa-f]+$/;
 
+/** A form draft's Version: `0` before the first write, else an Int64 without leading zeros. */
+export function isFormVersion(version: unknown): version is string {
+  return (
+    typeof version === "string" &&
+    /^(0|[1-9]\d{0,18})$/.test(version) &&
+    BigInt(version) <= NET_LONG_MAX_VALUE
+  );
+}
+
 /**
  * True when `value` is non-empty and contains only ASCII decimal digits (0-9).
  * Rejects hex (`0x10`), scientific (`1e2`), signs, decimals, and other `Number()` coercions.
