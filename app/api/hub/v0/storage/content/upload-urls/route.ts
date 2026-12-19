@@ -40,6 +40,24 @@ interface ContentUploadUrlsResponse {
   uploadMetadata: ContentUploadMetadata;
 }
 
+function invalidRequestDetail(data: ContentUploadUrlsRequest): string | null {
+  if (!data.itemId?.trim()) return "Item ID is required";
+  if (!data.itemType) return "Item type is required";
+  if (!Array.isArray(data.fileNames) || data.fileNames.length === 0) {
+    return "File names are required";
+  }
+  return null;
+}
+
+/** A missing item and one of another tenant answer the same. */
+function ownsContentItem(
+  accessToken: string | undefined,
+  kind: ContentItemType,
+  itemId: string,
+): Promise<boolean> {
+  return createHubContentAccess(accessToken).ownsItem({ kind, id: itemId.trim() });
+}
+
 export async function POST(request: Request): Promise<Response> {
   const session = await auth();
   const { requireHubAccess } = await authorization(session);
@@ -55,14 +73,9 @@ export async function POST(request: Request): Promise<Response> {
   const { itemId, itemType, fileNames, questionName, fileTypes, fileStates } =
     data;
 
-  if (!itemId?.trim()) {
-    return apiResponses.badRequest({ detail: "Item ID is required" });
-  }
-  if (!itemType) {
-    return apiResponses.badRequest({ detail: "Item type is required" });
-  }
-  if (!Array.isArray(fileNames) || fileNames.length === 0) {
-    return apiResponses.badRequest({ detail: "File names are required" });
+  const invalid = invalidRequestDetail(data);
+  if (invalid) {
+    return apiResponses.badRequest({ detail: invalid });
   }
 
   const folderPathResult = buildContentFolderPath(itemType, itemId);
@@ -72,11 +85,7 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  const owned = await createHubContentAccess(session?.accessToken).ownsItem({
-    kind: itemType,
-    id: itemId.trim(),
-  });
-  if (!owned) {
+  if (!(await ownsContentItem(session?.accessToken, itemType, itemId))) {
     return apiResponses.notFound({ detail: "Item not found" });
   }
 

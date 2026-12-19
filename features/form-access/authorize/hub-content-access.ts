@@ -25,7 +25,7 @@ function scopeItemOf(scope: HubStorageScope): ContentItem | null {
   return null;
 }
 
-/** Content access for one Hub request, read with the caller's credential and memoized per item. */
+/** What one Hub request may do with content objects. */
 export interface HubContentAccess {
   /** Whether the caller's tenant owns the item; a missing and a foreign item answer the same. */
   ownsItem(item: ContentItem): Promise<boolean>;
@@ -36,56 +36,69 @@ export interface HubContentAccess {
   canReadObject(blobName: string, canonicalUrl: string | null): Promise<boolean>;
 }
 
-export function createHubContentAccess(
-  accessToken: string | undefined,
-  scope: HubStorageScope = {},
-): HubContentAccess {
-  const api = new EndatixApi(accessToken);
-  const reads = new Map<string, Promise<ApiResult<Form | FormTemplate>>>();
-  let scopeSources: Promise<Set<string>> | undefined;
+type ItemRead = Promise<ApiResult<Form | FormTemplate>>;
 
-  const readItem = (item: ContentItem): Promise<ApiResult<Form | FormTemplate>> => {
+class CallerContentAccess implements HubContentAccess {
+  private readonly api: EndatixApi;
+  private readonly reads = new Map<string, ItemRead>();
+  private scopeSources?: Promise<Set<string>>;
+
+  constructor(
+    accessToken: string | undefined,
+    private readonly scope: HubStorageScope,
+  ) {
+    this.api = new EndatixApi(accessToken);
+  }
+
+  async ownsItem(item: ContentItem): Promise<boolean> {
+    return ApiResult.isSuccess(await this.readItem(item));
+  }
+
+  async canReadObject(blobName: string, canonicalUrl: string | null): Promise<boolean> {
+    const item = contentItemOf(blobName);
+    if (!item) return false;
+    return (await this.ownsItem(item)) || this.scopeUses(canonicalUrl);
+  }
+
+  private readItem(item: ContentItem): ItemRead {
     const key = `${item.kind}:${item.id}`;
-    const cached = reads.get(key);
+    const cached = this.reads.get(key);
     if (cached) return cached;
     const read =
-      item.kind === "form" ? api.forms.get(item.id) : api.formTemplates.get(item.id);
-    reads.set(key, read);
+      item.kind === "form" ? this.api.forms.get(item.id) : this.api.formTemplates.get(item.id);
+    this.reads.set(key, read);
     return read;
-  };
+  }
 
-  const ownsItem = async (item: ContentItem) => ApiResult.isSuccess(await readItem(item));
+  private async scopeUses(canonicalUrl: string | null): Promise<boolean> {
+    if (canonicalUrl === null) return false;
+    this.scopeSources ??= this.loadScopeSources();
+    return (await this.scopeSources).has(canonicalUrl);
+  }
 
-  const definitionOf = async (item: ContentItem): Promise<string | null | undefined> => {
+  private async loadScopeSources(): Promise<Set<string>> {
+    const item = scopeItemOf(this.scope);
+    if (!item || !(await this.ownsItem(item))) return new Set();
+    const json = await this.definitionOf(item);
+    return collectAuthoredContentSources(parseSurveyJson(json ?? undefined));
+  }
+
+  private async definitionOf(item: ContentItem): Promise<string | null | undefined> {
     if (item.kind === "template") {
-      const template = await readItem(item);
+      const template = await this.readItem(item);
       return ApiResult.isSuccess(template) && "jsonData" in template.data
         ? template.data.jsonData
         : null;
     }
-    const definition = await api.forms.getActiveDefinition(item.id);
+    const definition = await this.api.forms.getActiveDefinition(item.id);
     return ApiResult.isSuccess(definition) ? definition.data?.jsonData : null;
-  };
+  }
+}
 
-  const loadScopeSources = async (): Promise<Set<string>> => {
-    const item = scopeItemOf(scope);
-    if (!item || !(await ownsItem(item))) return new Set();
-    const json = await definitionOf(item);
-    return collectAuthoredContentSources(parseSurveyJson(json ?? undefined));
-  };
-
-  const scopeUses = (canonicalUrl: string | null) => {
-    if (canonicalUrl === null) return Promise.resolve(false);
-    scopeSources ??= loadScopeSources();
-    return scopeSources.then((sources) => sources.has(canonicalUrl));
-  };
-
-  return {
-    ownsItem,
-    async canReadObject(blobName, canonicalUrl) {
-      const item = contentItemOf(blobName);
-      if (!item) return false;
-      return (await ownsItem(item)) || scopeUses(canonicalUrl);
-    },
-  };
+/** Content access for one Hub request, read with the caller's credential and memoized per item. */
+export function createHubContentAccess(
+  accessToken: string | undefined,
+  scope: HubStorageScope = {},
+): HubContentAccess {
+  return new CallerContentAccess(accessToken, scope);
 }
