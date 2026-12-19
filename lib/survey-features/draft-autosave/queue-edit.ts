@@ -5,13 +5,6 @@ import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 
 type JournalRecords = LocalEdit["records"];
 
-export interface CandidateGroup {
-  start: number;
-  end: number;
-  before: string;
-  after: string;
-}
-
 export function canResumeAt(queue: DraftQueue, remote: DraftQueue["base"]) {
   return (
     !queue.recovery &&
@@ -60,28 +53,6 @@ function cursorBefore(queue: DraftQueue, previous?: LocalEdit) {
   return cursor;
 }
 
-function containsCandidate(start: number, end: number, cursor: number) {
-  return [100, 200].some((period) =>
-    [0, cursor >= period ? 0 : cursor].some(
-      (tail) =>
-        Math.floor((tail + start) / period) < Math.floor((tail + end) / period),
-    ),
-  );
-}
-
-function captureCandidate(
-  queue: DraftQueue,
-  previous: LocalEdit | undefined,
-  next: LocalEdit & { cursor: NonNullable<LocalEdit["cursor"]> },
-) {
-  const groups = previous?.groups ?? [];
-  const start = previous?.records.length ?? 0;
-  const end = next.records.length;
-  if (!containsCandidate(start, end, next.cursor.before)) return groups;
-  const before = queue.edits.at(-1)?.jsonData ?? queue.base.jsonData;
-  return [...groups, { start, end, before, after: next.jsonData }];
-}
-
 type PlacedEdit = LocalEdit & { cursor: NonNullable<LocalEdit["cursor"]> };
 
 type Change = Pick<LocalEdit, "jsonData" | "records">;
@@ -109,7 +80,7 @@ export function queueEdit(
   const merge = mergeable(edits.at(-1), queue.sealed, records);
   const previous = merge ? edits.pop() : undefined;
   const next = nextEdit(queue, previous, { jsonData, records });
-  edits.push({ ...next, groups: captureCandidate(queue, previous, next) });
+  edits.push(next);
   const lastSeq = highestSeq(records, queue.lastSeq);
   return { ...queue, edits, next: next.saveNo + 1, lastSeq };
 }

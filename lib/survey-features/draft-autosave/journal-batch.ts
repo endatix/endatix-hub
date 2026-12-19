@@ -3,7 +3,7 @@ import {
   SECURE_CONNECTION_REQUIRED,
   writerHash,
 } from "@endatix/survey-journal/hash";
-import { journalPeriod, type CandidateGroup } from "./queue-edit";
+import { journalPeriod } from "./queue-edit";
 import type {
   DraftJournalBatch,
   DraftSnapshot,
@@ -14,7 +14,6 @@ export type LocalEdit = Pick<
   DraftJournalBatch,
   "saveNo" | "jsonData" | "records"
 > & {
-  groups?: CandidateGroup[];
   cursor?: { version: string; before: number; after: number; period: number };
 };
 
@@ -34,57 +33,21 @@ function interiorOffsets(edit: LocalEdit, tail: number) {
   return offsets;
 }
 
-type CheckpointReplay =
-  typeof import("@endatix/survey-journal/replay").verifiedCheckpoints;
-type ReplayContext = { records: IJournalRecord[]; replay: CheckpointReplay };
-
-// Each replay ends in a terminal check, so a group with no interior offset is not replayed.
-function interiorSnapshots(
-  group: CandidateGroup,
-  offsets: number[],
-  context: ReplayContext,
-): DraftSnapshot[] {
-  const relative = offsets
-    .filter((offset) => group.start < offset && offset < group.end)
-    .map((offset) => offset - group.start);
-  if (!relative.length) return [];
-  const records = context.records.slice(group.start, group.end);
-  return context
-    .replay({ base: group.before, terminal: group.after }, records, relative)
-    .map((point) => ({
-      ...point,
-      afterRecord: group.start + point.afterRecord,
-    }));
-}
-
-function groupSnapshots(
-  group: CandidateGroup,
-  offsets: number[],
-  context: ReplayContext,
-): DraftSnapshot[] {
-  const snapshots = interiorSnapshots(group, offsets, context);
-  if (offsets.includes(group.end))
-    snapshots.push({ afterRecord: group.end, jsonData: group.after });
-  return snapshots;
-}
-
-async function captureSnapshots(
+// The API stores records without replaying them, so every batch is replayed here once:
+// the replay yields the interior snapshots and ends in the check that it reaches `jsonData`.
+async function verifiedSnapshots(
   edit: LocalEdit,
   base: string,
   offsets: number[],
 ): Promise<DraftSnapshot[]> {
-  if (!offsets.length) return [];
-  const { verifiedCheckpoints: replay } =
+  const { verifiedCheckpoints } =
     await import("@endatix/survey-journal/replay");
   const records = edit.records as unknown as IJournalRecord[];
-  const context = { records, replay };
-  const groups = edit.groups ?? [];
-  const snapshots = groups.flatMap((group) =>
-    groupSnapshots(group, offsets, context),
+  return verifiedCheckpoints(
+    { base, terminal: edit.jsonData },
+    records,
+    offsets,
   );
-  if (snapshots.length === offsets.length) return snapshots;
-  // A different remote cursor can require a prefix outside the retained candidates.
-  return replay({ base, terminal: edit.jsonData }, records, offsets);
 }
 
 // Only the missing secure context is the author's to fix; any other failure goes to recovery.
@@ -104,7 +67,7 @@ export async function journalBatch(
 ): Promise<DraftJournalBatch> {
   const hash = await contentHash(edit.jsonData);
   const offsets = interiorOffsets(edit, base.recordsSinceSnapshot);
-  const snapshots = await captureSnapshots(edit, base.jsonData, offsets);
+  const snapshots = await verifiedSnapshots(edit, base.jsonData, offsets);
   return {
     records: edit.records,
     saveNo: edit.saveNo,

@@ -20,7 +20,9 @@ export function keepLegacyEdit(
 // A queue stored before seqs were tracked continues after the highest seq it holds.
 function withLastSeq(queue: DraftQueue): DraftQueue {
   if (queue.lastSeq !== undefined) return queue;
-  const seqs = queue.edits.flatMap((edit) => edit.records.map((record) => Number(record.seq)));
+  const seqs = queue.edits.flatMap((edit) =>
+    edit.records.map((record) => Number(record.seq)),
+  );
   return { ...queue, lastSeq: Math.max(0, ...seqs) };
 }
 

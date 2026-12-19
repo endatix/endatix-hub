@@ -17,8 +17,7 @@ it("encodes at most one document per journal burst, independent of the offline b
     queue = queueEdit(queue, JSON.stringify({ i }), [{ seq: i + 1 }]);
     queue = { ...queue, sealed: queue.next - 1 };
   }
-  expect(queue.edits[199].groups).toHaveLength(1);
-  expect(queue.edits[399].groups).toHaveLength(1);
+  expect(queue.edits[199].cursor).toMatchObject({ before: 199, after: 0 });
   expect(encode.mock.calls.length).toBeLessThanOrEqual(401);
 });
 
@@ -30,7 +29,9 @@ it("recomputes a projected boundary once when the acknowledged base cursor chang
     base: { ...base, version: "505", recordsSinceSnapshot: 198 },
   };
   const next = queueEdit(queue, '{"i":2}', [{ seq: 2 }]);
-  expect(next.edits[1].groups).toEqual([
-    { start: 0, end: 1, before: '{"i":1}', after: '{"i":2}' },
-  ]);
+  expect(next.edits[1].cursor).toMatchObject({
+    version: "505",
+    before: 199,
+    after: 0,
+  });
 });

@@ -401,3 +401,18 @@ it("shows saved once a corrected replacement is acknowledged", async () => {
   expect(stored().edits).toEqual([]);
   expect(status()).toBe("saved");
 });
+
+it("keeps a journal that misses the document for recovery even with no interior snapshot", async () => {
+  const fresh = { ...base, recordsSinceSnapshot: 0 };
+  const { controller, ports, status } = editor(
+    DraftAutosave.empty(fresh),
+    fresh,
+  );
+  controller.edit(
+    JSON.stringify({ ...fixture.terminal, title: "Unrecorded" }),
+    fixture.records,
+  );
+  await controller.flush();
+  expect(status()).toBe("recovery");
+  expect(ports.send).not.toHaveBeenCalled();
+});

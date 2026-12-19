@@ -134,6 +134,28 @@ describe("journal capture contract", () => {
   });
 });
 
+describe("JSON tab typing", () => {
+  it("does not save twice when the typed document is applied to the designer afterwards", async () => {
+    // Arrange
+    const { controller, creator, stored } = designer();
+    const typed = {
+      pages: [{ name: "p", elements: [{ type: "text", name: "typed" }] }],
+    };
+    creator.JSON = typed;
+    const document = JSON.stringify(creator.JSON);
+
+    // Act
+    controller.recordJsonInput(document, document);
+    creator.setModified({ type: "JSON_EDITOR" });
+    await flushMicrotasks();
+    await controller.close();
+
+    // Assert
+    expect(stored().edits).toHaveLength(1);
+    expect(stored().edits[0].records).toEqual([]);
+  });
+});
+
 describe("records keyed by seq", () => {
   it("ignores a redelivered seq and keeps the new ones", async () => {
     // Arrange
@@ -167,18 +189,14 @@ describe("records keyed by seq", () => {
 describe("insecure connection", () => {
   it("reports the HTTPS message as a save failure and keeps the queue for a retry", async () => {
     // Arrange
-    const { controller, ports, stored } = designer();
+    const { controller, ports, stored, creator } = designer();
     ports.send.mockImplementation(async (request) => savedAs(request));
-    const record = {
-      seq: 1,
-      op: JournalOp.PropertyChanged,
-      payload: { target: "/title", value: "x" },
-    };
     const subtle = globalThis.crypto.subtle;
     vi.stubGlobal("crypto", {});
 
     // Act
-    controller.edit('{"title":"x"}', [record]);
+    creator.survey.title = "x";
+    await flushMicrotasks();
     await controller.flush();
     const failure = ports.change.mock.lastCall?.[0];
     const sentWhileInsecure = ports.send.mock.calls.length;
