@@ -73,7 +73,8 @@ export class DraftDiscard {
     const revision = core.editRevision;
     if (this.winnerUnreadable && core.hasLocalWork) {
       core.queue = { ...core.queue, recovery: true };
-      await core.persist();
+      // A failed device write shows unkept; the reload still runs so the author is not stuck.
+      await core.keep();
     }
     if (core.closed || revision !== core.editRevision) return false;
     reload();
@@ -128,7 +129,7 @@ export class DraftDiscard {
     this.winnerUnreadable = true;
     this.core.show(
       "error",
-      "Reload to read the changed draft. Your local changes are kept on this device.",
+      "The draft changed on the server. Reload to read it.",
     );
   }
 

@@ -96,12 +96,14 @@ export class DraftAutosave {
   open(server: FormDraft) {
     const { core } = this;
     if (!core.hasLocalWork) {
+      core.remote = undefined;
       core.queue = restartQueue(core.queue, server);
       core.show(core.ports.online() ? "saved" : "offline");
     } else if (this.needsRecovery(server)) {
       core.remote = server;
       core.show("recovery");
     } else {
+      core.remote = undefined;
       core.ports.load(core.localDocument);
       core.show("saving");
       void this.flush();
@@ -110,14 +112,14 @@ export class DraftAutosave {
 
   recordJsonInput(raw: string, valid?: string) {
     const { core } = this;
-    if (core.editingPaused) return;
+    if (this.refused()) return;
     core.editRevision++;
     core.queue = {
       ...core.queue,
       rawText: valid === undefined ? raw : undefined,
     };
     if (valid !== undefined) this.edit(valid);
-    if (core.status === "saved" || core.status === "invalid")
+    if (["saved", "invalid", "unkept"].includes(core.status))
       core.show("saved");
     void core.keep();
   }
@@ -138,7 +140,7 @@ export class DraftAutosave {
 
   edit(jsonData: string, records: LocalEdit["records"] = []) {
     const { core } = this;
-    if (core.editingPaused) return;
+    if (this.refused()) return;
     const unseen = unseenRecords(records, core.queue.lastSeq);
     if (!unseen.length && jsonData === core.localDocument) return;
     core.editRevision++;
@@ -224,13 +226,24 @@ export class DraftAutosave {
     await this.flush();
   }
 
+  /** Waits for the save, the discard and every device write; a failed discard is rethrown after. */
   async close() {
     this.core.closed = true;
     this.core.editLifetime.abort();
     clearTimeout(this.timer);
-    await this.loop.pending;
-    await this.discards.running;
+    const running = [this.loop.pending, this.discards.running];
+    const settled = await Promise.allSettled(running);
     await this.core.stored;
+    for (const result of settled)
+      if (result.status === "rejected") throw result.reason;
+  }
+
+  /** A canvas edit while paused is not queued; the canvas is reloaded once the author resolves. */
+  private refused() {
+    const { core } = this;
+    if (!core.editingPaused) return false;
+    core.droppedEdits ||= !core.closed;
+    return true;
   }
 
   private needsRecovery(server: FormDraft) {
@@ -245,13 +258,17 @@ export class DraftAutosave {
     );
   }
 
+  /** A failed device write does not hold the choice back: the editor carries on in memory, shown as unkept. */
   private async adopt(next: DraftQueue, keepCanvas: boolean) {
     const { core } = this;
-    await core.persist(next);
+    const revision = core.editRevision;
+    await core.keep(next);
+    if (core.closed || revision !== core.editRevision) return;
     core.queue = next;
     core.remote = undefined;
     core.editLifetime = new AbortController();
-    if (!keepCanvas) core.ports.load(core.localDocument);
+    if (!keepCanvas || core.droppedEdits) core.ports.load(core.localDocument);
+    core.droppedEdits = false;
     core.show("saving");
     await this.flush();
   }

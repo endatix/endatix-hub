@@ -6,19 +6,20 @@ export const POLL_INTERVAL_MS = 2_000;
 type Retry = () => Promise<void>;
 type Latest<T> = { read: () => Promise<T>; receive: (value: T) => void };
 
-/** Runs `read` unless one is still running or the tab is hidden; a failed read is retried next tick. */
+/** Runs `read` unless the tab is hidden; a call during a read joins it. A failed read is retried next tick. */
 function singleFlight(read: () => Promise<void>) {
-  let busy = false;
-  return async function tick() {
-    if (busy || document.visibilityState === "hidden") return;
-    busy = true;
-    try {
-      await read();
-    } catch {
-      // The next tick reads again.
-    } finally {
-      busy = false;
-    }
+  let running: Promise<void> | undefined;
+  return function tick(): Promise<void> {
+    if (running) return running;
+    if (document.visibilityState === "hidden") return Promise.resolve();
+    running = read()
+      .catch(() => {
+        // The next tick reads again.
+      })
+      .finally(() => {
+        running = undefined;
+      });
+    return running;
   };
 }
 

@@ -4,13 +4,19 @@ import { SecureConnectionRequiredError } from "@endatix/survey-journal/hash";
 import { DraftAutosave } from "../controller";
 
 const data = vi.hoisted(() => new Map<string, unknown>());
+/** Keys `keys()` still lists after their tab deleted them. */
+const listed = vi.hoisted(() => new Set<string>());
+const reading = vi.hoisted(() => ({ hook: () => {} }));
 vi.mock("idb-keyval", () => ({
   createStore: () => ({}),
   set: async (key: string, value: unknown) =>
     data.set(key, structuredClone(value)),
   del: async (key: string) => data.delete(key),
-  keys: async () => [...data.keys()],
-  get: async (key: string) => structuredClone(data.get(key)),
+  keys: async () => [...data.keys(), ...listed],
+  get: async (key: string) => {
+    reading.hook();
+    return structuredClone(data.get(key));
+  },
 }));
 const head = {
   version: "7",
@@ -23,20 +29,25 @@ const scope = JSON.stringify(["tenant", "user", "form"]);
 const open = (key = scope) =>
   openDraftStore(key, head, new AbortController().signal);
 
+const lockFree = (key: string) =>
+  navigator.locks.request(key, { ifAvailable: true }, async (lock) => !!lock);
+
 beforeEach(() => {
   data.clear();
+  listed.clear();
+  reading.hook = () => {};
   const held = new Set<string>();
   vi.stubGlobal("navigator", {
     locks: {
       async request(
         key: string,
         _: unknown,
-        callback: (lock: object | null) => Promise<void>,
+        callback: (lock: object | null) => Promise<unknown>,
       ) {
         if (held.has(key)) return callback(null);
         held.add(key);
         try {
-          await callback({});
+          return await callback({});
         } finally {
           held.delete(key);
         }
@@ -103,4 +114,25 @@ it("continues after the highest stored seq for a queue saved before seqs were tr
   const opened = await open();
   expect(opened.queue?.lastSeq).toBe(5);
   opened.release();
+});
+
+it("does not reuse the session id of a tab that emptied its queue after the keys were listed", async () => {
+  const used = `draft:${scope}:used`;
+  listed.add(used);
+  const opened = await open();
+  expect(opened.sessionId).not.toBe("used");
+  expect(opened.queue).toBeUndefined();
+  expect(await lockFree(used)).toBe(true);
+  opened.release();
+});
+
+it("lets go of the queue when the mount is cancelled while the queue is read", async () => {
+  data.set(`draft:${scope}:tab`, DraftAutosave.empty(head));
+  const cancelled = new AbortController();
+  reading.hook = () => cancelled.abort();
+  await expect(openDraftStore(scope, head, cancelled.signal)).rejects.toThrow();
+  reading.hook = () => {};
+  const active = await open();
+  expect(active.sessionId).toBe("tab");
+  active.release();
 });

@@ -4,8 +4,25 @@ import {
   sameObservation,
 } from "@/lib/endatix-api/forms/draft-observation";
 import type { DraftCore } from "./draft-core";
-import { unreachable, type DraftWrite, type WriteResult } from "./draft-queue";
+import {
+  unreachable,
+  type DraftQueue,
+  type DraftWrite,
+  type WriteResult,
+} from "./draft-queue";
 import { journalBatch, SaveFailure, type LocalEdit } from "./journal-batch";
+import { acknowledgedBase } from "./published-head";
+
+/** Drops the request; a dropped correction goes back through `correctRejected` against the new base. */
+function withoutRequest(queue: DraftQueue): DraftQueue {
+  const corrected = queue.replacementThrough !== undefined;
+  return {
+    ...queue,
+    request: undefined,
+    replacementThrough: undefined,
+    rejected: corrected || queue.rejected,
+  };
+}
 
 /** Sends sealed edits in order, one request at a time, and keeps each until the server answers. */
 export class SaveLoop {
@@ -148,6 +165,7 @@ export class SaveLoop {
   private async requireRecovery() {
     const { core } = this;
     if (core.editingPaused) return;
+    core.cancelProposals();
     core.remote = core.queue.base;
     core.queue = { ...core.queue, recovery: true };
     await core.keep();
@@ -165,7 +183,7 @@ export class SaveLoop {
       ...queue,
       request: undefined,
       replacementThrough: undefined,
-      base: head,
+      base: acknowledgedBase(queue, head),
       edits,
     };
     await this.core.keep();
@@ -182,7 +200,7 @@ export class SaveLoop {
       return false;
     }
     if (result.kind === "auth" && !retry) {
-      this.core.queue = { ...this.core.queue, request: undefined };
+      this.core.queue = withoutRequest(this.core.queue);
       await this.core.keep();
     }
     this.core.show(result.kind, result.message);
@@ -199,7 +217,7 @@ export class SaveLoop {
       sameBase && queue.base.version !== "0" && !result.acknowledged;
     if (movedOnly && !retry && !this.rebased) {
       this.rebased = true;
-      this.core.queue = { ...queue, base: result.head, request: undefined };
+      this.core.queue = { ...withoutRequest(queue), base: result.head };
       await this.core.keep();
       return true;
     }

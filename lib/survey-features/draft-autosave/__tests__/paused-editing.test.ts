@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from "vitest";
+import fixture from "@/packages/survey-journal/__tests__/fixtures/title-and-rename.json";
+import { base, editor } from "./draft-editor-fixture";
+
+const winner = {
+  ...base,
+  version: "9007199254740999",
+  contentHash: "remote",
+  jsonData: '{"win":1}',
+};
+
+async function inConflict() {
+  const session = editor();
+  session.ports.send.mockResolvedValueOnce({ kind: "stale", head: winner });
+  session.controller.edit('{"mine":1}');
+  await session.controller.flush();
+  return session;
+}
+
+it("reloads the local copy after Keep mine when the canvas took edits during the conflict", async () => {
+  const { controller, ports } = await inConflict();
+  controller.edit('{"mine":1,"during":"conflict"}');
+  await controller.resolve(true);
+  expect(ports.load).toHaveBeenCalledExactlyOnceWith('{"mine":1}');
+});
+
+it("keeps the canvas after Keep mine when it took no edits during the conflict", async () => {
+  const { controller, ports } = await inConflict();
+  await controller.resolve(true);
+  expect(ports.load).not.toHaveBeenCalled();
+});
+
+it("resolves to nothing when the editor closes while the choice is stored", async () => {
+  const { controller, ports } = await inConflict();
+  const held = Promise.withResolvers<void>();
+  ports.persist.mockReturnValueOnce(held.promise);
+  const choosing = controller.resolve(false);
+  await vi.waitFor(() =>
+    expect(ports.persist.mock.lastCall?.[0].base).toEqual(winner),
+  );
+  const closing = controller.close();
+  held.resolve();
+  await Promise.all([choosing, closing]);
+  expect(ports.load).not.toHaveBeenCalled();
+  expect(ports.send).toHaveBeenCalledOnce();
+});
+
+it("closes after a device write failed", async () => {
+  const { controller, ports } = editor();
+  ports.persist.mockRejectedValueOnce(new Error("quota"));
+  controller.edit('{"mine":1}');
+  await expect(controller.close()).resolves.toBeUndefined();
+});
+
+it("starts editing again when it opens with nothing pending after a conflict", () => {
+  const { controller, status } = editor();
+  controller.publicationConflict(winner);
+  controller.open(base);
+  expect(controller.editingPaused).toBe(false);
+  expect(status()).toBe("saved");
+});
+
+it("cancels pending assistant proposals when the journal goes to recovery", async () => {
+  const { controller, status } = editor();
+  const terminal = JSON.stringify({ ...fixture.terminal, title: "Unrecorded" });
+  controller.edit(terminal, fixture.records);
+  const signal = controller.editSignal;
+  const revision = controller.revision;
+  await controller.flush();
+  expect(status()).toBe("recovery");
+  expect(signal.aborted).toBe(true);
+  expect(controller.revision).toBeGreaterThan(revision);
+});

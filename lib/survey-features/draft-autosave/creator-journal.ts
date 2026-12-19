@@ -39,22 +39,28 @@ function holdsAlready(
   );
 }
 
-/** Feeds the designer's edits to the autosave, continuing the seqs the queue already stored. */
+function feed(target: JournalTarget) {
+  return (records: IJournalRecord[], jsonData: string) => {
+    if (holdsAlready(target, records, jsonData)) return;
+    target.edit(jsonData, records as unknown as LocalEdit["records"]);
+  };
+}
+
+/**
+ * Feeds the designer's edits to the autosave, continuing the seqs the queue already stored.
+ * `show` puts a document on the canvas; the host binds it to its canvas JSON owner (`useCreatorJson`).
+ */
 export function attachCreatorJournal(
   creator: SurveyCreatorModel,
   target: JournalTarget,
+  show: (jsonData: string) => void,
 ): CreatorJournal {
-  const capture = captureJournal(
-    creator,
-    (records, jsonData) => {
-      if (holdsAlready(target, records, jsonData)) return;
-      target.edit(jsonData, records as unknown as LocalEdit["records"]);
-    },
-    { startSeq: target.lastSeq },
-  );
+  const capture = captureJournal(creator, feed(target), {
+    startSeq: target.lastSeq,
+  });
   return {
     load(jsonData) {
-      creator.JSON = JSON.parse(jsonData);
+      show(jsonData);
       capture.snapshot();
     },
     detach: capture.detach,

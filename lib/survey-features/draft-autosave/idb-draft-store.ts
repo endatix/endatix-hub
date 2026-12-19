@@ -55,12 +55,17 @@ async function availableQueue(prefix: string, signal: AbortSignal) {
   const candidates = (await keys<string>(store)).filter((key) =>
     key.startsWith(prefix),
   );
-  candidates.push(prefix + crypto.randomUUID());
-  for (const key of candidates) {
+  const fresh = prefix + crypto.randomUUID();
+  for (const key of [...candidates, fresh]) {
     // A discarded React mount must never take the recoverable queue from its replacement.
     signal.throwIfAborted();
     const release = await claim(key);
-    if (release) return { key, release, sessionId: key.slice(prefix.length) };
+    if (!release) continue;
+    // A tab that emptied its queue and let go after `keys()` ran used this session id: never reuse it.
+    if (key === fresh || (await get(key, store))) {
+      return { key, release, sessionId: key.slice(prefix.length) };
+    }
+    release();
   }
   throw new Error("Could not open the local draft.");
 }
@@ -69,6 +74,14 @@ async function availableQueue(prefix: string, signal: AbortSignal) {
 function assertSecureContext() {
   if (!globalThis.navigator?.locks || !globalThis.crypto?.randomUUID)
     throw new SecureConnectionRequiredError();
+}
+
+/** An empty queue is deleted, so a later tab cannot mistake its key for interrupted work. */
+function persistTo(key: string) {
+  return (state: DraftQueue) =>
+    state.edits.length || state.rawText !== undefined
+      ? set(key, state, store)
+      : del(key, store);
 }
 
 export async function openDraftStore(
@@ -81,11 +94,8 @@ export async function openDraftStore(
   try {
     signal.throwIfAborted();
     const queue = await readQueue(lease.key, head);
-    const persist = (state: DraftQueue) =>
-      state.edits.length || state.rawText !== undefined
-        ? set(lease.key, state, store)
-        : del(lease.key, store);
-    return { ...lease, queue, persist };
+    signal.throwIfAborted();
+    return { ...lease, queue, persist: persistTo(lease.key) };
   } catch (error) {
     lease.release();
     throw error;

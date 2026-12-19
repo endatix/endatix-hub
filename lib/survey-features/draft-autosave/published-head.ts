@@ -12,6 +12,33 @@ function isOlderHead(queue: DraftQueue, head: FormDraft) {
   );
 }
 
+/** The same head, live badge included: refreshing with it changes nothing. */
+function sameHead(left: FormDraft, right: FormDraft) {
+  return (
+    sameObservation(left, right) &&
+    left.activeNumber === right.activeNumber &&
+    left.hasUnpublishedChanges === right.hasUnpublishedChanges
+  );
+}
+
+function unchanged(previous: DraftQueue, next: DraftQueue) {
+  const seen = previous.observedVersion ?? previous.base.version;
+  return next.observedVersion === seen && sameHead(next.base, previous.base);
+}
+
+/**
+ * The base after a save is acknowledged. A refresh that read a newer publication meanwhile keeps
+ * its live badge; the acknowledged version stays the next write's precondition.
+ */
+export function acknowledgedBase(
+  queue: DraftQueue,
+  head: FormDraft,
+): FormDraft {
+  if (BigInt(head.version) >= BigInt(queue.observedVersion ?? "0")) return head;
+  const { activeNumber, hasUnpublishedChanges } = queue.base;
+  return { ...head, activeNumber, hasUnpublishedChanges };
+}
+
 // Pending edits keep their base; only the live badge moves.
 function publishedQueue(
   previous: DraftQueue,
@@ -34,13 +61,15 @@ async function storePublishedHead(core: DraftCore, head: FormDraft) {
   const previous = core.queue;
   const pending = core.hasLocalWork;
   const next = publishedQueue(previous, head, pending);
-  await core.ports.persist(next);
+  if (unchanged(previous, next)) return false;
+  await core.write(next);
   if (core.closed || core.remote) return false;
   if (core.queue !== previous) return true;
   core.queue = next;
   if (!pending && head.jsonData !== previous.base.jsonData)
     core.ports.load(head.jsonData, "refresh");
-  core.show(!pending && core.status === "error" ? "saved" : core.status);
+  if (!pending && core.status === "error") core.show("saved");
+  else core.reshow();
   return false;
 }
 

@@ -65,6 +65,32 @@ describe("usePollWhileVisible", () => {
     pending.resolve(1);
   });
 
+  it("resolves a retry during a read only once that read has been received", async () => {
+    // Arrange
+    const pending = Promise.withResolvers<number>();
+    const read = vi.fn(() => pending.promise);
+    const receive = vi.fn();
+    const { result } = renderHook(() =>
+      usePollWhileVisible("draft", read, receive),
+    );
+    await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS));
+
+    // Act
+    let retried = false;
+    const retry = result.current().then(() => {
+      retried = true;
+    });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const beforeReply = retried;
+    pending.resolve(3);
+    await act(() => retry);
+
+    // Assert
+    expect(beforeReply).toBe(false);
+    expect(receive).toHaveBeenCalledExactlyOnceWith(3);
+    expect(read).toHaveBeenCalledOnce();
+  });
+
   it("drops a late reply after the watch stops, and a retry then does nothing", async () => {
     // Arrange
     const pending = Promise.withResolvers<number>();

@@ -18,18 +18,32 @@ afterEach(() => {
   for (const creator of creators.splice(0)) creator.dispose();
 });
 
+function canvas(creator: SurveyCreatorModel) {
+  return (jsonData: string) => {
+    creator.JSON = JSON.parse(jsonData);
+  };
+}
+
 function designer() {
   const session = editor();
   const creator = new SurveyCreatorModel({});
   creators.push(creator);
   creator.JSON = JSON.parse(base.jsonData);
-  let journal = attachCreatorJournal(creator, session.controller);
+  let journal = attachCreatorJournal(
+    creator,
+    session.controller,
+    canvas(creator),
+  );
   session.ports.load.mockImplementation((jsonData: string) =>
     journal.load(jsonData),
   );
   const reattach = () => {
     journal.detach();
-    journal = attachCreatorJournal(creator, session.controller);
+    journal = attachCreatorJournal(
+      creator,
+      session.controller,
+      canvas(creator),
+    );
     return journal;
   };
   return {
@@ -251,7 +265,7 @@ describe("absorbed snapshots", () => {
     const creator = new SurveyCreatorModel({});
     creators.push(creator);
     creator.JSON = JSON.parse(base.jsonData);
-    const journal = attachCreatorJournal(creator, target);
+    const journal = attachCreatorJournal(creator, target, canvas(creator));
 
     // Act
     creator.survey.title = "Changed";
@@ -284,5 +298,49 @@ describe("hashing failures", () => {
     // Assert
     expect(ports.change.mock.lastCall?.[0].status).toBe("recovery");
     expect(ports.send).not.toHaveBeenCalled();
+  });
+});
+
+describe("paused canvas edits", () => {
+  it("reloads the canvas after Keep mine, so the next batch replays", async () => {
+    // Arrange
+    const { controller, ports, creator, status } = designer();
+    const peer = { ...base, version: "9007199254740999", contentHash: "peer" };
+    ports.send
+      .mockResolvedValueOnce({ kind: "stale", head: peer })
+      .mockImplementation(async (request) => savedAs(request));
+    creator.survey.title = "Mine";
+    await flushMicrotasks();
+    await controller.flush();
+
+    // Act
+    creator.survey.description = "During the conflict";
+    await flushMicrotasks();
+    await controller.resolve(true);
+    creator.survey.title = "After";
+    await flushMicrotasks();
+    await controller.flush();
+
+    // Assert
+    expect(status()).toBe("saved");
+    const last = ports.send.mock.lastCall![0];
+    expect(canonicalSurvey(replaySegment(peer.jsonData, records(last)))).toBe(
+      canonicalSurvey(JSON.stringify(creator.JSON)),
+    );
+    expect(creator.survey.title).toBe("After");
+    expect(creator.survey.description).toBe("");
+  });
+});
+
+describe("canvas loader", () => {
+  it("shows a loaded document through the host's loader", () => {
+    const { controller } = editor();
+    const creator = new SurveyCreatorModel({});
+    creators.push(creator);
+    const show = vi.fn();
+    const journal = attachCreatorJournal(creator, controller, show);
+    journal.load(base.jsonData);
+    journal.detach();
+    expect(show).toHaveBeenCalledExactlyOnceWith(base.jsonData);
   });
 });

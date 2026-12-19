@@ -11,9 +11,13 @@ export class DraftCore {
   closed = false;
   editRevision = 0;
   editLifetime = new AbortController();
+  /** A canvas edit arrived while editing was paused, so the canvas is ahead of the queue. */
+  droppedEdits = false;
   private writes: Promise<void> = Promise.resolve();
   /** The last device write failed: edits still go to the server, but a reload would lose them. */
   private unkept = false;
+  /** The status and message last asked for, before `qualified` adjusted them. */
+  private asked: [DraftStatus, string?] = ["saved"];
 
   constructor(
     public queue: DraftQueue,
@@ -32,13 +36,14 @@ export class DraftCore {
   get editingPaused() {
     return this.closed || !!this.remote;
   }
-  /** Settles once every queued device write has run. */
+  /** Settles, never rejects, once every queued device write has run. */
   get stored() {
-    return this.writes;
+    return this.writes.catch(() => {});
   }
 
   show(status: DraftStatus, message?: string) {
     if (this.remote && status !== "conflict" && status !== "recovery") return;
+    this.asked = [status, message];
     [status, message] = this.qualified(status, message);
     this.status = status;
     if (this.closed) return;
@@ -63,21 +68,35 @@ export class DraftCore {
     return [status, message];
   }
 
+  /** Shows the last status again, with its message, for the current queue and device state. */
+  reshow() {
+    this.show(...this.asked);
+  }
+
   persist(snapshot = this.queue) {
-    return this.store(async () => {
-      try {
-        await this.ports.persist(snapshot);
-        this.unkept = false;
-      } catch (error) {
-        this.unkept = true;
-        throw error;
-      }
-    });
+    return this.store(() => this.write(snapshot));
+  }
+
+  /** Writes the queue now; only for a step that already runs inside `store`. */
+  async write(snapshot: DraftQueue) {
+    let kept = false;
+    try {
+      await this.ports.persist(snapshot);
+      kept = true;
+    } finally {
+      this.markKept(kept);
+    }
   }
 
   /** Stores the queue without blocking a save: the server is the source of truth, the device is recovery. */
   keep(snapshot = this.queue) {
-    return this.persist(snapshot).catch(() => this.show(this.status));
+    return this.persist(snapshot).catch(() => {});
+  }
+
+  private markKept(kept: boolean) {
+    if (this.unkept !== kept) return;
+    this.unkept = !kept;
+    this.reshow();
   }
 
   /** Runs device writes one after another; a failed one is shown and does not block the next. */
@@ -95,9 +114,14 @@ export class DraftCore {
     return result;
   }
 
-  publicationConflict(head: FormDraft, message?: string) {
+  /** Pending assistant proposals were made for a document the author must now review. */
+  cancelProposals() {
     this.editLifetime.abort();
     this.editRevision++;
+  }
+
+  publicationConflict(head: FormDraft, message?: string) {
+    this.cancelProposals();
     this.remote = head;
     this.show("conflict", message);
   }

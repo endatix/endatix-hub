@@ -133,8 +133,8 @@ it("corrects a definitive rejection with a whole replacement, retaining exact am
   expect(status()).toBe("saved");
 });
 
-it("does not discard the local queue or mark it saved until a failed storage choice is retried", async () => {
-  const { controller, ports, status } = editor();
+it("carries a storage choice on in memory when the device cannot store it, and says so", async () => {
+  const { controller, ports, status, stored } = editor();
   controller.edit('{"mine":1}');
   const winner = {
     ...base,
@@ -145,14 +145,13 @@ it("does not discard the local queue or mark it saved until a failed storage cho
   ports.send.mockResolvedValueOnce({ kind: "stale", head: winner });
   await controller.flush();
   ports.persist.mockRejectedValueOnce(new Error("quota"));
-  await expect(controller.resolve(false)).rejects.toThrow("quota");
-  await controller.resume();
-  expect(status()).toBe("conflict");
-  expect(controller.localDocument).toBe('{"mine":1}');
-  expect(ports.load).not.toHaveBeenCalled();
   await controller.resolve(false);
+  const shown = ports.change.mock.calls.map(([view]) => view.status);
+  expect(shown).toContain("unkept");
+  expect(controller.editingPaused).toBe(false);
   expect(ports.load).toHaveBeenCalledWith(winner.jsonData);
-  expect(controller.isSaved).toBe(true);
+  expect(status()).toBe("saved");
+  expect(stored()).toMatchObject({ base: winner, edits: [] });
 });
 
 it("seals the corrective replacement before another keystroke can merge into its save number", async () => {

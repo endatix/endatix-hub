@@ -214,7 +214,7 @@ it("shows offline after a connectivity change during discard without clearing lo
   await controller.close();
 });
 
-it("recovers from a one-time local persistence failure while refreshing a newer published head", async () => {
+it("shows unkept after a failed refresh write, and saved once a later refresh is stored", async () => {
   const { controller, ports, status } = editor();
   const head = {
     ...base,
@@ -224,7 +224,7 @@ it("recovers from a one-time local persistence failure while refreshing a newer 
   };
   ports.persist.mockRejectedValueOnce(new Error("quota"));
   await expect(controller.refreshPublishedHead(head)).rejects.toThrow("quota");
-  expect(status()).toBe("error");
+  expect(status()).toBe("unkept");
   const newest = {
     ...head,
     version: "9007199254741001",
@@ -233,7 +233,7 @@ it("recovers from a one-time local persistence failure while refreshing a newer 
   const durable = Promise.withResolvers<void>();
   ports.persist.mockImplementationOnce(async () => durable.promise);
   const refreshing = controller.refreshPublishedHead(newest);
-  expect(status()).toBe("error");
+  expect(status()).toBe("unkept");
   expect(ports.load).not.toHaveBeenCalled();
   durable.resolve();
   await refreshing;
@@ -299,4 +299,37 @@ it("retains typing during a refresh write while updating the live badge in memor
   expect(stored().observedVersion).toBe("9007199254741002");
   expect(controller.localDocument).toBe('{"typed":"during refresh"}');
   await controller.close();
+});
+
+it("still reloads when recovery cannot be stored, without claiming the changes are kept", async () => {
+  const changed = { ...base, activeNumber: 2, hasUnpublishedChanges: true };
+  const { controller, ports } = editor(DraftAutosave.empty(changed), changed);
+  await controller.discard(changed, async () => ({ kind: "stale" }));
+  const message = ports.change.mock.lastCall?.[0].message;
+  controller.edit('{"title":"new work"}');
+  ports.persist.mockRejectedValueOnce(new Error("quota"));
+  const reload = vi.fn();
+  expect(await controller.reloadAfterDiscard(reload)).toBe(true);
+  expect(reload).toHaveBeenCalledOnce();
+  expect(message).toBe("The draft changed on the server. Reload to read it.");
+});
+
+it("waits for a device write queued by a discard callback that throws, then rethrows", async () => {
+  const changed = { ...base, activeNumber: 1, hasUnpublishedChanges: true };
+  const { controller, ports } = editor(DraftAutosave.empty(changed), changed);
+  const held = Promise.withResolvers<void>();
+  let closing!: Promise<void>;
+  const send = () => {
+    ports.persist.mockReturnValueOnce(held.promise);
+    controller.edit('{"late":1}');
+    closing = controller.close();
+    throw new Error("boom");
+  };
+  await expect(controller.discard(changed, send)).rejects.toThrow("boom");
+  let settled = false;
+  void closing.catch(() => {}).then(() => (settled = true));
+  await new Promise((done) => setTimeout(done, 0));
+  expect(settled).toBe(false);
+  held.resolve();
+  await expect(closing).rejects.toThrow("boom");
 });
