@@ -5,11 +5,7 @@ import {
   sameObservation,
 } from "@/lib/endatix-api/forms/draft-observation";
 import { DraftCore } from "./draft-core";
-import {
-  DraftDiscard,
-  type DiscardRequest,
-  type ReloadResult,
-} from "./draft-discard";
+import { DraftDiscard, type DiscardRequest } from "./draft-discard";
 import {
   emptyQueue,
   restartQueue,
@@ -31,7 +27,7 @@ export type {
   DraftWrite,
   WriteResult,
 } from "./draft-queue";
-export type { ReloadResult };
+export type { ReloadResult } from "./draft-discard";
 
 const SAVE_DELAY_MS = 1500;
 
