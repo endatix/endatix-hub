@@ -96,7 +96,7 @@ it("keeps proposals cancelled when it opens after closing", async () => {
 });
 
 it("leaves a newer conflict from a review in place when it lands while the choice is stored", async () => {
-  const { controller, ports, stored } = await inConflict();
+  const { controller, ports } = await inConflict();
   const newer = {
     ...winner,
     version: "9007199254741000",
@@ -114,11 +114,14 @@ it("leaves a newer conflict from a review in place when it lands while the choic
   expect(controller.editingPaused).toBe(true);
   expect(controller.serverMoved).toBe(true);
   expect(ports.load).not.toHaveBeenCalled();
-  expect(stored().edits.at(-1)?.jsonData).toBe('{"mine":1}');
+  const written = ports.persist.mock.lastCall?.[0];
+  expect(written?.edits.at(-1)?.jsonData).toBe('{"mine":1}');
+  expect(written?.base).toEqual(controller.savedHead);
+  expect(written?.base).not.toEqual(winner);
 });
 
 it("leaves a publication conflict in place when it lands while the choice is stored", async () => {
-  const { controller, ports, stored } = await inConflict();
+  const { controller, ports } = await inConflict();
   const published = {
     ...winner,
     version: "9007199254741000",
@@ -135,7 +138,10 @@ it("leaves a publication conflict in place when it lands while the choice is sto
   await choosing;
   expect(controller.editingPaused).toBe(true);
   expect(ports.load).not.toHaveBeenCalled();
-  expect(stored().edits.at(-1)?.jsonData).toBe('{"mine":1}');
+  const written = ports.persist.mock.lastCall?.[0];
+  expect(written?.edits.at(-1)?.jsonData).toBe('{"mine":1}');
+  expect(written?.base).toEqual(controller.savedHead);
+  expect(written?.base).not.toEqual(winner);
 });
 
 it("cancels pending assistant proposals when the journal goes to recovery", async () => {
