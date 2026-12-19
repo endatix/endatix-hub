@@ -61,6 +61,15 @@ it("starts editing again when it opens with nothing pending after a conflict", (
   expect(status()).toBe("saved");
 });
 
+it("reloads the canvas when it opens with nothing pending after taking edits during a conflict", () => {
+  const { controller, ports } = editor();
+  controller.publicationConflict(winner);
+  controller.edit('{"during":"conflict"}');
+  controller.open(base);
+  expect(ports.load).toHaveBeenCalledExactlyOnceWith(base.jsonData);
+  expect(controller.hasLocalWork).toBe(false);
+});
+
 it("cancels pending assistant proposals when the journal goes to recovery", async () => {
   const { controller, status } = editor();
   const terminal = JSON.stringify({ ...fixture.terminal, title: "Unrecorded" });

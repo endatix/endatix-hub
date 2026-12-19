@@ -96,14 +96,14 @@ export class DraftAutosave {
   open(server: FormDraft) {
     const { core } = this;
     if (!core.hasLocalWork) {
-      core.remote = undefined;
       core.queue = restartQueue(core.queue, server);
+      if (this.leaveConflict()) core.ports.load(core.localDocument);
       core.show(core.ports.online() ? "saved" : "offline");
     } else if (this.needsRecovery(server)) {
       core.remote = server;
       core.show("recovery");
     } else {
-      core.remote = undefined;
+      this.leaveConflict();
       core.ports.load(core.localDocument);
       core.show("saving");
       void this.flush();
@@ -238,6 +238,15 @@ export class DraftAutosave {
       if (result.status === "rejected") throw result.reason;
   }
 
+  /** Leaves a parked conflict; true when the canvas took edits meanwhile and must be reloaded. */
+  private leaveConflict() {
+    const { core } = this;
+    const dropped = core.droppedEdits;
+    core.remote = undefined;
+    core.droppedEdits = false;
+    return dropped;
+  }
+
   /** A canvas edit while paused is not queued; the canvas is reloaded once the author resolves. */
   private refused() {
     const { core } = this;
@@ -265,10 +274,9 @@ export class DraftAutosave {
     await core.keep(next);
     if (core.closed || revision !== core.editRevision) return;
     core.queue = next;
-    core.remote = undefined;
+    const dropped = this.leaveConflict();
     core.editLifetime = new AbortController();
-    if (!keepCanvas || core.droppedEdits) core.ports.load(core.localDocument);
-    core.droppedEdits = false;
+    if (!keepCanvas || dropped) core.ports.load(core.localDocument);
     core.show("saving");
     await this.flush();
   }
