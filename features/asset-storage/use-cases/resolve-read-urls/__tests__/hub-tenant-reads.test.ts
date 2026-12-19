@@ -6,16 +6,17 @@ import { clientStorageConfig } from "../../../__tests__/test-storage-config";
 import { resolveHubReadUrls } from "../resolve-read-urls";
 
 const expiresOn = new Date("2026-12-02T10:15:00Z");
-const { sign, getForm, getTemplate, getActiveDefinition } = vi.hoisted(() => ({
+const { sign, getForm, getTemplate, getDefinition } = vi.hoisted(() => ({
   sign: vi.fn(),
   getForm: vi.fn(),
   getTemplate: vi.fn(),
-  getActiveDefinition: vi.fn(),
+  getDefinition: vi.fn(),
 }));
 vi.mock("@/lib/endatix-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/endatix-api")>();
   class MockEndatixApi {
-    forms = { get: getForm, getActiveDefinition };
+    forms = { get: getForm };
+    definitions = { get: getDefinition };
     formTemplates = { get: getTemplate };
   }
   return { ...actual, EndatixApi: MockEndatixApi };
@@ -33,12 +34,12 @@ const ownTemplate = content("t/7/own.png");
 beforeEach(() => {
   sign.mockReset().mockResolvedValue({ query: "signature", expiresOn, expiresInSeconds: 900 });
   getForm.mockReset().mockImplementation(async (id: string) =>
-    id === "1" ? ApiResult.success({ id }) : ApiResult.notFoundError("Not found"),
+    id === "1" ? ApiResult.success({ id, activeDefinitionId: "11" }) : ApiResult.notFoundError("Not found"),
   );
   getTemplate.mockReset().mockImplementation(async (id: string) =>
     id === "7" ? ApiResult.success({ id, jsonData: "{}" }) : ApiResult.notFoundError("Not found"),
   );
-  getActiveDefinition.mockReset().mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
+  getDefinition.mockReset().mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
 });
 
 it("signs objects of the caller's forms and templates and refuses another tenant's", async () => {

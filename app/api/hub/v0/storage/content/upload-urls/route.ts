@@ -1,5 +1,8 @@
+import type { Session } from "next-auth";
 import { auth } from "@/auth";
 import { authorization } from "@/features/auth";
+import type { AuthorizationResult } from "@/features/auth/authorization/domain/authorization-result";
+import { Permissions } from "@/features/auth/authorization/domain/permissions";
 import {
   getContainerNames,
   type ContentItemType,
@@ -41,23 +44,37 @@ interface ContentUploadUrlsResponse {
   uploadMetadata: ContentUploadMetadata;
 }
 
+const CONTENT_ITEM_TYPES: ReadonlySet<string> = new Set<ContentItemType>(["form", "template"]);
+
+const EDIT_PERMISSION: Record<ContentItemType, string> = {
+  form: Permissions.Forms.Edit,
+  template: Permissions.Templates.Edit,
+};
+
+interface UploadItemCheck {
+  session: Session | null;
+  checkAllPermissions: (permissions: string[]) => Promise<AuthorizationResult<unknown>>;
+  kind: ContentItemType;
+  id: string;
+}
+
 function invalidRequestDetail(data: ContentUploadUrlsRequest): string | null {
   if (!data.itemId?.trim()) return "Item ID is required";
   if (!data.itemType) return "Item type is required";
+  if (!CONTENT_ITEM_TYPES.has(data.itemType)) return "Item type must be form or template";
   if (!Array.isArray(data.fileNames) || data.fileNames.length === 0) {
     return "File names are required";
   }
   return null;
 }
 
-/** The response that refuses the upload, or null when the caller's tenant owns the item. */
-async function itemRefusal(
-  accessToken: string | undefined,
-  kind: ContentItemType,
-  id: string,
-): Promise<Response | null> {
+/** The response that refuses the upload, or null when the caller may edit an item their tenant owns. */
+async function itemRefusal(check: UploadItemCheck): Promise<Response | null> {
+  const { kind, id } = check;
+  const allowed = await check.checkAllPermissions([EDIT_PERMISSION[kind]]);
+  if (!allowed.success) return apiResponses.forbidden({ detail: "Forbidden" });
   try {
-    const owned = await createHubContentAccess(accessToken).ownsItem({ kind, id });
+    const owned = await createHubContentAccess(check.session?.accessToken).ownsItem({ kind, id });
     // A missing item and one of another tenant answer the same.
     return owned ? null : apiResponses.notFound({ detail: "Item not found" });
   } catch (error) {
@@ -68,7 +85,7 @@ async function itemRefusal(
 
 export async function POST(request: Request): Promise<Response> {
   const session = await auth();
-  const { requireHubAccess } = await authorization(session);
+  const { requireHubAccess, checkAllPermissions } = await authorization(session);
   await requireHubAccess();
 
   let data: ContentUploadUrlsRequest;
@@ -93,7 +110,7 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  const refusal = await itemRefusal(session?.accessToken, itemType, itemId);
+  const refusal = await itemRefusal({ session, checkAllPermissions, kind: itemType, id: itemId });
   if (refusal) return refusal;
 
   const containerNames = getContainerNames();

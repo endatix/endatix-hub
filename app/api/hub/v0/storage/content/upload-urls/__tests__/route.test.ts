@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockAuth, mockRequireHubAccess, mockOwnsItem, mockCreateAccess, mockGenerateUploadUrl } =
-  vi.hoisted(() => ({
+const {
+  mockAuth,
+  mockRequireHubAccess,
+  mockCheckAllPermissions,
+  mockOwnsItem,
+  mockCreateAccess,
+  mockGenerateUploadUrl,
+} = vi.hoisted(() => ({
     mockAuth: vi.fn(),
+    mockCheckAllPermissions: vi.fn(),
     mockRequireHubAccess: vi.fn(),
     mockOwnsItem: vi.fn(),
     mockCreateAccess: vi.fn(),
@@ -11,7 +18,10 @@ const { mockAuth, mockRequireHubAccess, mockOwnsItem, mockCreateAccess, mockGene
 
 vi.mock("@/auth", () => ({ auth: mockAuth }));
 vi.mock("@/features/auth", () => ({
-  authorization: vi.fn().mockResolvedValue({ requireHubAccess: mockRequireHubAccess }),
+  authorization: vi.fn().mockResolvedValue({
+    requireHubAccess: mockRequireHubAccess,
+    checkAllPermissions: mockCheckAllPermissions,
+  }),
 }));
 vi.mock("@/features/form-access/server", () => ({
   createHubContentAccess: mockCreateAccess,
@@ -24,6 +34,8 @@ vi.mock("@/features/asset-storage/server", () => ({
   getContainerNames: () => ({ CONTENT: "content", USER_FILES: "user-files" }),
 }));
 
+import { AuthorizationResult } from "@/features/auth/authorization/domain/authorization-result";
+import { Permissions } from "@/features/auth/authorization/domain/permissions";
 import { POST } from "../route";
 
 const request = (body: unknown) =>
@@ -43,6 +55,7 @@ describe("POST /api/hub/v0/storage/content/upload-urls", () => {
   beforeEach(() => {
     mockAuth.mockResolvedValue({ user: { id: "user-1" }, accessToken: "caller-token" });
     mockRequireHubAccess.mockResolvedValue(undefined);
+    mockCheckAllPermissions.mockResolvedValue(AuthorizationResult.success());
     mockCreateAccess.mockReturnValue({ ownsItem: mockOwnsItem, canReadObject: vi.fn() });
     mockOwnsItem.mockImplementation(async ({ id }: { id: string }) => id === "1");
     mockGenerateUploadUrl.mockResolvedValue({ url: "https://store/content/f/1/x.png?sig" });
@@ -105,5 +118,30 @@ describe("POST /api/hub/v0/storage/content/upload-urls", () => {
     // Assert
     expect(response.status).toBe(502);
     expect(mockGenerateUploadUrl).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["form", Permissions.Forms.Edit],
+    ["template", Permissions.Templates.Edit],
+  ] as const)("needs edit permission on a %s before any ownership read", async (itemType, permission) => {
+    // Arrange
+    mockCheckAllPermissions.mockResolvedValue(AuthorizationResult.forbidden("Forbidden"));
+
+    // Act
+    const response = await POST(request(body(itemType, "1")));
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(mockCheckAllPermissions).toHaveBeenCalledWith([permission]);
+    expect(mockOwnsItem).not.toHaveBeenCalled();
+    expect(mockGenerateUploadUrl).not.toHaveBeenCalled();
+  });
+
+  it("rejects an item type other than form or template", async () => {
+    // Act
+    const response = await POST(request({ ...body("form", "1"), itemType: "theme" }));
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(mockOwnsItem).not.toHaveBeenCalled();
   });
 });

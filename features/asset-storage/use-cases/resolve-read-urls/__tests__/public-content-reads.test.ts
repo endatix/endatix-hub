@@ -79,6 +79,26 @@ it("signs the content links the selected definition uses", async () => {
   });
 });
 
+it("signs the background image of the theme the selected definition carries", async () => {
+  // Arrange
+  const themeBackground = content("f/4/theme-background.png");
+  vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
+    Result.success({
+      ...access,
+      definitionJson: definition,
+      themeJson: JSON.stringify({ themeName: "custom", backgroundImage: themeBackground }),
+    }),
+  );
+
+  // Act
+  const result = await resolvePublicReadUrls({ gate, clientConfig: config, urls: [themeBackground] });
+
+  // Assert
+  expect(result).toEqual(
+    Result.success({ resolved: { [themeBackground]: signed(themeBackground) } }),
+  );
+});
+
 it("refuses a content link the selected definition does not use", async () => {
   // Act
   const result = await resolvePublicReadUrls({

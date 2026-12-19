@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiResult } from "@/lib/endatix-api";
 import { ContentItemReadError, createHubContentAccess } from "../hub-content-access";
 
-const { getForm, getActiveDefinition, getTemplate, tokens } = vi.hoisted(() => ({
+const { getForm, getDefinition, getTemplate, tokens } = vi.hoisted(() => ({
   getForm: vi.fn(),
-  getActiveDefinition: vi.fn(),
+  getDefinition: vi.fn(),
   getTemplate: vi.fn(),
   tokens: [] as (string | undefined)[],
 }));
@@ -15,7 +15,8 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => {
     constructor(token?: string) {
       tokens.push(token);
     }
-    forms = { get: getForm, getActiveDefinition };
+    forms = { get: getForm };
+    definitions = { get: getDefinition };
     formTemplates = { get: getTemplate };
   }
   return { ...actual, EndatixApi: MockEndatixApi };
@@ -30,12 +31,12 @@ const ownTemplates = new Set(["7"]);
 beforeEach(() => {
   tokens.length = 0;
   getForm.mockReset().mockImplementation(async (id: string) =>
-    ownForms.has(id) ? ApiResult.success({ id }) : notFound(),
+    ownForms.has(id) ? ApiResult.success({ id, activeDefinitionId: "11" }) : notFound(),
   );
   getTemplate.mockReset().mockImplementation(async (id: string) =>
     ownTemplates.has(id) ? ApiResult.success({ id, jsonData: "{}" }) : notFound(),
   );
-  getActiveDefinition.mockReset().mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
+  getDefinition.mockReset().mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
 });
 
 describe("ownsItem", () => {
@@ -124,12 +125,12 @@ describe("canReadObject", () => {
   it("allows an object the owned form's definition uses when its source item is gone", async () => {
     // Arrange
     const copied = link("t/3/logo.png");
-    getActiveDefinition.mockResolvedValue(ApiResult.success({ jsonData: JSON.stringify({ logo: copied }) }));
+    getDefinition.mockResolvedValue(ApiResult.success({ jsonData: JSON.stringify({ logo: copied }) }));
     const access = createHubContentAccess("caller-token", { formId: "1" });
 
     // Act & Assert
     await expect(access.canReadObject("t/3/logo.png", copied)).resolves.toBe(true);
-    expect(getActiveDefinition).toHaveBeenCalledWith("1");
+    expect(getDefinition).toHaveBeenCalledWith("1", "11");
   });
 
   it("refuses the same object when the owned form's definition does not use it", async () => {
@@ -138,7 +139,7 @@ describe("canReadObject", () => {
 
     // Act & Assert
     await expect(access.canReadObject("t/3/logo.png", link("t/3/logo.png"))).resolves.toBe(false);
-    expect(getActiveDefinition).toHaveBeenCalledWith("1");
+    expect(getDefinition).toHaveBeenCalledWith("1", "11");
   });
 
   it("allows an object the owned template's definition uses", async () => {
@@ -156,12 +157,12 @@ describe("canReadObject", () => {
   it("refuses the fallback when the scope item belongs to another tenant", async () => {
     // Arrange
     const copied = link("t/3/logo.png");
-    getActiveDefinition.mockResolvedValue(ApiResult.success({ jsonData: JSON.stringify({ logo: copied }) }));
+    getDefinition.mockResolvedValue(ApiResult.success({ jsonData: JSON.stringify({ logo: copied }) }));
     const access = createHubContentAccess("caller-token", { formId: "9" });
 
     // Act & Assert
     await expect(access.canReadObject("t/3/logo.png", copied)).resolves.toBe(false);
-    expect(getActiveDefinition).not.toHaveBeenCalled();
+    expect(getDefinition).not.toHaveBeenCalled();
   });
 
   it("has no fallback without a scope item", async () => {
@@ -169,16 +170,30 @@ describe("canReadObject", () => {
     await expect(
       createHubContentAccess("caller-token").canReadObject("t/3/logo.png", link("t/3/logo.png")),
     ).resolves.toBe(false);
-    expect(getActiveDefinition).not.toHaveBeenCalled();
+    expect(getDefinition).not.toHaveBeenCalled();
   });
 
-  it("has no fallback when the scope form's definition cannot be read", async () => {
+  it("rejects when the scope form's definition read gives no answer", async () => {
     // Arrange
-    getActiveDefinition.mockResolvedValue(ApiResult.serverError("API down"));
+    getDefinition.mockResolvedValue(ApiResult.serverError("API down"));
+    const access = createHubContentAccess("caller-token", { formId: "1" });
+
+    // Act & Assert
+    await expect(access.canReadObject("t/3/logo.png", link("t/3/logo.png"))).rejects.toBeInstanceOf(
+      ContentItemReadError,
+    );
+  });
+
+  it("has no fallback when the scope form has no active definition", async () => {
+    // Arrange
+    getForm.mockImplementation(async (id: string) =>
+      id === "1" ? ApiResult.success({ id }) : notFound(),
+    );
     const access = createHubContentAccess("caller-token", { formId: "1" });
 
     // Act & Assert
     await expect(access.canReadObject("t/3/logo.png", link("t/3/logo.png"))).resolves.toBe(false);
+    expect(getDefinition).not.toHaveBeenCalled();
   });
 
   it("refuses a key outside a form or template folder", async () => {

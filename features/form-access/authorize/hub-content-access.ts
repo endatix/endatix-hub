@@ -34,6 +34,16 @@ export class ContentItemReadError extends Error {
   }
 }
 
+/** One read per key: the first caller's promise is shared, so concurrent checks reuse it. */
+function memoized<T>(reads: Map<string, Promise<T>>, key: string, read: () => Promise<T>): Promise<T> {
+  let pending = reads.get(key);
+  if (!pending) {
+    pending = read();
+    reads.set(key, pending);
+  }
+  return pending;
+}
+
 function scopeItemOf(scope: HubStorageScope): ContentItem | null {
   if (scope.formId) return { kind: "form", id: scope.formId };
   if (scope.templateId) return { kind: "template", id: scope.templateId };
@@ -54,11 +64,11 @@ export interface HubContentAccess {
   canReadObject(blobName: string, canonicalUrl: string | null): Promise<boolean>;
 }
 
-type ItemRead = Promise<ApiResult<Form | FormTemplate>>;
 
 class CallerContentAccess implements HubContentAccess {
   private readonly api: EndatixApi;
-  private readonly reads = new Map<string, ItemRead>();
+  private readonly forms = new Map<string, Promise<ApiResult<Form>>>();
+  private readonly templates = new Map<string, Promise<ApiResult<FormTemplate>>>();
   private scopeSources?: Promise<Set<string>>;
 
   constructor(
@@ -81,14 +91,16 @@ class CallerContentAccess implements HubContentAccess {
     return (await this.ownsItem(item)) || this.scopeUses(canonicalUrl);
   }
 
-  private readItem(item: ContentItem): ItemRead {
-    const key = `${item.kind}:${item.id}`;
-    const cached = this.reads.get(key);
-    if (cached) return cached;
-    const read =
-      item.kind === "form" ? this.api.forms.get(item.id) : this.api.formTemplates.get(item.id);
-    this.reads.set(key, read);
-    return read;
+  private readItem(item: ContentItem): Promise<ApiResult<Form | FormTemplate>> {
+    return item.kind === "form" ? this.readForm(item.id) : this.readTemplate(item.id);
+  }
+
+  private readForm(id: string): Promise<ApiResult<Form>> {
+    return memoized(this.forms, id, () => this.api.forms.get(id));
+  }
+
+  private readTemplate(id: string): Promise<ApiResult<FormTemplate>> {
+    return memoized(this.templates, id, () => this.api.formTemplates.get(id));
   }
 
   private async scopeUses(canonicalUrl: string | null): Promise<boolean> {
@@ -104,15 +116,19 @@ class CallerContentAccess implements HubContentAccess {
     return collectAuthoredContentSources(parseSurveyJson(json ?? undefined));
   }
 
+  /** The scope item's definition (authenticated, so a closed form reads too); throws when the API gives no answer. */
   private async definitionOf(item: ContentItem): Promise<string | null | undefined> {
     if (item.kind === "template") {
-      const template = await this.readItem(item);
-      return ApiResult.isSuccess(template) && "jsonData" in template.data
-        ? template.data.jsonData
-        : null;
+      const template = await this.readTemplate(item.id);
+      return ApiResult.isSuccess(template) ? template.data.jsonData : null;
     }
-    const definition = await this.api.forms.getActiveDefinition(item.id);
-    return ApiResult.isSuccess(definition) ? definition.data?.jsonData : null;
+    const form = await this.readForm(item.id);
+    const definitionId = ApiResult.isSuccess(form) ? form.data.activeDefinitionId : undefined;
+    if (!definitionId) return null;
+    const definition = await this.api.definitions.get(item.id, definitionId);
+    if (ApiResult.isSuccess(definition)) return definition.data.jsonData;
+    if (NOT_OWNED.has(ApiResult.getErrorType(definition))) return null;
+    throw new ContentItemReadError(item, ApiResult.getErrorMessage(definition));
   }
 }
 

@@ -81,9 +81,10 @@ interface PublicReadBatch {
 export async function resolvePublicReadUrls(
   input: PublicReadBatch,
 ): Promise<Result<ReadUrlsResponse>> {
+  const withDefinition = readsContent(input);
   const accessResult = await authorizeFormStorageAccess(input.gate, {
     hubAccessToken: input.hubAccessToken,
-    withDefinition: readsContent(input),
+    withDefinition,
   });
   if (Result.isError(accessResult)) {
     return accessResult;
@@ -94,49 +95,49 @@ export async function resolvePublicReadUrls(
     return formAccessForbidden("File view is not permitted");
   }
 
-  return resolveAuthorizedReadBatch(input, access);
+  return resolveAuthorizedReadBatch(input, access, withDefinition);
 }
 
 async function resolveAuthorizedReadBatch(
   input: PublicReadBatch,
   access: FormStorageAccess,
+  withDefinition: boolean,
 ) {
   const accessForPaths = {
     ...access,
     submissionId: access.submissionId ?? input.gate.submissionId,
   };
 
-  const assertImage = authoredImageCheck(input, access);
+  const assertAuthored = authoredContentCheck(input, access, withDefinition);
   return resolvePresignedReadUrls({
     urls: input.urls,
     clientConfig: input.clientConfig,
     assertObject: (parsed, url) =>
       assertPublicObjectAccess(parsed, accessForPaths, input.clientConfig) ??
-      assertImage(url),
+      assertAuthored(parsed, url),
   });
-}
-
-function isContentObject(url: string, config: ClientStorageConfig): boolean {
-  return parseStorageObjectUrl(url, config)?.containerType === "CONTENT";
 }
 
 /** Whether the batch needs the selected definition: rich-text images, or any content object. */
 function readsContent(input: PublicReadBatch): boolean {
   return (
     input.richTextImages === true ||
-    input.urls.some((url) => isContentObject(url, input.clientConfig))
+    input.urls.some(
+      (url) => parseStorageObjectUrl(url, input.clientConfig)?.containerType === "CONTENT",
+    )
   );
 }
 
 /** Each content object, and each rich-text image, has to appear in the definition the gate selected. */
-function authoredImageCheck(
+function authoredContentCheck(
   input: PublicReadBatch,
   access: FormStorageAccess,
-): (url: string) => string | null {
-  if (!readsContent(input)) return () => null;
+  withDefinition: boolean,
+): StorageObjectAccessAssert {
+  if (!withDefinition) return () => null;
   const images = loadAuthoredContentImages(access);
-  return (url) =>
-    input.richTextImages || isContentObject(url, input.clientConfig)
+  return (parsed, url) =>
+    input.richTextImages || parsed.containerType === "CONTENT"
       ? assertAuthoredContentImage(images, canonicalContentImage(url, input.clientConfig))
       : null;
 }
