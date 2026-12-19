@@ -84,11 +84,12 @@ function captureCandidate(
 
 type PlacedEdit = LocalEdit & { cursor: NonNullable<LocalEdit["cursor"]> };
 
+type Change = Pick<LocalEdit, "jsonData" | "records">;
+
 function nextEdit(
   queue: DraftQueue,
   previous: LocalEdit | undefined,
-  jsonData: string,
-  records: JournalRecords,
+  { jsonData, records }: Change,
 ): PlacedEdit {
   const before = cursorBefore(queue, previous);
   const period = journalPeriod(jsonData);
@@ -107,7 +108,7 @@ export function queueEdit(
   const edits = [...queue.edits];
   const merge = mergeable(edits.at(-1), queue.sealed, records);
   const previous = merge ? edits.pop() : undefined;
-  const next = nextEdit(queue, previous, jsonData, records);
+  const next = nextEdit(queue, previous, { jsonData, records });
   edits.push({ ...next, groups: captureCandidate(queue, previous, next) });
   const lastSeq = highestSeq(records, queue.lastSeq);
   return { ...queue, edits, next: next.saveNo + 1, lastSeq };

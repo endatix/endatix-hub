@@ -138,22 +138,24 @@ export class DraftDiscard {
     const { core } = this;
     // The tab keeps its journal session when only the Creator remounts.
     const next = restartQueue(core.queue, result.head);
-    const clean =
-      !core.hasLocalWork &&
-      (await core.ports.persist(next).then(
-        () => true,
-        () => false,
-      ));
-    if (core.hasLocalWork || core.remote) {
-      core.publicationConflict(result.head);
-      return {
-        kind: "error",
-        message:
-          "The server reset the draft. Your newer local changes were kept.",
-      };
-    }
+    const clean = !core.hasLocalWork && (await this.cleared(next));
+    if (core.hasLocalWork || core.remote) return this.keptLocal(result.head);
     this.adopt(next);
     return clean ? this.installed(result) : this.uncleaned();
+  }
+
+  private cleared(next: DraftQueue) {
+    return this.core.ports.persist(next).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  private keptLocal(head: FormDraft): WriteResult {
+    this.core.publicationConflict(head);
+    const message =
+      "The server reset the draft. Your newer local changes were kept.";
+    return { kind: "error", message };
   }
 
   private adopt(next: DraftQueue) {
