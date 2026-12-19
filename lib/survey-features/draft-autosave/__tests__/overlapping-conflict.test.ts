@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { base, editor } from "./draft-editor-fixture";
-import type { WriteResult } from "../controller";
+import { DraftAutosave, type WriteResult } from "../controller";
 
 const peer = {
   ...base,
@@ -58,4 +58,30 @@ it("keeps the conflict and its queue when an in-flight write finishes after the 
   expect(stored()).toEqual(queue);
   await controller.resolveReviewed(false, peer, peer);
   expect(stored().next).toBe(queue.next);
+});
+
+it("tells a moved server document from a same-content conflict", () => {
+  // Arrange
+  const moved = editor();
+  const sameContent = editor();
+  const zero = { ...base, version: "0", baselineToken: "a".repeat(64) };
+  const reissued = editor(DraftAutosave.empty(zero), zero);
+  const unmoved = moved.controller.serverMoved;
+
+  // Act
+  moved.controller.publicationConflict(peer);
+  sameContent.controller.publicationConflict({
+    ...base,
+    version: "9007199254740994",
+  });
+  reissued.controller.publicationConflict({
+    ...zero,
+    baselineToken: "b".repeat(64),
+  });
+
+  // Assert
+  expect(unmoved).toBe(false);
+  expect(moved.controller.serverMoved).toBe(true);
+  expect(sameContent.controller.serverMoved).toBe(false);
+  expect(reissued.controller.serverMoved).toBe(true);
 });
