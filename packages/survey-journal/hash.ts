@@ -1,5 +1,6 @@
-// The wire hash orders UTF-16 code units, independent of the browser's locale.
-// Object keys are unique, so two keys are never equal.
+// Keys sort by UTF-16 code unit, independent of the browser's locale. Object keys are
+// unique, so two keys are never equal. Integer-like keys ("2", "10") still come first in
+// ascending numeric order, because JavaScript objects enumerate them that way.
 function ordinal(left: string, right: string) {
   return left < right ? -1 : 1;
 }

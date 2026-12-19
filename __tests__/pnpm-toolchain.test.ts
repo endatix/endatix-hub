@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import semver from "semver";
 import { describe, expect, it } from "vitest";
@@ -71,6 +71,27 @@ describe("pnpm configuration stays in pnpm-workspace.yaml", () => {
     // A workspace root with per-project lockfiles and nodeLinker: hoisted fails every
     // pnpm 10 install with ERR_PNPM_MISSING_HOISTED_LOCATIONS.
     expect(workspaceYaml).not.toMatch(/^\s*sharedWorkspaceLockfile\s*:/m);
+  });
+
+  it("copies every workspace package manifest into the image before its install", () => {
+    // The image installs from the manifests alone, before `COPY . .`, so each package
+    // under packages/ needs its own COPY line ahead of `RUN pnpm ci`.
+    const dockerfile = read("Dockerfile");
+    const install = dockerfile.indexOf("RUN pnpm ci");
+    const packages = readdirSync(path.join(REPO_ROOT, "packages"));
+
+    for (const name of packages) {
+      const copy = dockerfile.indexOf(
+        `COPY packages/${name}/package.json ./packages/${name}/`,
+      );
+      expect(
+        copy,
+        `Dockerfile has no COPY for packages/${name}`,
+      ).toBeGreaterThan(-1);
+      expect(copy, `packages/${name} is copied after RUN pnpm ci`).toBeLessThan(
+        install,
+      );
+    }
   });
 });
 

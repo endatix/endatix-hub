@@ -29,6 +29,17 @@ describe("canonicalSurvey", () => {
     expect(keys).toEqual(["B", "a", "\u{1F600}", "～"]);
   });
 
+  it("puts integer-like keys first, in numeric order", () => {
+    // Arrange
+    const jsonData = JSON.stringify({ b: 1, "10": 2, a: 3, "2": 4 });
+
+    // Act
+    const canonical = canonicalSurvey(jsonData);
+
+    // Assert
+    expect(canonical).toBe('{"2":4,"10":2,"a":3,"b":1}');
+  });
+
   it("passes a primitive document through unchanged", () => {
     expect(canonicalSurvey("42")).toBe("42");
     expect(canonicalSurvey("null")).toBe("null");
