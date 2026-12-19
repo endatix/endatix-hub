@@ -57,6 +57,7 @@ export default defineConfig({
         "lib/**/*.{ts,tsx}",
         "types/**/*.ts",
         "src/**/*.ts",
+        "packages/survey-journal/**/*.ts",
       ],
       exclude: [
         "**/*.d.ts",
