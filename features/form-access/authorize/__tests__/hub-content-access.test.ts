@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiResult } from "@/lib/endatix-api";
-import { createHubContentAccess } from "../hub-content-access";
+import { ContentItemReadError, createHubContentAccess } from "../hub-content-access";
 
 const { getForm, getActiveDefinition, getTemplate, tokens } = vi.hoisted(() => ({
   getForm: vi.fn(),
@@ -51,6 +51,42 @@ describe("ownsItem", () => {
     // Assert
     expect(result).toBe(owned);
     expect(tokens).toEqual(["caller-token"]);
+  });
+});
+
+describe("ownsItem answers", () => {
+  it("treats a template the caller may not open as not owned", async () => {
+    // Arrange
+    getTemplate.mockResolvedValue(ApiResult.forbiddenError("Forbidden"));
+
+    // Act & Assert
+    await expect(
+      createHubContentAccess("caller-token").ownsItem({ kind: "template", id: "7" }),
+    ).resolves.toBe(false);
+  });
+
+  it("rejects when the API gives no answer, instead of answering not owned", async () => {
+    // Arrange
+    getForm.mockResolvedValue(ApiResult.serverError("API down"));
+
+    // Act & Assert
+    await expect(
+      createHubContentAccess("caller-token").ownsItem({ kind: "form", id: "1" }),
+    ).rejects.toBeInstanceOf(ContentItemReadError);
+  });
+
+  it("shares one read between concurrent checks of the same item", async () => {
+    // Arrange
+    const access = createHubContentAccess("caller-token");
+
+    // Act
+    await Promise.all([
+      access.canReadObject("f/1/a.png", link("f/1/a.png")),
+      access.canReadObject("f/1/b.png", link("f/1/b.png")),
+    ]);
+
+    // Assert
+    expect(getForm).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -117,6 +153,23 @@ describe("canReadObject", () => {
     // Act & Assert
     await expect(access.canReadObject("t/3/logo.png", copied)).resolves.toBe(false);
     expect(getActiveDefinition).not.toHaveBeenCalled();
+  });
+
+  it("has no fallback without a scope item", async () => {
+    // Act & Assert
+    await expect(
+      createHubContentAccess("caller-token").canReadObject("t/3/logo.png", link("t/3/logo.png")),
+    ).resolves.toBe(false);
+    expect(getActiveDefinition).not.toHaveBeenCalled();
+  });
+
+  it("has no fallback when the scope form's definition cannot be read", async () => {
+    // Arrange
+    getActiveDefinition.mockResolvedValue(ApiResult.serverError("API down"));
+    const access = createHubContentAccess("caller-token", { formId: "1" });
+
+    // Act & Assert
+    await expect(access.canReadObject("t/3/logo.png", link("t/3/logo.png"))).resolves.toBe(false);
   });
 
   it("refuses a key outside a form or template folder", async () => {

@@ -19,6 +19,7 @@ vi.mock("@/features/form-access/server", () => ({
 vi.mock("@/features/asset-storage/storage-runtime", () => ({
   requireActiveStorageProvider: () => ({ generateUploadUrl: mockGenerateUploadUrl }),
 }));
+vi.mock("@/features/telemetry", () => ({ TelemetryLogger: { error: vi.fn() } }));
 vi.mock("@/features/asset-storage/server", () => ({
   getContainerNames: () => ({ CONTENT: "content", USER_FILES: "user-files" }),
 }));
@@ -73,4 +74,36 @@ describe("POST /api/hub/v0/storage/content/upload-urls", () => {
       expect(mockGenerateUploadUrl).not.toHaveBeenCalled();
     },
   );
+  it("checks and stores under the same trimmed item id", async () => {
+    // Act
+    const response = await POST(request(body("form", " 1 ")));
+
+    // Assert
+    expect(response.status).toBe(200);
+    expect(mockOwnsItem).toHaveBeenCalledWith({ kind: "form", id: "1" });
+    expect(mockGenerateUploadUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ folderPath: "f/1" }),
+    );
+  });
+
+  it("rejects a request with no item before any ownership read", async () => {
+    // Act
+    const response = await POST(request({ ...body("form", ""), itemId: undefined }));
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(mockOwnsItem).not.toHaveBeenCalled();
+  });
+
+  it("answers 502 and issues no link when the item cannot be checked", async () => {
+    // Arrange
+    mockOwnsItem.mockRejectedValue(new Error("API down"));
+
+    // Act
+    const response = await POST(request(body("form", "1")));
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect(mockGenerateUploadUrl).not.toHaveBeenCalled();
+  });
 });

@@ -5,6 +5,7 @@ import {
   type ContentItemType,
 } from "@/features/asset-storage/server";
 import { createHubContentAccess } from "@/features/form-access/server";
+import { TelemetryLogger } from "@/features/telemetry";
 import { requireActiveStorageProvider } from "@/features/asset-storage/storage-runtime";
 import { generateUniqueFileName } from "@/features/asset-storage";
 import { buildContentFolderPath } from "@/features/asset-storage/infrastructure/storage-utils";
@@ -49,13 +50,20 @@ function invalidRequestDetail(data: ContentUploadUrlsRequest): string | null {
   return null;
 }
 
-/** A missing item and one of another tenant answer the same. */
-function ownsContentItem(
+/** The response that refuses the upload, or null when the caller's tenant owns the item. */
+async function itemRefusal(
   accessToken: string | undefined,
   kind: ContentItemType,
-  itemId: string,
-): Promise<boolean> {
-  return createHubContentAccess(accessToken).ownsItem({ kind, id: itemId.trim() });
+  id: string,
+): Promise<Response | null> {
+  try {
+    const owned = await createHubContentAccess(accessToken).ownsItem({ kind, id });
+    // A missing item and one of another tenant answer the same.
+    return owned ? null : apiResponses.notFound({ detail: "Item not found" });
+  } catch (error) {
+    TelemetryLogger.error("Failed to check the upload item", error, { kind, id }, "asset-storage.upload");
+    return apiResponses.badGateway({ detail: "Item could not be checked" });
+  }
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -70,13 +78,13 @@ export async function POST(request: Request): Promise<Response> {
     return apiResponses.badRequest({ detail: "Invalid JSON body" });
   }
 
-  const { itemId, itemType, fileNames, questionName, fileTypes, fileStates } =
-    data;
-
   const invalid = invalidRequestDetail(data);
   if (invalid) {
     return apiResponses.badRequest({ detail: invalid });
   }
+
+  const { itemType, fileNames, questionName, fileTypes, fileStates } = data;
+  const itemId = data.itemId.trim();
 
   const folderPathResult = buildContentFolderPath(itemType, itemId);
   if (Result.isError(folderPathResult)) {
@@ -85,9 +93,8 @@ export async function POST(request: Request): Promise<Response> {
     });
   }
 
-  if (!(await ownsContentItem(session?.accessToken, itemType, itemId))) {
-    return apiResponses.notFound({ detail: "Item not found" });
-  }
+  const refusal = await itemRefusal(session?.accessToken, itemType, itemId);
+  if (refusal) return refusal;
 
   const containerNames = getContainerNames();
   const containerName = containerNames.CONTENT;
@@ -107,7 +114,7 @@ export async function POST(request: Request): Promise<Response> {
       const blobUploadFileMetadata: FileMetadata = {
         kind: "content",
         uploadedBy: session!.user?.id ?? "",
-        itemId: itemId.trim(),
+        itemId,
         contentItemType: itemType,
         displayName: fileName,
         contentType,
@@ -135,7 +142,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const uploadMetadata: ContentUploadMetadata = {
     userId: session!.user?.id ?? "",
-    itemId: itemId.trim(),
+    itemId,
     contentItemType: itemType,
     questionName: questionName ?? "",
   };

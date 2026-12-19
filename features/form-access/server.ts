@@ -25,7 +25,7 @@ export {
 } from "./assert-path/assert-authored-content-image";
 export { assertHubObjectAccess } from "./assert-path/assert-hub-object-access";
 export {
-  contentItemOf,
+  ContentItemReadError,
   createHubContentAccess,
   type ContentItem,
   type HubContentAccess,

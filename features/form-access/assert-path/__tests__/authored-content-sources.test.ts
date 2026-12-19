@@ -146,6 +146,15 @@ describe("collectAuthoredContentSources", () => {
     );
   });
 
+  it("skips plain links held as answers", () => {
+    // Act & Assert
+    expect([
+      ...collectAuthoredContentSources({
+        elements: [{ type: "text", defaultValue: "https://store/content/f/1/answer.png" }],
+      }),
+    ]).toEqual([]);
+  });
+
   it("does not read a link out of plain text", () => {
     // Act & Assert
     expect([

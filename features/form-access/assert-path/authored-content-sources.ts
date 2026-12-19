@@ -31,8 +31,9 @@ function collectAuthored(value: unknown, sources: Set<string>) {
 }
 
 /**
- * The links the definition's authored content holds: plain link values (logo, background, image links)
- * and image sources in authored HTML. Answers and remote catalogs do not participate.
+ * The links the definition's authored content holds: every authored string that is a whole link (logo,
+ * background, image links among them) and image sources in authored HTML. Answers and remote catalogs
+ * do not participate. Callers compare canonical content links, so other links never match.
  */
 export function collectAuthoredContentSources(definition: unknown): Set<string> {
   const sources = new Set<string>();

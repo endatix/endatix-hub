@@ -27,8 +27,11 @@ const choice = content("t/2/choice.png");
 const signature = content("f/1/signature.png");
 const otherForm = content("f/9/other.png");
 const answerFile = `https://${config.hostName}/user-files/s/1/5/answer.pdf`;
+const localizedLogo = content("f/1/logo-de.png");
+const htmlImage = content("f/1/inline.png");
 const definition = JSON.stringify({
-  logo,
+  logo: { default: logo, de: localizedLogo },
+  description: `<p><img src="${htmlImage}"></p>`,
   backgroundImage: background,
   elements: [
     { type: "image", name: "i", imageLink: image },
@@ -61,7 +64,7 @@ beforeEach(() => {
 
 it("signs the content links the selected definition uses", async () => {
   // Arrange
-  const urls = [logo, background, image, choice, signature];
+  const urls = [logo, localizedLogo, htmlImage, background, image, choice, signature];
 
   // Act
   const result = await resolvePublicReadUrls({ gate, clientConfig: config, urls });

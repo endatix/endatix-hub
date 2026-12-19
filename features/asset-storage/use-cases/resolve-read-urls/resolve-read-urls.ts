@@ -1,4 +1,5 @@
 import { Result } from "@/lib/result";
+import { TelemetryLogger } from "@/features/telemetry";
 import {
   assertAuthoredContentImage,
   assertHubObjectAccess,
@@ -9,6 +10,7 @@ import {
   loadAuthoredContentImages,
 } from "@/features/form-access/server";
 import type {
+  HubContentAccess,
   HubStorageScope,
   FormStorageAccess,
   FormStorageGateInput,
@@ -140,45 +142,61 @@ function authoredImageCheck(
 }
 
 const contentNotAvailable = "Content object is not available";
+const contentAccessUnchecked = "Content access could not be checked";
+
+interface HubReadBatch {
+  scope: HubStorageScope;
+  accessToken?: string;
+  urls: string[];
+  clientConfig: ClientStorageConfig;
+}
 
 /**
  * Hub read-urls: authenticated session, per-object hub path rules, and for each content object a form
  * or template of the caller's tenant (see `createHubContentAccess`).
  */
-export async function resolveHubReadUrls(input: {
-  scope: HubStorageScope;
-  accessToken?: string;
-  urls: string[];
-  clientConfig: ClientStorageConfig;
-}): Promise<Result<ReadUrlsResponse>> {
-  const unreadable = await unreadableContentObjects(input);
+export async function resolveHubReadUrls(
+  input: HubReadBatch,
+): Promise<Result<ReadUrlsResponse>> {
+  const refused = await refusedContentObjects(input);
   return resolvePresignedReadUrls({
     urls: input.urls,
     clientConfig: input.clientConfig,
     assertObject: (parsed, url) =>
       assertHubObjectAccess(parsed, input.scope, input.clientConfig) ??
-      (unreadable.has(url) ? contentNotAvailable : null),
+      refused.get(url) ??
+      null,
   });
 }
 
-/** The content objects in a private batch that the caller's tenant may not read. */
-async function unreadableContentObjects(input: {
-  scope: HubStorageScope;
-  accessToken?: string;
-  urls: string[];
-  clientConfig: ClientStorageConfig;
-}): Promise<Set<string>> {
-  if (!input.clientConfig.isPrivate) return new Set();
+/** The content objects of a signable batch that pass the path rules but the caller may not read. */
+async function refusedContentObjects(input: HubReadBatch): Promise<Map<string, string>> {
+  const { clientConfig: config } = input;
+  if (!config.isEnabled || !config.hostName || !config.isPrivate) return new Map();
   const access = createHubContentAccess(input.accessToken, input.scope);
   const checks = await Promise.all(
     input.urls.map(async (url) => {
-      const object = parseStorageObjectUrl(url, input.clientConfig);
+      const object = parseStorageObjectUrl(url, config);
       if (object?.containerType !== "CONTENT") return null;
-      const canonical = canonicalContentImage(url, input.clientConfig);
-      return (await access.canReadObject(object.blobName, canonical)) ? null : url;
+      if (assertHubObjectAccess(object, input.scope, config) !== null) return null;
+      const refusal = await contentReadRefusal(access, object.blobName, canonicalContentImage(url, config));
+      return refusal === null ? null : ([url, refusal] as const);
     }),
   );
-  return new Set(checks.filter((url) => url !== null));
+  return new Map(checks.filter((check) => check !== null));
+}
+
+async function contentReadRefusal(
+  access: HubContentAccess,
+  blobName: string,
+  canonicalUrl: string | null,
+): Promise<string | null> {
+  try {
+    return (await access.canReadObject(blobName, canonicalUrl)) ? null : contentNotAvailable;
+  } catch (error) {
+    TelemetryLogger.error("Failed to check content access", error, { blobName }, "asset-storage.read-urls");
+    return contentAccessUnchecked;
+  }
 }
 
 async function resolvePresignedReadUrls(

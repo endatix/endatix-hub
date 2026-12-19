@@ -36,12 +36,16 @@ optional.
 ## Hub content (`POST /api/hub/v0/storage/read-urls`, `POST /api/hub/v0/storage/content/upload-urls`)
 
 `authorize/hub-content-access.ts` reads forms and templates with the caller's credential, so the API's
-tenant filter decides, and it reads each item once per request.
+tenant filter decides, and it reads each item once per request. Not found, forbidden and an invalid id
+all mean "not the caller's"; any other API failure (an outage, a lapsed session) is no answer, logged
+and refused with its own message.
 
 - **Read:** with private storage, a content object (`f/{formId}/…`, `t/{templateId}/…`) is signed when its
   form or template belongs to the caller's tenant, or when the request's own form or template (the
   `formId` or `templateId` scope, also the caller's) uses the link in its definition. That covers a copy
   whose source template or form is gone, or one the caller cannot open. Otherwise the object gets
-  `Content object is not available`.
+  `Content object is not available`, or `Content access could not be checked` when the API gave no
+  answer. Only objects that pass the path rules are checked.
 - **Upload:** links are issued only for a form or template of the caller's tenant. Any other `itemId`
-  gets `404 Item not found`, the same answer as a missing item.
+  gets `404 Item not found`, the same answer as a missing item; no answer from the API is
+  `502 Item could not be checked`.
