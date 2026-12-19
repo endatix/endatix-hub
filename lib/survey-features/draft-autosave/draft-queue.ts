@@ -40,6 +40,8 @@ export type DraftStatus =
   | "saved"
   | "invalid"
   | "saving"
+  /** Saving to the server works, but this device could not keep the edits. */
+  | "unkept"
   | "offline"
   | "auth"
   | "conflict"
@@ -69,4 +71,9 @@ export function emptyQueue(base: FormDraft): DraftQueue {
 /** A queue on a new base that keeps the tab's save numbers and journal seqs, so neither is reused. */
 export function restartQueue(queue: DraftQueue, base: FormDraft): DraftQueue {
   return { ...emptyQueue(base), next: queue.next, lastSeq: queue.lastSeq };
+}
+
+/** The result of a request whose answer never arrived. */
+export function unreachable(): WriteResult {
+  return { kind: "offline", message: "Could not reach the server." };
 }

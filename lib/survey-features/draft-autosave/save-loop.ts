@@ -4,16 +4,14 @@ import {
   sameObservation,
 } from "@/lib/endatix-api/forms/draft-observation";
 import type { DraftCore } from "./draft-core";
-import type { DraftWrite, WriteResult } from "./draft-queue";
+import { unreachable, type DraftWrite, type WriteResult } from "./draft-queue";
 import { journalBatch, SaveFailure, type LocalEdit } from "./journal-batch";
-
-export function unreachable(): WriteResult {
-  return { kind: "offline", message: "Could not reach the server." };
-}
 
 /** Sends sealed edits in order, one request at a time, and keeps each until the server answers. */
 export class SaveLoop {
   private sending?: Promise<void>;
+  /** An equal-hash 412 moves the base once per drain; a second one is a conflict. */
+  private rebased = false;
 
   constructor(
     private readonly core: DraftCore,
@@ -32,6 +30,7 @@ export class SaveLoop {
     const { core } = this;
     core.queue = { ...core.queue, sealed: core.queue.next - 1 };
     if (this.sending) return this.sending;
+    this.rebased = false;
     this.sending = this.drain()
       .catch(() =>
         core.show(
@@ -50,19 +49,30 @@ export class SaveLoop {
     while (!core.editingPaused && core.queue.edits.length > 0) {
       const edit = core.queue.edits[0];
       if (edit.saveNo > core.queue.sealed) return;
-      await core.persist();
+      await core.keep();
       if (!core.ports.online()) return core.show("offline");
       if (this.paused()) return;
       if (!(await this.sendFirst(edit))) return;
     }
     await this.settle();
+    // An edit sealed while the empty queue was being stored joined this drain: send it too.
+    if (this.sealedWaiting()) await this.drain();
+  }
+
+  private sealedWaiting() {
+    const { editingPaused, queue } = this.core;
+    return (
+      !editingPaused &&
+      queue.edits.length > 0 &&
+      queue.edits[0].saveNo <= queue.sealed
+    );
   }
 
   /** Shows saved once the queue is empty and stored, unless a conflict or recovery holds it. */
   private async settle() {
     const { core } = this;
     if (core.remote || core.queue.edits.length) return;
-    await core.persist();
+    await core.keep();
     if (!core.queue.edits.length)
       core.show(core.ports.online() ? "saved" : "offline");
   }
@@ -125,7 +135,7 @@ export class SaveLoop {
   }
 
   private async sendQueued(request: DraftWrite, retry: boolean) {
-    await this.core.persist();
+    await this.core.keep();
     if (this.core.editingPaused) return false;
     const result = await this.core.ports.send(request).catch(unreachable);
     return this.core.remote ? false : this.applyResult(result, retry);
@@ -140,7 +150,7 @@ export class SaveLoop {
     if (core.editingPaused) return;
     core.remote = core.queue.base;
     core.queue = { ...core.queue, recovery: true };
-    await core.persist();
+    await core.keep();
     core.show(
       "recovery",
       "The changes could not be replayed. Your local copy is available.",
@@ -158,7 +168,7 @@ export class SaveLoop {
       base: head,
       edits,
     };
-    await this.core.persist();
+    await this.core.keep();
     return true;
   }
 
@@ -167,13 +177,13 @@ export class SaveLoop {
     if (result.kind === "stale") return this.reconcile(result, retry);
     if (result.kind === "rejected") {
       this.core.queue = { ...this.core.queue, rejected: true };
-      await this.core.persist();
+      await this.core.keep();
       this.failSave(result.message);
       return false;
     }
     if (result.kind === "auth" && !retry) {
       this.core.queue = { ...this.core.queue, request: undefined };
-      await this.core.persist();
+      await this.core.keep();
     }
     this.core.show(result.kind, result.message);
     return false;
@@ -185,14 +195,12 @@ export class SaveLoop {
   ) {
     const { queue } = this.core;
     const sameBase = result.head.contentHash === queue.base.contentHash;
-    if (
-      sameBase &&
-      queue.base.version !== "0" &&
-      !retry &&
-      !result.acknowledged
-    ) {
+    const movedOnly =
+      sameBase && queue.base.version !== "0" && !result.acknowledged;
+    if (movedOnly && !retry && !this.rebased) {
+      this.rebased = true;
       this.core.queue = { ...queue, base: result.head, request: undefined };
-      await this.core.persist();
+      await this.core.keep();
       return true;
     }
     this.core.publicationConflict(result.head);

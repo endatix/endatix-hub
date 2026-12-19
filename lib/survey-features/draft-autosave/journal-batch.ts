@@ -1,6 +1,6 @@
 import type { IJournalRecord } from "survey-creator-core/collaboration";
 import {
-  SECURE_CONNECTION_REQUIRED,
+  SecureConnectionRequiredError,
   writerHash,
 } from "@endatix/survey-journal/hash";
 import { journalPeriod } from "./queue-edit";
@@ -17,8 +17,32 @@ export type LocalEdit = Pick<
   cursor?: { version: string; before: number; after: number; period: number };
 };
 
-/** A save this device cannot prepare: hashing needs Web Crypto, which only a secure page has. Its message is for the author. */
+/** A save this device cannot prepare right now; the queue is kept and a retry may succeed. Its message is for the author. */
 export class SaveFailure extends Error {}
+
+type Replay = typeof import("@endatix/survey-journal/replay");
+
+// A chunk that fails to load (offline, or a deploy replaced it) is retryable, not a broken journal.
+async function loadReplay(): Promise<Replay> {
+  try {
+    return await import("@endatix/survey-journal/replay");
+  } catch {
+    throw new SaveFailure(
+      "Could not load the draft checker. Check your connection and retry.",
+    );
+  }
+}
+
+type Scheduler = { yield(): Promise<void> };
+
+/** Lets pending input run before the replay takes the main thread. */
+function yieldToMain(): Promise<void> {
+  const scheduler = (globalThis as { scheduler?: Scheduler }).scheduler;
+  if (scheduler?.yield) return scheduler.yield();
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+const REPLAY_MARK = "draft-autosave:replay";
 
 function interiorOffsets(edit: LocalEdit, tail: number) {
   const period = edit.cursor?.period ?? journalPeriod(edit.jsonData);
@@ -40,14 +64,19 @@ async function verifiedSnapshots(
   base: string,
   offsets: number[],
 ): Promise<DraftSnapshot[]> {
-  const { verifiedCheckpoints } =
-    await import("@endatix/survey-journal/replay");
+  const { verifiedCheckpoints } = await loadReplay();
   const records = edit.records as unknown as IJournalRecord[];
-  return verifiedCheckpoints(
-    { base, terminal: edit.jsonData },
-    records,
-    offsets,
-  );
+  await yieldToMain();
+  performance.mark(`${REPLAY_MARK}:start`);
+  try {
+    return verifiedCheckpoints(
+      { base, terminal: edit.jsonData },
+      records,
+      offsets,
+    );
+  } finally {
+    performance.measure(REPLAY_MARK, `${REPLAY_MARK}:start`);
+  }
 }
 
 // Only the missing secure context is the author's to fix; any other failure goes to recovery.
@@ -55,8 +84,9 @@ async function contentHash(jsonData: string) {
   try {
     return await writerHash(jsonData);
   } catch (error) {
-    const insecure = (error as Error).message === SECURE_CONNECTION_REQUIRED;
-    throw insecure ? new SaveFailure(SECURE_CONNECTION_REQUIRED) : error;
+    if (error instanceof SecureConnectionRequiredError)
+      throw new SaveFailure(error.message);
+    throw error;
   }
 }
 

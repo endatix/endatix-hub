@@ -6,11 +6,11 @@ import {
 import type { DraftCore } from "./draft-core";
 import {
   restartQueue,
+  unreachable,
   type DiscardResult,
   type DraftQueue,
   type WriteResult,
 } from "./draft-queue";
-import { unreachable } from "./save-loop";
 
 export type DiscardRequest = (
   proof: DraftObservation,

@@ -1,6 +1,6 @@
 import { createStore, del, get, keys, set } from "idb-keyval";
 import type { DraftQueue } from "./draft-queue";
-import { SECURE_CONNECTION_REQUIRED } from "@endatix/survey-journal/hash";
+import { SecureConnectionRequiredError } from "@endatix/survey-journal/hash";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 
 const store = createStore("form-editor-drafts", "queues");
@@ -68,7 +68,7 @@ async function availableQueue(prefix: string, signal: AbortSignal) {
 // Web Locks and randomUUID exist only in a secure context, like the hash a journal save needs.
 function assertSecureContext() {
   if (!globalThis.navigator?.locks || !globalThis.crypto?.randomUUID)
-    throw new Error(SECURE_CONNECTION_REQUIRED);
+    throw new SecureConnectionRequiredError();
 }
 
 export async function openDraftStore(

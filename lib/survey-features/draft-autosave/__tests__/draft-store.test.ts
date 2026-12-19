@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { keepLegacyEdit, openDraftStore } from "../idb-draft-store";
+import { SecureConnectionRequiredError } from "@endatix/survey-journal/hash";
 import { DraftAutosave } from "../controller";
 
 const data = vi.hoisted(() => new Map<string, unknown>());
@@ -86,6 +87,7 @@ it.each([
   "refuses to open without %s, with the message the save shows",
   async (_, insecure) => {
     insecure();
+    await expect(open()).rejects.toBeInstanceOf(SecureConnectionRequiredError);
     await expect(open()).rejects.toThrow(
       "Saving drafts needs a secure connection (HTTPS or localhost).",
     );

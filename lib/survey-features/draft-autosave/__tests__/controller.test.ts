@@ -354,7 +354,7 @@ it("keeps newer local edits when an assistant reply arrives for an older draft",
   );
 });
 
-it("shows a storage failure after a corrected save as a save error, not a recovery", async () => {
+it("keeps saving through a one-off storage failure after a corrected save, without recovery", async () => {
   const { controller, ports, status } = editor();
   ports.send
     .mockResolvedValueOnce({ kind: "rejected", message: "Invalid document" })
@@ -370,7 +370,7 @@ it("shows a storage failure after a corrected save as a save error, not a recove
     .mockResolvedValueOnce()
     .mockRejectedValueOnce(new Error("quota"));
   await controller.resume();
-  expect(status()).toBe("error");
+  expect(status()).toBe("saved");
   expect(controller.editingPaused).toBe(false);
 });
 
@@ -415,4 +415,77 @@ it("keeps a journal that misses the document for recovery even with no interior 
   await controller.flush();
   expect(status()).toBe("recovery");
   expect(ports.send).not.toHaveBeenCalled();
+});
+
+it("keeps sending while this device cannot store edits, and says they are not kept", async () => {
+  const { controller, ports } = editor();
+  ports.persist.mockRejectedValue(new Error("quota"));
+  ports.send.mockResolvedValue({
+    kind: "saved",
+    head: { ...base, version: "8", jsonData: '{"a":1}' },
+  });
+  controller.edit('{"a":1}');
+  await controller.flush();
+  expect(ports.send).toHaveBeenCalledOnce();
+  expect(ports.change.mock.lastCall?.[0]).toMatchObject({
+    status: "unkept",
+    message: "Not kept on this device.",
+  });
+  ports.persist.mockResolvedValue();
+  controller.edit('{"a":2}');
+  ports.send.mockResolvedValue({
+    kind: "saved",
+    head: { ...base, version: "9", jsonData: '{"a":2}' },
+  });
+  await controller.flush();
+  expect(ports.change.mock.lastCall?.[0].status).toBe("saved");
+});
+
+it("sends an edit sealed while the emptied queue is being stored", async () => {
+  const { controller, ports } = editor();
+  ports.send.mockImplementation(async (request) => ({
+    kind: "saved",
+    head: {
+      ...base,
+      version: String(Number(request.version.slice(-3)) + 1),
+      jsonData: request.jsonData,
+    },
+  }));
+  controller.edit('{"a":1}');
+  const settling = Promise.withResolvers<void>();
+  const held = Promise.withResolvers<void>();
+  // The acknowledgement stores the emptied queue first; the settle stores it again.
+  let emptyWrites = 0;
+  ports.persist.mockImplementation(async (queue) => {
+    if (queue.edits.length || ++emptyWrites !== 2) return;
+    settling.resolve();
+    await held.promise;
+  });
+  const first = controller.flush();
+  await settling.promise;
+  controller.edit('{"a":2}');
+  const second = controller.flush();
+  held.resolve();
+  await Promise.all([first, second]);
+  expect(ports.send.mock.calls.map(([request]) => request.jsonData)).toEqual([
+    '{"a":1}',
+    '{"a":2}',
+  ]);
+  expect(controller.hasLocalWork).toBe(false);
+});
+
+it("treats a second equal-hash 412 in one drain as a conflict instead of rebasing again", async () => {
+  const { controller, ports, status } = editor();
+  const moved = (version: string) => ({
+    kind: "stale" as const,
+    head: { ...base, version },
+  });
+  ports.send
+    .mockResolvedValueOnce(moved("9007199254740994"))
+    .mockResolvedValueOnce(moved("9007199254740995"))
+    .mockResolvedValue(moved("9007199254740996"));
+  controller.edit('{"mine":1}');
+  await controller.flush();
+  expect(ports.send).toHaveBeenCalledTimes(2);
+  expect(status()).toBe("conflict");
 });

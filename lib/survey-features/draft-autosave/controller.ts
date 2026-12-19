@@ -119,7 +119,7 @@ export class DraftAutosave {
     if (valid !== undefined) this.edit(valid);
     if (core.status === "saved" || core.status === "invalid")
       core.show("saved");
-    void core.persist().catch(() => {});
+    void core.keep();
   }
 
   applyProposal(
@@ -143,13 +143,10 @@ export class DraftAutosave {
     if (!unseen.length && jsonData === core.localDocument) return;
     core.editRevision++;
     core.queue = queueEdit(core.queue, jsonData, unseen);
-    const persisted = core.persist();
+    const kept = core.keep();
     if (!this.paused()) core.show("saving");
     const offline = () => !core.ports.online() && !this.paused();
-    void persisted.then(
-      () => offline() && core.show("offline"),
-      () => {},
-    );
+    void kept.then(() => offline() && core.show("offline"));
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), SAVE_DELAY_MS);
   }

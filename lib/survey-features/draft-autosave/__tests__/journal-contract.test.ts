@@ -157,6 +157,28 @@ describe("JSON tab typing", () => {
 });
 
 describe("records keyed by seq", () => {
+  it("never revises a record once it was delivered", async () => {
+    // Arrange
+    const { controller, stored } = editor();
+    const delivered = {
+      seq: 1,
+      op: JournalOp.PropertyChanged,
+      payload: { target: "/title", value: "first" },
+    };
+    const rewritten = {
+      ...delivered,
+      payload: { target: "/title", value: "rewritten" },
+    };
+
+    // Act
+    controller.edit('{"title":"first"}', [delivered]);
+    controller.edit('{"title":"first"}', [rewritten]);
+    await controller.close();
+
+    // Assert
+    expect(stored().edits[0].records).toEqual([delivered]);
+  });
+
   it("ignores a redelivered seq and keeps the new ones", async () => {
     // Arrange
     const { controller, stored } = editor();
