@@ -71,20 +71,17 @@ async function captureSnapshots(
   offsets: number[],
 ): Promise<DraftSnapshot[]> {
   if (!offsets.length) return [];
-  const { verifiedCheckpoints } =
+  const { verifiedCheckpoints: replay } =
     await import("@endatix/survey-journal/replay");
   const records = edit.records as unknown as IJournalRecord[];
-  const context = { records, replay: verifiedCheckpoints };
-  const snapshots =
-    edit.groups?.flatMap((group) => groupSnapshots(group, offsets, context)) ??
-    [];
+  const context = { records, replay };
+  const groups = edit.groups ?? [];
+  const snapshots = groups.flatMap((group) =>
+    groupSnapshots(group, offsets, context),
+  );
   if (snapshots.length === offsets.length) return snapshots;
   // A different remote cursor can require a prefix outside the retained candidates.
-  return verifiedCheckpoints(
-    { base, terminal: edit.jsonData },
-    records,
-    offsets,
-  );
+  return replay({ base, terminal: edit.jsonData }, records, offsets);
 }
 
 async function contentHash(jsonData: string) {

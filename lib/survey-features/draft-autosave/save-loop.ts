@@ -1,0 +1,198 @@
+import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import {
+  hasBaseline,
+  sameObservation,
+} from "@/lib/endatix-api/forms/draft-observation";
+import type { DraftCore } from "./draft-core";
+import type { DraftWrite, WriteResult } from "./draft-queue";
+import { journalBatch, SaveFailure, type LocalEdit } from "./journal-batch";
+
+export function unreachable(): WriteResult {
+  return { kind: "offline", message: "Could not reach the server." };
+}
+
+/** Sends sealed edits in order, one request at a time, and keeps each until the server answers. */
+export class SaveLoop {
+  private sending?: Promise<void>;
+
+  constructor(
+    private readonly core: DraftCore,
+    private readonly paused: () => boolean,
+  ) {}
+
+  get busy() {
+    return !!this.sending;
+  }
+  get pending() {
+    return this.sending ?? Promise.resolve();
+  }
+
+  /** Seals every queued edit and drains them, joining a drain already running. */
+  start(): Promise<void> {
+    const { core } = this;
+    core.queue = { ...core.queue, sealed: core.queue.next - 1 };
+    if (this.sending) return this.sending;
+    this.sending = this.drain()
+      .catch(() =>
+        core.show(
+          "error",
+          "Draft could not be saved. Retry to keep your changes.",
+        ),
+      )
+      .finally(() => {
+        this.sending = undefined;
+      });
+    return this.sending;
+  }
+
+  private async drain() {
+    const { core } = this;
+    while (!core.editingPaused && core.queue.edits.length > 0) {
+      const edit = core.queue.edits[0];
+      if (edit.saveNo > core.queue.sealed) return;
+      await core.persist();
+      if (!core.ports.online()) return core.show("offline");
+      if (this.paused()) return;
+      if (!(await this.sendFirst(edit))) return;
+    }
+    await this.settle();
+  }
+
+  /** Shows saved once the queue is empty and stored, unless a conflict or recovery holds it. */
+  private async settle() {
+    const { core } = this;
+    if (core.remote || core.queue.edits.length) return;
+    await core.persist();
+    if (!core.queue.edits.length)
+      core.show(core.ports.online() ? "saved" : "offline");
+  }
+
+  private async prepare(edit: LocalEdit): Promise<DraftWrite> {
+    const { base } = this.core.queue;
+    const batch = edit.records.length
+      ? await journalBatch(this.core.ports.sessionId, edit, base)
+      : undefined;
+    const { version, baselineToken } = base;
+    return { version, baselineToken, jsonData: edit.jsonData, batch };
+  }
+
+  private async sendFirst(edit: LocalEdit) {
+    const retry = !!this.core.queue.request;
+    let request: DraftWrite | boolean;
+    try {
+      request = await this.nextRequest(edit);
+    } catch (error) {
+      if (error instanceof SaveFailure) return this.failSave(error.message);
+      return this.requireRecovery();
+    }
+    if (typeof request === "boolean" || this.core.editingPaused) return false;
+    this.core.queue = { ...this.core.queue, request };
+    return this.sendQueued(request, retry);
+  }
+
+  /** The request to send, or the outcome when there is none to send. */
+  private async nextRequest(edit: LocalEdit): Promise<DraftWrite | boolean> {
+    if (!hasBaseline(this.core.queue.base)) return this.requireRecovery();
+    if (this.core.queue.rejected) return this.correctRejected();
+    const request = this.core.queue.request ?? (await this.prepare(edit));
+    if (!sameObservation(request, this.core.queue.base))
+      return this.requireRecovery();
+    return request;
+  }
+
+  private async correctRejected() {
+    const { queue } = this.core;
+    const last = queue.edits.at(-1)!;
+    if (last.jsonData === queue.request?.jsonData) {
+      this.core.show("error", "Correct the rejected document before retrying.");
+      return false;
+    }
+    const { version, baselineToken } = queue.base;
+    const request = { version, baselineToken, jsonData: last.jsonData };
+    const sealed = Math.max(queue.sealed, last.saveNo);
+    this.core.queue = {
+      ...queue,
+      rejected: false,
+      request,
+      replacementThrough: last.saveNo,
+      sealed,
+    };
+    return this.sendQueued(request, false);
+  }
+
+  private async sendQueued(request: DraftWrite, retry: boolean) {
+    await this.core.persist();
+    if (this.core.editingPaused) return false;
+    const result = await this.core.ports.send(request).catch(unreachable);
+    return this.core.remote ? false : this.applyResult(result, retry);
+  }
+
+  private failSave(message: string) {
+    this.core.show("error", message);
+    return false;
+  }
+
+  private async requireRecovery() {
+    const { core } = this;
+    if (core.editingPaused) return false;
+    core.remote = core.queue.base;
+    core.queue = { ...core.queue, recovery: true };
+    await core.persist();
+    core.show(
+      "recovery",
+      "The changes could not be replayed. Your local copy is available.",
+    );
+    return false;
+  }
+
+  private async acknowledge(head: FormDraft) {
+    const { queue } = this.core;
+    const through = queue.replacementThrough ?? queue.edits[0].saveNo;
+    const edits = queue.edits.filter((edit) => edit.saveNo > through);
+    this.core.queue = {
+      ...queue,
+      request: undefined,
+      replacementThrough: undefined,
+      base: head,
+      edits,
+    };
+    await this.core.persist();
+    return true;
+  }
+
+  private async applyResult(result: WriteResult, retry: boolean) {
+    if (result.kind === "saved") return this.acknowledge(result.head);
+    if (result.kind === "stale") return this.reconcile(result, retry);
+    if (result.kind === "rejected") {
+      this.core.queue = { ...this.core.queue, rejected: true };
+      await this.core.persist();
+      return this.failSave(result.message);
+    }
+    if (result.kind === "auth" && !retry) {
+      this.core.queue = { ...this.core.queue, request: undefined };
+      await this.core.persist();
+    }
+    this.core.show(result.kind, result.message);
+    return false;
+  }
+
+  private async reconcile(
+    result: Extract<WriteResult, { kind: "stale" }>,
+    retry: boolean,
+  ) {
+    const { queue } = this.core;
+    const sameBase = result.head.contentHash === queue.base.contentHash;
+    if (
+      sameBase &&
+      queue.base.version !== "0" &&
+      !retry &&
+      !result.acknowledged
+    ) {
+      this.core.queue = { ...queue, base: result.head, request: undefined };
+      await this.core.persist();
+      return true;
+    }
+    this.core.publicationConflict(result.head);
+    return false;
+  }
+}

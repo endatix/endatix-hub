@@ -1,4 +1,5 @@
-import type { DraftQueue } from "./draft-queue";
+import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import { restartQueue, type DraftQueue } from "./draft-queue";
 import type { LocalEdit } from "./journal-batch";
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 
@@ -81,37 +82,51 @@ function captureCandidate(
   return [...groups, { start, end, before, after: next.jsonData }];
 }
 
+type PlacedEdit = LocalEdit & { cursor: NonNullable<LocalEdit["cursor"]> };
+
+function nextEdit(
+  queue: DraftQueue,
+  previous: LocalEdit | undefined,
+  jsonData: string,
+  records: JournalRecords,
+): PlacedEdit {
+  const before = cursorBefore(queue, previous);
+  const period = journalPeriod(jsonData);
+  const combined = previous ? [...previous.records, ...records] : records;
+  const after = advance(before, combined.length, period);
+  const cursor = { version: queue.base.version, before, after, period };
+  const saveNo = previous?.saveNo ?? queue.next;
+  return { saveNo, jsonData, records: combined, cursor };
+}
+
 export function queueEdit(
   queue: DraftQueue,
   jsonData: string,
   records: JournalRecords,
 ): DraftQueue {
   const edits = [...queue.edits];
-  const previous = mergeable(edits.at(-1), queue.sealed, records)
-    ? edits.pop()
-    : undefined;
-  const saveNo = previous?.saveNo ?? queue.next;
-  const before = cursorBefore(queue, previous);
-  const period = journalPeriod(jsonData);
-  const combined = previous ? [...previous.records, ...records] : records;
-  const next = {
-    saveNo,
-    jsonData,
-    records: combined,
-    cursor: {
-      version: queue.base.version,
-      before,
-      after: advance(before, combined.length, period),
-      period,
-    },
-  };
+  const merge = mergeable(edits.at(-1), queue.sealed, records);
+  const previous = merge ? edits.pop() : undefined;
+  const next = nextEdit(queue, previous, jsonData, records);
   edits.push({ ...next, groups: captureCandidate(queue, previous, next) });
-  return {
-    ...queue,
-    edits,
-    next: saveNo + 1,
-    lastSeq: highestSeq(records, queue.lastSeq),
-  };
+  const lastSeq = highestSeq(records, queue.lastSeq);
+  return { ...queue, edits, next: next.saveNo + 1, lastSeq };
+}
+
+/** The queue after the author chose a side of a conflict or a recovery. */
+export function resolvedQueue(
+  queue: DraftQueue,
+  remote: FormDraft,
+  keepLocal: boolean,
+): DraftQueue {
+  const empty = restartQueue(queue, remote);
+  if (!keepLocal) return empty;
+  if (canResumeAt(queue, remote)) return { ...queue, base: remote };
+  const local = queue.edits.at(-1)?.jsonData;
+  const json = local ?? remote.jsonData;
+  const replacement =
+    json === remote.jsonData ? empty : queueEdit(empty, json, []);
+  return { ...replacement, rawText: queue.rawText };
 }
 
 function mergeable(
