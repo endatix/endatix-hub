@@ -1,0 +1,294 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { EndatixApi } from "../../endatix-api";
+import { ApiErrorType, isPreconditionFailed } from "../../shared/api-result";
+import { staleDraft } from "../drafts";
+
+const baseUrl = "https://example.test/api";
+const { forms } = new EndatixApi("session", { baseUrl });
+const fetchMock = vi.fn<typeof fetch>();
+const formId = "9007199254740993";
+const baselineToken = "a".repeat(64);
+const draft = {
+  version: "9007199254740995",
+  jsonData: '{"title":"Draft"}',
+  contentHash: "a".repeat(64),
+  activeNumber: 5,
+  hasUnpublishedChanges: true,
+  lastModifiedAt: "2026-12-18T10:00:00Z",
+  lastModifiedBy: { kind: "user", userId: "9007199254740997" },
+  recordsSinceSnapshot: 199,
+  liveTargetToken: "opaque-identity-of-live-v5",
+};
+
+const batch = {
+  saveNo: 8,
+  clientSessionId: "editor",
+  records: [
+    { seq: 1, value: "first" },
+    { seq: 1, value: "second" },
+  ],
+  jsonData: draft.jsonData,
+  contentHash: draft.contentHash,
+};
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+function reply(body: unknown, status = 200, headers?: HeadersInit) {
+  fetchMock.mockResolvedValueOnce(Response.json(body, { status, headers }));
+}
+
+function sentHeaders() {
+  return new Headers(fetchMock.mock.lastCall?.[1]?.headers);
+}
+
+function expectRequest(path: string, method: string, version?: string) {
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  const [url, init] = fetchMock.mock.calls[0];
+  expect(url).toBe(`${baseUrl}/forms/${path}`);
+  expect(init?.method).toBe(method);
+  expect(sentHeaders().get("If-Match")).toBe(
+    version === undefined ? null : `"${version}"`,
+  );
+  return init?.body;
+}
+
+it("reads the draft with its version and journal cursor", async () => {
+  reply(draft);
+
+  const result = await forms.drafts.get(formId);
+
+  expect(result).toEqual({ success: true, data: draft });
+  expect(expectRequest(`${formId}/draft`, "GET")).toBeUndefined();
+});
+
+it("compares with the published form and keeps the ETag as sent", async () => {
+  const comparison = {
+    publishedNumber: 5,
+    changes: [
+      {
+        kind: "added",
+        path: "/pages/name:p1/elements/name:q2",
+        after: { type: "text", name: "q2" },
+        predecessorAfter: "name:q1",
+      },
+    ],
+    publishedJson: '{"pages":[]}',
+    draftJson: '{"pages":[{}]}',
+    liveTargetToken: "opaque",
+    baselineToken: null,
+  };
+  const eTag = `"${draft.version}"`;
+  reply(comparison, 200, { ETag: eTag });
+
+  const result = await forms.drafts.compare(formId);
+
+  expect(result).toEqual({ success: true, data: { ...comparison, eTag } });
+  expectRequest(`${formId}/draft/diff?against=published`, "GET");
+});
+
+it("reports a comparison body that is not JSON", async () => {
+  fetchMock.mockResolvedValueOnce(new Response("not json", { status: 200 }));
+
+  const result = await forms.drafts.compare(formId);
+
+  expect(result).toMatchObject({
+    success: false,
+    error: { type: ApiErrorType.JsonParseError },
+  });
+});
+
+it.each([
+  { version: "10", snapshots: undefined, nextVersion: "12", tail: 2 },
+  {
+    version: draft.version,
+    snapshots: [{ afterRecord: 1, jsonData: '{"title":"first"}' }],
+    nextVersion: "9007199254740998",
+    tail: 1,
+  },
+])(
+  "appends ordered records and supplied snapshots in one write at $version",
+  async ({ version, snapshots, nextVersion, tail }) => {
+    const request = snapshots ? { ...batch, snapshots } : batch;
+    const ack = {
+      version: nextVersion,
+      contentHash: draft.contentHash,
+      saveNo: 8,
+      recordsSinceSnapshot: tail,
+    };
+    reply(ack);
+
+    const result = await forms.drafts.append(formId, version, request);
+
+    expect(result).toEqual({ success: true, data: ack });
+    expect(expectRequest(`${formId}/draft`, "PATCH", version)).toBe(
+      JSON.stringify(request),
+    );
+  },
+);
+
+it("replaces an unsaved draft with the observed baseline", async () => {
+  const observed = { version: "0", baselineToken };
+  reply({ ...draft, ...observed });
+
+  const result = await forms.drafts.replace(formId, observed, draft.jsonData);
+
+  expect(result).toEqual({ success: true, data: { ...draft, ...observed } });
+  expect(sentHeaders().get("If-Draft-Baseline")).toBe(baselineToken);
+  expect(expectRequest(`${formId}/draft`, "PUT", "0")).toBe(
+    JSON.stringify({ jsonData: draft.jsonData }),
+  );
+});
+
+it("sends the baseline on every version-zero write and omits it on a persisted head", async () => {
+  const observed = { version: "0", baselineToken: "b".repeat(64) };
+  for (const write of [
+    () => forms.drafts.append(formId, observed, batch),
+    () => forms.drafts.discard(formId, observed),
+  ]) {
+    reply({});
+    await write();
+    expect(sentHeaders().get("If-Match")).toBe('"0"');
+    expect(sentHeaders().get("If-Draft-Baseline")).toBe(observed.baselineToken);
+  }
+
+  reply({});
+  await forms.drafts.discard(formId, { ...observed, version: "8" });
+
+  expect(sentHeaders().has("If-Draft-Baseline")).toBe(false);
+});
+
+it.each([
+  "0",
+  { version: "0" },
+  { version: "0", baselineToken: '"invalid"' },
+  { version: "0", baselineToken: "A".repeat(64) },
+])(
+  "refuses a version-zero write without a 64-hex baseline before sending it: %j",
+  async (observed) => {
+    const result = await forms.drafts.replace(formId, observed, "{}");
+
+    expect(result).toMatchObject({
+      success: false,
+      error: { type: ApiErrorType.ValidationError },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  },
+);
+
+it.each(["0", "9007199254740999"])(
+  "sends the reviewed live target with the draft precondition at version %s",
+  async (version) => {
+    const liveTarget = {
+      publishedNumber: 3,
+      liveTargetToken: "opaque-identity-of-live-v3",
+    };
+    reply(draft);
+
+    await forms.drafts.discard(formId, { version, baselineToken, liveTarget });
+
+    expect(sentHeaders().get("If-Live-Target")).toBe(
+      liveTarget.liveTargetToken,
+    );
+    expect(sentHeaders().get("If-Match")).toBe(`"${version}"`);
+    expect(sentHeaders().get("If-Draft-Baseline")).toBe(
+      version === "0" ? baselineToken : null,
+    );
+  },
+);
+
+it.each([
+  { publishedNumber: 0, liveTargetToken: "opaque" },
+  { publishedNumber: 1.5, liveTargetToken: "opaque" },
+  { publishedNumber: 3, liveTargetToken: "" },
+  { publishedNumber: 3, liveTargetToken: "  " },
+])(
+  "does not fall back to an unguarded discard when the reviewed target is incomplete: %j",
+  async (liveTarget) => {
+    const result = await forms.drafts.discard(formId, {
+      version: "7",
+      liveTarget,
+    });
+
+    expect(result.success).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  },
+);
+
+it("discards the version read and returns the restored draft", async () => {
+  const restored = {
+    ...draft,
+    hasUnpublishedChanges: false,
+    recordsSinceSnapshot: 0,
+  };
+  reply(restored);
+
+  const result = await forms.drafts.discard(formId, draft.version);
+
+  expect(result).toEqual({ success: true, data: restored });
+  expect(
+    expectRequest(`${formId}/draft`, "DELETE", draft.version),
+  ).toBeUndefined();
+});
+
+it("keeps the winning draft, its version and strong ETag on a stale save", async () => {
+  reply(
+    {
+      status: 412,
+      title: "Precondition failed",
+      version: draft.version,
+      draft,
+    },
+    412,
+    { ETag: `"${draft.version}"`, "content-type": "application/problem+json" },
+  );
+
+  const result = await forms.drafts.append(formId, "17", batch);
+
+  expect(isPreconditionFailed(result)).toBe(true);
+  expect(result).toMatchObject({
+    error: { details: { version: draft.version, eTag: `"${draft.version}"` } },
+  });
+  expect(staleDraft(result)).toEqual(draft);
+});
+
+it("has no winning draft when the 412 carries none or another error came back", async () => {
+  reply({ status: 412, title: "Precondition failed" }, 412);
+  const without = await forms.drafts.replace(formId, "4", "{}");
+  reply({ status: 404, title: "Not found" }, 404);
+  const missing = await forms.drafts.replace(formId, "4", "{}");
+
+  expect(staleDraft(without)).toBeUndefined();
+  expect(staleDraft(missing)).toBeUndefined();
+});
+
+it("rejects invalid form IDs and malformed versions before sending a request", async () => {
+  const results = await Promise.all([
+    forms.drafts.get("0"),
+    forms.drafts.compare("bad"),
+    forms.drafts.replace("bad", { version: "0", baselineToken }, "{}"),
+    forms.drafts.discard(formId, "*"),
+    forms.drafts.discard(formId, "07"),
+    forms.drafts.discard(formId, "9223372036854775808"),
+    forms.drafts.append(formId, 'W/"3"', batch),
+  ]);
+
+  for (const result of results) {
+    expect(result).toMatchObject({
+      success: false,
+      error: { type: ApiErrorType.ValidationError },
+    });
+  }
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("accepts the largest Int64 version", async () => {
+  const version = "9223372036854775807";
+  reply(draft);
+
+  await forms.drafts.discard(formId, version);
+
+  expectRequest(`${formId}/draft`, "DELETE", version);
+});
