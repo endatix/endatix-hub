@@ -157,6 +157,9 @@ importers:
       htmlparser2:
         specifier: 12.0.0
         version: 12.0.0
+      idb-keyval:
+        specifier: ^6.3.0
+        version: 6.3.0
       jose:
         specifier: ^6.3.1
         version: 6.3.1
@@ -4238,6 +4241,9 @@ packages:
 
   hyphen@1.6.6:
     resolution: {integrity: sha512-XtqmnT+b9n5MX+MsqluFAVTIenbtC25iskW0Z+jLd+awfhA+ZbWKWQMIvLJccGoa2bM1R6juWJ27cZxIFOmkWw==}
+
+  idb-keyval@6.3.0:
+    resolution: {integrity: sha512-um+2dgAWmYsu615EXpWVwSmapJhON0G43t3Ka/EVaohzPQXSMqKEqeDK/oIW3Ow+BXaF2PvSc+oBTFp793A5Ow==}
 
   identifier-regex@1.1.0:
     resolution: {integrity: sha512-SLX4H/vtcYlYnL7XqnuJKHU7Z8517TgsW9nmQiGOgMCjQ8V/deLYu6bEmbGoXe7WMMhc9+EUGyFFneHja8KabA==}
@@ -10424,6 +10430,8 @@ snapshots:
   human-signals@8.0.1: {}
 
   hyphen@1.6.6: {}
+
+  idb-keyval@6.3.0: {}
 
   identifier-regex@1.1.0:
     dependencies:

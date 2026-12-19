@@ -17,3 +17,13 @@ export function isDraftToken(token: unknown): token is string {
 export function hasBaseline(observed: DraftObservation): boolean {
   return observed.version !== "0" || isDraftToken(observed.baselineToken);
 }
+
+/** Both name the same draft: one Version, and at version zero one baseline that the read issued. */
+export function sameObservation(
+  left: DraftObservation,
+  right: DraftObservation,
+): boolean {
+  if (left.version !== right.version) return false;
+  if (left.version !== "0") return true;
+  return hasBaseline(left) && left.baselineToken === right.baselineToken;
+}

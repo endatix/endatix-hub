@@ -1,0 +1,266 @@
+import { canonicalSurvey } from "@endatix/survey-journal/hash";
+import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import {
+  hasBaseline,
+  sameObservation,
+} from "@/lib/endatix-api/forms/draft-observation";
+import { DraftCore } from "./draft-core";
+import { DraftDiscard, type DiscardRequest } from "./draft-discard";
+import {
+  emptyQueue,
+  restartQueue,
+  type DiscardResult,
+  type DraftPorts,
+  type DraftQueue,
+} from "./draft-queue";
+import type { LocalEdit } from "./journal-batch";
+import { refreshPublishedHead } from "./published-head";
+import { queueEdit, resolvedQueue, unseenRecords } from "./queue-edit";
+import { SaveLoop } from "./save-loop";
+
+export type {
+  DiscardResult,
+  DraftPorts,
+  DraftQueue,
+  DraftStatus,
+  DraftView,
+  DraftWrite,
+  WriteResult,
+} from "./draft-queue";
+
+const SAVE_DELAY_MS = 1500;
+
+/**
+ * Keeps a designer's edits on this device and saves them to the draft in order.
+ * Nothing is lost on a failed save: a conflict or an unreplayable journal waits for the author.
+ */
+export class DraftAutosave {
+  private readonly core: DraftCore;
+  private readonly loop: SaveLoop;
+  private readonly discards: DraftDiscard;
+  private timer?: ReturnType<typeof setTimeout>;
+  private resolving = false;
+
+  constructor(queue: DraftQueue, ports: DraftPorts) {
+    this.core = new DraftCore(queue, ports);
+    this.loop = new SaveLoop(this.core, () => this.paused());
+    this.discards = new DraftDiscard(this.core, {
+      saving: () => this.loop.busy,
+      paused: () => this.paused(),
+      flush: () => this.flush(),
+    });
+  }
+
+  static empty(base: FormDraft): DraftQueue {
+    return emptyQueue(base);
+  }
+
+  get localDocument() {
+    return this.core.localDocument;
+  }
+  get isSaved() {
+    return this.core.isSaved;
+  }
+  /** The `startSeq` for a journal capture attached to this queue. */
+  get lastSeq() {
+    return this.core.queue.lastSeq;
+  }
+  get hasLocalWork() {
+    return this.core.hasLocalWork;
+  }
+  get rawText() {
+    return this.core.queue.rawText;
+  }
+  get editingPaused() {
+    return this.core.editingPaused;
+  }
+  get editSignal() {
+    return this.core.editLifetime.signal;
+  }
+  get revision() {
+    return this.core.editRevision;
+  }
+  get savedHead() {
+    return this.core.queue.base;
+  }
+  get needsDiscardReload() {
+    return this.discards.unreadableWinner;
+  }
+  get serverMoved() {
+    const { remote, queue } = this.core;
+    if (!remote) return false;
+    if (remote.contentHash !== queue.base.contentHash) return true;
+    return queue.base.version === "0" && !sameObservation(queue.base, remote);
+  }
+
+  open(server: FormDraft) {
+    const { core } = this;
+    if (!core.hasLocalWork) {
+      core.queue = restartQueue(core.queue, server);
+      core.show(core.ports.online() ? "saved" : "offline");
+    } else if (this.needsRecovery(server)) {
+      core.remote = server;
+      core.show("recovery");
+    } else {
+      core.ports.load(core.localDocument);
+      core.show("saving");
+      void this.flush();
+    }
+  }
+
+  recordJsonInput(raw: string, valid?: string) {
+    const { core } = this;
+    if (core.editingPaused) return;
+    core.editRevision++;
+    core.queue = {
+      ...core.queue,
+      rawText: valid === undefined ? raw : undefined,
+    };
+    if (valid !== undefined) this.edit(valid);
+    if (core.status === "saved" || core.status === "invalid")
+      core.show("saved");
+    void core.keep();
+  }
+
+  applyProposal(
+    original: string | undefined,
+    proposal: string,
+    revision = this.revision,
+  ) {
+    const { core } = this;
+    const current =
+      revision === core.editRevision && original === core.localDocument;
+    if (core.editingPaused || core.queue.rawText !== undefined || !current)
+      return false;
+    this.edit(proposal);
+    return true;
+  }
+
+  edit(jsonData: string, records: LocalEdit["records"] = []) {
+    const { core } = this;
+    if (core.editingPaused) return;
+    const unseen = unseenRecords(records, core.queue.lastSeq);
+    if (!unseen.length && jsonData === core.localDocument) return;
+    core.editRevision++;
+    core.queue = queueEdit(core.queue, jsonData, unseen);
+    const kept = core.keep();
+    if (!this.paused()) core.show("saving");
+    const offline = () => !core.ports.online() && !this.paused();
+    void kept.then(() => offline() && core.show("offline"));
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.flush(), SAVE_DELAY_MS);
+  }
+
+  flush(): Promise<void> {
+    if (this.core.editingPaused) return this.loop.pending;
+    if (this.discards.holdsSaves()) return Promise.resolve();
+    clearTimeout(this.timer);
+    return this.loop.start();
+  }
+
+  discard(observed: FormDraft, send: DiscardRequest): Promise<DiscardResult> {
+    return this.discards.discard(observed, send);
+  }
+
+  reloadAfterDiscard(reload: () => void) {
+    return this.discards.reloadAfterDiscard(reload);
+  }
+
+  publicationConflict(head: FormDraft, message?: string) {
+    this.core.publicationConflict(head, message);
+  }
+
+  refreshPublishedHead(head: FormDraft): Promise<void> {
+    const blocked = () =>
+      this.core.editingPaused ||
+      !!this.discards.running ||
+      this.discards.unreadableWinner;
+    return refreshPublishedHead(this.core, blocked, head);
+  }
+
+  reviewHead(reviewed: FormDraft, fresh: FormDraft) {
+    const { core } = this;
+    if (core.closed || core.remote !== reviewed) return false;
+    if (sameObservation(reviewed, fresh)) return true;
+    core.remote = fresh;
+    core.show(
+      core.status,
+      "Someone saved again. Review the newer server version before choosing.",
+    );
+    return false;
+  }
+
+  async resolveReviewed(
+    keepLocal: boolean,
+    reviewed: FormDraft,
+    fresh: FormDraft,
+  ) {
+    if (this.reviewHead(reviewed, fresh)) await this.resolve(keepLocal);
+  }
+
+  async resolve(keepLocal: boolean) {
+    const { core } = this;
+    const remote = core.remote;
+    const keepCanvas =
+      keepLocal && core.status === "conflict" && core.queue.edits.length > 0;
+    await this.loop.pending;
+    if (core.remote !== remote || core.closed || !remote) return;
+    if (this.resolving || !hasBaseline(remote)) return;
+    this.resolving = true;
+    try {
+      await this.adopt(
+        resolvedQueue(core.queue, remote, keepLocal),
+        keepCanvas,
+      );
+    } finally {
+      this.resolving = false;
+    }
+  }
+
+  async resume() {
+    if (this.core.remote || this.discards.unreadableWinner) return;
+    if (this.core.status === "auth" || this.core.status === "error")
+      this.core.show("saving");
+    await this.flush();
+  }
+
+  async close() {
+    this.core.closed = true;
+    this.core.editLifetime.abort();
+    clearTimeout(this.timer);
+    await this.loop.pending;
+    await this.discards.running;
+    await this.core.stored;
+  }
+
+  private needsRecovery(server: FormDraft) {
+    const { queue, localDocument } = this.core;
+    if (queue.recovery || queue.rawText !== undefined || queue.request)
+      return true;
+    const sameLocal =
+      canonicalSurvey(localDocument) === canonicalSurvey(server.jsonData);
+    return (
+      (queue.edits.length > 0 && !sameLocal) ||
+      !sameObservation(queue.base, server)
+    );
+  }
+
+  private async adopt(next: DraftQueue, keepCanvas: boolean) {
+    const { core } = this;
+    await core.persist(next);
+    core.queue = next;
+    core.remote = undefined;
+    core.editLifetime = new AbortController();
+    if (!keepCanvas) core.ports.load(core.localDocument);
+    core.show("saving");
+    await this.flush();
+  }
+
+  private paused() {
+    return (
+      this.core.editingPaused ||
+      this.discards.unreadableWinner ||
+      this.core.status === "auth"
+    );
+  }
+}
