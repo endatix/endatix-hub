@@ -78,26 +78,27 @@ export class SaveLoop {
 
   private async sendFirst(edit: LocalEdit) {
     const retry = !!this.core.queue.request;
-    let request: DraftWrite | boolean;
-    try {
-      request = await this.nextRequest(edit);
-    } catch (error) {
-      if (error instanceof SaveFailure) return this.failSave(error.message);
-      return this.requireRecovery();
-    }
-    if (typeof request === "boolean" || this.core.editingPaused) return false;
+    if (!hasBaseline(this.core.queue.base)) return this.requireRecovery();
+    if (this.core.queue.rejected) return this.correctRejected();
+    const request = await this.nextRequest(edit);
+    if (!request || this.core.editingPaused) return false;
     this.core.queue = { ...this.core.queue, request };
     return this.sendQueued(request, retry);
   }
 
-  /** The request to send, or the outcome when there is none to send. */
-  private async nextRequest(edit: LocalEdit): Promise<DraftWrite | boolean> {
-    if (!hasBaseline(this.core.queue.base)) return this.requireRecovery();
-    if (this.core.queue.rejected) return this.correctRejected();
-    const request = this.core.queue.request ?? (await this.prepare(edit));
-    if (!sameObservation(request, this.core.queue.base))
-      return this.requireRecovery();
-    return request;
+  /** The request to send; undefined once a failure or a recovery has been shown. */
+  private async nextRequest(edit: LocalEdit): Promise<DraftWrite | undefined> {
+    let request: DraftWrite;
+    try {
+      request = this.core.queue.request ?? (await this.prepare(edit));
+    } catch (error) {
+      if (error instanceof SaveFailure) this.failSave(error.message);
+      else await this.requireRecovery();
+      return undefined;
+    }
+    if (sameObservation(request, this.core.queue.base)) return request;
+    await this.requireRecovery();
+    return undefined;
   }
 
   private async correctRejected() {

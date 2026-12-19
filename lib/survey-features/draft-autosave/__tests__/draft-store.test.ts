@@ -79,9 +79,26 @@ it("never claims or discards interrupted work for a cancelled mount", async () =
   active.release();
 });
 
-it("refuses to open on an insecure connection with the message the save shows", async () => {
-  vi.stubGlobal("navigator", {});
-  await expect(open()).rejects.toThrow(
-    "Saving drafts needs a secure connection (HTTPS or localhost).",
-  );
+it.each([
+  ["Web Locks", () => vi.stubGlobal("navigator", {})],
+  ["randomUUID", () => vi.stubGlobal("crypto", {})],
+])(
+  "refuses to open without %s, with the message the save shows",
+  async (_, insecure) => {
+    insecure();
+    await expect(open()).rejects.toThrow(
+      "Saving drafts needs a secure connection (HTTPS or localhost).",
+    );
+    vi.unstubAllGlobals();
+  },
+);
+
+it("continues after the highest stored seq for a queue saved before seqs were tracked", async () => {
+  const edits = [
+    { saveNo: 1, jsonData: "{}", records: [{ seq: 3 }, { seq: 5 }] },
+  ];
+  data.set(`draft:${scope}:older`, { base: head, edits, next: 2, sealed: 0 });
+  const opened = await open();
+  expect(opened.queue?.lastSeq).toBe(5);
+  opened.release();
 });

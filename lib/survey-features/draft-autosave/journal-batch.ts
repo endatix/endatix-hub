@@ -1,5 +1,8 @@
 import type { IJournalRecord } from "survey-creator-core/collaboration";
-import { writerHash } from "@endatix/survey-journal/hash";
+import {
+  SECURE_CONNECTION_REQUIRED,
+  writerHash,
+} from "@endatix/survey-journal/hash";
 import { journalPeriod, type CandidateGroup } from "./queue-edit";
 import type {
   DraftJournalBatch,
@@ -15,7 +18,7 @@ export type LocalEdit = Pick<
   cursor?: { version: string; before: number; after: number; period: number };
 };
 
-/** A save this device cannot prepare at all, such as hashing without Web Crypto. Its message is for the author. */
+/** A save this device cannot prepare: hashing needs Web Crypto, which only a secure page has. Its message is for the author. */
 export class SaveFailure extends Error {}
 
 function interiorOffsets(edit: LocalEdit, tail: number) {
@@ -84,11 +87,13 @@ async function captureSnapshots(
   return replay({ base, terminal: edit.jsonData }, records, offsets);
 }
 
+// Only the missing secure context is the author's to fix; any other failure goes to recovery.
 async function contentHash(jsonData: string) {
   try {
     return await writerHash(jsonData);
   } catch (error) {
-    throw new SaveFailure((error as Error).message);
+    const insecure = (error as Error).message === SECURE_CONNECTION_REQUIRED;
+    throw insecure ? new SaveFailure(SECURE_CONNECTION_REQUIRED) : error;
   }
 }
 

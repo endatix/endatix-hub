@@ -17,9 +17,17 @@ export function keepLegacyEdit(
   );
 }
 
+// A queue stored before seqs were tracked continues after the highest seq it holds.
+function withLastSeq(queue: DraftQueue): DraftQueue {
+  if (queue.lastSeq !== undefined) return queue;
+  const seqs = queue.edits.flatMap((edit) => edit.records.map((record) => Number(record.seq)));
+  return { ...queue, lastSeq: Math.max(0, ...seqs) };
+}
+
 async function readQueue(key: string, head: FormDraft) {
   const saved = await get<DraftQueue | { legacyDocument: string }>(key, store);
-  if (!saved || !("legacyDocument" in saved)) return saved;
+  if (!saved) return undefined;
+  if (!("legacyDocument" in saved)) return withLastSeq(saved);
   // A pre-cutover edit has no draft version. Only an explicit restore may replace the new draft.
   const edits = [{ saveNo: 1, jsonData: saved.legacyDocument, records: [] }];
   return { base: head, recovery: true, next: 2, sealed: 1, lastSeq: 0, edits };

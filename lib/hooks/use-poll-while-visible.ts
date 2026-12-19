@@ -13,6 +13,8 @@ function everyWhileVisible(read: () => Promise<void>) {
     busy = true;
     try {
       await read();
+    } catch {
+      // A failed read is retried on the next tick.
     } finally {
       busy = false;
     }

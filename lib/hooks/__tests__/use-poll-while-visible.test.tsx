@@ -104,3 +104,23 @@ describe("usePollWhileVisible", () => {
     expect(receive).toHaveBeenCalledWith(2);
   });
 });
+
+describe("a failed read", () => {
+  it("is retried on the next tick instead of stopping the poll", async () => {
+    // Arrange
+    vi.useFakeTimers();
+    const read = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(5);
+    const receive = vi.fn();
+    renderHook(() => usePollWhileVisible("draft", read, receive));
+
+    // Act
+    await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS * 2));
+
+    // Assert
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(receive).toHaveBeenCalledExactlyOnceWith(5);
+  });
+});

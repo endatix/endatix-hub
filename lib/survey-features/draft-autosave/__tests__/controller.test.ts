@@ -108,7 +108,7 @@ it("opens an old offline zero queue without assigning its edits a freshly read p
 });
 
 it("corrects a definitive rejection with a whole replacement, retaining exact ambiguous retries", async () => {
-  const { controller, ports, stored } = editor();
+  const { controller, ports, stored, status } = editor();
   ports.send
     .mockResolvedValueOnce({ kind: "rejected", message: "Invalid document" })
     .mockRejectedValueOnce(new Error("lost"))
@@ -130,6 +130,7 @@ it("corrects a definitive rejection with a whole replacement, retaining exact am
   expect(ports.send.mock.calls[2][0]).toEqual(ports.send.mock.calls[1][0]);
   expect(ports.send.mock.calls[1][0].batch).toBeUndefined();
   expect(stored().edits).toEqual([]);
+  expect(status()).toBe("saved");
 });
 
 it("does not discard the local queue or mark it saved until a failed storage choice is retried", async () => {
@@ -351,4 +352,52 @@ it("keeps newer local edits when an assistant reply arrives for an older draft",
   expect(local.stored().edits.at(-1)?.jsonData).toBe(
     '{"title":"Fresh suggestion"}',
   );
+});
+
+it("shows a storage failure after a corrected save as a save error, not a recovery", async () => {
+  const { controller, ports, status } = editor();
+  ports.send
+    .mockResolvedValueOnce({ kind: "rejected", message: "Invalid document" })
+    .mockResolvedValueOnce({
+      kind: "saved",
+      head: { ...base, version: "8", jsonData: "{}" },
+    });
+  controller.edit('{"bad":true}');
+  await controller.flush();
+  controller.edit("{}");
+  ports.persist
+    .mockResolvedValueOnce()
+    .mockResolvedValueOnce()
+    .mockRejectedValueOnce(new Error("quota"));
+  await controller.resume();
+  expect(status()).toBe("error");
+  expect(controller.editingPaused).toBe(false);
+});
+
+it("keeps the tab's save numbers and seqs when it opens again with nothing pending", async () => {
+  const { controller, ports } = editor();
+  ports.send.mockResolvedValue({
+    kind: "saved",
+    head: { ...base, version: "8", jsonData: '{"a":1}' },
+  });
+  controller.edit('{"a":1}', [{ seq: 4 }]);
+  await controller.flush();
+  controller.open({ ...base, version: "8", jsonData: '{"a":1}' });
+  expect(controller.lastSeq).toBe(4);
+});
+
+it("shows saved once a corrected replacement is acknowledged", async () => {
+  const { controller, ports, status, stored } = editor();
+  ports.send
+    .mockResolvedValueOnce({ kind: "rejected", message: "Invalid document" })
+    .mockResolvedValueOnce({
+      kind: "saved",
+      head: { ...base, version: "8", jsonData: "{}" },
+    });
+  controller.edit('{"bad":true}');
+  await controller.flush();
+  controller.edit("{}");
+  await controller.resume();
+  expect(stored().edits).toEqual([]);
+  expect(status()).toBe("saved");
 });

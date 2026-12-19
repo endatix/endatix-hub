@@ -182,6 +182,7 @@ describe("insecure connection", () => {
     await controller.flush();
     const failure = ports.change.mock.lastCall?.[0];
     const sentWhileInsecure = ports.send.mock.calls.length;
+    const keptWhileInsecure = stored().edits.length;
     vi.stubGlobal("crypto", { subtle });
     await controller.resume();
 
@@ -191,7 +192,57 @@ describe("insecure connection", () => {
       message: "Saving drafts needs a secure connection (HTTPS or localhost).",
     });
     expect(sentWhileInsecure).toBe(0);
+    expect(keptWhileInsecure).toBe(1);
     expect(ports.send).toHaveBeenCalledOnce();
     expect(stored().edits).toEqual([]);
+    expect(ports.change.mock.lastCall?.[0].status).toBe("saved");
+  });
+});
+
+describe("absorbed snapshots", () => {
+  it("still queues a snapshot that arrives with another record, even for the same document", async () => {
+    // Arrange
+    const { controller, stored } = editor();
+    const target = {
+      lastSeq: 0,
+      localDocument: controller.localDocument,
+      edit: controller.edit.bind(controller),
+    };
+    const creator = new SurveyCreatorModel({});
+    creators.push(creator);
+    creator.JSON = JSON.parse(base.jsonData);
+    const journal = attachCreatorJournal(creator, target);
+
+    // Act
+    creator.survey.title = "Changed";
+    journal.load(base.jsonData);
+    journal.detach();
+    await controller.close();
+
+    // Assert
+    expect(stored().edits[0].records.map((record) => record.op)).toEqual([
+      JournalOp.PropertyChanged,
+      JournalOp.FullSnapshot,
+    ]);
+  });
+});
+
+describe("hashing failures", () => {
+  it("sends a journal that cannot be hashed for another reason to recovery", async () => {
+    // Arrange
+    const { controller, ports } = editor();
+    const record = {
+      seq: 1,
+      op: JournalOp.PropertyChanged,
+      payload: { target: "/title", value: "x" },
+    };
+
+    // Act
+    controller.edit("not json", [record]);
+    await controller.flush();
+
+    // Assert
+    expect(ports.change.mock.lastCall?.[0].status).toBe("recovery");
+    expect(ports.send).not.toHaveBeenCalled();
   });
 });

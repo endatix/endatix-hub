@@ -8,6 +8,7 @@ import { DraftCore } from "./draft-core";
 import { DraftDiscard, type DiscardRequest } from "./draft-discard";
 import {
   emptyQueue,
+  restartQueue,
   type DiscardResult,
   type DraftPorts,
   type DraftQueue,
@@ -95,7 +96,7 @@ export class DraftAutosave {
   open(server: FormDraft) {
     const { core } = this;
     if (!core.hasLocalWork) {
-      core.queue = emptyQueue(server);
+      core.queue = restartQueue(core.queue, server);
       core.show(core.ports.online() ? "saved" : "offline");
     } else if (this.needsRecovery(server)) {
       core.remote = server;
