@@ -40,6 +40,14 @@ function checked<T>(
   return ApiResult.jsonParseError(`Could not read the ${what}.`);
 }
 
+async function jsonOf(response: Response): Promise<ApiResult<unknown>> {
+  try {
+    return ApiResult.success(await response.json());
+  } catch {
+    return ApiResult.success(undefined);
+  }
+}
+
 function isReviewed(target: ReviewedLiveTarget | undefined): boolean {
   if (!isDraftToken(target?.liveTargetToken)) return false;
   return (
@@ -65,17 +73,8 @@ export class FormDrafts {
       `/forms/${id.value}/draft/diff?against=published`,
     );
     if (!reply.success) return reply;
-    let body: unknown;
-    try {
-      body = await reply.data.json();
-    } catch {
-      body = undefined;
-    }
-    const comparison = checked(
-      ApiResult.success(body),
-      draftComparisonSchema,
-      "draft comparison",
-    );
+    const body = await jsonOf(reply.data);
+    const comparison = checked(body, draftComparisonSchema, "draft comparison");
     if (!comparison.success) return comparison;
     const eTag = reply.data.headers.get("ETag");
     return ApiResult.success({ ...comparison.data, eTag });

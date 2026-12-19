@@ -46,16 +46,7 @@ const ALLOWED_TAGS = [
 const ALLOWED_ATTRIBUTES: Record<string, AllowedAttribute[]> = {
   "*": ["style", "class", "role", "title"],
   a: ["target", "href", "title", "rel"],
-  img: [
-    "src",
-    "srcset",
-    "alt",
-    "title",
-    "width",
-    "height",
-    "data-image-label",
-    "data-natural-size",
-  ],
+  img: ["src", "srcset", "alt", "title", "width", "height", "data-image-label", "data-natural-size"],
 };
 
 /**
@@ -213,21 +204,18 @@ const moderateSanitizationOptions: IOptions = {
  * Attributes stored HTML keeps for the editor (the image file name shown in image settings)
  * but rendered survey markup drops, so respondents never receive them.
  */
-const EDITOR_ONLY_ATTRIBUTES: ReadonlySet<string> = new Set([
-  "data-image-label",
-]);
+const EDITOR_ONLY_ATTRIBUTES: ReadonlySet<string> = new Set(["data-image-label"]);
 
-const RENDERED_ATTRIBUTES: Record<string, AllowedAttribute[]> =
-  Object.fromEntries(
-    Object.entries(ALLOWED_ATTRIBUTES).map(([tag, attributes]) => [
-      tag,
-      attributes.filter(
-        (attribute) =>
-          typeof attribute !== "string" ||
-          !EDITOR_ONLY_ATTRIBUTES.has(attribute),
-      ),
-    ]),
-  );
+const RENDERED_ATTRIBUTES: Record<string, AllowedAttribute[]> = Object.fromEntries(
+  Object.entries(ALLOWED_ATTRIBUTES).map(([tag, attributes]) => [
+    tag,
+    attributes.filter(
+      (attribute) =>
+        typeof attribute !== "string" ||
+        !EDITOR_ONLY_ATTRIBUTES.has(attribute),
+    ),
+  ]),
+);
 
 /**
  * Rendered sanitization preset - the moderate preset without editor-only attributes.

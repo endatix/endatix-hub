@@ -120,11 +120,7 @@ function imageAttributes(
   const decision = decideImageSource(attribs.src, policy);
   switch (decision.kind) {
     case "keep":
-      return loadingImage(
-        decision.src,
-        attribs.alt,
-        attribs[NATURAL_SIZE_ATTRIBUTE],
-      );
+      return loadingImage(decision.src, attribs.alt, attribs[NATURAL_SIZE_ATTRIBUTE]);
     case "link":
       return { [LINK_HREF]: decision.href, [LINK_HOST]: decision.host };
     case "too-large":
@@ -142,9 +138,7 @@ function loadingImage(
   return {
     src,
     ...(alt ? { alt } : {}),
-    ...(parseNaturalSize(naturalSize)
-      ? { [NATURAL_SIZE_ATTRIBUTE]: naturalSize }
-      : {}),
+    ...(parseNaturalSize(naturalSize) ? { [NATURAL_SIZE_ATTRIBUTE]: naturalSize } : {}),
     loading: "lazy",
     decoding: "async",
     referrerpolicy: "no-referrer",

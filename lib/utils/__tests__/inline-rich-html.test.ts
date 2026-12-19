@@ -180,9 +180,7 @@ describe("sanitizeInlineRichHtml", () => {
 
   it("keeps an image's recorded natural size, so its box can be reserved", () => {
     expect(
-      inlineRich(
-        '<img src="https://cdn.example.com/a.png" data-natural-size="640x480">',
-      ),
+      inlineRich('<img src="https://cdn.example.com/a.png" data-natural-size="640x480">'),
     ).toContain('data-natural-size="640x480"');
   });
 
@@ -193,9 +191,7 @@ describe("sanitizeInlineRichHtml", () => {
     ["a zero size", "0x0"],
   ])("drops a natural size that is %s", (_name, size) => {
     expect(
-      inlineRich(
-        `<img src="https://cdn.example.com/a.png" data-natural-size="${size}">`,
-      ),
+      inlineRich(`<img src="https://cdn.example.com/a.png" data-natural-size="${size}">`),
     ).not.toContain("data-natural-size");
   });
 

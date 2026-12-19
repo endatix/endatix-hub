@@ -84,10 +84,7 @@ export function stringifyUnknown(
     : "unknown";
 }
 
-function stringifyError(
-  error: Error,
-  behavior: StringifyErrorBehavior,
-): string {
+function stringifyError(error: Error, behavior: StringifyErrorBehavior): string {
   switch (behavior) {
     case "emptyString":
       return "";

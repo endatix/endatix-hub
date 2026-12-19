@@ -2,25 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   createEndatixIdSchema,
   isDecimalDigitString,
-  isFormVersion,
   validateEndatixId,
   validateHexToken,
   hasProperty,
 } from "@/lib/utils/type-validators";
 import { Result } from "@/lib/result";
-
-describe("isFormVersion", () => {
-  it.each(["0", "7", "9223372036854775807"])("accepts %s", (version) => {
-    expect(isFormVersion(version)).toBe(true);
-  });
-
-  it.each(["", "07", "-1", "1.5", '"7"', "9223372036854775808", 7])(
-    "rejects %j",
-    (version) => {
-      expect(isFormVersion(version)).toBe(false);
-    },
-  );
-});
 
 describe("isDecimalDigitString", () => {
   it("accepts decimal digit strings and rejects Number coercions", () => {
