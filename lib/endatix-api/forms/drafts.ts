@@ -4,11 +4,11 @@ import { validateEndatixId } from "@/lib/utils/type-validators";
 import type { EndatixApi } from "../endatix-api";
 import { ApiResult } from "../shared/api-result";
 import { preconditionPayload } from "../shared/precondition";
-import type { DraftObservation } from "./draft-observation";
+import { isDraftToken, type DraftObservation } from "./draft-observation";
 import {
+  draftComparisonSchema,
   formDraftSchema,
   type DraftAcknowledgement,
-  type DraftComparison,
   type DraftJournalBatch,
   type FormDraft,
   type ReviewedLiveTarget,
@@ -28,8 +28,20 @@ export function staleDraft(result: ApiResult<unknown>): FormDraft | undefined {
   return preconditionPayload(result, staleDraftPayload)?.draft;
 }
 
+// A read whose body is not the shape the API documents is refused, not passed on as typed.
+function checked<T>(
+  result: ApiResult<unknown>,
+  schema: z.ZodType<T>,
+  what: string,
+): ApiResult<T> {
+  if (!result.success) return result;
+  const parsed = schema.safeParse(result.data);
+  if (parsed.success) return ApiResult.success(parsed.data);
+  return ApiResult.jsonParseError(`Could not read the ${what}.`);
+}
+
 function isReviewed(target: ReviewedLiveTarget | undefined): boolean {
-  if (!target?.liveTargetToken?.trim()) return false;
+  if (!isDraftToken(target?.liveTargetToken)) return false;
   return (
     Number.isSafeInteger(target.publishedNumber) && target.publishedNumber >= 1
   );
@@ -42,7 +54,8 @@ export class FormDrafts {
   async get(formId: string): Promise<ApiResult<FormDraft>> {
     const id = validateEndatixId(formId, "formId");
     if (Result.isError(id)) return ApiResult.validationError(id.message);
-    return this.api.get(`/forms/${id.value}/draft`);
+    const read = await this.api.get<unknown>(`/forms/${id.value}/draft`);
+    return checked(read, formDraftSchema, "draft");
   }
 
   async compare(formId: string): Promise<ApiResult<VersionedDraftComparison>> {
@@ -52,13 +65,20 @@ export class FormDrafts {
       `/forms/${id.value}/draft/diff?against=published`,
     );
     if (!reply.success) return reply;
+    let body: unknown;
     try {
-      const comparison: DraftComparison = await reply.data.json();
-      const eTag = reply.data.headers.get("ETag");
-      return ApiResult.success({ ...comparison, eTag });
+      body = await reply.data.json();
     } catch {
-      return ApiResult.jsonParseError("Could not read the draft comparison.");
+      body = undefined;
     }
+    const comparison = checked(
+      ApiResult.success(body),
+      draftComparisonSchema,
+      "draft comparison",
+    );
+    if (!comparison.success) return comparison;
+    const eTag = reply.data.headers.get("ETag");
+    return ApiResult.success({ ...comparison.data, eTag });
   }
 
   async replace(

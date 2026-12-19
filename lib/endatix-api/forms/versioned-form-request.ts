@@ -9,22 +9,26 @@ export type VersionedFormRequest = {
   options: { headers: Record<string, string> };
 };
 
+// A strong ETag (`"7"`) names the same Version as its digits, so a 412's or a read's `eTag` can be sent back.
+const unquoted = (version: string) => /^"(.*)"$/.exec(version)?.[1] ?? version;
+
 // `If-Match` with the Version read, and at version zero `If-Draft-Baseline` with the read's baseline.
 function draftPrecondition(
   observed: DraftObservation,
 ): ApiResult<Record<string, string>> {
-  if (!isFormVersion(observed.version)) {
-    return ApiResult.validationError("Invalid draft version.");
+  const version = unquoted(observed.version);
+  if (!isFormVersion(version)) {
+    return ApiResult.validationError("Invalid Version.");
   }
-  if (!hasBaseline(observed)) {
+  if (!hasBaseline({ ...observed, version })) {
     return ApiResult.validationError(
       "Missing or invalid draft baseline. Reopen the designer.",
     );
   }
-  const match = ifMatch(observed.version);
+  const match = ifMatch(version);
   if (!match.success) return match;
   const headers: Record<string, string> = { ...match.data.headers };
-  if (observed.version === "0") {
+  if (version === "0") {
     headers["If-Draft-Baseline"] = observed.baselineToken!;
   }
   return ApiResult.success(headers);

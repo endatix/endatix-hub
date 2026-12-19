@@ -14,9 +14,7 @@ describe("useFreshRecord", () => {
     const read = vi.fn(async () => Result.success({ id: "f1", count: 7 }));
 
     // Act
-    const { result } = renderHook(() =>
-      useFreshRecord(snapshot, "f1", read),
-    );
+    const { result } = renderHook(() => useFreshRecord(snapshot, "f1", read));
 
     // Assert
     expect(result.current).toEqual({ record: snapshot, refreshing: true });

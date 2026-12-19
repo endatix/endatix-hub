@@ -17,7 +17,7 @@ const draft = {
   lastModifiedAt: "2026-12-18T10:00:00Z",
   lastModifiedBy: { kind: "user", userId: "9007199254740997" },
   recordsSinceSnapshot: 199,
-  liveTargetToken: "opaque-identity-of-live-v5",
+  liveTargetToken: "c".repeat(64),
 };
 
 const batch = {
@@ -77,7 +77,7 @@ it("compares with the published form and keeps the ETag as sent", async () => {
     ],
     publishedJson: '{"pages":[]}',
     draftJson: '{"pages":[{}]}',
-    liveTargetToken: "opaque",
+    liveTargetToken: "e".repeat(64),
     baselineToken: null,
   };
   const eTag = `"${draft.version}"`;
@@ -87,6 +87,51 @@ it("compares with the published form and keeps the ETag as sent", async () => {
 
   expect(result).toEqual({ success: true, data: { ...comparison, eTag } });
   expectRequest(`${formId}/draft/diff?against=published`, "GET");
+});
+
+it.each([
+  ["a numeric version", { ...draft, version: 7 }],
+  ["no journal cursor", { ...draft, recordsSinceSnapshot: undefined }],
+])("refuses a draft read with %s", async (_, body) => {
+  reply(body);
+
+  const result = await forms.drafts.get(formId);
+
+  expect(result).toMatchObject({
+    success: false,
+    error: { type: ApiErrorType.JsonParseError },
+  });
+});
+
+it("refuses a comparison without its list of changes", async () => {
+  reply({ publishedNumber: 5 });
+
+  const result = await forms.drafts.compare(formId);
+
+  expect(result).toMatchObject({
+    success: false,
+    error: { type: ApiErrorType.JsonParseError },
+  });
+});
+
+it("sends a comparison's quoted ETag back as the guarded discard's version", async () => {
+  const liveTargetToken = "c".repeat(64);
+  reply({ publishedNumber: 3, changes: [], liveTargetToken }, 200, {
+    ETag: '"0"',
+  });
+  const comparison = await forms.drafts.compare(formId);
+  if (!comparison.success) throw new Error("compare failed");
+  reply(draft);
+
+  await forms.drafts.discard(formId, {
+    version: comparison.data.eTag!,
+    baselineToken,
+    liveTarget: { publishedNumber: 3, liveTargetToken },
+  });
+
+  expect(sentHeaders().get("If-Match")).toBe('"0"');
+  expect(sentHeaders().get("If-Draft-Baseline")).toBe(baselineToken);
+  expect(sentHeaders().get("If-Live-Target")).toBe(liveTargetToken);
 });
 
 it("reports a comparison body that is not JSON", async () => {
@@ -183,7 +228,7 @@ it.each(["0", "9007199254740999"])(
   async (version) => {
     const liveTarget = {
       publishedNumber: 3,
-      liveTargetToken: "opaque-identity-of-live-v3",
+      liveTargetToken: "d".repeat(64),
     };
     reply(draft);
 
@@ -200,10 +245,12 @@ it.each(["0", "9007199254740999"])(
 );
 
 it.each([
-  { publishedNumber: 0, liveTargetToken: "opaque" },
-  { publishedNumber: 1.5, liveTargetToken: "opaque" },
+  { publishedNumber: 0, liveTargetToken: "e".repeat(64) },
+  { publishedNumber: 1.5, liveTargetToken: "e".repeat(64) },
   { publishedNumber: 3, liveTargetToken: "" },
   { publishedNumber: 3, liveTargetToken: "  " },
+  { publishedNumber: 3, liveTargetToken: ` ${"e".repeat(64)}` },
+  { publishedNumber: 3, liveTargetToken: `"${"e".repeat(64)}"` },
 ])(
   "does not fall back to an unguarded discard when the reviewed target is incomplete: %j",
   async (liveTarget) => {
@@ -264,6 +311,21 @@ it("has no winning draft when the 412 carries none or another error came back", 
   expect(staleDraft(missing)).toBeUndefined();
 });
 
+it("keeps a 428 as a missing precondition with no winning draft", async () => {
+  reply({ status: 428, title: "Precondition required" }, 428);
+
+  const result = await forms.drafts.replace(formId, "4", "{}");
+
+  expect(result).toMatchObject({
+    success: false,
+    error: {
+      type: ApiErrorType.PreconditionRequired,
+      details: { statusCode: 428 },
+    },
+  });
+  expect(staleDraft(result)).toBeUndefined();
+});
+
 it("rejects invalid form IDs and malformed versions before sending a request", async () => {
   const results = await Promise.all([
     forms.drafts.get("0"),
@@ -273,6 +335,8 @@ it("rejects invalid form IDs and malformed versions before sending a request", a
     forms.drafts.discard(formId, "07"),
     forms.drafts.discard(formId, "9223372036854775808"),
     forms.drafts.append(formId, 'W/"3"', batch),
+    forms.drafts.append(formId, '"07"', batch),
+    forms.drafts.replace(formId, '"0"', "{}"),
   ]);
 
   for (const result of results) {

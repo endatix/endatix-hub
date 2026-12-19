@@ -16,7 +16,7 @@ export const formDraftSchema = z.object({
   lastModifiedAt: z.string().nullish(),
   lastModifiedBy: z
     .object({
-      kind: z.enum(["user", "system"]),
+      kind: z.string(),
       userId: z.string().nullish(),
     })
     .nullish(),
@@ -52,24 +52,28 @@ export interface DraftAcknowledgement {
 }
 
 /** One change from the live survey to the draft. Absent fields are not carried; JSON null is `null`. */
-export interface DraftChange {
-  kind: "added" | "removed" | "changed" | "moved";
-  path: string;
-  before?: unknown;
-  after?: unknown;
-  predecessorBefore?: string;
-  predecessorAfter?: string;
-}
+export const draftChangeSchema = z.object({
+  kind: z.enum(["added", "removed", "changed", "moved"]),
+  path: z.string(),
+  before: z.unknown().optional(),
+  after: z.unknown().optional(),
+  predecessorBefore: z.string().optional(),
+  predecessorAfter: z.string().optional(),
+});
+
+export type DraftChange = z.infer<typeof draftChangeSchema>;
 
 /** `GET /forms/{formId}/draft/diff?against=published`. Both texts are absent when nothing changed. */
-export interface DraftComparison {
-  publishedNumber: number | null;
-  changes: DraftChange[];
-  publishedJson?: string;
-  draftJson?: string;
-  liveTargetToken?: string | null;
-  baselineToken?: string | null;
-}
+export const draftComparisonSchema = z.object({
+  publishedNumber: z.int().nullable(),
+  changes: z.array(draftChangeSchema),
+  publishedJson: z.string().optional(),
+  draftJson: z.string().optional(),
+  liveTargetToken: z.string().nullish(),
+  baselineToken: z.string().nullish(),
+});
+
+export type DraftComparison = z.infer<typeof draftComparisonSchema>;
 
 /** A comparison with the draft's `ETag`, as sent (quoted). */
 export interface VersionedDraftComparison extends DraftComparison {

@@ -55,7 +55,10 @@ describe("copyChoiceItemWithMedia", () => {
       }
     });
 
-    function createItem(type: string, json: Record<string, unknown>): ItemValue {
+    function createItem(
+      type: string,
+      json: Record<string, unknown>,
+    ): ItemValue {
       const item = Serializer.createClass(type) as ItemValue;
       new JsonObject().toObject(json, item);
       return item;
@@ -68,8 +71,9 @@ describe("copyChoiceItemWithMedia", () => {
       });
       const target = survey.getQuestionByName("target") as QuestionSelectBase;
       if (itemType !== "imageitemvalue") {
-        (target as unknown as { getItemValueType: () => string }).getItemValueType =
-          () => itemType;
+        (
+          target as unknown as { getItemValueType: () => string }
+        ).getItemValueType = () => itemType;
       }
       return target;
     }
@@ -98,7 +102,10 @@ describe("copyChoiceItemWithMedia", () => {
       });
 
       // Act
-      const copied = copyChoiceItemWithMedia(targetFor("imageitemvalue"), source);
+      const copied = copyChoiceItemWithMedia(
+        targetFor("imageitemvalue"),
+        source,
+      );
 
       // Assert
       expect(copied.imageLink).toBe("https://example.com/2.png");
@@ -116,7 +123,9 @@ describe("copyChoiceItemWithMedia", () => {
 
       // Assert
       expect(copied.value).toBe("img1");
-      expect((copied as unknown as { imageUrl?: string }).imageUrl).toBeUndefined();
+      expect(
+        (copied as unknown as { imageUrl?: string }).imageUrl,
+      ).toBeUndefined();
     });
   });
 });

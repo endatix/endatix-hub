@@ -4,15 +4,16 @@ export interface DraftObservation {
   baselineToken?: string | null;
 }
 
-const BASELINE_TOKEN = /^[a-f0-9]{64}$/;
+const DRAFT_TOKEN = /^[a-f0-9]{64}$/;
+
+/** A baseline or live target token as the API issues it: 64 lowercase hex digits. */
+export function isDraftToken(token: unknown): token is string {
+  return typeof token === "string" && DRAFT_TOKEN.test(token);
+}
 
 /** A persisted head needs only its Version; version zero also needs the read's baseline. */
 export function hasBaseline(observed: DraftObservation): boolean {
-  return (
-    observed.version !== "0" ||
-    (typeof observed.baselineToken === "string" &&
-      BASELINE_TOKEN.test(observed.baselineToken))
-  );
+  return observed.version !== "0" || isDraftToken(observed.baselineToken);
 }
 
 /** Two reads saw the same draft: the same Version, and at version zero the same baseline. */

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ItemValue,
-  QuestionSelectBase,
-  SurveyModel,
-} from "survey-core";
+import { ItemValue, QuestionSelectBase, SurveyModel } from "survey-core";
 import { SourceSelectionModes } from "@/lib/survey-features/question-loops/types";
 import { getChoicesFromSourceQuestion } from "../get-choices-from-source-question";
 
