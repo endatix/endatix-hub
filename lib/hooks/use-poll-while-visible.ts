@@ -6,19 +6,24 @@ export const POLL_INTERVAL_MS = 2_000;
 type Retry = () => Promise<void>;
 type Latest<T> = { read: () => Promise<T>; receive: (value: T) => void };
 
-function everyWhileVisible(read: () => Promise<void>) {
+/** Runs `read` unless one is still running or the tab is hidden; a failed read is retried next tick. */
+function singleFlight(read: () => Promise<void>) {
   let busy = false;
-  async function tick() {
+  return async function tick() {
     if (busy || document.visibilityState === "hidden") return;
     busy = true;
     try {
       await read();
     } catch {
-      // A failed read is retried on the next tick.
+      // The next tick reads again.
     } finally {
       busy = false;
     }
-  }
+  };
+}
+
+function everyWhileVisible(read: () => Promise<void>) {
+  const tick = singleFlight(read);
   const timer = setInterval(tick, POLL_INTERVAL_MS);
   document.addEventListener("visibilitychange", tick);
   const stop = () => {
