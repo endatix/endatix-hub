@@ -14,7 +14,8 @@ Body: `formId` (required), optional `submissionId`, `token`, `tokenType`, and ex
   row and choice `imageUrl`), as a file link in authored markup (`img`, `a href`, `video`, `audio`,
   `source`), as a CSS `url()`, or in the theme that definition carries (`themeModel`, such as the
   theme's background image). Links are compared by the object they name (`contentObjectKey`), so a
-  query string, a fragment or percent-encoding does not matter. It gets the same two errors as
+  query string, a fragment or percent-encoding does not matter, and the signed link is the object's
+  canonical link (its encoded key, without the request's own query string). It gets the same two errors as
   `richTextImages` below. Answer files keep their `s/{formId}/{submissionId}/` path rule. A batch with
   no content object, or on public or disabled storage, does not load the definition.
 - `richTextImages`: images in the form's authored rich text (titles, descriptions, choices, HTML

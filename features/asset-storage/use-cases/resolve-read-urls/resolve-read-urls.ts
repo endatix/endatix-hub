@@ -20,6 +20,8 @@ import { getActiveStorageProvider } from "@/features/asset-storage/storage-runti
 import type { IStorageProvider } from "@/features/asset-storage/infrastructure/core/storage-provider.interface";
 import {
   contentObjectKey,
+  contentObjectOf,
+  contentObjectUrl,
   parseStorageObjectUrl,
   type ParsedStorageObjectUrl,
 } from "@/features/asset-storage/utils";
@@ -48,6 +50,8 @@ interface ParsedReadUrl {
   originalUrl: string;
   containerName: string;
   blobName: string;
+  /** The URL the signed query goes on. */
+  signedBaseUrl: string;
 }
 
 type StorageObjectAccessAssert = (
@@ -273,31 +277,46 @@ function createPublicReadUrlsResponse(urls: string[]): ReadUrlsResponse {
 function parsePrivateReadUrls(
   input: ResolvePresignedReadUrlsInput,
 ): PrivateReadUrlParseResult {
-  const { urls, clientConfig, assertObject } = input;
   const parsed: ParsedReadUrl[] = [];
   const resolved: Record<string, ReadUrlResolvedEntry> = {};
 
-  for (const url of urls) {
-    const located = parseStorageObjectUrl(url, clientConfig);
-    if (located === null) {
-      resolved[url] = { error: "URL does not match configured storage" };
-      continue;
-    }
-
-    const accessError = assertObject(located, url);
-    if (accessError !== null) {
-      resolved[url] = { error: accessError };
-      continue;
-    }
-
-    parsed.push({
-      originalUrl: url,
-      containerName: located.containerName,
-      blobName: located.blobName,
-    });
+  for (const url of input.urls) {
+    const read = parsePrivateReadUrl(url, input);
+    if ("error" in read) resolved[url] = read;
+    else parsed.push(read);
   }
 
   return { parsed, resolved };
+}
+
+/** One requested URL: what to sign, or why it is refused. */
+function parsePrivateReadUrl(
+  url: string,
+  { clientConfig, assertObject }: ResolvePresignedReadUrlsInput,
+): ParsedReadUrl | { error: string } {
+  const located = parseStorageObjectUrl(url, clientConfig);
+  if (located === null) return { error: "URL does not match configured storage" };
+
+  const accessError = assertObject(located, url);
+  if (accessError !== null) return { error: accessError };
+
+  const target = signingTarget(url, located, clientConfig);
+  if (target === null) return { error: "URL does not match configured storage" };
+  return { originalUrl: url, containerName: located.containerName, ...target };
+}
+
+/**
+ * What to sign for a read: a content object by its decoded key on its canonical URL, so a query string or
+ * encoding variant still loads; any other object as requested. Null for a content link that names no object.
+ */
+function signingTarget(
+  url: string,
+  located: ParsedStorageObjectUrl,
+  config: ClientStorageConfig,
+): Pick<ParsedReadUrl, "blobName" | "signedBaseUrl"> | null {
+  if (located.containerType !== "CONTENT") return { blobName: located.blobName, signedBaseUrl: url };
+  const object = contentObjectOf(url, config);
+  return object === null ? null : { blobName: object.key, signedBaseUrl: contentObjectUrl(object, config) };
 }
 
 async function resolvePrivateReadUrls(
@@ -331,7 +350,7 @@ async function resolvePrivateReadUrl(
       await provider.generateReadTokenQuery(item.containerName, item.blobName);
 
     return {
-      url: appendStorageReadQuery(item.originalUrl, query),
+      url: appendStorageReadQuery(item.signedBaseUrl, query),
       expiresOn: expiresOn.toISOString(),
       expiresInSeconds,
     };

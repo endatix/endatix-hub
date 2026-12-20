@@ -207,3 +207,21 @@ it.each([
   // Assert
   expect(Result.isSuccess(result) && result.value.resolved[requested]).toHaveProperty("url");
 });
+
+it("signs a content object by its key, on its canonical link, whatever query or encoding the request used", async () => {
+  // Arrange
+  const canonical = content("f/1/brochure%20file.pdf");
+  vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
+    Result.success({ ...access, definitionJson: JSON.stringify({ logo: canonical }) }),
+  );
+  const withQuery = `${canonical}?v=2`;
+
+  // Act
+  const result = await resolvePublicReadUrls({ gate, clientConfig: config, urls: [withQuery, file] });
+
+  // Assert
+  expect(result).toEqual(
+    Result.success({ resolved: { [withQuery]: signed(canonical), [file]: signed(canonical) } }),
+  );
+  expect(sign).toHaveBeenCalledWith("content", "f/1/brochure file.pdf");
+});
