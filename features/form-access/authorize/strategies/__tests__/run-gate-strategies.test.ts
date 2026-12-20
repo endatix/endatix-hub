@@ -143,22 +143,31 @@ describe("runFormStorageGateStrategies", () => {
     });
 
     it.each([
-      ["form policy", { formId: "100" }, () => mockGetPublicFormAccess.mockResolvedValue(ApiResult.success(viewPolicy))],
-      ["anonymous public form", { formId: "100" }, () => undefined],
-      [
-        "submission token",
-        { formId: "100", token: "submission-token", tokenType: "SubmissionToken" as const },
-        () => mockGetByToken.mockResolvedValue(ApiResult.success({ id: "7" })),
-      ],
-    ])("%s carries the definition's theme with it", async (_label, gate, arrange) => {
+      {
+        label: "form policy",
+        gate: { formId: "100" },
+        options: { hubAccessToken: "hub-jwt" },
+        arrange: (): unknown => mockGetPublicFormAccess.mockResolvedValue(ApiResult.success(viewPolicy)),
+        isPublicForm: false,
+      },
+      { label: "anonymous public form", gate: { formId: "100" }, options: {}, arrange: (): unknown => undefined, isPublicForm: true },
+      {
+        label: "submission token",
+        gate: { formId: "100", token: "submission-token", tokenType: "SubmissionToken" as const },
+        options: {},
+        arrange: (): unknown => mockGetByToken.mockResolvedValue(ApiResult.success({ id: "7" })),
+        isPublicForm: false,
+      },
+    ])("$label carries the definition's theme with it", async ({ gate, options, arrange, isPublicForm }) => {
       arrange();
       mockGetActiveDefinition.mockResolvedValue(
         ApiResult.success({ jsonData: "{}", themeModel: '{"backgroundImage":"b"}' }),
       );
 
-      const result = await runFormStorageGateStrategies(gate, { withDefinition: true });
+      const result = await runFormStorageGateStrategies(gate, { ...options, withDefinition: true });
 
       expect(Result.isSuccess(result) && result.value.themeJson).toBe('{"backgroundImage":"b"}');
+      expect(Result.isSuccess(result) && result.value.isPublicForm).toBe(isPublicForm);
     });
 
     it("an access token carries the theme of its submission's definition", async () => {

@@ -150,6 +150,31 @@ function canonicalContentImage(
   return source === canonical ? canonical : null;
 }
 
+function decodedSegment(segment: string): string | null {
+  try {
+    const decoded = decodeURIComponent(segment);
+    return decoded === "." || decoded === ".." || /[/\\]/.test(decoded) ? null : decoded;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The content object a link names, as `{container}/{key}` with each key segment percent-decoded, or null.
+ * A query string, a fragment and encoding variants name the same object; a segment that decodes to a path
+ * separator or a dot segment names none.
+ */
+function contentObjectKey(
+  source: string,
+  config: ClientStorageConfig | null,
+): string | null {
+  const object = parseStorageObjectUrl(source, config);
+  if (object?.containerType !== "CONTENT") return null;
+  const segments = object.blobName.split(FORWARD_SLASH_CHAR).map((segment) => decodedSegment(segment));
+  if (segments.some((segment) => segment === null)) return null;
+  return `${object.containerName}/${segments.join(FORWARD_SLASH_CHAR)}`;
+}
+
 /**
  * Resolves the container information for a given URL.
  * @param url - The URL to resolve
@@ -295,6 +320,7 @@ function extractStorageUrls(
 export {
   FILE_EXTENSION_REQUIRED,
   canonicalContentImage,
+  contentObjectKey,
   enhanceUrlWithToken,
   escapeRegex,
   extractStorageUrls,

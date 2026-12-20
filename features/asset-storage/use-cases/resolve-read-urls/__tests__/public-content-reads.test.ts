@@ -172,4 +172,38 @@ it("returns public storage links unsigned, as before", async () => {
   // Assert
   expect(result).toEqual(Result.success({ resolved: { [url]: { url } } }));
   expect(sign).not.toHaveBeenCalled();
+  expect(authorizeFormStorageAccess).toHaveBeenCalledWith(gate, expect.objectContaining({ withDefinition: false }));
+});
+
+it("loads no definition when storage is off", async () => {
+  // Act
+  await resolvePublicReadUrls({
+    gate,
+    clientConfig: clientStorageConfig({ isEnabled: false, isPrivate: true }),
+    urls: [content("f/1/logo.png")],
+  });
+
+  // Assert
+  expect(authorizeFormStorageAccess).toHaveBeenCalledWith(gate, expect.objectContaining({ withDefinition: false }));
+});
+
+const file = content("f/1/brochure file.pdf");
+it.each([
+  ["a CSS url()", `<div style="background-image: url('${file}')"></div>`, file],
+  ["a file link", `<a href="${file}">Brochure</a>`, file],
+  ["a video", `<video><source src="${file}"></video>`, file],
+  ["a link with a query string", `<img src="${file}?v=2">`, file],
+  ["a percent-encoded request", `<a href="${file}">Brochure</a>`, content("f/1/brochure%20file.pdf")],
+  ["a request with a query string", `<a href="${file}">Brochure</a>`, `${file}?download=1`],
+])("signs content the definition references through %s", async (_name, html, requested) => {
+  // Arrange
+  vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
+    Result.success({ ...access, definitionJson: JSON.stringify({ elements: [{ type: "html", html }] }) }),
+  );
+
+  // Act
+  const result = await resolvePublicReadUrls({ gate, clientConfig: config, urls: [requested] });
+
+  // Assert
+  expect(Result.isSuccess(result) && result.value.resolved[requested]).toHaveProperty("url");
 });

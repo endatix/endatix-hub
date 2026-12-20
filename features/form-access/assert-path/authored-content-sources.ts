@@ -1,24 +1,49 @@
 import sanitize from "sanitize-html";
 import { SURVEY_VALUE_PROPERTY_NAMES } from "@/lib/survey-js";
 
-function collectHtml(value: string, sources: Set<string>) {
-  if (!/<img\b/i.test(value)) return;
+/** Elements and the attributes on them that load or link a file. */
+const LINKING_ATTRIBUTES: Record<string, string[]> = {
+  img: ["src"],
+  a: ["href"],
+  video: ["src", "poster"],
+  audio: ["src"],
+  source: ["src"],
+};
+
+const MARKUP = /<(img|a|video|audio|source)\b/i;
+const PLAIN_LINK = /^https?:\/\/\S+$/i;
+const CSS_URL = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^"')\s]+))\s*\)/gi;
+const LINK_START = /^https?:\/\//i;
+
+function collectMarkup(value: string, sources: Set<string>) {
+  if (!MARKUP.test(value)) return;
   sanitize(value, {
-    allowedTags: ["img"],
-    allowedAttributes: { img: ["src"] },
+    allowedTags: Object.keys(LINKING_ATTRIBUTES),
+    allowedAttributes: LINKING_ATTRIBUTES,
     exclusiveFilter(frame) {
-      if (frame.tag === "img" && frame.attribs.src)
-        sources.add(frame.attribs.src);
+      for (const attribute of LINKING_ATTRIBUTES[frame.tag] ?? []) {
+        const link = frame.attribs[attribute];
+        if (link) sources.add(link);
+      }
       return false;
     },
   });
 }
 
-const PLAIN_LINK = /^https?:\/\/\S+$/i;
+function collectCssUrls(value: string, sources: Set<string>) {
+  for (const [, doubleQuoted, singleQuoted, bare] of value.matchAll(CSS_URL)) {
+    const link = (doubleQuoted ?? singleQuoted ?? bare).trim();
+    if (LINK_START.test(link)) sources.add(link);
+  }
+}
 
 function collectString(value: string, sources: Set<string>) {
-  if (PLAIN_LINK.test(value)) sources.add(value);
-  else collectHtml(value, sources);
+  if (PLAIN_LINK.test(value)) {
+    sources.add(value);
+    return;
+  }
+  collectMarkup(value, sources);
+  collectCssUrls(value, sources);
 }
 
 function collectAuthored(value: unknown, sources: Set<string>) {
@@ -32,8 +57,9 @@ function collectAuthored(value: unknown, sources: Set<string>) {
 
 /**
  * The links the definition's authored content holds: every authored string that is a whole link (logo,
- * background, image links among them) and image sources in authored HTML. Answers and remote catalogs
- * do not participate. Callers compare canonical content links, so other links never match.
+ * background, image links among them), file links in authored markup (`img`, `a`, `video`, `audio`,
+ * `source`) and CSS `url()` values. Answers and remote catalogs do not participate. Callers compare the
+ * content object each link names, so other links never match.
  */
 export function collectAuthoredContentSources(definition: unknown): Set<string> {
   const sources = new Set<string>();

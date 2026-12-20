@@ -161,4 +161,23 @@ describe("collectAuthoredContentSources", () => {
       ...collectAuthoredContentSources({ title: "See https://store/content/f/1/a.png here" }),
     ]).toEqual([]);
   });
+  it.each([
+    ["a CSS url()", (u: string) => `<div style="background-image: url('${u}')">Banner</div>`],
+    ["a bare CSS url() value", (u: string) => `url(${u})`],
+    ["a file link", (u: string) => `<a href="${u}">Download the brochure</a>`],
+    ["a video source", (u: string) => `<video src="${u}"></video>`],
+    ["a video poster", (u: string) => `<video poster="${u}"></video>`],
+    ["a nested source", (u: string) => `<video><source src="${u}" type="video/mp4"></video>`],
+    ["an audio source", (u: string) => `<audio src="${u}"></audio>`],
+    ["an escaped query string", (u: string) => `<img src="${u}?v=2&amp;w=80">`],
+  ])("collects %s in authored markup", (name, markup) => {
+    // Arrange
+    const link = "https://store/content/f/1/file.png";
+
+    // Act
+    const sources = [...collectAuthoredContentSources({ elements: [{ type: "html", html: markup(link) }] })];
+
+    // Assert
+    expect(sources).toEqual([name === "an escaped query string" ? `${link}?v=2&w=80` : link]);
+  });
 });

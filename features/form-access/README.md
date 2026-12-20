@@ -11,10 +11,12 @@ Body: `formId` (required), optional `submissionId`, `token`, `tokenType`, and ex
 - `urls`: storage objects the respondent reads, such as uploaded answer files and the form's logo or
   images. A content object (`f/…`, `t/…`) must appear in the form definition the gate selects, as a
   plain link (logo, background image, image and image-picker `imageLink`, signature background,
-  row and choice `imageUrl`), as an image in authored HTML, or in the theme that definition carries
-  (`themeModel`, such as the theme's background image). It gets the same two errors as
-  `richTextImages` below. Answer files keep their `s/{formId}/{submissionId}/` path rule, and a batch
-  with no content object does not load the definition.
+  row and choice `imageUrl`), as a file link in authored markup (`img`, `a href`, `video`, `audio`,
+  `source`), as a CSS `url()`, or in the theme that definition carries (`themeModel`, such as the
+  theme's background image). Links are compared by the object they name (`contentObjectKey`), so a
+  query string, a fragment or percent-encoding does not matter. It gets the same two errors as
+  `richTextImages` below. Answer files keep their `s/{formId}/{submissionId}/` path rule. A batch with
+  no content object, or on public or disabled storage, does not load the definition.
 - `richTextImages`: images in the form's authored rich text (titles, descriptions, choices, HTML
   questions). Each one must also appear in the form definition the gate selects. An image that does not
   appears as `Image is not in the form definition`, and a definition that fails to load as
@@ -43,9 +45,11 @@ and refused with its own message.
 
 - **Read:** with private storage, a content object (`f/{formId}/…`, `t/{templateId}/…`) is signed when its
   form or template belongs to the caller's tenant, or when the request's own form or template (the
-  `formId` or `templateId` scope, also the caller's) uses the link in its definition or a form's theme
-  (a form's active definition and its theme, read with the caller's credential, so a closed form
-  counts). That covers a copy whose source template or form is gone. Otherwise the object gets
+  `formId` and `templateId` scope, each also the caller's) references it, compared as on the public
+  route. A template counts its definition. A form counts its active definition and that definition's
+  `themeModel`, its theme (`themeId`), its draft, and, when the scope has a `submissionId`, the
+  definition that submission was taken on with its `themeModel`. All are read with the caller's
+  credential, so a closed form counts. That covers a copy whose source template or form is gone. Otherwise the object gets
   `Content object is not available`, or `Content access could not be checked` when the API gave no
   answer. Only objects that pass the path rules are checked.
 - **Upload:** the caller needs `forms.edit` (form) or `templates.edit` (template), and links are issued

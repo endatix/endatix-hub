@@ -19,7 +19,7 @@ import { appendStorageReadQuery } from "@/features/asset-storage/infrastructure/
 import { getActiveStorageProvider } from "@/features/asset-storage/storage-runtime";
 import type { IStorageProvider } from "@/features/asset-storage/infrastructure/core/storage-provider.interface";
 import {
-  canonicalContentImage,
+  contentObjectKey,
   parseStorageObjectUrl,
   type ParsedStorageObjectUrl,
 } from "@/features/asset-storage/utils";
@@ -118,8 +118,19 @@ async function resolveAuthorizedReadBatch(
   });
 }
 
-/** Whether the batch needs the selected definition: rich-text images, or any content object. */
+/** Whether the storage signs reads at all: enabled, private, with a host. */
+function signsReads(config: ClientStorageConfig): boolean {
+  return config.isEnabled && config.isPrivate && Boolean(config.hostName);
+}
+
+/** The content object a link names, keyed so query strings and encoding variants match. */
+function keyOfFor(config: ClientStorageConfig) {
+  return (source: string) => contentObjectKey(source, config);
+}
+
+/** Whether the batch needs the selected definition: signed storage, and rich-text images or any content object. */
 function readsContent(input: PublicReadBatch): boolean {
+  if (!signsReads(input.clientConfig)) return false;
   return (
     input.richTextImages === true ||
     input.urls.some(
@@ -135,10 +146,11 @@ function authoredContentCheck(
   withDefinition: boolean,
 ): StorageObjectAccessAssert {
   if (!withDefinition) return () => null;
-  const images = loadAuthoredContentImages(access);
+  const keyOf = keyOfFor(input.clientConfig);
+  const images = loadAuthoredContentImages(access, keyOf);
   return (parsed, url) =>
     input.richTextImages || parsed.containerType === "CONTENT"
-      ? assertAuthoredContentImage(images, canonicalContentImage(url, input.clientConfig))
+      ? assertAuthoredContentImage(images, keyOf(url))
       : null;
 }
 
@@ -173,14 +185,15 @@ export async function resolveHubReadUrls(
 /** The content objects of a signable batch that pass the path rules but the caller may not read. */
 async function refusedContentObjects(input: HubReadBatch): Promise<Map<string, string>> {
   const { clientConfig: config } = input;
-  if (!config.isEnabled || !config.hostName || !config.isPrivate) return new Map();
-  const access = createHubContentAccess(input.accessToken, input.scope);
+  if (!signsReads(config)) return new Map();
+  const keyOf = keyOfFor(config);
+  const access = createHubContentAccess(input.accessToken, input.scope, keyOf);
   const checks = await Promise.all(
     input.urls.map(async (url) => {
       const object = parseStorageObjectUrl(url, config);
       if (object?.containerType !== "CONTENT") return null;
       if (assertHubObjectAccess(object, input.scope, config) !== null) return null;
-      const refusal = await contentReadRefusal(access, object.blobName, canonicalContentImage(url, config));
+      const refusal = await contentReadRefusal(access, object.blobName, keyOf(url));
       return refusal === null ? null : ([url, refusal] as const);
     }),
   );
@@ -190,10 +203,10 @@ async function refusedContentObjects(input: HubReadBatch): Promise<Map<string, s
 async function contentReadRefusal(
   access: HubContentAccess,
   blobName: string,
-  canonicalUrl: string | null,
+  objectKey: string | null,
 ): Promise<string | null> {
   try {
-    return (await access.canReadObject(blobName, canonicalUrl)) ? null : contentNotAvailable;
+    return (await access.canReadObject(blobName, objectKey)) ? null : contentNotAvailable;
   } catch (error) {
     TelemetryLogger.error("Failed to check content access", error, { blobName }, "asset-storage.read-urls");
     return contentAccessUnchecked;

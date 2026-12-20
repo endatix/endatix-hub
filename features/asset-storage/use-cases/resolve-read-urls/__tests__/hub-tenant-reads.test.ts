@@ -6,8 +6,9 @@ import { clientStorageConfig } from "../../../__tests__/test-storage-config";
 import { resolveHubReadUrls } from "../resolve-read-urls";
 
 const expiresOn = new Date("2026-12-02T10:15:00Z");
-const { sign, getForm, getTemplate, getDefinition } = vi.hoisted(() => ({
+const { sign, getForm, getTemplate, getDefinition, getDraft } = vi.hoisted(() => ({
   sign: vi.fn(),
+  getDraft: vi.fn(),
   getForm: vi.fn(),
   getTemplate: vi.fn(),
   getDefinition: vi.fn(),
@@ -15,7 +16,7 @@ const { sign, getForm, getTemplate, getDefinition } = vi.hoisted(() => ({
 vi.mock("@/lib/endatix-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/endatix-api")>();
   class MockEndatixApi {
-    forms = { get: getForm };
+    forms = { get: getForm, drafts: { get: getDraft } };
     definitions = { get: getDefinition };
     formTemplates = { get: getTemplate };
   }
@@ -40,6 +41,7 @@ beforeEach(() => {
     id === "7" ? ApiResult.success({ id, jsonData: "{}" }) : ApiResult.notFoundError("Not found"),
   );
   getDefinition.mockReset().mockResolvedValue(ApiResult.success({ jsonData: "{}" }));
+  getDraft.mockReset().mockResolvedValue(ApiResult.notFoundError("No draft"));
 });
 
 it("signs objects of the signed-in tenant's forms and templates only", async () => {

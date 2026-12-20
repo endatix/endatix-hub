@@ -50,8 +50,8 @@ it("signs only the content objects the caller may read, with the caller's creden
       },
     }),
   );
-  expect(createHubContentAccess).toHaveBeenCalledWith("caller-token", scope);
-  expect(canReadObject).toHaveBeenCalledWith("f/9/other.png", otherItem);
+  expect(createHubContentAccess).toHaveBeenCalledWith("caller-token", scope, expect.any(Function));
+  expect(canReadObject).toHaveBeenCalledWith("f/9/other.png", "content/f/9/other.png");
   expect(sign).toHaveBeenCalledTimes(2);
 });
 
