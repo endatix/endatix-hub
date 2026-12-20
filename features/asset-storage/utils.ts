@@ -176,7 +176,7 @@ function contentObjectOf(
   const object = parseStorageObjectUrl(source, config);
   if (object?.containerType !== "CONTENT") return null;
   const segments = object.blobName.split(FORWARD_SLASH_CHAR).map((segment) => decodedSegment(segment));
-  if (segments.some((segment) => segment === null)) return null;
+  if (segments.includes(null)) return null;
   return { containerName: object.containerName, key: segments.join(FORWARD_SLASH_CHAR) };
 }
 
@@ -193,7 +193,7 @@ function contentObjectKey(
 function encodeKeySegment(segment: string): string {
   return encodeURIComponent(segment).replace(
     /[!'()*]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+    (char) => `%${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}`,
   );
 }
 
