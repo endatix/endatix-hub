@@ -98,3 +98,33 @@ it("reads no ownership for objects the path rules already refuse, or with storag
   expect(getForm).not.toHaveBeenCalled();
   expect(getTemplate).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["an encoded path separator", content("f/1/a%2Fb.png")],
+  ["an encoded backslash", content("f/1/a%5Cb.png")],
+  ["a malformed escape", content("f/1/%E0%A4%A.png")],
+])("signs nothing for a content key with %s, even in the caller's own form", async (_name, url) => {
+  // Act
+  const result = await resolveHubReadUrls({ scope: { formId: "1" }, urls: [url], clientConfig: config });
+
+  // Assert
+  expect(result).toEqual(
+    Result.success({ resolved: { [url]: { error: "URL does not match configured storage" } } }),
+  );
+  expect(sign).not.toHaveBeenCalled();
+});
+
+it("does not take an encoded item id as the caller's own item", async () => {
+  // Arrange
+  const encodedId = content("f/%31/x.png");
+
+  // Act
+  const result = await resolveHubReadUrls({ scope: {}, urls: [encodedId], clientConfig: config });
+
+  // Assert
+  expect(result).toEqual(
+    Result.success({ resolved: { [encodedId]: { error: "Content object is not available" } } }),
+  );
+  expect(getForm).toHaveBeenCalledExactlyOnceWith("%31");
+  expect(sign).not.toHaveBeenCalled();
+});

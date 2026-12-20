@@ -225,3 +225,38 @@ it("signs a content object by its key, on its canonical link, whatever query or 
   );
   expect(sign).toHaveBeenCalledWith("content", "f/1/brochure file.pdf");
 });
+
+it("signs a double-encoded separator as the literal key it names", async () => {
+  // Arrange
+  const literal = content("f/1/a%252Fb.png");
+  vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
+    Result.success({ ...access, definitionJson: JSON.stringify({ logo: literal }) }),
+  );
+
+  // Act
+  const result = await resolvePublicReadUrls({ gate, clientConfig: config, urls: [literal] });
+
+  // Assert
+  expect(result).toEqual(Result.success({ resolved: { [literal]: signed(literal) } }));
+  expect(sign).toHaveBeenCalledExactlyOnceWith("content", "f/1/a%2Fb.png");
+});
+
+it.each([
+  ["an encoded path separator", content("f/1/a%2Fb.png")],
+  ["an encoded backslash", content("f/1/a%5Cb.png")],
+  ["a malformed escape", content("f/1/%E0%A4%A.png")],
+])("signs nothing for a content key with %s, even when the definition lists it", async (_name, url) => {
+  // Arrange
+  vi.mocked(authorizeFormStorageAccess).mockResolvedValue(
+    Result.success({ ...access, definitionJson: JSON.stringify({ logo: url }) }),
+  );
+
+  // Act
+  const result = await resolvePublicReadUrls({ gate, clientConfig: config, urls: [url] });
+
+  // Assert
+  expect(result).toEqual(
+    Result.success({ resolved: { [url]: { error: "Image is not in the form definition" } } }),
+  );
+  expect(sign).not.toHaveBeenCalled();
+});

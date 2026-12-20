@@ -299,6 +299,17 @@ describe("canReadObject", () => {
     await expect(access.canReadObject("t/3/form-logo.png", keyOf(fromForm))).resolves.toBe(true);
   });
 
+  it("does not own an encoded item id, which the API client rejects as invalid", async () => {
+    // Arrange
+    getForm.mockImplementation(async (id: string) =>
+      /^\d+$/.test(id) && ownForms.has(id) ? ApiResult.success({ id }) : ApiResult.validationError("formId must be numeric"),
+    );
+
+    // Act & Assert
+    await expect(accessFor().canReadObject("f/%31/x.png", objectKey("f/1/x.png"))).resolves.toBe(false);
+    expect(getForm).toHaveBeenCalledExactlyOnceWith("%31");
+  });
+
   it("refuses a key outside a form or template folder", async () => {
     // Act & Assert
     await expect(
