@@ -13,6 +13,8 @@ export enum ApiErrorType {
   ForbiddenError = "ForbiddenError", // Forbidden error e.g. user does not have permission to access the resource
   ValidationError = "ValidationError", // Client data issues e.g. validation issues or bad request
   ConflictError = "ConflictError", // Resource conflict e.g. duplicate submission
+  PreconditionFailed = "PreconditionFailed", // 412: the If-Match version is no longer current
+  PreconditionRequired = "PreconditionRequired", // 428: the write sent no If-Match
   ServerError = "ServerError", // Server issues e.g. internal server error
   NotFoundError = "NotFoundError", // Resource not found e.g. form not found
   RateLimitError = "RateLimitError", // Rate limit exceeded e.g. too many requests
@@ -35,6 +37,12 @@ export interface ApiErrorDetails {
   /** The resource a 409 ran into, e.g. the existing submission of `submission_exists`. */
   existingId?: string;
   previousSchemaRetained?: boolean;
+  /** The current Version a 412 names, so the caller can read it again and retry. */
+  version?: string;
+  /** The `ETag` header of a 412, as sent (quoted). */
+  eTag?: string;
+  /** A 412's problem extension members, unchecked; read them with `preconditionPayload`. */
+  payload?: Record<string, unknown>;
   /** Undici/Node `error.cause.code` when `fetch` throws (e.g. ETIMEDOUT). */
   causeCode?: string;
   /** Undici/Node `error.cause.name` when `fetch` throws. */
@@ -67,6 +75,16 @@ export type ApiError = {
 };
 
 export type ApiResult<T> = ApiSuccess<T> | ApiError;
+
+/** A 412. Keeps the `type` discriminant, so a false guard leaves every other error in the union. */
+export type PreconditionFailedError = ApiError & {
+  error: ApiError["error"] & { type: ApiErrorType.PreconditionFailed };
+};
+
+/** A 428, narrowed the same way as `PreconditionFailedError`. */
+export type PreconditionRequiredError = ApiError & {
+  error: ApiError["error"] & { type: ApiErrorType.PreconditionRequired };
+};
 
 export const ApiResult = {
   success: <T>(data: T): ApiSuccess<T> => ({
@@ -145,6 +163,39 @@ export const ApiResult = {
       type: ApiErrorType.ConflictError,
       message: message || getErrorMessageWithFallback(ERROR_CODE.CONFLICT),
       errorCode: errorCode || ERROR_CODE.CONFLICT,
+      details,
+    },
+  }),
+
+  /** 412: the If-Match version is no longer current; details carry the current one. */
+  preconditionFailed: <T>(
+    message?: string,
+    details?: ApiErrorDetails,
+    errorCode?: string,
+  ): ApiResult<T> => ({
+    success: false,
+    error: {
+      type: ApiErrorType.PreconditionFailed,
+      message:
+        message || getErrorMessageWithFallback(ERROR_CODE.PRECONDITION_FAILED),
+      errorCode: errorCode || ERROR_CODE.PRECONDITION_FAILED,
+      details,
+    },
+  }),
+
+  /** 428: the write sent no If-Match, a Hub bug rather than a race. */
+  preconditionRequired: <T>(
+    message?: string,
+    details?: ApiErrorDetails,
+    errorCode?: string,
+  ): ApiResult<T> => ({
+    success: false,
+    error: {
+      type: ApiErrorType.PreconditionRequired,
+      message:
+        message ||
+        getErrorMessageWithFallback(ERROR_CODE.PRECONDITION_REQUIRED),
+      errorCode: errorCode || ERROR_CODE.PRECONDITION_REQUIRED,
       details,
     },
   }),
@@ -236,40 +287,14 @@ export const ApiResult = {
     if (statusCode >= 500 && statusCode < 600) {
       return ApiResult.serverError(message, enrichedDetails, errorCode);
     }
-
-    switch (statusCode) {
-      case 400:
-        return ApiResult.validationError(
-          message,
-          errorCode ?? ERROR_CODE.VALIDATION_ERROR,
-          enrichedDetails,
-          fields,
-        );
-      case 401:
-        return ApiResult.authError(
-          message,
-          errorCode ?? ERROR_CODE.AUTHENTICATION_REQUIRED,
-          enrichedDetails,
-        );
-      case 403:
-        return ApiResult.forbiddenError(
-          message,
-          errorCode ?? ERROR_CODE.ACCESS_FORBIDDEN,
-          enrichedDetails,
-        );
-      case 404:
-        return ApiResult.notFoundError(message, enrichedDetails, errorCode);
-      case 409:
-        return ApiResult.conflictError(message, enrichedDetails, errorCode);
-      case 429:
-        return ApiResult.rateLimitError(message, enrichedDetails, errorCode);
-      default:
-        return ApiResult.unknownError(
-          message ?? `HTTP ${statusCode}`,
-          enrichedDetails,
-          errorCode,
-        );
-    }
+    const error = { message, errorCode, details: enrichedDetails, fields };
+    const toError = STATUS_ERRORS[statusCode];
+    if (toError) return toError(error);
+    return ApiResult.unknownError(
+      message ?? `HTTP ${statusCode}`,
+      enrichedDetails,
+      errorCode,
+    );
   },
 
   isSuccess: <T>(result: ApiResult<T>): result is ApiSuccess<T> =>
@@ -309,7 +334,56 @@ export const ApiResult = {
   },
 };
 
+/** What `httpStatusError` knows of a 4xx response, already enriched with its status. */
+type StatusError = {
+  message?: string;
+  errorCode?: string;
+  details: ApiErrorDetails;
+  fields?: Record<string, string[]>;
+};
+
+/** The 4xx statuses with their own error type; any other maps to `unknownError`. */
+const STATUS_ERRORS: Readonly<
+  Record<number, (error: StatusError) => ApiResult<never>>
+> = {
+  400: (e) =>
+    ApiResult.validationError(
+      e.message,
+      e.errorCode ?? ERROR_CODE.VALIDATION_ERROR,
+      e.details,
+      e.fields,
+    ),
+  401: (e) =>
+    ApiResult.authError(
+      e.message,
+      e.errorCode ?? ERROR_CODE.AUTHENTICATION_REQUIRED,
+      e.details,
+    ),
+  403: (e) =>
+    ApiResult.forbiddenError(
+      e.message,
+      e.errorCode ?? ERROR_CODE.ACCESS_FORBIDDEN,
+      e.details,
+    ),
+  404: (e) => ApiResult.notFoundError(e.message, e.details, e.errorCode),
+  409: (e) => ApiResult.conflictError(e.message, e.details, e.errorCode),
+  412: (e) => ApiResult.preconditionFailed(e.message, e.details, e.errorCode),
+  428: (e) => ApiResult.preconditionRequired(e.message, e.details, e.errorCode),
+  429: (e) => ApiResult.rateLimitError(e.message, e.details, e.errorCode),
+};
+
 // Helper type guards for specific error types
+/** A stale write: kept apart from `isConflictError`, which a 412 never matches. */
+export const isPreconditionFailed = <T>(
+  result: ApiResult<T>,
+): result is PreconditionFailedError =>
+  !result.success && result.error.type === ApiErrorType.PreconditionFailed;
+
+export const isPreconditionRequired = <T>(
+  result: ApiResult<T>,
+): result is PreconditionRequiredError =>
+  !result.success && result.error.type === ApiErrorType.PreconditionRequired;
+
 export const isNetworkError = <T>(result: ApiResult<T>): boolean =>
   !result.success && result.error.type === ApiErrorType.NetworkError;
 

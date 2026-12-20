@@ -162,6 +162,7 @@ Before building a control, check whether the vocabulary already exists here.
 | `components/common/stat-card.tsx` — `StatCard`                                                    | One fact at a glance: icon tile, label, value, one sentence; a link card with `href` (§6 Record workspace) |
 | `features/forms/form-workspace` — `FormPageHeaderSlot`, `FormWorkspaceHeader`, `FormSummaryCards` | A form's trail, page switcher and Design in the header, its page masthead, its fact cards (§6)             |
 | `components/timeline` — `Timeline` and its parts                                                  | Any sequence of steps: history, activity, progress (Timeline, below)                                       |
+| `components/text-diff` — `TextDiff`                                                               | Two versions of a text as a line diff: added and removed lines, a little context around each               |
 | `components/common/locale-label.tsx` — `LocaleLabel`                                              | A survey language as name + short code (`Spanish es`), anywhere                                            |
 | `components/copy-to-clipboard.tsx` — `CopyToClipboard`                                            | The copy affordance, `overlay` and `inline` layouts (below)                                                |
 | `components/table` — `DataTableSurface` and friends                                               | All list-table chrome (List tables, below)                                                                 |

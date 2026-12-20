@@ -14,14 +14,19 @@ FROM base AS build
 # resolves the version with `git describe`. The final image stays git-free.
 RUN apk add --no-cache git
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/survey-journal/package.json ./packages/survey-journal/
 RUN pnpm ci
 COPY . .
 # Our release pipeline passes the version from the git tag
 # (scripts/release-prepare.sh); package.json itself holds 0.0.0-local. Without
 # the arg, next.config.ts reads git: the release tag on main or a hotfix line,
-# otherwise branch and commit. The About dialog shows the result.
+# otherwise branch and commit. The About dialog shows the result. Workspace
+# packages carry the same version.
 ARG HUB_VERSION=""
-RUN if [ -n "${HUB_VERSION}" ]; then npm pkg set version="${HUB_VERSION}"; fi
+RUN if [ -n "${HUB_VERSION}" ]; then \
+      npm pkg set version="${HUB_VERSION}" && \
+      for p in packages/*/; do (cd "$p" && npm pkg set version="${HUB_VERSION}"); done; \
+    fi
 RUN pnpm run build
 
 FROM base

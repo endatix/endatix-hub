@@ -25,6 +25,8 @@ interface UseSurveyModelProps {
   initializeLanguage?: (model: Model) => void;
   onModelCreated?: (model: Model) => void;
   formRuntime?: FormRuntimeContextValue;
+  /** The link's token, for the query-string save. */
+  urlToken?: string;
 }
 
 /** survey-core's default `--sd-mobile-width`: a survey narrower than this uses its mobile layout. */
@@ -49,11 +51,14 @@ export function useSurveyModel({
   submission,
   onModelCreated,
   formRuntime,
+  urlToken,
 }: UseSurveyModelProps) {
   const [error, setError] = useState<string | null>(null);
   const [surveyModel, setSurveyModel] = useState<Model | null>(null);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(true);
-  const { processSearchParams, cleanupUrl } = useSearchParamsVariables(formId);
+  const { processSearchParams, cleanupUrl } = useSearchParamsVariables(formId, {
+    urlToken,
+  });
   const { initGlobals: initAnyAnsweredGlobals } = useAnyAnswered();
   const {
     initGlobals: initQuestionLoopsGlobals,
