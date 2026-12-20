@@ -6,6 +6,7 @@ import {
 } from "../shared/query-params";
 import { EndatixApi } from "../endatix-api";
 import { ApiResult } from "../shared/api-result";
+import { ifMatch } from "../shared/precondition";
 import type { PagedResponse } from "../shared/types";
 import { ActiveDefinition, Form } from "@/types";
 import { Result } from "@/lib/result";
@@ -20,9 +21,18 @@ import {
   UpdateFormRequest,
 } from "./types";
 import { CreateFormRequest } from "@/lib/form-types";
+import { FormDrafts } from "./drafts";
 
 export class Forms {
+  private _drafts?: FormDrafts;
+
   constructor(private readonly endatix: EndatixApi) {}
+
+  /** The form's draft: read, write, discard and compare with the published form. */
+  get drafts(): FormDrafts {
+    this._drafts ??= new FormDrafts(this.endatix);
+    return this._drafts;
+  }
 
   async create(request: CreateFormRequest): Promise<ApiResult<Form>> {
     return this.endatix.post<Form>("/forms", request);
@@ -93,15 +103,16 @@ export class Forms {
     if (Result.isError(id)) return ApiResult.validationError(id.message);
     if (
       typeof settings?.version !== "string" ||
-      !/^\d{1,19}$/.test(settings.version) ||
       typeof settings.pdf?.usesFormTheme !== "boolean"
     ) {
       return ApiResult.validationError("Invalid PDF settings or version.");
     }
+    const header = ifMatch(settings.version);
+    if (!header.success) return header;
     return this.endatix.patch(
       `/forms/${id.value}/settings`,
       { pdf: { usesFormTheme: settings.pdf.usesFormTheme } },
-      { headers: { "If-Match": `"${settings.version}"` } },
+      header.data,
     );
   }
 

@@ -115,6 +115,7 @@ export default function SurveyComponent({
     initializeLanguage: initializeRespondentLanguage,
     onModelCreated,
     formRuntime,
+    urlToken: runtimeToken,
   });
   const { enqueueSubmission, clearQueue, waitForInFlightPartial } =
     useSubmissionQueue(formId, runtimeToken);

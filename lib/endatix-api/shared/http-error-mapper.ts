@@ -1,6 +1,7 @@
 import { ApiErrorDetails, ApiResult } from "./api-result";
 import { getErrorMessageWithFallback } from "./error-codes";
 import { parseErrorResponse, type ProblemDetails } from "./problem-details";
+import { isDecimalDigitString } from "@/lib/utils/type-validators";
 
 /**
  * Maps a non-OK fetch Response to an ApiResult error using shared problem-details parsing
@@ -58,6 +59,7 @@ function enrichDetails(
   const problemMediaType = mediaTypeOf(response);
   return {
     ...details,
+    ...preconditionDetails(response, problemDetails),
     statusCode: details.statusCode ?? response.status,
     details: problemDetails?.detail ?? details.details,
     traceId: problemDetails?.traceId ?? details.traceId,
@@ -67,6 +69,34 @@ function enrichDetails(
     previousSchemaRetained:
       problemDetails?.previousSchemaRetained ?? details.previousSchemaRetained,
   };
+}
+
+/** What a 412 tells the caller to retry with: the current version, its ETag, the winning resource. */
+function preconditionDetails(
+  response: Response,
+  problemDetails: ProblemDetails | null,
+): ApiErrorDetails {
+  if (response.status !== 412) return {};
+  const bodyVersion = decimalVersion(problemDetails?.extensions?.version);
+  const tagVersion = strongTagVersion(response.headers.get("ETag"));
+  const version = bodyVersion ?? tagVersion;
+  return {
+    version,
+    // The body wins: an ETag naming another version would send the retry to the wrong one.
+    eTag: tagVersion && tagVersion === version ? `"${tagVersion}"` : undefined,
+    payload: problemDetails?.extensions,
+  };
+}
+
+function decimalVersion(value: unknown): string | undefined {
+  return typeof value === "string" && isDecimalDigitString(value)
+    ? value
+    : undefined;
+}
+
+/** An Endatix ETag is its Version, strongly quoted (`"7"`); anything else cannot go back as If-Match. */
+function strongTagVersion(eTag: string | null): string | undefined {
+  return /^"(\d+)"$/.exec(eTag ?? "")?.[1];
 }
 
 function mediaTypeOf(response: Response): string | undefined {
