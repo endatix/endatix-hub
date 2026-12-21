@@ -17,10 +17,7 @@ import {
   seqs,
 } from "./capture-kit";
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  disposeCreators();
-});
+afterEach(disposeCreators);
 
 describe("batches", () => {
   it("emits one batch per microtask with the creator's document", async () => {

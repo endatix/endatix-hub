@@ -122,6 +122,27 @@ describe("journal capture contract", () => {
     expect(seqs(second)).toEqual([2]);
   });
 
+  it("saves several questions added in one undo step as a quick edit", async () => {
+    // Arrange
+    const { controller, ports, creator } = designer();
+    ports.send.mockImplementation(async (request) => savedAs(request));
+
+    // Act
+    creator.startUndoRedoTransaction("add questions");
+    for (let i = 0; i < 3; i++) creator.clickToolboxItem({ type: "text" });
+    creator.stopUndoRedoTransaction();
+    await flushMicrotasks();
+    await controller.flush();
+
+    // Assert
+    const [request] = ports.send.mock.calls.map(([sent]) => sent);
+    expect(ports.change.mock.lastCall?.[0].status).not.toBe("recovery");
+    expect(seqs(request)).toEqual([1, 2, 3]);
+    expect(
+      canonicalSurvey(replaySegment(base.jsonData, records(request))),
+    ).toBe(canonicalSurvey(JSON.stringify(creator.JSON)));
+  });
+
   it("queues a JSON tab apply once, as a full snapshot", async () => {
     // Arrange
     const { controller, ports, creator, stored } = designer();

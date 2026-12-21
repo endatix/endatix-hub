@@ -3,11 +3,7 @@ import {
   JournalRecorder,
   type IJournalRecord,
 } from "survey-creator-core/collaboration";
-import {
-  inActionOrder,
-  watchGroupedChanges,
-  type GroupedChange,
-} from "./grouped-changes";
+import { inActionOrder, watchUndoSteps, type OnUndoStep } from "./undo-steps";
 
 type OnRecord = (records: IJournalRecord[], jsonData: string) => void;
 
@@ -68,7 +64,7 @@ function upsert(pending: IJournalRecord[], record: IJournalRecord) {
   return at < 0;
 }
 
-/** The seqs one undo step recorded, still numbered in Creator's notification order. */
+/** The seqs of the records one undo step added, in Creator's notification order. */
 type Group = { seqs: Set<number>; isUndo: boolean };
 
 /** Delivers each group in action order; its records keep the seqs of the slots they take. */
@@ -116,15 +112,17 @@ class EmissionBuffer {
     if (upsert(this.pending, copy)) this.group?.seqs.add(copy.seq);
   };
 
-  readonly captureGroup: GroupedChange = (isUndo, notify) => {
+  /** A step that adds one record needs no reordering, so only larger ones are kept. */
+  readonly captureStep: OnUndoStep = (isUndo, notify) => {
+    const outer = this.group;
     const group = { seqs: new Set<number>(), isUndo };
-    this.groups.push(group);
     this.group = group;
     try {
       notify();
     } finally {
-      this.group = undefined;
+      this.group = outer;
     }
+    if (group.seqs.size > 1) this.groups.push(group);
   };
 
   /** Delivers the pending records; on a throw they stay pending and the error propagates. */
@@ -194,7 +192,7 @@ export function captureJournal(
   const buffer = new EmissionBuffer({ creator, recorder, onRecord, startSeq });
   recorder.onRecordAdded.add(buffer.capture);
   recorder.onRecordChanged.add(buffer.capture);
-  const unwatch = watchGroupedChanges(creator, buffer.captureGroup);
+  const unwatch = watchUndoSteps(creator, buffer.captureStep);
   return {
     detach: detacher(recorder, buffer, unwatch),
     snapshot() {
