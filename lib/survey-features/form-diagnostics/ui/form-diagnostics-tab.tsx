@@ -14,6 +14,8 @@ import { useImageConversion } from "./use-image-conversion";
 import { usePluginValue } from "./use-plugin-value";
 import { AllChecks, OverviewHeader, type CheckInputs, type CheckStatus } from "./diagnostic-checks";
 import { FindingPanel } from "./finding-panel";
+import { useDraftChecks } from "./draft-checks.context";
+import { draftCheckRows } from "../draft-check-rows";
 import { Button } from "@/components/ui/button";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 import type { sizeChange } from "../definition-size";
@@ -152,6 +154,8 @@ function DiagnosticsOverview({ model }: ModelProps) {
   const isPublic = useIsPublic(model);
   const requiresReCaptcha = useRequiresReCaptcha(model);
   const panels = findingPanels(model, overview);
+  const checks = useDraftChecks();
+  const draft = checks.read && { rows: draftCheckRows(checks.read), stale: checks.stale };
   const optional = !check.recommended && check.count > 0 ? <ChoiceTool model={model} check={check} allowed={canCopy} lead={false} /> : undefined;
   const image: CheckInputs["image"] = ["Embedded images", status.label, status.status];
   return <div className="h-full w-full min-w-0 flex-1 overflow-y-auto bg-background px-3 py-5 sm:p-8">
@@ -161,7 +165,7 @@ function DiagnosticsOverview({ model }: ModelProps) {
         {id !== lead && index === Number(Boolean(lead)) && <h3 className="mb-2 text-sm font-semibold">{lead ? "Also worth a look" : "Review findings and options"}</h3>}
         <div className={id === lead ? "" : compactRowClass(index - Number(Boolean(lead)), index === panels.length - 1)}>{node}</div>
       </div>)}
-      <AllChecks audienceFindings={findings.length} stats={stats} image={image} audience={audience} isPublic={isPublic} requiresReCaptcha={requiresReCaptcha} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} />
+      <AllChecks audienceFindings={findings.length} stats={stats} image={image} audience={audience} isPublic={isPublic} requiresReCaptcha={requiresReCaptcha} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} draft={draft} />
     </div>
   </div>;
 }

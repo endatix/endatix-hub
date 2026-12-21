@@ -411,3 +411,78 @@ it("accepts the largest Int64 version", async () => {
 
   expectRequest(`${formId}/draft`, "DELETE", version);
 });
+
+const checkReport = {
+  draftVersion: "9007199254740995",
+  contentHash: "a".repeat(64),
+  outcome: "warn",
+  findings: [
+    {
+      key: "reporting/compile-limit:Columns",
+      code: "reporting/compile-limit",
+      severity: "warning",
+      blocking: false,
+      requiresAck: true,
+      message: "The form produces more report columns than the limit.",
+      path: { page: null, element: null, choice: null, property: null },
+      data: { kind: "Columns", actual: 1200, limit: 1000 },
+      origin: "server",
+    },
+    {
+      key: "export/not-checked:",
+      code: "export/not-checked",
+      severity: "info",
+      blocking: false,
+      requiresAck: false,
+      message: "Export names have not been checked.",
+      path: {},
+      origin: "server",
+    },
+  ],
+};
+
+it("checks the draft without a version and reads the findings", async () => {
+  reply({ ...checkReport, baselineToken });
+
+  const result = await forms.drafts.checks(formId);
+
+  const body = expectRequest(`${formId}/draft/checks`, "POST");
+  expect(body).toBe("{}");
+  expect(result).toEqual({
+    success: true,
+    data: { ...checkReport, baselineToken },
+  });
+});
+
+it("refuses a check report that is not the documented shape", async () => {
+  reply({ ...checkReport, outcome: "fine" });
+
+  const result = await forms.drafts.checks(formId);
+
+  expect(result).toMatchObject({
+    success: false,
+    error: { type: ApiErrorType.JsonParseError },
+  });
+});
+
+it("passes on a busy draft's problem instead of a report", async () => {
+  reply(
+    { status: 503, title: "Draft busy", errorCode: "draft_busy" },
+    503,
+    { "Retry-After": "1" },
+  );
+
+  const result = await forms.drafts.checks(formId);
+
+  expect(result.success).toBe(false);
+});
+
+it("rejects an invalid form ID before checking", async () => {
+  const result = await forms.drafts.checks("bad");
+
+  expect(result).toMatchObject({
+    success: false,
+    error: { type: ApiErrorType.ValidationError },
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+});

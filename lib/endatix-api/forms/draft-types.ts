@@ -85,3 +85,34 @@ export interface ReviewedLiveTarget {
   publishedNumber: number;
   liveTargetToken: string;
 }
+
+/** One finding of a draft check, keyed by code and location. Draft checks carry no review token. */
+export const formCheckFindingSchema = z.object({
+  key: z.string(),
+  code: z.string(),
+  severity: z.string(),
+  blocking: z.boolean(),
+  requiresAck: z.boolean(),
+  message: z.string(),
+  path: z.object({
+    page: z.string().nullish(),
+    element: z.string().nullish(),
+    choice: z.string().nullish(),
+    property: z.string().nullish(),
+  }),
+  data: z.unknown().optional(),
+  origin: z.string().default("server"),
+});
+
+export type FormCheckFinding = z.infer<typeof formCheckFindingSchema>;
+
+/** `POST /forms/{formId}/draft/checks`: the server's checks on the saved draft, not on unsaved editor text. */
+export const formCheckReportSchema = z.object({
+  draftVersion: z.string().refine(isFormVersion),
+  baselineToken: draftTokenSchema.nullish(),
+  contentHash: z.string(),
+  outcome: z.enum(["pass", "warn", "block"]),
+  findings: z.array(formCheckFindingSchema),
+});
+
+export type FormCheckReport = z.infer<typeof formCheckReportSchema>;

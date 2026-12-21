@@ -8,8 +8,10 @@ import { isDraftToken, type DraftObservation } from "./draft-observation";
 import {
   draftAcknowledgementSchema,
   draftComparisonSchema,
+  formCheckReportSchema,
   formDraftSchema,
   type DraftAcknowledgement,
+  type FormCheckReport,
   type DraftJournalBatch,
   type FormDraft,
   type ReviewedLiveTarget,
@@ -56,7 +58,7 @@ function isReviewed(target: ReviewedLiveTarget | undefined): boolean {
   );
 }
 
-/** The form draft routes: read, replace, append an autosave, discard, and compare with the published form. */
+/** The form draft routes: read, replace, append an autosave, discard, compare with the published form, and check. */
 export class FormDrafts {
   constructor(private readonly api: EndatixApi) {}
 
@@ -65,6 +67,17 @@ export class FormDrafts {
     if (Result.isError(id)) return ApiResult.validationError(id.message);
     const read = await this.api.get<unknown>(`/forms/${id.value}/draft`);
     return checked(read, formDraftSchema, "draft");
+  }
+
+  /** Runs the server's draft-stage checks on the saved draft; it saves and publishes nothing. */
+  async checks(formId: string): Promise<ApiResult<FormCheckReport>> {
+    const id = validateEndatixId(formId, "formId");
+    if (Result.isError(id)) return ApiResult.validationError(id.message);
+    const report = await this.api.post<unknown>(
+      `/forms/${id.value}/draft/checks`,
+      {},
+    );
+    return checked(report, formCheckReportSchema, "draft checks");
   }
 
   async compare(formId: string): Promise<ApiResult<VersionedDraftComparison>> {

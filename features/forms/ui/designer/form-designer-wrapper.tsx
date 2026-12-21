@@ -12,6 +12,7 @@ import { useState, useCallback, useRef } from "react";
 import { useFormAssistant } from "@/features/forms/use-cases/design-form/form-assistant.context";
 import type { FormDesignReturn } from "../../form-workspace";
 import type { DesignerAudience } from "../editor/form-editor";
+import { FormDraftChecks } from "../../publish-form/draft-checks-provider";
 
 export interface FormDesignerWrapperProps {
   formId: string;
@@ -130,20 +131,22 @@ export default function FormDesignerWrapper({
 
   return (
     <DesignSurveyProvider>
-      <FormDesignerContent
-        formId={formId}
-        formJson={formJson}
-        formName={formName}
-        options={options}
-        themeId={themeId}
-        isPublic={isPublic}
-        formIsEnabled={formIsEnabled}
-        designReturn={designReturn}
-        audience={audience}
-        isCurrentThemeModified={isCurrentThemeModified}
-        setIsCurrentThemeModified={setIsCurrentThemeModified}
-        formSaveHandlerRef={formSaveHandlerRef}
-      />
+      <FormDraftChecks formId={formId}>
+        <FormDesignerContent
+          formId={formId}
+          formJson={formJson}
+          formName={formName}
+          options={options}
+          themeId={themeId}
+          isPublic={isPublic}
+          formIsEnabled={formIsEnabled}
+          designReturn={designReturn}
+          audience={audience}
+          isCurrentThemeModified={isCurrentThemeModified}
+          setIsCurrentThemeModified={setIsCurrentThemeModified}
+          formSaveHandlerRef={formSaveHandlerRef}
+        />
+      </FormDraftChecks>
     </DesignSurveyProvider>
   );
 }
