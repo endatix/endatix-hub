@@ -3,6 +3,7 @@ import {
   JournalRecorder,
   type IJournalRecord,
 } from "survey-creator-core/collaboration";
+import { inActionOrder, watchUndoSteps, type OnUndoStep } from "./undo-steps";
 
 type OnRecord = (records: IJournalRecord[], jsonData: string) => void;
 
@@ -54,11 +55,34 @@ function guardRecorder(recorder: JournalRecorder) {
   };
 }
 
+/** Returns true when the record is new, false when it rewrites a pending one. */
 function upsert(pending: IJournalRecord[], record: IJournalRecord) {
   // Each flush clears the recorder, so a record it rewrites is always still pending.
   const at = pending.findIndex((entry) => entry.seq === record.seq);
   if (at < 0) pending.push(record);
   else pending[at] = record;
+  return at < 0;
+}
+
+/** The seqs of the records one undo step added, in Creator's notification order. */
+type Group = { seqs: Set<number>; isUndo: boolean };
+
+/** Delivers each group in action order; its records keep the seqs of the slots they take. */
+function deliveryOrder(pending: readonly IJournalRecord[], groups: Group[]) {
+  const delivered = [...pending];
+  for (const { seqs, isUndo } of groups) {
+    const slots = delivered.flatMap((record, slot) =>
+      seqs.has(record.seq) ? [slot] : [],
+    );
+    const ordered = inActionOrder(
+      slots.map((slot) => delivered[slot]),
+      isUndo,
+    );
+    slots.forEach((slot, at) => {
+      delivered[slot] = { ...ordered[at], seq: pending[slot].seq };
+    });
+  }
+  return delivered;
 }
 
 type EmissionSource = {
@@ -70,6 +94,8 @@ type EmissionSource = {
 
 class EmissionBuffer {
   private pending: IJournalRecord[] = [];
+  private groups: Group[] = [];
+  private group: Group | undefined;
   private scheduled = false;
   private closed = false;
 
@@ -83,7 +109,21 @@ class EmissionBuffer {
     this.scheduled = true;
     const copy = structuredClone(record);
     copy.seq += this.source.startSeq;
-    upsert(this.pending, copy);
+    if (upsert(this.pending, copy)) this.group?.seqs.add(copy.seq);
+  };
+
+  /** A step that adds one record needs no reordering, so only larger ones are kept. */
+  readonly captureStep: OnUndoStep = (isUndo, notify) => {
+    const outer = this.group;
+    const group = { seqs: new Set<number>(), isUndo };
+    this.group = group;
+    try {
+      // A throw skips the push below: that step goes out in Creator's order, as before #1723.
+      notify();
+    } finally {
+      this.group = outer;
+    }
+    if (group.seqs.size > 1) this.groups.push(group);
   };
 
   /** Delivers the pending records; on a throw they stay pending and the error propagates. */
@@ -94,11 +134,15 @@ class EmissionBuffer {
     this.pending = [];
     const { creator, recorder, onRecord } = this.source;
     try {
-      onRecord(records, JSON.stringify(creator.JSON));
+      onRecord(
+        deliveryOrder(records, this.groups),
+        JSON.stringify(creator.JSON),
+      );
     } catch (error) {
       this.pending = records.concat(this.pending);
       throw error;
     }
+    this.groups = [];
     recorder.clear();
   }
 
@@ -117,11 +161,16 @@ class EmissionBuffer {
   };
 }
 
-function detacher(recorder: JournalRecorder, buffer: EmissionBuffer) {
+function detacher(
+  recorder: JournalRecorder,
+  buffer: EmissionBuffer,
+  unwatch: () => void,
+) {
   return () => {
     try {
       buffer.flush();
     } finally {
+      unwatch();
       recorder.onRecordAdded.remove(buffer.capture);
       recorder.onRecordChanged.remove(buffer.capture);
       recorder.dispose();
@@ -144,8 +193,9 @@ export function captureJournal(
   const buffer = new EmissionBuffer({ creator, recorder, onRecord, startSeq });
   recorder.onRecordAdded.add(buffer.capture);
   recorder.onRecordChanged.add(buffer.capture);
+  const unwatch = watchUndoSteps(creator, buffer.captureStep);
   return {
-    detach: detacher(recorder, buffer),
+    detach: detacher(recorder, buffer, unwatch),
     snapshot() {
       recorder.snapshot();
       buffer.flush();
