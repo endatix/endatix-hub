@@ -2,11 +2,13 @@ import { mountedEditor, rendered } from "./field-fixture";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { stubObjectUrl } from "@/test/stubs/object-url";
 import { ChoiceImageSettings } from "../ui/choice-image-settings";
 import { RichTextField } from "../ui/rich-text-field";
 
 const source = "https://example.invalid/map.png";
 
+beforeEach(stubObjectUrl);
 beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
