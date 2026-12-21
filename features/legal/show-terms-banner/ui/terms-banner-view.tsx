@@ -57,8 +57,10 @@ function BannerText({ effectiveAt }: Readonly<{ effectiveAt: string }>) {
         Updated Terms
       </AlertTitle>
       <AlertDescription className="col-start-auto">
-        They take effect on <EffectiveDate value={effectiveAt} />. Review and
-        accept them for your organization.
+        <p>
+          They take effect on <EffectiveDate value={effectiveAt} />. Review and
+          accept them for your organization.
+        </p>
       </AlertDescription>
     </div>
   );
