@@ -45,14 +45,10 @@ function PrivacyNoticeLink() {
   );
 }
 
-/** Focusable, so a keyboard user can scroll long Terms. */
+/** Flows with the page, so the page scroll reads long Terms: no inner scroll box to focus. */
 function TermsText({ markdown }: Readonly<{ markdown: string }>) {
   return (
-    <section
-      aria-label="Terms text"
-      tabIndex={0}
-      className="max-h-[60dvh] overflow-y-auto rounded-lg border bg-card p-6 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-    >
+    <section aria-label="Terms text" className="rounded-lg border bg-card p-6">
       <LegalMarkdown text={markdown} />
     </section>
   );
@@ -66,7 +62,7 @@ function ReviewAction({
   if (action === "accept")
     return <AcceptTermsForm number={number} returnUrl={returnUrl} />;
   return (
-    <p role="status" className="text-sm text-muted-foreground">
+    <p className="text-sm text-muted-foreground">
       {action === "accepted"
         ? "Your organization has nothing to accept."
         : "Only an organization admin can accept the Terms."}{" "}

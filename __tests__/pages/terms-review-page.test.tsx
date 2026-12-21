@@ -86,7 +86,7 @@ describe("Terms review page", () => {
 
     render(await TermsReviewPage(params("https://outside.example")));
 
-    expect(screen.getByRole("status").textContent).toContain(text);
+    expect(screen.getByText(text, { exact: false })).toBeTruthy();
     expect(
       screen.getByRole("link", { name: "Back to work" }).getAttribute("href"),
     ).toBe("/forms");

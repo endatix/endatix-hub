@@ -38,9 +38,9 @@ describe("TermsReviewView", () => {
   it("says there is nothing to accept once the organization accepted", () => {
     renderReview("accepted");
 
-    expect(screen.getByRole("status").textContent).toContain(
-      "Your organization has nothing to accept.",
-    );
+    expect(
+      screen.getByText(/Your organization has nothing to accept\./),
+    ).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
     expect(
       screen.getByRole("link", { name: "Back to work" }).getAttribute("href"),
@@ -50,17 +50,16 @@ describe("TermsReviewView", () => {
   it("tells a member that only an organization admin can accept", () => {
     renderReview("admin-only");
 
-    expect(screen.getByRole("status").textContent).toContain(
-      "Only an organization admin can accept the Terms.",
-    );
+    expect(
+      screen.getByText(/Only an organization admin can accept the Terms\./),
+    ).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("shows the Terms text in a focusable region", () => {
+  it("shows the Terms text in a labelled region", () => {
     renderReview("accepted");
 
     const text = screen.getByRole("region", { name: "Terms text" });
-    expect(text.getAttribute("tabindex")).toBe("0");
     expect(text.textContent).toContain("You may act for your organization.");
   });
 });
