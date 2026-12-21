@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { beforeEach, expect, it, vi } from "vitest";
+import { stubObjectUrl } from "@/test/stubs/object-url";
 import { ChoiceImageSettings } from "../ui/choice-image-settings";
 import { createFieldEditor } from "../ui/field-editor";
 import { bindImageTransfers } from "../ui/image-transfers";
@@ -31,6 +32,7 @@ function jpeg(width: number, height: number, { orientation, after = [] }: { orie
 }
 
 const file = (bytes: ArrayBuffer = png(400, 330), type = "image/png") => new File([bytes], "Reef.png", { type });
+beforeEach(stubObjectUrl);
 beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);

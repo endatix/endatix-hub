@@ -57,8 +57,13 @@ export function stubMonaco() {
   vi.stubGlobal("monaco", {
     MarkerSeverity: { Error: 8 },
     editor: {
-      // Creator 3.3.1 builds the text model itself (`createModel("", "json")`) and hands it to `create`.
-      createModel: () => ({ getEOL: () => "\n", dispose: () => {} }),
+      // Creator builds the text model itself (`createModel("", "json")`) and hands it to `create`;
+      // from 3.4.0 it also sets the indentation on it with `updateOptions`.
+      createModel: () => ({
+        getEOL: () => "\n",
+        dispose: () => {},
+        updateOptions: () => {},
+      }),
       create: () => {
         const editor = new FakeMonacoEditor();
         editors.push(editor);

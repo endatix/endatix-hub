@@ -18,7 +18,7 @@ it("registers the definition language and translated question language only", as
   // Assert
   expect(initialNext).toBe("Weiter");
   expect(model.pageNextText).toBe("Próximo");
-  expect(model.completeText).toBe("Completar");
+  expect(model.completeText).toBe("Concluir");
   expect(model.getLocalizationString("maskPlaceholderYear")).toBe("a");
   expect(
     Object.keys(surveyLocalization.locales)
