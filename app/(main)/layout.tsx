@@ -13,6 +13,7 @@ import {
   getBrand,
 } from "@/lib/branding/server";
 import { SupportAccessBannerSlot } from "@/features/platform-admin/assume-tenant/ui/support-access-banner-slot";
+import { TermsBannerSlot } from "@/features/legal/ui/terms-banner-slot";
 
 export async function generateMetadata(): Promise<Metadata> {
   const brand = await getBrand();
@@ -61,6 +62,7 @@ export default async function RootLayout({
           {nav}
           <main data-slot="sidebar-inset">
             <SupportAccessBannerSlot accessToken={session?.accessToken} />
+            <TermsBannerSlot accessToken={session?.accessToken} />
             {header}
             <div data-slot="content-wrapper">{children}</div>
           </main>
