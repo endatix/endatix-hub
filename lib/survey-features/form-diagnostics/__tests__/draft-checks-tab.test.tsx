@@ -147,21 +147,41 @@ it("shows why the checks could not run", async () => {
   expect(status("Publish checks")).toContain("Unavailable");
 });
 
-it("uses the same review count for the headline and the section's default state", async () => {
-  // Arrange: a bound definition, so the Hub's own checks are all OK and only the server finds something
-  const check = vi.fn<DraftChecksPort>().mockResolvedValue(Result.success(report));
+function boundPlugin() {
   const creator = new SurveyCreatorModel();
   const json = { elements: [{ type: "text", name: "q1" }] };
   creator.JSON = json;
   bindDefinitionSource(creator, json);
-  const model = new FormDiagnosticsPlugin(creator);
+  return new FormDiagnosticsPlugin(creator);
+}
+
+it("counts a server finding in the headline and leaves the open section open when it arrives", async () => {
+  // Arrange: a bound definition, so the Hub's own checks pass and the section opens before the report
+  let finish!: (value: Result<FormCheckReport>) => void;
+  const check = vi.fn<DraftChecksPort>(() => new Promise(resolve => { finish = resolve; }));
+  render(<DesignSurveyProvider><DraftChecks value={check}><FormDiagnosticsView model={boundPlugin()} /></DraftChecks></DesignSurveyProvider>);
+  const toggle = screen.getByRole("button", { name: /All checks and settings/ });
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
 
   // Act
-  render(<DesignSurveyProvider><DraftChecks value={check}><FormDiagnosticsView model={model} /></DraftChecks></DesignSurveyProvider>);
+  await act(async () => finish(Result.success(report)));
 
   // Assert
-  await screen.findByRole("heading", { name: "1 thing worth reviewing" });
-  const toggle = screen.getByRole("button", { name: /All checks and settings/ });
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(within(toggle).getByText("1 Needs review")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "1 thing worth reviewing" })).toBeTruthy();
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(status("Reporting limits")).toContain("Needs review");
+});
+
+it("shows the stale note while the section is collapsed", async () => {
+  // Arrange: an unbound definition, so the Hub's image check is unavailable and the section starts collapsed
+  const check = vi.fn<DraftChecksPort>().mockResolvedValue(Result.success(report));
+  render(<DesignSurveyProvider><Designer /><DraftChecks value={check}><FormDiagnosticsView model={plugin()} /></DraftChecks></DesignSurveyProvider>);
+  await waitFor(() => expect(check).toHaveBeenCalled());
+
+  // Act
+  act(() => designer!.setHasUnsavedChanges(true));
+
+  // Assert
+  expect(screen.getByRole("button", { name: /All checks and settings/ }).getAttribute("aria-expanded")).toBe("false");
+  expect(screen.getByText("Publish checks reflect the last save.")).toBeTruthy();
 });

@@ -23,10 +23,11 @@ const exportNotChecked = finding("export/not-checked", {
 });
 
 function checked(...findings: FormCheckFinding[]) {
+  const outcome = findings.some(f => f.blocking) ? "block" : findings.some(f => f.requiresAck) ? "warn" : "pass";
   const report: FormCheckReport = {
     draftVersion: "3",
     contentHash: "a".repeat(64),
-    outcome: "pass",
+    outcome,
     findings,
   };
   return { status: "checked", report } as const;
@@ -58,6 +59,37 @@ describe("draftCheckRows", () => {
       ["Report column keys", "No issues", "OK"],
       ["Reporting limits", "No issues", "OK"],
     ]);
+  });
+
+  it("lists every draft check as OK on a clean report with no findings at all", () => {
+    expect(draftCheckRows(checked())).toEqual([
+      ["Survey structure", "No issues", "OK"],
+      ["Question types", "No issues", "OK"],
+      ["Report column keys", "No issues", "OK"],
+      ["Reporting limits", "No issues", "OK"],
+    ]);
+  });
+
+  it("leads a row with its blocking finding, whatever order the server sent", () => {
+    const findings = [
+      finding("panel/note", { severity: "info", requiresAck: false, message: "A note." }),
+      finding("column/duplicate-key", { severity: "error", blocking: true, message: "Key 'a' repeats." }),
+    ];
+
+    expect(row(draftCheckRows(checked(...findings)), "Report column keys")).toEqual([
+      "Report column keys",
+      "Key 'a' repeats. (+1 more) · Fix before publishing",
+      "Needs review",
+    ]);
+  });
+
+  it("leads with a finding that needs review over an information one", () => {
+    const findings = [
+      finding("element/a", { severity: "info", requiresAck: false, message: "A note." }),
+      finding("element/b", { message: "Unknown element type 'x'." }),
+    ];
+
+    expect(row(draftCheckRows(checked(...findings)), "Question types")?.[1]).toBe("Unknown element type 'x'. (+1 more)");
   });
 
   it("marks the other checks as not run when the server refused an unreadable survey", () => {

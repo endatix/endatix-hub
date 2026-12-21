@@ -8,9 +8,8 @@ export type DraftChecksRead =
   | { status: "checked"; report: FormCheckReport };
 
 
-// The draft stage adds this marker once its checks ran; export names are checked when publishing.
-// P3 (endatix/endatix#1884) adds the export-name check and changes this signal: revisit it there.
-const CHECKS_RAN = "export/not-checked";
+// The draft stage's note that export names are checked when publishing: not a row of its own.
+const EXPORT_NOT_CHECKED = "export/not-checked";
 const OTHER = "Other publish checks";
 
 // Draft-stage checks on the API, by code prefix.
@@ -25,22 +24,30 @@ function familyOf(code: string): string {
   return families.find(([, prefixes]) => prefixes.some(prefix => code.startsWith(prefix)))?.[0] ?? OTHER;
 }
 
+const needsReview = (f: FormCheckFinding) => f.requiresAck || f.severity !== "info";
+
+// The server refuses an unreadable survey before its other checks run: a block on survey-structure
+// findings alone. Every other report ran them all.
+function checksRan({ outcome, findings }: FormCheckReport): boolean {
+  return !(outcome === "block" && findings.length > 0 && findings.every(f => f.code.startsWith("definition/")));
+}
+
 function findingsRow(label: string, findings: readonly FormCheckFinding[], ran: boolean): CheckRow {
   const [first] = findings;
   if (!first) return ran ? [label, "No issues", "OK"] : [label, "Not checked", "Unavailable"];
+  const lead = findings.find(f => f.blocking) ?? findings.find(f => needsReview(f)) ?? first;
   const more = findings.length > 1 ? ` (+${findings.length - 1} more)` : "";
-  const blocking = findings.some(f => f.blocking) ? " · Fix before publishing" : "";
-  const review = findings.some(f => f.blocking || f.requiresAck || f.severity !== "info");
-  return [label, `${first.message}${more}${blocking}`, review ? "Needs review" : "OK"];
+  const blocking = lead.blocking ? " · Fix before publishing" : "";
+  const review = lead.blocking || needsReview(lead);
+  return [label, `${lead.message}${more}${blocking}`, review ? "Needs review" : "OK"];
 }
 
 /** Rows for "All checks and settings": every draft check, OK when it ran and found nothing. */
 export function draftCheckRows(read: DraftChecksRead): CheckRow[] {
   if (read.status === "checking") return [["Publish checks", "Checking the saved draft…", "Pending"]];
   if (read.status === "unavailable") return [["Publish checks", read.message ?? "Could not complete check", "Unavailable"]];
-  // An unreadable survey is refused before any check runs: its other rows are not OK.
-  const ran = read.report.findings.some(f => f.code === CHECKS_RAN);
-  const findings = read.report.findings.filter(f => f.code !== CHECKS_RAN);
+  const ran = checksRan(read.report);
+  const findings = read.report.findings.filter(f => f.code !== EXPORT_NOT_CHECKED);
   const byFamily = (label: string) => findings.filter(f => familyOf(f.code) === label);
   const rows = families.map(([label]) => findingsRow(label, byFamily(label), ran));
   const other = byFamily(OTHER);

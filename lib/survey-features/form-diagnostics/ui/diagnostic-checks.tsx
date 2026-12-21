@@ -35,6 +35,7 @@ function checkRows({audienceFindings, stats: s, image, audience, isPublic, requi
   ];
 }
 const variants = { OK: "success", "Needs review": "warning", Unavailable: "secondary", Pending: "info", Setting: "outline" } as const;
+/** `healthy` comes from the Hub's own checks: a server result that arrives later never collapses the section. */
 export function AllChecks({healthy, optional, draft, ...inputs}: Readonly<CheckInputs & {healthy: boolean; optional?: React.ReactNode; draft?: DraftCheckInputs}>) {
   const [choice, setChoice] = useState<boolean>();
   const rows = [...checkRows(inputs), ...(draft?.rows ?? [])];
@@ -48,19 +49,19 @@ export function AllChecks({healthy, optional, draft, ...inputs}: Readonly<CheckI
         return total > 0 && <Badge key={status} variant={variants[status]}>{total} {status === "Setting" ? "settings" : status}</Badge>;
       })}
     </button>
-    {open && <><dl className="mt-3 divide-y text-sm">{rows.map(([label,value,status]) =>
-      <div key={label} className="flex flex-wrap items-center justify-between gap-2 py-2">
-        <dt className="font-medium">{label}</dt><dd className="flex flex-wrap items-center gap-2 text-muted-foreground">{value}<Badge variant={variants[status]}>{status}</Badge></dd>
-      </div>)}</dl><ChecksNotes stale={draft?.stale} /></>}
+    {open && <CheckList rows={rows} />}
+    {draft?.stale && <p className={NOTE}>Publish checks reflect the last save.</p>}
     <div hidden={!open}>{optional}</div>
   </section>;
 }
 
-function ChecksNotes({stale}: Readonly<{stale?: boolean}>) {
-  return <>
-    {stale && <p className="mt-2 text-xs text-muted-foreground">Publish checks reflect the last save.</p>}
-    <p className="mt-2 text-xs text-muted-foreground">Settings describe the configuration; they are not failures.</p>
-  </>;
+const NOTE = "mt-2 text-xs text-muted-foreground";
+
+function CheckList({ rows }: Readonly<{ rows: Check[] }>) {
+  return <><dl className="mt-3 divide-y text-sm">{rows.map(([label,value,status]) =>
+    <div key={label} className="flex flex-wrap items-center justify-between gap-2 py-2">
+      <dt className="font-medium">{label}</dt><dd className="flex flex-wrap items-center gap-2 text-muted-foreground">{value}<Badge variant={variants[status]}>{status}</Badge></dd>
+    </div>)}</dl><p className={NOTE}>Settings describe the configuration; they are not failures.</p></>;
 }
 
 function overviewTitle(actions: number, notice: string) {

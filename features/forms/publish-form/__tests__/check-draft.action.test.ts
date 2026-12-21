@@ -18,13 +18,14 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => ({
 }));
 
 const checks = vi.fn();
-const requireAllPermissions = vi.fn().mockResolvedValue(undefined);
+const requireAllPermissions = vi.fn();
 const report: FormCheckReport = {
   draftVersion: "3", contentHash: "a".repeat(64), outcome: "pass", findings: [],
 };
 
 beforeEach(() => {
   checks.mockReset();
+  requireAllPermissions.mockReset().mockResolvedValue(undefined);
   vi.mocked(auth).mockResolvedValue({ accessToken: "token" } as never);
   vi.mocked(authorization).mockResolvedValue({ requireAllPermissions } as never);
   vi.mocked(EndatixApi).mockImplementation(function () {
@@ -54,4 +55,16 @@ it("returns an error when the API refuses the check", async () => {
 
   // Assert
   expect(result.kind).toBe(Kind.Error);
+});
+
+it("stops before the API when the user lacks form edit", async () => {
+  // Arrange
+  requireAllPermissions.mockRejectedValue(new Error("NEXT_REDIRECT"));
+
+  // Act
+  const result = checkDraftAction("42");
+
+  // Assert
+  await expect(result).rejects.toThrow("NEXT_REDIRECT");
+  expect(checks).not.toHaveBeenCalled();
 });
