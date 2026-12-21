@@ -6,6 +6,9 @@ import { Result } from "@/lib/result";
 import { isTermsStale } from "../../shared/terms-result";
 import { acceptTerms } from "../accept-terms.action";
 
+// A redirect after acceptance is not a rejection, so it never lands here.
+const UNREACHABLE =
+  "The acceptance did not go through. Check your connection and try again.";
 const STALE =
   "The Terms changed while you were reading. Review the current version and accept it.";
 
@@ -44,7 +47,8 @@ function useAcceptTerms({ number, returnUrl }: AcceptTermsFormProps) {
   const accept = () =>
     startTransition(async () => {
       setMessage(null);
-      const result = await acceptTerms({ number, returnUrl });
+      const result = await acceptTerms({ number, returnUrl }).catch(() => null);
+      if (result === null) return setMessage(UNREACHABLE);
       if (!Result.isError(result)) return;
       setMessage(isTermsStale(result) ? STALE : result.message);
     });

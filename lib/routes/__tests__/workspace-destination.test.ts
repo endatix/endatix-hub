@@ -43,3 +43,17 @@ it.each([
 ])("rejects an invalid file continuation %s", (href) => {
   expect(workspaceDestination(href)).toBe("/forms");
 });
+
+it("keeps the forms list scope and filters", () => {
+  expect(
+    workspaceDestination("/forms?browse=all&status=enabled&visibility=private"),
+  ).toBe("/forms?browse=all&status=enabled&visibility=private");
+});
+
+it.each([
+  "/forms?browse=everything",
+  "/forms?status=archived",
+  "/forms?visibility=secret",
+])("drops a forms filter value the list does not know: %s", (value) => {
+  expect(workspaceDestination(value)).toBe("/forms");
+});

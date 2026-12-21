@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Result } from "@/lib/result";
 import { acceptTerms } from "../../accept-terms.action";
 import { AcceptTermsForm } from "../accept-terms-form";
@@ -25,7 +31,13 @@ describe("AcceptTermsForm", () => {
   });
 
   it("accepts the shown version and keeps the return page", async () => {
-    acceptMock.mockReturnValue(new Promise(() => {}));
+    // Settled at the end: React chains pending async transitions across tests.
+    let settle = () => {};
+    acceptMock.mockReturnValue(
+      new Promise((resolve) => {
+        settle = () => resolve(Result.success(undefined));
+      }),
+    );
     renderForm();
 
     fireEvent.click(screen.getByRole("button"));
@@ -37,6 +49,7 @@ describe("AcceptTermsForm", () => {
       }),
     );
     expect(screen.getByRole("button").hasAttribute("disabled")).toBe(true);
+    await act(async () => settle());
   });
 
   it("keeps the stale explanation while the page shows the current version", async () => {
@@ -51,6 +64,20 @@ describe("AcceptTermsForm", () => {
     rerender(<AcceptTermsForm number={4} returnUrl="/forms/42" />);
     expect(screen.getByRole("alert").textContent).toContain(
       "The Terms changed while you were reading",
+    );
+  });
+
+  it("asks to retry inline when the request itself fails", async () => {
+    acceptMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderForm();
+
+    fireEvent.click(screen.getByRole("button"));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The acceptance did not go through. Check your connection and try again.",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button").hasAttribute("disabled")).toBe(false),
     );
   });
 

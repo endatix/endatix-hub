@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeBasePath, withBasePath } from "../base-path";
+import { normalizeBasePath, withBasePath, withoutBasePath } from "../base-path";
 
 describe("normalizeBasePath", () => {
   it("normalizes empty and root base paths to an empty string", () => {
@@ -42,5 +42,22 @@ describe("withBasePath", () => {
 
   it("returns an empty string for blank paths", () => {
     expect(withBasePath("   ", "/app")).toBe("");
+  });
+});
+
+describe("withoutBasePath", () => {
+  it("drops the base path at a path boundary", () => {
+    expect(withoutBasePath("/hub/settings/terms", "/hub")).toBe(
+      "/settings/terms",
+    );
+    expect(withoutBasePath("/hub", "/hub/")).toBe("/");
+  });
+
+  it("keeps a path that only starts with the same letters", () => {
+    expect(withoutBasePath("/hubble/forms", "/hub")).toBe("/hubble/forms");
+  });
+
+  it("keeps the path when there is no base path", () => {
+    expect(withoutBasePath("/hub/forms", "")).toBe("/hub/forms");
   });
 });

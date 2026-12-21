@@ -9,6 +9,7 @@ import {
   AlertTitle,
 } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { withBasePath, withoutBasePath } from "@/lib/hosting/base-path";
 import { EffectiveDate } from "../../ui/effective-date";
 import { isTermsPage, TERMS_REVIEW_PATH } from "../../ui/terms-paths";
 import { recordTermsBannerNotice } from "../record-banner-notice.action";
@@ -131,7 +132,9 @@ function useBannerNotice(number: number) {
 
 function reviewHref(location: BrowserLocation): string {
   const returnUrl = `${location.pathname}${location.search}`;
-  return `${TERMS_REVIEW_PATH}?${new URLSearchParams({ returnUrl })}`;
+  return withBasePath(
+    `${TERMS_REVIEW_PATH}?${new URLSearchParams({ returnUrl })}`,
+  );
 }
 
 interface BrowserLocation {
@@ -139,12 +142,15 @@ interface BrowserLocation {
   search: string;
 }
 
-/** `null` on the server and during hydration, so the banner shows only once placed. */
+/**
+ * The app route (base path dropped) and query, or `null` on the server and
+ * during hydration, so the banner shows only once placed.
+ */
 function useBrowserLocation(): BrowserLocation | null {
   const href = useSyncExternalStore(subscribeToLocation, readHref, readNoHref);
   if (href === null) return null;
   const url = new URL(href);
-  return { pathname: url.pathname, search: url.search };
+  return { pathname: withoutBasePath(url.pathname), search: url.search };
 }
 
 function readHref(): string {

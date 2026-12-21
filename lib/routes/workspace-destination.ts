@@ -17,6 +17,13 @@ const navigationKeys = new Set([
   "view",
 ]);
 
+/** Forms list filters keep only the values the list understands (`features/forms/list-forms`). */
+const enumKeys: Record<string, readonly string[]> = {
+  browse: ["all", "unassigned"],
+  status: ["enabled", "disabled"],
+  visibility: ["public", "private"],
+};
+
 /** Carry only workspace navigation, never auth, respondent links or submitted values. */
 export function workspaceDestination(value?: string): Route {
   if (typeof value !== "string") return "/forms";
@@ -24,11 +31,15 @@ export function workspaceDestination(value?: string): Route {
   if (!isWorkspaceDestinationPath(path)) return "/forms";
   const safe = new URLSearchParams();
   for (const [key, val] of new URLSearchParams(query)) {
-    if (navigationKeys.has(key) && /^[\w:-]{1,40}$/.test(val))
-      safe.set(key, val);
+    if (isNavigationParam(key, val)) safe.set(key, val);
   }
   const search = safe.toString();
   return (search ? `${path}?${search}` : path) as Route;
+}
+
+function isNavigationParam(key: string, value: string) {
+  if (key in enumKeys) return enumKeys[key].includes(value);
+  return navigationKeys.has(key) && /^[\w:-]{1,40}$/.test(value);
 }
 
 /** A file page can carry one encoded name. Other workspace routes keep their own path grammar. */

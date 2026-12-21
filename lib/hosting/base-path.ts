@@ -49,3 +49,16 @@ export function withBasePath(
 
   return `${normalizedBasePath}${normalizedPath}`;
 }
+
+/** The app route of a browser pathname: drops the base path only at a path boundary. */
+export function withoutBasePath(
+  pathname: string,
+  basePath: string = DEFAULT_BASE_PATH,
+): string {
+  const normalizedBasePath = normalizeBasePath(basePath);
+  if (normalizedBasePath.length === 0) return pathname;
+  if (pathname === normalizedBasePath) return "/";
+  if (pathname.startsWith(`${normalizedBasePath}/`))
+    return pathname.slice(normalizedBasePath.length);
+  return pathname;
+}
