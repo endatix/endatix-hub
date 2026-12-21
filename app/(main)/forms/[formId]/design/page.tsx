@@ -135,6 +135,7 @@ export default async function FormDesignerPage({
     isPublic: form.isPublic,
     formIsEnabled: form.isEnabled,
     audience: audienceForDesign && designerAudience(formId, audienceForDesign),
+    canCheckDraft: canEdit,
     designReturn: getFormDesignReturn(
       formId,
       firstSearchParam((await searchParams).from),

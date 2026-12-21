@@ -2,12 +2,13 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { FormCheckReport } from "@/lib/endatix-api/forms/draft-types";
+import { Result } from "@/lib/result";
 import { useOptionalSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { draftCheckRows, type DraftChecksRead } from "../draft-check-rows";
 import type { DraftCheckInputs } from "./diagnostic-checks";
 
-/** Runs the server's checks on the form's saved draft; `undefined` when they could not run. */
-export type DraftChecksPort = () => Promise<FormCheckReport | undefined>;
+/** Runs the server's checks on the form's saved draft. */
+export type DraftChecksPort = () => Promise<Result<FormCheckReport>>;
 
 /** Provided by the form designer only: templates and submissions have no draft to check. */
 export const DraftChecks = createContext<DraftChecksPort | null>(null);
@@ -38,7 +39,7 @@ function useDraftChecks(): { read?: DraftChecksRead; stale: boolean } {
     let current = true;
     const settle = (value: DraftChecksRead) => current && setRead({ saves, value });
     check().then(
-      report => settle(report ? { status: "checked", report } : { status: "unavailable" }),
+      result => settle(Result.isSuccess(result) ? { status: "checked", report: result.value } : { status: "unavailable", message: result.message }),
       () => settle({ status: "unavailable" }),
     );
     return () => { current = false; };

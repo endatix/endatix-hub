@@ -25,6 +25,8 @@ export interface FormDesignerWrapperProps {
   /** The workspace page the designer was opened from; Back returns there. */
   designReturn?: FormDesignReturn;
   audience?: DesignerAudience | null;
+  /** Form edit: Diagnostics shows the server's checks on the saved draft. */
+  canCheckDraft?: boolean;
 }
 
 interface FormDesignerContentProps extends FormDesignerWrapperProps {
@@ -123,7 +125,7 @@ export default function FormDesignerWrapper(
 
   return (
     <DesignSurveyProvider>
-      <FormDraftChecks formId={props.formId}>
+      <FormDraftChecks formId={props.formId} allowed={props.canCheckDraft}>
         <FormDesignerContent
           {...props}
           isCurrentThemeModified={isCurrentThemeModified}

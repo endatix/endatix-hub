@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { expect, it, vi } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
 import type { FormCheckReport } from "@/lib/endatix-api/forms/draft-types";
+import { Result } from "@/lib/result";
 import { DesignSurveyProvider, useSurveyDesigner } from "../../designer/design-survey.context";
 import { FormDiagnosticsPlugin } from "../form-diagnostics-plugin";
 import { DraftChecks, type DraftChecksPort } from "../ui/draft-checks.context";
@@ -46,7 +47,7 @@ function renderTab(check?: DraftChecksPort) {
 
 it("shows the server's draft checks under All checks and settings", async () => {
   // Arrange
-  const check = vi.fn<DraftChecksPort>().mockResolvedValue(report);
+  const check = vi.fn<DraftChecksPort>().mockResolvedValue(Result.success(report));
 
   // Act
   renderTab(check);
@@ -74,7 +75,7 @@ it("shows the checks as pending while they run and unavailable when the call fai
 
 it("checks again after a save and says the rows reflect the last save meanwhile", async () => {
   // Arrange
-  const check = vi.fn<DraftChecksPort>().mockResolvedValue(report);
+  const check = vi.fn<DraftChecksPort>().mockResolvedValue(Result.success(report));
   renderTab(check);
   await waitFor(() => expect(check).toHaveBeenCalledTimes(1));
 
@@ -100,13 +101,13 @@ it("shows no publish checks where no form draft is being edited", () => {
 
 it("keeps the first check's report when an edit starts while it runs", async () => {
   // Arrange
-  let finish!: (value: FormCheckReport) => void;
+  let finish!: (value: Result<FormCheckReport>) => void;
   const check = vi.fn<DraftChecksPort>(() => new Promise(resolve => { finish = resolve; }));
   renderTab(check);
 
   // Act
   act(() => designer!.setHasUnsavedChanges(true));
-  await act(async () => finish(report));
+  await act(async () => finish(Result.success(report)));
 
   // Assert
   expect(status("Reporting limits")).toContain("Needs review");
@@ -115,8 +116,8 @@ it("keeps the first check's report when an edit starts while it runs", async () 
 
 it("says the rows reflect the last save until the check after a save returns", async () => {
   // Arrange
-  let finish!: (value: FormCheckReport) => void;
-  const check = vi.fn<DraftChecksPort>().mockResolvedValueOnce(report)
+  let finish!: (value: Result<FormCheckReport>) => void;
+  const check = vi.fn<DraftChecksPort>().mockResolvedValueOnce(Result.success(report))
     .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
   renderTab(check);
   await waitFor(() => expect(status("Reporting limits")).toContain("Needs review"));
@@ -127,7 +128,19 @@ it("says the rows reflect the last save until the check after a save returns", a
 
   // Assert
   expect(screen.getByText("Publish checks reflect the last save.")).toBeTruthy();
-  await act(async () => finish({ ...report, outcome: "pass", findings: report.findings.slice(1) }));
+  await act(async () => finish(Result.success({ ...report, outcome: "pass", findings: report.findings.slice(1) })));
   expect(screen.queryByText("Publish checks reflect the last save.")).toBeNull();
   expect(status("Reporting limits")).toContain("OK");
+});
+
+it("shows why the checks could not run", async () => {
+  // Arrange
+  const check = vi.fn<DraftChecksPort>().mockResolvedValue(Result.error("Could not check the draft."));
+
+  // Act
+  renderTab(check);
+
+  // Assert
+  await waitFor(() => expect(status("Publish checks")).toContain("Could not check the draft."));
+  expect(status("Publish checks")).toContain("Unavailable");
 });

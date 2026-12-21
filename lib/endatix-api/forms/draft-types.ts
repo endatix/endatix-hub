@@ -101,7 +101,7 @@ export const formCheckFindingSchema = z.object({
     property: z.string().nullish(),
   }),
   data: z.unknown().optional(),
-  origin: z.string().default("server"),
+  origin: z.string(),
 });
 
 export type FormCheckFinding = z.infer<typeof formCheckFindingSchema>;

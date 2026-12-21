@@ -3,7 +3,7 @@ import type { FormCheckFinding, FormCheckReport } from "@/lib/endatix-api/forms/
 /** The server's checks on the saved draft, as Diagnostics last read them. */
 export type DraftChecksRead =
   | { status: "checking" }
-  | { status: "unavailable" }
+  | { status: "unavailable"; message?: string }
   | { status: "checked"; report: FormCheckReport };
 
 type DraftCheckStatus = "OK" | "Needs review" | "Pending" | "Unavailable";
@@ -38,7 +38,7 @@ function findingsRow(label: string, findings: readonly FormCheckFinding[], ran: 
 /** Rows for "All checks and settings": every draft check, OK when it ran and found nothing. */
 export function draftCheckRows(read: DraftChecksRead): DraftCheckRow[] {
   if (read.status === "checking") return [["Publish checks", "Checking the saved draft…", "Pending"]];
-  if (read.status === "unavailable") return [["Publish checks", "Could not complete check", "Unavailable"]];
+  if (read.status === "unavailable") return [["Publish checks", read.message ?? "Could not complete check", "Unavailable"]];
   // An unreadable survey is refused before any check runs: its other rows are not OK.
   const ran = read.report.findings.some(f => f.code === CHECKS_RAN);
   const findings = read.report.findings.filter(f => f.code !== CHECKS_RAN);
