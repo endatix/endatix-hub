@@ -115,33 +115,17 @@ function FormDesignerContent({
   );
 }
 
-export default function FormDesignerWrapper({
-  formId,
-  formJson,
-  formName,
-  options,
-  themeId,
-  isPublic,
-  formIsEnabled,
-  designReturn,
-  audience,
-}: FormDesignerWrapperProps) {
+export default function FormDesignerWrapper(
+  props: Readonly<FormDesignerWrapperProps>,
+) {
   const [isCurrentThemeModified, setIsCurrentThemeModified] = useState(false);
   const formSaveHandlerRef = useRef<(() => Promise<void>) | null>(null);
 
   return (
     <DesignSurveyProvider>
-      <FormDraftChecks formId={formId}>
+      <FormDraftChecks formId={props.formId}>
         <FormDesignerContent
-          formId={formId}
-          formJson={formJson}
-          formName={formName}
-          options={options}
-          themeId={themeId}
-          isPublic={isPublic}
-          formIsEnabled={formIsEnabled}
-          designReturn={designReturn}
-          audience={audience}
+          {...props}
           isCurrentThemeModified={isCurrentThemeModified}
           setIsCurrentThemeModified={setIsCurrentThemeModified}
           formSaveHandlerRef={formSaveHandlerRef}

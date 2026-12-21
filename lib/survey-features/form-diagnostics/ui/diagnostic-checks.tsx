@@ -51,10 +51,16 @@ export function AllChecks({healthy, optional, draft, ...inputs}: Readonly<CheckI
     {open && <><dl className="mt-3 divide-y text-sm">{rows.map(([label,value,status]) =>
       <div key={label} className="flex flex-wrap items-center justify-between gap-2 py-2">
         <dt className="font-medium">{label}</dt><dd className="flex flex-wrap items-center gap-2 text-muted-foreground">{value}<Badge variant={variants[status]}>{status}</Badge></dd>
-      </div>)}</dl>{draft?.stale && <p className="mt-2 text-xs text-muted-foreground">Publish checks reflect the last save.</p>}
-      <p className="mt-2 text-xs text-muted-foreground">Settings describe the configuration; they are not failures.</p></>}
+      </div>)}</dl><ChecksNotes stale={draft?.stale} /></>}
     <div hidden={!open}>{optional}</div>
   </section>;
+}
+
+function ChecksNotes({stale}: Readonly<{stale?: boolean}>) {
+  return <>
+    {stale && <p className="mt-2 text-xs text-muted-foreground">Publish checks reflect the last save.</p>}
+    <p className="mt-2 text-xs text-muted-foreground">Settings describe the configuration; they are not failures.</p>
+  </>;
 }
 
 function overviewTitle(actions: number, notice: string) {

@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { FormCheckReport } from "@/lib/endatix-api/forms/draft-types";
 import { useOptionalSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
-import type { DraftChecksRead } from "../draft-check-rows";
+import { draftCheckRows, type DraftChecksRead } from "../draft-check-rows";
+import type { DraftCheckInputs } from "./diagnostic-checks";
 
 /** Runs the server's checks on the form's saved draft; `undefined` when they could not run. */
 export type DraftChecksPort = () => Promise<FormCheckReport | undefined>;
@@ -15,7 +16,7 @@ export const DraftChecks = createContext<DraftChecksPort | null>(null);
  * Reads the draft checks when the tab opens and again after each save. The server checks the saved
  * draft, so `stale` says the rows do not cover edits that are not saved yet.
  */
-export function useDraftChecks(): { read?: DraftChecksRead; stale: boolean } {
+function useDraftChecks(): { read?: DraftChecksRead; stale: boolean } {
   const check = useContext(DraftChecks);
   const unsaved = useOptionalSurveyDesigner()?.hasUnsavedChanges ?? false;
   const [read, setRead] = useState<DraftChecksRead>({ status: "checking" });
@@ -32,4 +33,10 @@ export function useDraftChecks(): { read?: DraftChecksRead; stale: boolean } {
   }, [check, unsaved]);
   if (!check) return { stale: false };
   return { read, stale: unsaved };
+}
+
+/** The draft-check rows for "All checks and settings"; `undefined` outside the form designer. */
+export function useDraftCheckInputs(): DraftCheckInputs | undefined {
+  const { read, stale } = useDraftChecks();
+  return read && { rows: draftCheckRows(read), stale };
 }
