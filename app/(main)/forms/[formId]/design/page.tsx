@@ -26,6 +26,7 @@ import { FormAssistantProvider } from "@/features/forms/use-cases/design-form/fo
 import { getCurrentConversationUseCase } from "@/features/forms/use-cases/design-form/get-current-conversation.use-case";
 import { aiFeaturesFlag } from "@/lib/feature-flags/flags";
 import { getFormDesignReturn } from "@/features/forms/form-workspace";
+import { FormDraftChecks } from "@/features/forms/publish-form/draft-checks-provider";
 import { parseSurveyJson } from "@/lib/survey-js";
 import { firstSearchParam, type SearchParamValue } from "@/lib/utils/next-utils";
 import { EndatixApi, type ApiResult } from "@/lib/endatix-api";
@@ -131,7 +132,6 @@ export default async function FormDesignerPage({
     isPublic: form.isPublic,
     formIsEnabled: form.isEnabled,
     audience: audienceForDesign && designerAudience(formId, audienceForDesign),
-    canCheckDraft: canEdit,
     designReturn: getFormDesignReturn(
       formId,
       firstSearchParam((await searchParams).from),
@@ -153,7 +153,9 @@ export default async function FormDesignerPage({
                 requireFolderForNewForms={requireFolderForNewForms}
                 assignableFolders={assignableFolders}
               >
-                <FormDesignerWrapper {...props} />
+                <FormDraftChecks formId={formId} allowed={canEdit}>
+                  <FormDesignerWrapper {...props} />
+                </FormDraftChecks>
               </FormAssistantProvider>
             </AssetStorageProvider>
           </DesignerRuntimeProvider>

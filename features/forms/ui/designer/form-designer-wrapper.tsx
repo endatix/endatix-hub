@@ -12,7 +12,6 @@ import { useState, useCallback, useRef } from "react";
 import { useFormAssistant } from "@/features/forms/use-cases/design-form/form-assistant.context";
 import type { FormDesignReturn } from "../../form-workspace";
 import type { DesignerAudience } from "../editor/form-editor";
-import { FormDraftChecks } from "../../publish-form/draft-checks-provider";
 
 export interface FormDesignerWrapperProps {
   formId: string;
@@ -25,8 +24,6 @@ export interface FormDesignerWrapperProps {
   /** The workspace page the designer was opened from; Back returns there. */
   designReturn?: FormDesignReturn;
   audience?: DesignerAudience | null;
-  /** Form edit: Diagnostics shows the server's checks on the saved draft. */
-  canCheckDraft?: boolean;
 }
 
 interface FormDesignerContentProps extends FormDesignerWrapperProps {
@@ -117,22 +114,36 @@ function FormDesignerContent({
   );
 }
 
-export default function FormDesignerWrapper(
-  props: Readonly<FormDesignerWrapperProps>,
-) {
+export default function FormDesignerWrapper({
+  formId,
+  formJson,
+  formName,
+  options,
+  themeId,
+  isPublic,
+  formIsEnabled,
+  designReturn,
+  audience,
+}: FormDesignerWrapperProps) {
   const [isCurrentThemeModified, setIsCurrentThemeModified] = useState(false);
   const formSaveHandlerRef = useRef<(() => Promise<void>) | null>(null);
 
   return (
     <DesignSurveyProvider>
-      <FormDraftChecks formId={props.formId} allowed={props.canCheckDraft}>
-        <FormDesignerContent
-          {...props}
-          isCurrentThemeModified={isCurrentThemeModified}
-          setIsCurrentThemeModified={setIsCurrentThemeModified}
-          formSaveHandlerRef={formSaveHandlerRef}
-        />
-      </FormDraftChecks>
+      <FormDesignerContent
+        formId={formId}
+        formJson={formJson}
+        formName={formName}
+        options={options}
+        themeId={themeId}
+        isPublic={isPublic}
+        formIsEnabled={formIsEnabled}
+        designReturn={designReturn}
+        audience={audience}
+        isCurrentThemeModified={isCurrentThemeModified}
+        setIsCurrentThemeModified={setIsCurrentThemeModified}
+        formSaveHandlerRef={formSaveHandlerRef}
+      />
     </DesignSurveyProvider>
   );
 }
