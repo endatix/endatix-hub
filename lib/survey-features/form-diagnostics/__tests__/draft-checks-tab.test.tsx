@@ -52,9 +52,9 @@ it("shows the server's draft checks under All checks and settings", async () => 
   renderTab(check);
 
   // Assert
-  await waitFor(() => expect(status("Reporting question limit")).toContain("Needs review"));
-  expect(status("Reporting question limit")).toContain("Too many report columns.");
-  expect(status("Export names")).toContain("Checked when you publish");
+  await waitFor(() => expect(status("Reporting limits")).toContain("Needs review"));
+  expect(status("Reporting limits")).toContain("Too many report columns.");
+  expect(status("Question types")).toContain("OK");
   expect(check).toHaveBeenCalledTimes(1);
 });
 
@@ -94,6 +94,40 @@ it("shows no publish checks where no form draft is being edited", () => {
   renderTab();
 
   // Assert
-  expect(screen.queryByText("Export names")).toBeNull();
+  expect(screen.queryByText("Reporting limits")).toBeNull();
   expect(screen.queryByText("Publish checks")).toBeNull();
+});
+
+it("keeps the first check's report when an edit starts while it runs", async () => {
+  // Arrange
+  let finish!: (value: FormCheckReport) => void;
+  const check = vi.fn<DraftChecksPort>(() => new Promise(resolve => { finish = resolve; }));
+  renderTab(check);
+
+  // Act
+  act(() => designer!.setHasUnsavedChanges(true));
+  await act(async () => finish(report));
+
+  // Assert
+  expect(status("Reporting limits")).toContain("Needs review");
+  expect(screen.getByText("Publish checks reflect the last save.")).toBeTruthy();
+});
+
+it("says the rows reflect the last save until the check after a save returns", async () => {
+  // Arrange
+  let finish!: (value: FormCheckReport) => void;
+  const check = vi.fn<DraftChecksPort>().mockResolvedValueOnce(report)
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  renderTab(check);
+  await waitFor(() => expect(status("Reporting limits")).toContain("Needs review"));
+  act(() => designer!.setHasUnsavedChanges(true));
+
+  // Act
+  act(() => designer!.setHasUnsavedChanges(false));
+
+  // Assert
+  expect(screen.getByText("Publish checks reflect the last save.")).toBeTruthy();
+  await act(async () => finish({ ...report, outcome: "pass", findings: report.findings.slice(1) }));
+  expect(screen.queryByText("Publish checks reflect the last save.")).toBeNull();
+  expect(status("Reporting limits")).toContain("OK");
 });

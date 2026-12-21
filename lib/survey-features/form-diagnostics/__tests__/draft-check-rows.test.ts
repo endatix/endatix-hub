@@ -49,27 +49,38 @@ describe("draftCheckRows", () => {
     ]);
   });
 
-  it("lists every draft check as OK on a clean draft and leaves export names to publishing", () => {
+  it("lists every draft check as OK on a clean draft", () => {
     const rows = draftCheckRows(checked(exportNotChecked));
 
     expect(rows).toEqual([
+      ["Survey structure", "No issues", "OK"],
       ["Question types", "No issues", "OK"],
       ["Report column keys", "No issues", "OK"],
-      ["Reporting question limit", "No issues", "OK"],
-      ["Export names", "Checked when you publish", "Pending"],
+      ["Reporting limits", "No issues", "OK"],
     ]);
   });
 
-  it("marks the reporting question limit for review with the server's message", () => {
-    const limit = finding("reporting/compile-limit", {
-      message: "The form produces 1,200 report columns; the limit is 1,000.",
-    });
+  it("marks the other checks as not run when the server refused an unreadable survey", () => {
+    const unreadable = finding("definition/invalid-shape", { severity: "error", blocking: true, message: "The survey cannot be read." });
+
+    const rows = draftCheckRows(checked(unreadable));
+
+    expect(rows).toEqual([
+      ["Survey structure", "The survey cannot be read. · Fix before publishing", "Needs review"],
+      ["Question types", "Not checked", "Unavailable"],
+      ["Report column keys", "Not checked", "Unavailable"],
+      ["Reporting limits", "Not checked", "Unavailable"],
+    ]);
+  });
+
+  it("marks the reporting limits for review with the server's message", () => {
+    const limit = finding("reporting/compile-limit", { message: "Reporting will not compile this form." });
 
     const rows = draftCheckRows(checked(limit, exportNotChecked));
 
-    expect(row(rows, "Reporting question limit")).toEqual([
-      "Reporting question limit",
-      "The form produces 1,200 report columns; the limit is 1,000.",
+    expect(row(rows, "Reporting limits")).toEqual([
+      "Reporting limits",
+      "Reporting will not compile this form.",
       "Needs review",
     ]);
   });
@@ -77,10 +88,10 @@ describe("draftCheckRows", () => {
   it("says a blocking finding must be fixed and counts the rest of its family", () => {
     const duplicates = [
       finding("column/duplicate-key", { key: "a", severity: "error", blocking: true, message: "Key 'a' repeats." }),
-      finding("column/check-incomplete", { severity: "error", blocking: true, message: "Not all keys checked." }),
+      finding("panel/duplicate-value-name", { severity: "error", blocking: true, message: "Two panels share a name." }),
     ];
 
-    const rows = draftCheckRows(checked(...duplicates));
+    const rows = draftCheckRows(checked(...duplicates, exportNotChecked));
 
     expect(row(rows, "Report column keys")).toEqual([
       "Report column keys",
@@ -90,20 +101,16 @@ describe("draftCheckRows", () => {
   });
 
   it("keeps a finding whose check has no row of its own", () => {
-    const shape = finding("survey/unreadable", { severity: "error", blocking: true, message: "The survey cannot be read." });
+    const later = finding("theme/missing", { message: "The theme is missing." });
 
-    const rows = draftCheckRows(checked(shape));
+    const rows = draftCheckRows(checked(later, exportNotChecked));
 
-    expect(row(rows, "Other publish checks")).toEqual([
-      "Other publish checks",
-      "The survey cannot be read. · Fix before publishing",
-      "Needs review",
-    ]);
+    expect(row(rows, "Other publish checks")).toEqual(["Other publish checks", "The theme is missing.", "Needs review"]);
   });
 
   it("shows an information finding without asking for review", () => {
     const note = finding("element/unknown-type", { severity: "info", requiresAck: false, message: "A note." });
 
-    expect(row(draftCheckRows(checked(note)), "Question types")).toEqual(["Question types", "A note.", "OK"]);
+    expect(row(draftCheckRows(checked(note, exportNotChecked)), "Question types")).toEqual(["Question types", "A note.", "OK"]);
   });
 });
