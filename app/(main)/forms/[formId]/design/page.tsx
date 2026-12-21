@@ -102,7 +102,6 @@ export default async function FormDesignerPage({
       : [];
 
   let formJson: object | null = null;
-  let formDefinitionJson: string | undefined;
 
   if (form.activeDefinitionId) {
     const definitionResult = toResult(
@@ -120,10 +119,9 @@ export default async function FormDesignerPage({
       return <HubPageLoadError result={definitionResult} />;
     }
 
-    formDefinitionJson = definitionResult.value.jsonData;
     // A stored definition that is not valid JSON must not take the whole route
     // segment into error.tsx - open the designer empty, as it did before.
-    formJson = parseSurveyJson(formDefinitionJson);
+    formJson = parseSurveyJson(definitionResult.value.jsonData);
   }
 
   const designerState = designerScope(form, canEdit, canCreate);
