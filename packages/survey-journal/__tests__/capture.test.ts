@@ -1,58 +1,26 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SurveyCreatorModel } from "survey-creator-core";
 import {
   JOURNAL_VERSION,
   JournalOp,
   JournalRecorder,
   type IJournalRecord,
 } from "survey-creator-core/collaboration";
-import { captureJournal, type CaptureOptions } from "../capture";
-import { canonicalSurvey } from "../hash";
-import { replaySegment } from "../replay";
-
-const creators: SurveyCreatorModel[] = [];
+import { captureJournal } from "../capture";
+import {
+  creatorWith,
+  disposeCreators,
+  expectReplayMatches,
+  onePage,
+  ops,
+  record,
+  seqs,
+} from "./capture-kit";
 
 afterEach(() => {
   vi.restoreAllMocks();
-  for (const creator of creators.splice(0)) creator.dispose();
+  disposeCreators();
 });
-
-function creatorWith(json: object) {
-  const creator = new SurveyCreatorModel({});
-  creator.JSON = json;
-  creators.push(creator);
-  return { creator, base: JSON.stringify(creator.JSON) };
-}
-
-function record(creator: SurveyCreatorModel, options?: CaptureOptions) {
-  const emissions: { records: IJournalRecord[]; jsonData: string }[] = [];
-  const capture = captureJournal(
-    creator,
-    (records, jsonData) => emissions.push({ records, jsonData }),
-    options,
-  );
-  const records = () => emissions.flatMap((emission) => emission.records);
-  return { emissions, records, ...capture };
-}
-
-function expectReplayMatches(
-  base: string,
-  records: IJournalRecord[],
-  local: SurveyCreatorModel | string,
-) {
-  const document =
-    typeof local === "string" ? local : JSON.stringify(local.JSON);
-  expect(canonicalSurvey(replaySegment(base, records))).toBe(
-    canonicalSurvey(document),
-  );
-}
-
-const seqs = (records: IJournalRecord[]) => records.map((r) => r.seq);
-const ops = (records: IJournalRecord[]) => records.map((r) => r.op);
-const onePage = {
-  pages: [{ name: "p", elements: [{ type: "text", name: "q" }] }],
-};
 
 describe("batches", () => {
   it("emits one batch per microtask with the creator's document", async () => {
