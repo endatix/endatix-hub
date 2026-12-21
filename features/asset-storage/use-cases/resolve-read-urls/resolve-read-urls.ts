@@ -1,13 +1,16 @@
 import { Result } from "@/lib/result";
+import { TelemetryLogger } from "@/features/telemetry";
 import {
   assertAuthoredContentImage,
   assertHubObjectAccess,
   assertPublicObjectAccess,
   authorizeFormStorageAccess,
+  createHubContentAccess,
   formAccessForbidden,
   loadAuthoredContentImages,
 } from "@/features/form-access/server";
 import type {
+  HubContentAccess,
   HubStorageScope,
   FormStorageAccess,
   FormStorageGateInput,
@@ -16,7 +19,9 @@ import { appendStorageReadQuery } from "@/features/asset-storage/infrastructure/
 import { getActiveStorageProvider } from "@/features/asset-storage/storage-runtime";
 import type { IStorageProvider } from "@/features/asset-storage/infrastructure/core/storage-provider.interface";
 import {
-  canonicalContentImage,
+  contentObjectKey,
+  contentObjectOf,
+  contentObjectUrl,
   parseStorageObjectUrl,
   type ParsedStorageObjectUrl,
 } from "@/features/asset-storage/utils";
@@ -45,6 +50,8 @@ interface ParsedReadUrl {
   originalUrl: string;
   containerName: string;
   blobName: string;
+  /** The URL the signed query goes on. */
+  signedBaseUrl: string;
 }
 
 type StorageObjectAccessAssert = (
@@ -73,14 +80,15 @@ interface PublicReadBatch {
 
 /**
  * Public form read-urls: form-access gate, per-object path checks, then provider presign.
- * A `richTextImages` batch also requires each image to appear in the definition the gate selected.
+ * Every content object also has to appear in the definition the gate selected.
  */
 export async function resolvePublicReadUrls(
   input: PublicReadBatch,
 ): Promise<Result<ReadUrlsResponse>> {
+  const withDefinition = readsContent(input);
   const accessResult = await authorizeFormStorageAccess(input.gate, {
     hubAccessToken: input.hubAccessToken,
-    withDefinition: input.richTextImages,
+    withDefinition,
   });
   if (Result.isError(accessResult)) {
     return accessResult;
@@ -91,53 +99,122 @@ export async function resolvePublicReadUrls(
     return formAccessForbidden("File view is not permitted");
   }
 
-  return resolveAuthorizedReadBatch(input, access);
+  return resolveAuthorizedReadBatch(input, access, withDefinition);
 }
 
 async function resolveAuthorizedReadBatch(
   input: PublicReadBatch,
   access: FormStorageAccess,
+  withDefinition: boolean,
 ) {
   const accessForPaths = {
     ...access,
     submissionId: access.submissionId ?? input.gate.submissionId,
   };
 
-  const assertImage = authoredImageCheck(input, access);
+  const assertAuthored = authoredContentCheck(input, access, withDefinition);
   return resolvePresignedReadUrls({
     urls: input.urls,
     clientConfig: input.clientConfig,
     assertObject: (parsed, url) =>
       assertPublicObjectAccess(parsed, accessForPaths, input.clientConfig) ??
-      assertImage(url),
+      assertAuthored(parsed, url),
   });
 }
 
-/** A `richTextImages` batch also requires each image to appear in the definition the gate selected. */
-function authoredImageCheck(
+/** Whether the storage signs reads at all: enabled, private, with a host. */
+function signsReads(config: ClientStorageConfig): boolean {
+  return config.isEnabled && config.isPrivate && Boolean(config.hostName);
+}
+
+/** The content object a link names, keyed so query strings and encoding variants match. */
+function keyOfFor(config: ClientStorageConfig) {
+  return (source: string) => contentObjectKey(source, config);
+}
+
+/** Whether the batch needs the selected definition: signed storage, and rich-text images or any content object. */
+function readsContent(input: PublicReadBatch): boolean {
+  if (!signsReads(input.clientConfig)) return false;
+  return (
+    input.richTextImages === true ||
+    input.urls.some(
+      (url) => parseStorageObjectUrl(url, input.clientConfig)?.containerType === "CONTENT",
+    )
+  );
+}
+
+/** Each content object, and each rich-text image, has to appear in the definition the gate selected. */
+function authoredContentCheck(
   input: PublicReadBatch,
   access: FormStorageAccess,
-): (url: string) => string | null {
-  if (!input.richTextImages) return () => null;
-  const images = loadAuthoredContentImages(access);
-  return (url) =>
-    assertAuthoredContentImage(images, canonicalContentImage(url, input.clientConfig));
+  withDefinition: boolean,
+): StorageObjectAccessAssert {
+  if (!withDefinition) return () => null;
+  const keyOf = keyOfFor(input.clientConfig);
+  const images = loadAuthoredContentImages(access, keyOf);
+  return (parsed, url) =>
+    input.richTextImages || parsed.containerType === "CONTENT"
+      ? assertAuthoredContentImage(images, keyOf(url))
+      : null;
+}
+
+const contentNotAvailable = "Content object is not available";
+const contentAccessUnchecked = "Content access could not be checked";
+
+interface HubReadBatch {
+  scope: HubStorageScope;
+  accessToken?: string;
+  urls: string[];
+  clientConfig: ClientStorageConfig;
 }
 
 /**
- * Hub read-urls: authenticated session + per-object hub path rules.
+ * Hub read-urls: authenticated session, per-object hub path rules, and for each content object a form
+ * or template of the caller's tenant (see `createHubContentAccess`).
  */
-export async function resolveHubReadUrls(input: {
-  scope: HubStorageScope;
-  urls: string[];
-  clientConfig: ClientStorageConfig;
-}): Promise<Result<ReadUrlsResponse>> {
+export async function resolveHubReadUrls(
+  input: HubReadBatch,
+): Promise<Result<ReadUrlsResponse>> {
+  const refused = await refusedContentObjects(input);
   return resolvePresignedReadUrls({
     urls: input.urls,
     clientConfig: input.clientConfig,
-    assertObject: (parsed) =>
-      assertHubObjectAccess(parsed, input.scope, input.clientConfig),
+    assertObject: (parsed, url) =>
+      assertHubObjectAccess(parsed, input.scope, input.clientConfig) ??
+      refused.get(url) ??
+      null,
   });
+}
+
+/** The content objects of a signable batch that pass the path rules but the caller may not read. */
+async function refusedContentObjects(input: HubReadBatch): Promise<Map<string, string>> {
+  const { clientConfig: config } = input;
+  if (!signsReads(config)) return new Map();
+  const keyOf = keyOfFor(config);
+  const access = createHubContentAccess(input.accessToken, input.scope, keyOf);
+  const checks = await Promise.all(
+    input.urls.map(async (url) => {
+      const object = parseStorageObjectUrl(url, config);
+      if (object?.containerType !== "CONTENT") return null;
+      if (assertHubObjectAccess(object, input.scope, config) !== null) return null;
+      const refusal = await contentReadRefusal(access, object.blobName, keyOf(url));
+      return refusal === null ? null : ([url, refusal] as const);
+    }),
+  );
+  return new Map(checks.filter((check) => check !== null));
+}
+
+async function contentReadRefusal(
+  access: HubContentAccess,
+  blobName: string,
+  objectKey: string | null,
+): Promise<string | null> {
+  try {
+    return (await access.canReadObject(blobName, objectKey)) ? null : contentNotAvailable;
+  } catch (error) {
+    TelemetryLogger.error("Failed to check content access", error, { blobName }, "asset-storage.read-urls");
+    return contentAccessUnchecked;
+  }
 }
 
 async function resolvePresignedReadUrls(
@@ -200,31 +277,46 @@ function createPublicReadUrlsResponse(urls: string[]): ReadUrlsResponse {
 function parsePrivateReadUrls(
   input: ResolvePresignedReadUrlsInput,
 ): PrivateReadUrlParseResult {
-  const { urls, clientConfig, assertObject } = input;
   const parsed: ParsedReadUrl[] = [];
   const resolved: Record<string, ReadUrlResolvedEntry> = {};
 
-  for (const url of urls) {
-    const located = parseStorageObjectUrl(url, clientConfig);
-    if (located === null) {
-      resolved[url] = { error: "URL does not match configured storage" };
-      continue;
-    }
-
-    const accessError = assertObject(located, url);
-    if (accessError !== null) {
-      resolved[url] = { error: accessError };
-      continue;
-    }
-
-    parsed.push({
-      originalUrl: url,
-      containerName: located.containerName,
-      blobName: located.blobName,
-    });
+  for (const url of input.urls) {
+    const read = parsePrivateReadUrl(url, input);
+    if ("error" in read) resolved[url] = read;
+    else parsed.push(read);
   }
 
   return { parsed, resolved };
+}
+
+/** One requested URL: what to sign, or why it is refused. */
+function parsePrivateReadUrl(
+  url: string,
+  { clientConfig, assertObject }: ResolvePresignedReadUrlsInput,
+): ParsedReadUrl | { error: string } {
+  const located = parseStorageObjectUrl(url, clientConfig);
+  if (located === null) return { error: "URL does not match configured storage" };
+
+  const accessError = assertObject(located, url);
+  if (accessError !== null) return { error: accessError };
+
+  const target = signingTarget(url, located, clientConfig);
+  if (target === null) return { error: "URL does not match configured storage" };
+  return { originalUrl: url, containerName: located.containerName, ...target };
+}
+
+/**
+ * What to sign for a read: a content object by its decoded key on its canonical URL, so a query string or
+ * encoding variant still loads; any other object as requested. Null for a content link that names no object.
+ */
+function signingTarget(
+  url: string,
+  located: ParsedStorageObjectUrl,
+  config: ClientStorageConfig,
+): Pick<ParsedReadUrl, "blobName" | "signedBaseUrl"> | null {
+  if (located.containerType !== "CONTENT") return { blobName: located.blobName, signedBaseUrl: url };
+  const object = contentObjectOf(url, config);
+  return object === null ? null : { blobName: object.key, signedBaseUrl: contentObjectUrl(object, config) };
 }
 
 async function resolvePrivateReadUrls(
@@ -258,7 +350,7 @@ async function resolvePrivateReadUrl(
       await provider.generateReadTokenQuery(item.containerName, item.blobName);
 
     return {
-      url: appendStorageReadQuery(item.originalUrl, query),
+      url: appendStorageReadQuery(item.signedBaseUrl, query),
       expiresOn: expiresOn.toISOString(),
       expiresInSeconds,
     };

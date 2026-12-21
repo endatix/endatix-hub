@@ -1,14 +1,14 @@
 import { parseSurveyJson } from "@/lib/survey-js";
 import { TelemetryLogger } from "@/features/telemetry";
 import type { FormStorageAccess } from "../types";
-import { collectRichTextImageSources } from "./rich-text-image-sources";
+import { collectAuthoredContentSources } from "./authored-content-sources";
 
 const definitionLoadFailed = "Form definition could not be loaded";
 
-/** The images a form definition's authored content references, or why the definition is unusable. */
+/** The content objects (`contentObjectKey`) a form definition's authored content references, or why the definition is unusable. */
 export type AuthoredContentImages = Set<string> | typeof definitionLoadFailed;
 
-type DefinitionAccess = Pick<FormStorageAccess, "formId" | "definitionJson">;
+type DefinitionAccess = Pick<FormStorageAccess, "formId" | "definitionJson" | "themeJson">;
 
 /** The definition the gate selected; `null` when it is empty. Throws when there is none or it is not a JSON object. */
 function readDefinition({ definitionJson: json }: DefinitionAccess): object | null {
@@ -20,15 +20,30 @@ function readDefinition({ definitionJson: json }: DefinitionAccess): object | nu
   return definition;
 }
 
-/** Collects the authored images of the definition the gate selected; fails closed when it cannot be read. */
+/** The content object a link names (a stable key), or null when it names none. */
+export type ContentObjectKeyOf = (source: string) => string | null;
+
+/** The content objects the given definitions and themes reference. */
+export function authoredContentKeys(
+  documents: unknown[],
+  keyOf: ContentObjectKeyOf,
+): Set<string> {
+  const sources = documents.flatMap((document) => [...collectAuthoredContentSources(document)]);
+  const keys = sources.map((source) => keyOf(source));
+  return new Set(keys.filter((key) => key !== null));
+}
+
+/** Collects the content objects the definition the gate selected references; fails closed when it cannot be read. */
 export function loadAuthoredContentImages(
   access: DefinitionAccess,
+  keyOf: ContentObjectKeyOf,
 ): AuthoredContentImages {
   try {
-    return collectRichTextImageSources(readDefinition(access));
+    const theme = parseSurveyJson(access.themeJson ?? undefined);
+    return authoredContentKeys([readDefinition(access), theme], keyOf);
   } catch (error) {
     TelemetryLogger.error(
-      "Failed to load the form definition for rich-text images",
+      "Failed to load the form definition for authored content",
       error,
       { formId: access.formId },
       "asset-storage.read-urls",
@@ -38,15 +53,15 @@ export function loadAuthoredContentImages(
 }
 
 /**
- * Returns an error message unless the image appears in the authored content.
- * `canonicalUrl` is the requested URL when it is a canonical content image, else null.
+ * Returns an error message unless the requested object appears in the authored content.
+ * `objectKey` is the requested URL's key (the same `ContentObjectKeyOf`), null when it names no content object.
  */
 export function assertAuthoredContentImage(
   images: AuthoredContentImages,
-  canonicalUrl: string | null,
+  objectKey: string | null,
 ): string | null {
   if (images === definitionLoadFailed) return definitionLoadFailed;
-  return canonicalUrl !== null && images.has(canonicalUrl)
+  return objectKey !== null && images.has(objectKey)
     ? null
     : "Image is not in the form definition";
 }

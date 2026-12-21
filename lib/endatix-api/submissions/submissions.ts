@@ -316,6 +316,24 @@ export class Submissions {
   /**
    * Soft-deletes a submission for a form.
    */
+  /** Reads one submission of the form with the client's credential. */
+  async get(
+    formId: string,
+    submissionId: string,
+  ): Promise<ApiResult<Submission>> {
+    const formIdResult = validateEndatixId(formId, "formId");
+    if (Result.isError(formIdResult)) {
+      return ApiResult.validationError(formIdResult.message);
+    }
+    const submissionIdResult = validateEndatixId(submissionId, "submissionId");
+    if (Result.isError(submissionIdResult)) {
+      return ApiResult.validationError(submissionIdResult.message);
+    }
+    return this.endatix.get<Submission>(
+      `/forms/${formIdResult.value}/submissions/${submissionIdResult.value}`,
+    );
+  }
+
   async delete(
     formId: string,
     submissionId: string,

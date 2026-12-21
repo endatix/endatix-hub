@@ -36,8 +36,8 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const result = await resolveHubReadUrls({
-    scope: parsed.value.scope,
-    urls: parsed.value.urls,
+    ...parsed.value,
+    accessToken: session?.accessToken,
     clientConfig: getClientStorageConfig(),
   });
 

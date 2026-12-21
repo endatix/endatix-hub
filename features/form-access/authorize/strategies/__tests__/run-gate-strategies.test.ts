@@ -142,6 +142,51 @@ describe("runFormStorageGateStrategies", () => {
       expect(mockGetActiveDefinition).toHaveBeenCalledExactlyOnceWith("hub-jwt", "100");
     });
 
+    it.each([
+      {
+        label: "form policy",
+        gate: { formId: "100" },
+        options: { hubAccessToken: "hub-jwt" },
+        arrange: (): unknown => mockGetPublicFormAccess.mockResolvedValue(ApiResult.success(viewPolicy)),
+        isPublicForm: false,
+      },
+      { label: "anonymous public form", gate: { formId: "100" }, options: {}, arrange: (): unknown => undefined, isPublicForm: true },
+      {
+        label: "submission token",
+        gate: { formId: "100", token: "submission-token", tokenType: "SubmissionToken" as const },
+        options: {},
+        arrange: (): unknown => mockGetByToken.mockResolvedValue(ApiResult.success({ id: "7" })),
+        isPublicForm: false,
+      },
+    ])("$label carries the definition's theme with it", async ({ gate, options, arrange, isPublicForm }) => {
+      arrange();
+      mockGetActiveDefinition.mockResolvedValue(
+        ApiResult.success({ jsonData: "{}", themeModel: '{"backgroundImage":"b"}' }),
+      );
+
+      const result = await runFormStorageGateStrategies(gate, { ...options, withDefinition: true });
+
+      expect(Result.isSuccess(result) && result.value.themeJson).toBe('{"backgroundImage":"b"}');
+      expect(Result.isSuccess(result) && result.value.isPublicForm).toBe(isPublicForm);
+    });
+
+    it("an access token carries the theme of its submission's definition", async () => {
+      mockGetByAccessToken.mockResolvedValue(
+        ApiResult.success({
+          id: "7",
+          isComplete: true,
+          formDefinition: { jsonData: "{}", themeModel: '{"backgroundImage":"s"}' },
+        }),
+      );
+
+      const result = await runFormStorageGateStrategies(
+        { formId: "100", token: "access-token", tokenType: "AccessToken" },
+        { withDefinition: true },
+      );
+
+      expect(Result.isSuccess(result) && result.value.themeJson).toBe('{"backgroundImage":"s"}');
+    });
+
     it("keeps a failed definition read on the access result", async () => {
       mockGetActiveDefinition.mockResolvedValue(
         ApiResult.serverError("API down"),

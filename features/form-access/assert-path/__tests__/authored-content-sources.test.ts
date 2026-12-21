@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { collectRichTextImageSources } from "../rich-text-image-sources";
+import { collectAuthoredContentSources } from "../authored-content-sources";
 
-describe("collectRichTextImageSources", () => {
+describe("collectAuthoredContentSources", () => {
   it("includes each authored locale of a matrix column's inline choices", () => {
     // Arrange
     const first = "https://store/content/f/1/one.png";
@@ -30,7 +30,7 @@ describe("collectRichTextImageSources", () => {
     };
 
     // Act & Assert
-    expect([...collectRichTextImageSources(definition)]).toEqual([
+    expect([...collectAuthoredContentSources(definition)]).toEqual([
       first,
       french,
     ]);
@@ -62,7 +62,7 @@ describe("collectRichTextImageSources", () => {
     };
 
     // Act & Assert
-    expect([...collectRichTextImageSources(definition)]).toEqual([
+    expect([...collectAuthoredContentSources(definition)]).toEqual([
       "https://store/content/t/17/logo.png",
     ]);
   });
@@ -84,7 +84,7 @@ describe("collectRichTextImageSources", () => {
     ["templateTitle", { type: "paneldynamic", templateTitle: html }],
   ])("collects an image authored in %s", (_label, element) => {
     // Act
-    const sources = collectRichTextImageSources({ elements: [element] });
+    const sources = collectAuthoredContentSources({ elements: [element] });
 
     // Assert
     expect([...sources]).toEqual([image]);
@@ -101,7 +101,7 @@ describe("collectRichTextImageSources", () => {
     };
 
     // Act & Assert
-    expect([...collectRichTextImageSources(definition)]).toEqual(
+    expect([...collectAuthoredContentSources(definition)]).toEqual(
       ["done", "branch", "before", "loading"].map((name) => `https://store/content/f/1/${name}.png`),
     );
   });
@@ -124,6 +124,60 @@ describe("collectRichTextImageSources", () => {
     };
 
     // Act & Assert
-    expect([...collectRichTextImageSources(definition)]).toEqual([image]);
+    expect([...collectAuthoredContentSources(definition)]).toEqual([image]);
+  });
+  it("collects content links held as plain property values", () => {
+    // Arrange
+    const link = (name: string) => `https://store/content/f/1/${name}.png`;
+    const definition = {
+      logo: { default: link("logo"), de: link("logo-de") },
+      backgroundImage: link("background"),
+      elements: [
+        { type: "image", imageLink: link("image") },
+        { type: "imagepicker", choices: [{ value: "a", imageLink: link("choice") }] },
+        { type: "signaturepad", backgroundImage: link("signature") },
+        { type: "matrix", rows: [{ value: "r", imageUrl: link("row") }] },
+      ],
+    };
+
+    // Act & Assert
+    expect([...collectAuthoredContentSources(definition)]).toEqual(
+      ["logo", "logo-de", "background", "image", "choice", "signature", "row"].map((name) => link(name)),
+    );
+  });
+
+  it("skips plain links held as answers", () => {
+    // Act & Assert
+    expect([
+      ...collectAuthoredContentSources({
+        elements: [{ type: "text", defaultValue: "https://store/content/f/1/answer.png" }],
+      }),
+    ]).toEqual([]);
+  });
+
+  it("does not read a link out of plain text", () => {
+    // Act & Assert
+    expect([
+      ...collectAuthoredContentSources({ title: "See https://store/content/f/1/a.png here" }),
+    ]).toEqual([]);
+  });
+  it.each([
+    ["a CSS url()", (u: string) => `<div style="background-image: url('${u}')">Banner</div>`],
+    ["a bare CSS url() value", (u: string) => `url(${u})`],
+    ["a file link", (u: string) => `<a href="${u}">Download the brochure</a>`],
+    ["a video source", (u: string) => `<video src="${u}"></video>`],
+    ["a video poster", (u: string) => `<video poster="${u}"></video>`],
+    ["a nested source", (u: string) => `<video><source src="${u}" type="video/mp4"></video>`],
+    ["an audio source", (u: string) => `<audio src="${u}"></audio>`],
+    ["an escaped query string", (u: string) => `<img src="${u}?v=2&amp;w=80">`],
+  ])("collects %s in authored markup", (name, markup) => {
+    // Arrange
+    const link = "https://store/content/f/1/file.png";
+
+    // Act
+    const sources = [...collectAuthoredContentSources({ elements: [{ type: "html", html: markup(link) }] })];
+
+    // Assert
+    expect(sources).toEqual([name === "an escaped query string" ? `${link}?v=2&w=80` : link]);
   });
 });

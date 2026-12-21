@@ -30,6 +30,8 @@ export interface FormStorageAccess {
    * runs `withDefinition`. Null means an expected snapshot was missing.
    */
   definitionJson?: string | null | FormDefinitionLoadFailure;
+  /** The theme the same definition carries (`themeModel`); its links count as authored content too. */
+  themeJson?: string | null;
   formId: string;
   submissionId?: string;
   isPublicForm: boolean;

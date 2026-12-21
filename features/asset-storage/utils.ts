@@ -150,6 +150,59 @@ function canonicalContentImage(
   return source === canonical ? canonical : null;
 }
 
+function decodedSegment(segment: string): string | null {
+  try {
+    const decoded = decodeURIComponent(segment);
+    return decoded === "." || decoded === ".." || /[/\\]/.test(decoded) ? null : decoded;
+  } catch {
+    return null;
+  }
+}
+
+/** A content object a link names: its container and its percent-decoded key. */
+interface ContentObject {
+  containerName: string;
+  key: string;
+}
+
+/**
+ * The content object a link names, or null. A query string, a fragment and encoding variants name the same
+ * object; a segment that decodes to a path separator or a dot segment names none.
+ */
+function contentObjectOf(
+  source: string,
+  config: ClientStorageConfig | null,
+): ContentObject | null {
+  const object = parseStorageObjectUrl(source, config);
+  if (object?.containerType !== "CONTENT") return null;
+  const segments = object.blobName.split(FORWARD_SLASH_CHAR).map((segment) => decodedSegment(segment));
+  if (segments.includes(null)) return null;
+  return { containerName: object.containerName, key: segments.join(FORWARD_SLASH_CHAR) };
+}
+
+/** The content object a link names, as `{container}/{key}` (see {@link contentObjectOf}), or null. */
+function contentObjectKey(
+  source: string,
+  config: ClientStorageConfig | null,
+): string | null {
+  const object = contentObjectOf(source, config);
+  return object === null ? null : `${object.containerName}/${object.key}`;
+}
+
+/** RFC 3986 encoding of one key segment, as storage providers sign it. */
+function encodeKeySegment(segment: string): string {
+  return encodeURIComponent(segment).replace(
+    /[!'()*]/g,
+    (char) => `%${(char.codePointAt(0) ?? 0).toString(16).toUpperCase()}`,
+  );
+}
+
+/** The object's canonical URL: the configured container URL and the encoded key, with no query string. */
+function contentObjectUrl(object: ContentObject, config: ClientStorageConfig): string {
+  const path = object.key.split(FORWARD_SLASH_CHAR).map((segment) => encodeKeySegment(segment));
+  return `${getStorageContainerUrl(object.containerName, config)}/${path.join(FORWARD_SLASH_CHAR)}`;
+}
+
 /**
  * Resolves the container information for a given URL.
  * @param url - The URL to resolve
@@ -292,9 +345,14 @@ function extractStorageUrls(
   return [...new Set(matches)];
 }
 
+export type { ContentObject };
+
 export {
   FILE_EXTENSION_REQUIRED,
   canonicalContentImage,
+  contentObjectKey,
+  contentObjectOf,
+  contentObjectUrl,
   enhanceUrlWithToken,
   escapeRegex,
   extractStorageUrls,

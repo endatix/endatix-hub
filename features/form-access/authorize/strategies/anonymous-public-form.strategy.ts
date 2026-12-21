@@ -3,6 +3,7 @@ import { Result } from "@/lib/result";
 import { formAccessForbidden } from "../../http/form-access-result";
 import type { FormStorageAccess } from "../../types";
 import type { FormStorageGateRunContext } from "./gate-context";
+import { definitionFields } from "./load-active-definition";
 
 /** Anonymous form definition — public forms only. The read sends no credential, so a Hub session cannot make a private form public. */
 export async function anonymousPublicFormStrategy(
@@ -17,7 +18,7 @@ export async function anonymousPublicFormStrategy(
   }
 
   return Result.success({
-    definitionJson: definitionResult.data?.jsonData ?? null,
+    ...definitionFields(definitionResult.data),
     formId: gate.formId,
     submissionId: gate.submissionId,
     isPublicForm: true,
