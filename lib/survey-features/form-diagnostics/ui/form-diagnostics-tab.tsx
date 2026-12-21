@@ -153,17 +153,17 @@ function DiagnosticsOverview({ model }: ModelProps) {
   const isPublic = useIsPublic(model);
   const requiresReCaptcha = useRequiresReCaptcha(model);
   const panels = findingPanels(model, overview);
-  const draft = useDraftCheckInputs();
+  const draftChecks = useDraftCheckInputs();
   const optional = !check.recommended && check.count > 0 ? <ChoiceTool model={model} check={check} allowed={canCopy} lead={false} /> : undefined;
   const image: CheckInputs["image"] = ["Embedded images", status.label, status.status];
   return <div className="h-full w-full min-w-0 flex-1 overflow-y-auto bg-background px-3 py-5 sm:p-8">
     <div className="mx-auto max-w-3xl space-y-4">
-      <OverviewHeader actions={actions} notice={notice} bytes={bytes} questions={stats.totalQuestions} />
+      <OverviewHeader actions={actions + draftChecks.review} notice={notice} bytes={bytes} questions={stats.totalQuestions} />
       {panels.map(({id,node}, index) => <div key={id} className={id !== lead && index > Number(Boolean(lead)) ? "!mt-0" : ""}>
         {id !== lead && index === Number(Boolean(lead)) && <h3 className="mb-2 text-sm font-semibold">{lead ? "Also worth a look" : "Review findings and options"}</h3>}
         <div className={id === lead ? "" : compactRowClass(index - Number(Boolean(lead)), index === panels.length - 1)}>{node}</div>
       </div>)}
-      <AllChecks audienceFindings={findings.length} stats={stats} image={image} audience={audience} isPublic={isPublic} requiresReCaptcha={requiresReCaptcha} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} draft={draft} />
+      <AllChecks audienceFindings={findings.length} stats={stats} image={image} audience={audience} isPublic={isPublic} requiresReCaptcha={requiresReCaptcha} pages={pages} bytes={bytes} choices={check} healthy={!actions && !notice} optional={optional} draft={draftChecks.inputs} />
     </div>
   </div>;
 }

@@ -28,7 +28,7 @@ import { aiFeaturesFlag } from "@/lib/feature-flags/flags";
 import { getFormDesignReturn } from "@/features/forms/form-workspace";
 import { parseSurveyJson } from "@/lib/survey-js";
 import { firstSearchParam, type SearchParamValue } from "@/lib/utils/next-utils";
-import { EndatixApi } from "@/lib/endatix-api";
+import { EndatixApi, type ApiResult } from "@/lib/endatix-api";
 import { Result, toResult } from "@/lib/result";
 import { Form } from "@/types";
 import type { DesignerAudience } from "@/lib/personalization/authoring";
@@ -94,12 +94,10 @@ export default async function FormDesignerPage({
   }
 
   const form: Form = formResult.value;
-  const requireFolderForNewForms =
-    settingsRes.success && settingsRes.data.requireFolderAssignment === true;
-  const assignableFolders =
-    foldersRes.success && foldersRes.data.length > 0
-      ? foldersRes.data.map((f) => ({ id: f.id, name: f.name }))
-      : [];
+  const { requireFolderForNewForms, assignableFolders } = folderRules(
+    settingsRes,
+    foldersRes,
+  );
 
   let formJson: object | null = null;
 
@@ -163,6 +161,20 @@ export default async function FormDesignerPage({
       </Suspense>
     </div>
   );
+}
+
+/** Whether new forms need a folder, and the folders the assistant may file a new form in. */
+function folderRules(
+  settings: ApiResult<{ requireFolderAssignment?: boolean }>,
+  folders: ApiResult<{ id: string; name: string }[]>,
+) {
+  const requireFolderForNewForms =
+    settings.success && settings.data.requireFolderAssignment === true;
+  const assignableFolders =
+    folders.success && folders.data.length > 0
+      ? folders.data.map((f) => ({ id: f.id, name: f.name }))
+      : [];
+  return { requireFolderForNewForms, assignableFolders };
 }
 
 function designerScope(form: Form, canConvertImages: boolean, canCreate: boolean) {

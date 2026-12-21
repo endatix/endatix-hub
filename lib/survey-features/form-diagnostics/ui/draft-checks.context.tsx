@@ -49,8 +49,13 @@ function useDraftChecks(): { read?: DraftChecksRead; stale: boolean } {
   return { read: read.value, stale: unsaved || behind };
 }
 
-/** The draft-check rows for "All checks and settings"; `undefined` outside the form designer. */
-export function useDraftCheckInputs(): DraftCheckInputs | undefined {
+/**
+ * The draft-check rows for "All checks and settings" (`inputs` is `undefined` outside the form
+ * designer) and how many of them need review, for the Diagnostics headline.
+ */
+export function useDraftCheckInputs(): { inputs?: DraftCheckInputs; review: number } {
   const { read, stale } = useDraftChecks();
-  return read && { rows: draftCheckRows(read), stale };
+  if (!read) return { review: 0 };
+  const rows = draftCheckRows(read);
+  return { inputs: { rows, stale }, review: rows.filter(([, , status]) => status === "Needs review").length };
 }

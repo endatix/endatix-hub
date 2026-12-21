@@ -57,6 +57,7 @@ it("shows the server's draft checks under All checks and settings", async () => 
   expect(status("Reporting limits")).toContain("Too many report columns.");
   expect(status("Question types")).toContain("OK");
   expect(check).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("heading", { name: "1 thing worth reviewing" })).toBeTruthy();
 });
 
 it("shows the checks as pending while they run and unavailable when the call fails", async () => {
