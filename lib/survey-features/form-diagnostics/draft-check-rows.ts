@@ -1,4 +1,5 @@
 import type { FormCheckFinding, FormCheckReport } from "@/lib/endatix-api/forms/draft-types";
+import type { CheckRow } from "./check-row";
 
 /** The server's checks on the saved draft, as Diagnostics last read them. */
 export type DraftChecksRead =
@@ -6,11 +7,9 @@ export type DraftChecksRead =
   | { status: "unavailable"; message?: string }
   | { status: "checked"; report: FormCheckReport };
 
-type DraftCheckStatus = "OK" | "Needs review" | "Pending" | "Unavailable";
-/** Label, detail, status: the shape of a row in "All checks and settings". */
-export type DraftCheckRow = [string, string, DraftCheckStatus];
 
 // The draft stage adds this marker once its checks ran; export names are checked when publishing.
+// P3 (endatix/endatix#1884) adds the export-name check and changes this signal: revisit it there.
 const CHECKS_RAN = "export/not-checked";
 const OTHER = "Other publish checks";
 
@@ -26,7 +25,7 @@ function familyOf(code: string): string {
   return families.find(([, prefixes]) => prefixes.some(prefix => code.startsWith(prefix)))?.[0] ?? OTHER;
 }
 
-function findingsRow(label: string, findings: readonly FormCheckFinding[], ran: boolean): DraftCheckRow {
+function findingsRow(label: string, findings: readonly FormCheckFinding[], ran: boolean): CheckRow {
   const [first] = findings;
   if (!first) return ran ? [label, "No issues", "OK"] : [label, "Not checked", "Unavailable"];
   const more = findings.length > 1 ? ` (+${findings.length - 1} more)` : "";
@@ -36,7 +35,7 @@ function findingsRow(label: string, findings: readonly FormCheckFinding[], ran: 
 }
 
 /** Rows for "All checks and settings": every draft check, OK when it ran and found nothing. */
-export function draftCheckRows(read: DraftChecksRead): DraftCheckRow[] {
+export function draftCheckRows(read: DraftChecksRead): CheckRow[] {
   if (read.status === "checking") return [["Publish checks", "Checking the saved draft…", "Pending"]];
   if (read.status === "unavailable") return [["Publish checks", read.message ?? "Could not complete check", "Unavailable"]];
   // An unreadable survey is refused before any check runs: its other rows are not OK.

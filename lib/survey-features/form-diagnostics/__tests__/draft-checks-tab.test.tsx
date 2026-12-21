@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { bindDefinitionSource } from "../../survey-design/definition-source";
 import { SurveyCreatorModel } from "survey-creator-core";
 import type { FormCheckReport } from "@/lib/endatix-api/forms/draft-types";
 import { Result } from "@/lib/result";
@@ -144,4 +145,23 @@ it("shows why the checks could not run", async () => {
   // Assert
   await waitFor(() => expect(status("Publish checks")).toContain("Could not check the draft."));
   expect(status("Publish checks")).toContain("Unavailable");
+});
+
+it("uses the same review count for the headline and the section's default state", async () => {
+  // Arrange: a bound definition, so the Hub's own checks are all OK and only the server finds something
+  const check = vi.fn<DraftChecksPort>().mockResolvedValue(Result.success(report));
+  const creator = new SurveyCreatorModel();
+  const json = { elements: [{ type: "text", name: "q1" }] };
+  creator.JSON = json;
+  bindDefinitionSource(creator, json);
+  const model = new FormDiagnosticsPlugin(creator);
+
+  // Act
+  render(<DesignSurveyProvider><DraftChecks value={check}><FormDiagnosticsView model={model} /></DraftChecks></DesignSurveyProvider>);
+
+  // Assert
+  await screen.findByRole("heading", { name: "1 thing worth reviewing" });
+  const toggle = screen.getByRole("button", { name: /All checks and settings/ });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(within(toggle).getByText("1 Needs review")).toBeTruthy();
 });

@@ -5,15 +5,15 @@ import { formatBytes } from "@/lib/utils/formatters";
 import { Badge } from "@/components/ui/badge";
 import type { choiceListCheck } from "../diagnostic-recommendations";
 import type { FormDiagnosticsStats } from "../form-diagnostics-logic";
-import type { DraftCheckRow } from "../draft-check-rows";
+import type { CheckRow, CheckStatus } from "../check-row";
 
 const audienceLabels: Record<AudienceCheck, string> = {
   unavailable: "Not available", failed: "Could not complete check", checking: "Checking…", checked: "Checked",
 };
-export type CheckStatus = "OK" | "Needs review" | "Unavailable" | "Pending" | "Setting";
-type Check = [string, string, CheckStatus];
+export type { CheckStatus };
+type Check = CheckRow;
 /** The server's checks on the saved draft; absent outside the form designer. */
-export type DraftCheckInputs = { rows: DraftCheckRow[]; stale: boolean };
+export type DraftCheckInputs = { rows: CheckRow[]; stale: boolean };
 export type CheckInputs = { audienceFindings: number; stats: FormDiagnosticsStats; image: Check; audience: AudienceCheck; isPublic: boolean | undefined; requiresReCaptcha: boolean; bytes: number; pages: number; choices: ReturnType<typeof choiceListCheck> };
 const audited = (flagged: boolean): CheckStatus => flagged ? "Needs review" : "OK";
 function audienceStatus(findings: number, audience: AudienceCheck): CheckStatus {
