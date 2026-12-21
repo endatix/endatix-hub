@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { acceptTerms } from "../../terms.actions";
+import { Result } from "@/lib/result";
+import { acceptTerms } from "../../accept-terms.action";
 import { AcceptTermsForm } from "../accept-terms-form";
 
 const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
 
-vi.mock("../../terms.actions", () => ({ acceptTerms: vi.fn() }));
+vi.mock("../../accept-terms.action", () => ({ acceptTerms: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: refreshMock }),
 }));
@@ -44,7 +45,9 @@ describe("AcceptTermsForm", () => {
   });
 
   it("explains a stale version and re-reads the current one", async () => {
-    acceptMock.mockResolvedValue({ status: "stale" });
+    acceptMock.mockResolvedValue(
+      Result.error("stale", undefined, "terms_stale"),
+    );
     const { rerender } = renderForm();
 
     fireEvent.click(screen.getByRole("button"));
@@ -57,10 +60,9 @@ describe("AcceptTermsForm", () => {
   });
 
   it("shows a failure", async () => {
-    acceptMock.mockResolvedValue({
-      status: "error",
-      message: "Could not record the acceptance. Try again.",
-    });
+    acceptMock.mockResolvedValue(
+      Result.error("Could not record the acceptance. Try again."),
+    );
     renderForm();
 
     fireEvent.click(screen.getByRole("button"));

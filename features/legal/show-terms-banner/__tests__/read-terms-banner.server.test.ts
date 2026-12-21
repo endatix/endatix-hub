@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiResult } from "@/lib/endatix-api/shared/api-result";
-import { readTermsBanner } from "../terms-banner.server";
+import { readTermsBanner } from "../read-terms-banner.server";
 
 const { standingMock, enabledMock } = vi.hoisted(() => ({
   standingMock: vi.fn(),

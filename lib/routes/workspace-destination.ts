@@ -4,6 +4,8 @@ const workspacePath =
   /^\/(?:forms|admin|folders|data-lists|settings)(?:\/[\w-]+)*\/?$/;
 const filePage = /^\/forms\/([^/]+)\/submissions\/([^/]+)\/files\/(.+)$/;
 const decimalId = /^[1-9]\d*$/;
+/** The Terms review page and the Privacy notice never return to themselves. */
+const termsPages = /^\/settings\/terms(?:\/|$)/;
 const navigationKeys = new Set([
   "tab",
   "page",
@@ -32,7 +34,7 @@ export function workspaceDestination(value?: string): Route {
 /** A file page can carry one encoded name. Other workspace routes keep their own path grammar. */
 function isWorkspaceDestinationPath(path: string) {
   const file = filePage.exec(path);
-  if (!file) return workspacePath.test(path);
+  if (!file) return workspacePath.test(path) && !termsPages.test(path);
   const [, formId, submissionId, segment] = file;
   if (!decimalId.test(formId) || !decimalId.test(submissionId)) return false;
   try {

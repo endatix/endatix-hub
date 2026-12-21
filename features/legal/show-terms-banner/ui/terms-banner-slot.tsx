@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { readTermsBanner } from "../terms-banner.server";
+import { readTermsBanner } from "../read-terms-banner.server";
 import { TermsBannerView } from "./terms-banner-view";
 
 /** Streams in after the shell: the standing read never delays a page. */

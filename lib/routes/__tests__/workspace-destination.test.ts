@@ -15,6 +15,8 @@ it.each([
   "/forms/../signin",
   "/api/forms",
   "/forms/%2e%2e/signout",
+  "/settings/terms",
+  "/settings/terms/privacy",
 ])("defaults an unsafe destination %s to forms", (value) => {
   expect(workspaceDestination(value)).toBe("/forms");
 });

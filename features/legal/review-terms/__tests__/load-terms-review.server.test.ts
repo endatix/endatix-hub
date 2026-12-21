@@ -1,21 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiResult } from "@/lib/endatix-api/shared/api-result";
-import { loadTermsReview } from "../terms-review.server";
+import { Result } from "@/lib/result";
+import { loadTermsReview } from "../load-terms-review.server";
 
-const { standingMock, publishedMock, enabledMock } = vi.hoisted(() => ({
+const { standingMock, publishedMock, gateMock } = vi.hoisted(() => ({
   standingMock: vi.fn(),
   publishedMock: vi.fn(),
-  enabledMock: vi.fn(),
+  gateMock: vi.fn(),
 }));
 
-vi.mock("@/lib/feature-flags/flags", () => ({
-  termsAcceptanceEnabled: enabledMock,
-}));
-vi.mock("@/lib/endatix-api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/endatix-api")>()),
-  EndatixApi: class {
-    legal = { getStanding: standingMock, getPublished: publishedMock };
-  },
+vi.mock("../../shared/require-legal-api.server", () => ({
+  requireLegalApi: gateMock,
 }));
 
 const terms = {
@@ -48,13 +43,17 @@ function standing(overrides: Record<string, unknown> = {}) {
 describe("loadTermsReview", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    enabledMock.mockResolvedValue(true);
+    gateMock.mockResolvedValue(
+      Result.success({
+        legal: { getStanding: standingMock, getPublished: publishedMock },
+      }),
+    );
     publishedMock.mockResolvedValue(ApiResult.success(terms));
     standingMock.mockResolvedValue(standing());
   });
 
   it("offers a tenant Admin the current version to accept", async () => {
-    await expect(loadTermsReview("token")).resolves.toEqual({
+    await expect(loadTermsReview()).resolves.toEqual({
       state: "ready",
       terms,
       action: "accept",
@@ -65,7 +64,7 @@ describe("loadTermsReview", () => {
   it("offers a pending minor version too", async () => {
     standingMock.mockResolvedValue(standing({ pending: "minor" }));
 
-    await expect(loadTermsReview("token")).resolves.toMatchObject({
+    await expect(loadTermsReview()).resolves.toMatchObject({
       action: "accept",
     });
   });
@@ -75,7 +74,7 @@ describe("loadTermsReview", () => {
       standing({ pending: "none", lastAcceptedNumber: 4 }),
     );
 
-    await expect(loadTermsReview("token")).resolves.toMatchObject({
+    await expect(loadTermsReview()).resolves.toMatchObject({
       action: "accepted",
     });
   });
@@ -83,17 +82,17 @@ describe("loadTermsReview", () => {
   it("lets a member read but not accept", async () => {
     standingMock.mockResolvedValue(standing({ canAccept: false }));
 
-    await expect(loadTermsReview("token")).resolves.toMatchObject({
+    await expect(loadTermsReview()).resolves.toMatchObject({
       action: "admin-only",
     });
   });
 
   it("explains when no Terms are published", async () => {
     publishedMock.mockResolvedValue(
-      ApiResult.notFoundError("Legal document not found."),
+      ApiResult.httpStatusError(404, "Legal document not found."),
     );
 
-    await expect(loadTermsReview("token")).resolves.toEqual({
+    await expect(loadTermsReview()).resolves.toEqual({
       state: "unavailable",
       message: "No Terms are published yet.",
     });
@@ -111,16 +110,16 @@ describe("loadTermsReview", () => {
   ])("asks to retry when %s cannot be read", async (_, fail) => {
     fail();
 
-    await expect(loadTermsReview("token")).resolves.toEqual({
+    await expect(loadTermsReview()).resolves.toEqual({
       state: "unavailable",
       message: "The Terms are temporarily unavailable. Try again.",
     });
   });
 
   it("is off while the flags are off", async () => {
-    enabledMock.mockResolvedValue(false);
+    gateMock.mockResolvedValue(Result.error("off"));
 
-    await expect(loadTermsReview("token")).resolves.toEqual({ state: "off" });
+    await expect(loadTermsReview()).resolves.toEqual({ state: "off" });
     expect(standingMock).not.toHaveBeenCalled();
   });
 });
