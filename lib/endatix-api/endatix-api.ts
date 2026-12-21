@@ -32,6 +32,7 @@ import PlatformTenants from "./platform-tenants/platform-tenants";
 import PlatformAdmins from "./platform-admins/platform-admins";
 import PublicTenants from "./public-tenants/public-tenants";
 import SignupRequests from "./signup-requests/signup-requests";
+import Legal from "./legal/legal";
 import { Reporting } from "./reporting/reporting";
 import { Audience } from "./audience/audience";
 
@@ -102,6 +103,7 @@ export class EndatixApi {
   private _platformAdmins?: PlatformAdmins;
   private _publicTenants?: PublicTenants;
   private _signupRequests?: SignupRequests;
+  private _legal?: Legal;
 
   constructor(
     sessionOrToken?: SessionData | string,
@@ -303,6 +305,11 @@ export class EndatixApi {
   get signupRequests(): SignupRequests {
     this._signupRequests ??= new SignupRequests(this);
     return this._signupRequests;
+  }
+
+  get legal(): Legal {
+    this._legal ??= new Legal(this);
+    return this._legal;
   }
 
   /**
