@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QuestionMatrixDynamicModel } from "survey-core";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { beforeEach, expect, it, vi } from "vitest";
+import { stubObjectUrl } from "@/test/stubs/object-url";
 import { ChoiceImageSettings } from "../ui/choice-image-settings";
 import { ImageUploadContext, StoreImageError, type StoreImage } from "../ui/image-upload-context";
 import { RICH_TEXT_EDITOR_TYPE } from "../ui/rich-text-editor.model";
@@ -12,6 +13,7 @@ const source = "https://example.invalid/sample.png";
 const imageFile = new File(["sample pixels"], "sample.png", { type: "image/png" });
 const french = `<img src="${source}" alt="One"><img src="${source}" width="50" alt="Two"><strong>Légende</strong>`;
 
+beforeEach(stubObjectUrl);
 beforeEach(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
   HTMLElement.prototype.hasPointerCapture = vi.fn(() => false);
