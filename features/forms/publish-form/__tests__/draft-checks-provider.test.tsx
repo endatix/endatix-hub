@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { useContext } from "react";
 import { expect, it, vi } from "vitest";
-import { DraftChecks } from "@/lib/survey-features/form-diagnostics";
+import { DraftChecks } from "@/lib/survey-features/form-diagnostics/ui/draft-checks.context";
 import { FormDraftChecks } from "../draft-checks-provider";
 
 vi.mock("../check-draft.action", () => ({ checkDraftAction: vi.fn() }));

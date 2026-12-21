@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { FormCheckReport } from "@/lib/endatix-api/forms/draft-types";
-import { Result } from "@/lib/result";
+import { Result } from "@/lib/result/result";
 import { useOptionalSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { draftCheckRows, type DraftChecksRead } from "../draft-check-rows";
 import type { DraftCheckInputs } from "./diagnostic-checks";
