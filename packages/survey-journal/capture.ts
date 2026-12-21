@@ -118,6 +118,7 @@ class EmissionBuffer {
     const group = { seqs: new Set<number>(), isUndo };
     this.group = group;
     try {
+      // A throw skips the push below: that step goes out in Creator's order, as before #1723.
       notify();
     } finally {
       this.group = outer;

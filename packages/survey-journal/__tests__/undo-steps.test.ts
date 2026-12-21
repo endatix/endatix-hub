@@ -79,7 +79,7 @@ describe("several changes in one undo step", () => {
     expectReplayMatches(base, records(), creator);
   });
 
-  it("does not replay adds at the front that are edited in the same step", () => {
+  it("does not replay inserts interleaved with edits out of index order (hub#1725)", () => {
     // Arrange
     const { creator, base } = creatorWith(onePage);
     const { records, detach } = record(creator);
@@ -88,7 +88,7 @@ describe("several changes in one undo step", () => {
     inOneStep(creator, addEditedTexts(creator, 0));
     detach();
 
-    // Assert: a known limit; autosave saves the whole form instead.
+    // Assert: a known limit, endatix-hub#1725; autosave saves the whole form instead.
     expect(() => replaySegment(base, records())).toThrow(
       "Draft journal replay failed.",
     );
@@ -184,41 +184,69 @@ describe("several changes in one undo step", () => {
 });
 
 describe("undo and redo", () => {
+  const sixTexts = {
+    pages: [
+      {
+        name: "p",
+        elements: ["a", "b", "c", "d", "e", "f"].map((name) => ({
+          type: "text",
+          name,
+        })),
+      },
+    ],
+  };
+  const removeNamed =
+    (...names: string[]) =>
+    (creator: SurveyCreatorModel) =>
+    () => {
+      for (const name of names)
+        creator.survey.pages[0].removeElement(
+          creator.survey.getQuestionByName(name),
+        );
+    };
+
   it.each([
-    ["several adds", addTexts],
+    ["several adds", onePage, addTexts],
     [
       "a page added with a question",
+      onePage,
       (creator: SurveyCreatorModel) => () =>
         creator.survey.addNewPage("added").addNewQuestion("text", "inside"),
     ],
     [
       "an edit and a removal",
+      onePage,
       (creator: SurveyCreatorModel) => () => {
         const question = creator.survey.getQuestionByName("q");
         question.title = "Edited";
         creator.survey.pages[0].removeElement(question);
       },
     ],
-  ])("replays the step, its undo and its redo: %s", async (_, change) => {
-    // Arrange
-    const { creator, base } = creatorWith(onePage);
-    const { emissions, detach } = record(creator);
-    inOneStep(creator, change(creator));
-    await Promise.resolve();
+    ["three adjacent deletes", sixTexts, removeNamed("b", "c", "d")],
+    ["three deletes apart", sixTexts, removeNamed("a", "c", "e")],
+  ])(
+    "replays the step, its undo and its redo: %s",
+    async (_, start, change) => {
+      // Arrange
+      const { creator, base } = creatorWith(start);
+      const { emissions, detach } = record(creator);
+      inOneStep(creator, change(creator));
+      await Promise.resolve();
 
-    // Act
-    creator.undo();
-    await Promise.resolve();
-    creator.redo();
-    detach();
+      // Act
+      creator.undo();
+      await Promise.resolve();
+      creator.redo();
+      detach();
 
-    // Assert
-    expect(emissions).toHaveLength(3);
-    const [done, undone, redone] = emissions;
-    expectReplayMatches(base, done.records, done.jsonData);
-    expectReplayMatches(done.jsonData, undone.records, undone.jsonData);
-    expectReplayMatches(undone.jsonData, redone.records, creator);
-  });
+      // Assert
+      expect(emissions).toHaveLength(3);
+      const [done, undone, redone] = emissions;
+      expectReplayMatches(base, done.records, done.jsonData);
+      expectReplayMatches(done.jsonData, undone.records, undone.jsonData);
+      expectReplayMatches(undone.jsonData, redone.records, creator);
+    },
+  );
 });
 
 describe("detach", () => {
