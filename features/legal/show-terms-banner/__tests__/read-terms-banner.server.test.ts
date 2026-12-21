@@ -48,7 +48,19 @@ describe("readTermsBanner", () => {
     await expect(readTermsBanner("token")).resolves.toEqual({
       number: 3,
       effectiveAt: "2027-02-01T00:00:00Z",
+      tenantId: "",
     });
+  });
+
+  it("names the token's tenant", async () => {
+    standingMock.mockResolvedValue(standing());
+    const payload = Buffer.from(JSON.stringify({ tid: "1584" })).toString(
+      "base64url",
+    );
+
+    await expect(
+      readTermsBanner(`e30.${payload}.signature`),
+    ).resolves.toMatchObject({ tenantId: "1584" });
   });
 
   it.each(["minor", "none", "unavailable"])(

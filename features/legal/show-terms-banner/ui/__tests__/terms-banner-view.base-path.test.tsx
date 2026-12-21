@@ -21,7 +21,11 @@ const noticeMock = vi.mocked(recordTermsBannerNotice);
 
 function renderBanner() {
   return render(
-    <TermsBannerView number={3} effectiveAt="2027-02-01T00:00:00Z" />,
+    <TermsBannerView
+      number={3}
+      effectiveAt="2027-02-01T00:00:00Z"
+      tenantId="1"
+    />,
   );
 }
 
@@ -32,6 +36,7 @@ describe("TermsBannerView under a base path", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     noticeMock.mockResolvedValue(Result.success(undefined));
+    window.sessionStorage.clear();
   });
 
   afterEach(() => window.history.pushState({}, "", "/"));

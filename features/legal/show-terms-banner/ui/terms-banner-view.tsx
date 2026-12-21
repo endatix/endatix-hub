@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { ScrollText, XIcon } from "lucide-react";
 import {
   Alert,
@@ -9,14 +9,20 @@ import {
   AlertTitle,
 } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { withBasePath, withoutBasePath } from "@/lib/hosting/base-path";
+import { withBasePath } from "@/lib/hosting/base-path";
 import { EffectiveDate } from "../../ui/effective-date";
 import { isTermsPage, TERMS_REVIEW_PATH } from "../../ui/terms-paths";
 import { recordTermsBannerNotice } from "../record-banner-notice.action";
+import {
+  type BrowserLocation,
+  useBrowserLocation,
+} from "./use-browser-location";
 
 interface TermsBannerViewProps {
   number: number;
   effectiveAt: string;
+  /** Scopes the once-per-session notice; empty when the token names none. */
+  tenantId: string;
 }
 
 /**
@@ -48,8 +54,8 @@ interface ShownBannerProps extends TermsBannerViewProps {
 }
 
 function ShownBanner(props: Readonly<ShownBannerProps>) {
-  const { number, effectiveAt, location, onDismiss } = props;
-  useBannerNotice(number);
+  const { number, effectiveAt, tenantId, location, onDismiss } = props;
+  useBannerNotice(tenantId, number);
   return (
     <Alert
       role="region"
@@ -120,14 +126,27 @@ function focusMain(from: HTMLElement) {
   main.focus({ preventScroll: true });
 }
 
-/** One notice per shown version; a stale one refreshes from the action. */
-function useBannerNotice(number: number) {
-  const recorded = useRef<number | null>(null);
+/**
+ * One notice per tenant and version in a browser session, across remounts and
+ * reloads. A stale version refreshes from the action.
+ */
+function useBannerNotice(tenantId: string, number: number) {
   useEffect(() => {
-    if (recorded.current === number) return;
-    recorded.current = number;
+    if (!claimNotice(`endatix:terms-banner-notice:${tenantId}:${number}`))
+      return;
     void recordTermsBannerNotice(number);
-  }, [number]);
+  }, [tenantId, number]);
+}
+
+/** False when this session already recorded the notice. Without storage, records each mount. */
+function claimNotice(key: string): boolean {
+  try {
+    if (window.sessionStorage.getItem(key)) return false;
+    window.sessionStorage.setItem(key, "1");
+  } catch {
+    // Storage is off (private mode, a quota): the API stores the notice once anyway.
+  }
+  return true;
 }
 
 function reviewHref(location: BrowserLocation): string {
@@ -135,45 +154,4 @@ function reviewHref(location: BrowserLocation): string {
   return withBasePath(
     `${TERMS_REVIEW_PATH}?${new URLSearchParams({ returnUrl })}`,
   );
-}
-
-interface BrowserLocation {
-  pathname: string;
-  search: string;
-}
-
-/**
- * The app route (base path dropped) and query, or `null` on the server and
- * during hydration, so the banner shows only once placed.
- */
-function useBrowserLocation(): BrowserLocation | null {
-  const href = useSyncExternalStore(subscribeToLocation, readHref, readNoHref);
-  if (href === null) return null;
-  const url = new URL(href);
-  return { pathname: withoutBasePath(url.pathname), search: url.search };
-}
-
-function readHref(): string {
-  return window.location.href;
-}
-
-function readNoHref(): null {
-  return null;
-}
-
-/**
- * Client navigations go through the History API; the Navigation API reports
- * them. Next pushes history inside `useInsertionEffect`, where React refuses
- * updates, so the change is reported a microtask later.
- */
-function subscribeToLocation(onChange: () => void) {
-  const navigation = (window as Window & { navigation?: EventTarget })
-    .navigation;
-  const later = () => queueMicrotask(onChange);
-  window.addEventListener("popstate", later);
-  navigation?.addEventListener("currententrychange", later);
-  return () => {
-    window.removeEventListener("popstate", later);
-    navigation?.removeEventListener("currententrychange", later);
-  };
 }

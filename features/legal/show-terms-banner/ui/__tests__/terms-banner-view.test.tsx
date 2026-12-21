@@ -23,7 +23,11 @@ function visit(path: string) {
 function renderBanner() {
   return render(
     <main>
-      <TermsBannerView number={3} effectiveAt="2027-02-01T00:00:00Z" />
+      <TermsBannerView
+        number={3}
+        effectiveAt="2027-02-01T00:00:00Z"
+        tenantId="1"
+      />
     </main>,
   );
 }
@@ -35,6 +39,7 @@ describe("TermsBannerView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     noticeMock.mockResolvedValue(Result.success(undefined));
+    window.sessionStorage.clear();
     visit("/forms/42?tab=design");
   });
 
@@ -60,7 +65,11 @@ describe("TermsBannerView", () => {
     const { rerender } = renderBanner();
     rerender(
       <main>
-        <TermsBannerView number={3} effectiveAt="2027-02-01T00:00:00Z" />
+        <TermsBannerView
+          number={3}
+          effectiveAt="2027-02-01T00:00:00Z"
+          tenantId="1"
+        />
       </main>,
     );
 
@@ -92,13 +101,32 @@ describe("TermsBannerView", () => {
   it("leaves when a client navigation reaches the review page", async () => {
     renderBanner();
 
+    // Next navigates with pushState alone: no popstate follows.
     await act(async () => {
-      visit("/settings/terms");
-      window.dispatchEvent(new PopStateEvent("popstate"));
+      window.history.pushState({}, "", "/settings/terms");
       await Promise.resolve();
     });
 
     expect(banner()).toBeNull();
+  });
+
+  it("records the notice once per tenant and version across remounts in a session", async () => {
+    const first = renderBanner();
+    await waitFor(() => expect(noticeMock).toHaveBeenCalledTimes(1));
+    first.unmount();
+
+    renderBanner();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(noticeMock).toHaveBeenCalledTimes(1);
+
+    render(
+      <TermsBannerView
+        number={3}
+        effectiveAt="2027-02-01T00:00:00Z"
+        tenantId="2"
+      />,
+    );
+    await waitFor(() => expect(noticeMock).toHaveBeenCalledTimes(2));
   });
 
   it("can be dismissed, hands focus to the main landmark and records nothing more", async () => {
@@ -110,7 +138,11 @@ describe("TermsBannerView", () => {
     );
     rerender(
       <main>
-        <TermsBannerView number={3} effectiveAt="2027-02-01T00:00:00Z" />
+        <TermsBannerView
+          number={3}
+          effectiveAt="2027-02-01T00:00:00Z"
+          tenantId="1"
+        />
       </main>,
     );
 

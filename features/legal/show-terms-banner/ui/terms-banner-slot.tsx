@@ -16,5 +16,6 @@ export function TermsBannerSlot({
 
 async function TermsBanner({ accessToken }: Readonly<{ accessToken: string }>) {
   const banner = await readTermsBanner(accessToken);
-  return banner ? <TermsBannerView {...banner} /> : null;
+  // Keyed by version: a dismissal or a notice never carries over to a newer one.
+  return banner ? <TermsBannerView key={banner.number} {...banner} /> : null;
 }
