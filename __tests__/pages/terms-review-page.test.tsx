@@ -15,7 +15,6 @@ vi.mock("next/navigation", () => ({
   notFound: vi.fn(() => {
     throw new Error("NOT_FOUND");
   }),
-  useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock("@/features/legal/review-terms/load-terms-review.server", () => ({
   loadTermsReview: loadMock,

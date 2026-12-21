@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Result } from "@/lib/result";
 import { isTermsStale } from "../../shared/terms-result";
@@ -38,9 +37,8 @@ export function AcceptTermsForm(props: Readonly<AcceptTermsFormProps>) {
   );
 }
 
-/** A stale version keeps its message across the refresh that shows the current one. */
+/** A stale version keeps its message across the server refresh that shows the current one. */
 function useAcceptTerms({ number, returnUrl }: AcceptTermsFormProps) {
-  const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const accept = () =>
@@ -49,7 +47,6 @@ function useAcceptTerms({ number, returnUrl }: AcceptTermsFormProps) {
       const result = await acceptTerms({ number, returnUrl });
       if (!Result.isError(result)) return;
       setMessage(isTermsStale(result) ? STALE : result.message);
-      if (isTermsStale(result)) router.refresh();
     });
   return { message, isPending, accept };
 }

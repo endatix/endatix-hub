@@ -1,9 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import type { Route } from "next";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ScrollText, XIcon } from "lucide-react";
 import {
   Alert,
@@ -12,7 +9,6 @@ import {
   AlertTitle,
 } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { isTermsStale } from "../../shared/terms-result";
 import { EffectiveDate } from "../../ui/effective-date";
 import { isTermsPage, TERMS_REVIEW_PATH } from "../../ui/terms-paths";
 import { recordTermsBannerNotice } from "../record-banner-notice.action";
@@ -22,30 +18,48 @@ interface TermsBannerViewProps {
   effectiveAt: string;
 }
 
-/** Stays out of the review page, and records no notice there. */
+/**
+ * Stays out of the review page, and records no notice there.
+ *
+ * Reads the address from `window.location`, not `next/navigation`: a client
+ * file here that imports `next/navigation` or `next/link` makes Turbopack ship
+ * a shared chunk twice on every public route (+11.6 KB gzip).
+ */
 export function TermsBannerView(props: Readonly<TermsBannerViewProps>) {
-  const pathname = usePathname();
+  const location = useBrowserLocation();
   const [isDismissed, setIsDismissed] = useState(false);
-  if (isDismissed || isTermsPage(pathname)) return null;
-  return <ShownBanner {...props} onDismiss={() => setIsDismissed(true)} />;
+  if (!location || isDismissed || isTermsPage(location.pathname)) return null;
+  return (
+    <ShownBanner
+      {...props}
+      location={location}
+      onDismiss={() => setIsDismissed(true)}
+    />
+  );
 }
 
-function ShownBanner({
-  number,
-  effectiveAt,
-  onDismiss,
-}: Readonly<TermsBannerViewProps & { onDismiss: () => void }>) {
+const BANNER_LAYOUT =
+  "grid-cols-[auto_1fr] items-center gap-x-2 rounded-none border-x-0 py-2 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-3";
+
+interface ShownBannerProps extends TermsBannerViewProps {
+  location: BrowserLocation;
+  onDismiss: () => void;
+}
+
+function ShownBanner(props: Readonly<ShownBannerProps>) {
+  const { number, effectiveAt, location, onDismiss } = props;
   useBannerNotice(number);
   return (
     <Alert
-      role="status"
+      role="region"
+      aria-label="Updated Terms notice"
       variant="info"
-      className="grid-cols-[auto_1fr] items-center gap-x-2 rounded-none border-x-0 py-2 md:grid-cols-[auto_minmax(0,1fr)_auto] md:gap-x-3"
+      className={BANNER_LAYOUT}
       data-slot="terms-banner"
     >
       <ScrollText aria-hidden="true" />
       <BannerText effectiveAt={effectiveAt} />
-      <BannerActions onDismiss={onDismiss} />
+      <BannerActions reviewHref={reviewHref(location)} onDismiss={onDismiss} />
     </Alert>
   );
 }
@@ -66,41 +80,89 @@ function BannerText({ effectiveAt }: Readonly<{ effectiveAt: string }>) {
   );
 }
 
-function BannerActions({ onDismiss }: Readonly<{ onDismiss: () => void }>) {
+function BannerActions({
+  reviewHref,
+  onDismiss,
+}: Readonly<{ reviewHref: string; onDismiss: () => void }>) {
   return (
     <AlertAction className="col-start-2 mt-1 flex items-center gap-1 md:col-start-3 md:row-start-1 md:mt-0">
       <Button asChild variant="outline" size="sm">
-        <Link href={useReviewHref()}>Review and accept</Link>
+        <a href={reviewHref}>Review and accept</a>
       </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
-        aria-label="Dismiss"
-        onClick={onDismiss}
-      >
-        <XIcon />
-      </Button>
+      <DismissButton onDismiss={onDismiss} />
     </AlertAction>
   );
 }
 
-/** One notice per shown version; a stale version re-reads the standing. */
+function DismissButton({ onDismiss }: Readonly<{ onDismiss: () => void }>) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label="Dismiss Terms notice"
+      onClick={(event) => {
+        focusMain(event.currentTarget);
+        onDismiss();
+      }}
+    >
+      <XIcon />
+    </Button>
+  );
+}
+
+/** The banner unmounts on dismiss: hand focus to the main landmark, not `<body>`. */
+function focusMain(from: HTMLElement) {
+  const main = from.closest("main");
+  if (!main) return;
+  if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+  main.focus({ preventScroll: true });
+}
+
+/** One notice per shown version; a stale one refreshes from the action. */
 function useBannerNotice(number: number) {
-  const router = useRouter();
   const recorded = useRef<number | null>(null);
   useEffect(() => {
     if (recorded.current === number) return;
     recorded.current = number;
-    void recordTermsBannerNotice(number).then((result) => {
-      if (isTermsStale(result)) router.refresh();
-    });
-  }, [number, router]);
+    void recordTermsBannerNotice(number);
+  }, [number]);
 }
 
-function useReviewHref(): Route {
-  const pathname = usePathname();
-  const query = useSearchParams().toString();
-  const returnUrl = query ? `${pathname}?${query}` : pathname;
-  return `${TERMS_REVIEW_PATH}?${new URLSearchParams({ returnUrl })}` as Route;
+function reviewHref(location: BrowserLocation): string {
+  const returnUrl = `${location.pathname}${location.search}`;
+  return `${TERMS_REVIEW_PATH}?${new URLSearchParams({ returnUrl })}`;
+}
+
+interface BrowserLocation {
+  pathname: string;
+  search: string;
+}
+
+/** `null` on the server and during hydration, so the banner shows only once placed. */
+function useBrowserLocation(): BrowserLocation | null {
+  const href = useSyncExternalStore(subscribeToLocation, readHref, readNoHref);
+  if (href === null) return null;
+  const url = new URL(href);
+  return { pathname: url.pathname, search: url.search };
+}
+
+function readHref(): string {
+  return window.location.href;
+}
+
+function readNoHref(): null {
+  return null;
+}
+
+/** Client navigations go through the History API; the Navigation API reports them. */
+function subscribeToLocation(onChange: () => void) {
+  const navigation = (window as Window & { navigation?: EventTarget })
+    .navigation;
+  window.addEventListener("popstate", onChange);
+  navigation?.addEventListener("currententrychange", onChange);
+  return () => {
+    window.removeEventListener("popstate", onChange);
+    navigation?.removeEventListener("currententrychange", onChange);
+  };
 }

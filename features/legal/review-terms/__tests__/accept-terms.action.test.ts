@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { ApiResult } from "@/lib/endatix-api/shared/api-result";
 import { Result } from "@/lib/result";
 import { acceptTerms } from "../accept-terms.action";
@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT:${href}`);
   }),
 }));
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ refresh: vi.fn(), revalidatePath: vi.fn() }));
 vi.mock("next/headers", () => ({
   headers: async () => new Headers({ "user-agent": "Browser/1.0" }),
 }));
@@ -51,7 +51,7 @@ describe("acceptTerms", () => {
     ).rejects.toThrow("REDIRECT:/forms");
   });
 
-  it("answers stale when the version is no longer current", async () => {
+  it("answers stale and refreshes the page when the version is no longer current", async () => {
     acceptMock.mockResolvedValue(
       ApiResult.httpStatusError(409, "Terms version 3 is no longer current."),
     );
@@ -59,6 +59,7 @@ describe("acceptTerms", () => {
     const result = await acceptTerms({ number: 3 });
 
     expect(Result.isError(result) && result.errorCode).toBe("terms_stale");
+    expect(refresh).toHaveBeenCalledTimes(1);
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 

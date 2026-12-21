@@ -1,40 +1,49 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { Result } from "@/lib/result";
 import { recordTermsBannerNotice } from "../../record-banner-notice.action";
 import { TermsBannerView } from "../terms-banner-view";
 
-const { refreshMock, pathnameMock } = vi.hoisted(() => ({
-  refreshMock: vi.fn(),
-  pathnameMock: vi.fn(() => "/forms/42"),
-}));
-
 vi.mock("../../record-banner-notice.action", () => ({
   recordTermsBannerNotice: vi.fn(),
-}));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: refreshMock }),
-  usePathname: () => pathnameMock(),
-  useSearchParams: () => new URLSearchParams("tab=design"),
 }));
 
 const noticeMock = vi.mocked(recordTermsBannerNotice);
 
+function visit(path: string) {
+  window.history.pushState({}, "", path);
+}
+
 function renderBanner() {
   return render(
-    <TermsBannerView number={3} effectiveAt="2027-02-01T00:00:00Z" />,
+    <main>
+      <TermsBannerView number={3} effectiveAt="2027-02-01T00:00:00Z" />
+    </main>,
   );
 }
+
+const banner = () =>
+  screen.queryByRole("region", { name: "Updated Terms notice" });
 
 describe("TermsBannerView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     noticeMock.mockResolvedValue(Result.success(undefined));
+    visit("/forms/42?tab=design");
   });
+
+  afterEach(() => visit("/"));
 
   it("tells the admin when the updated Terms take effect", () => {
     renderBanner();
 
+    expect(banner()).toBeTruthy();
     expect(screen.getByText(/2027/)).toBeTruthy();
   });
 
@@ -49,52 +58,63 @@ describe("TermsBannerView", () => {
 
   it("records the banner notice once for the shown version", async () => {
     const { rerender } = renderBanner();
-    rerender(<TermsBannerView number={3} effectiveAt="2027-02-01T00:00:00Z" />);
+    rerender(
+      <main>
+        <TermsBannerView number={3} effectiveAt="2027-02-01T00:00:00Z" />
+      </main>,
+    );
 
     await waitFor(() => expect(noticeMock).toHaveBeenCalledWith(3));
     expect(noticeMock).toHaveBeenCalledTimes(1);
-    expect(refreshMock).not.toHaveBeenCalled();
-  });
-
-  it("re-reads the standing when the shown version is stale", async () => {
-    noticeMock.mockResolvedValue(
-      Result.error("stale", undefined, "terms_stale"),
-    );
-
-    renderBanner();
-
-    await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 
   it.each(["/settings/terms", "/settings/terms/privacy"])(
     "stays out of %s and records no notice there",
     async (path) => {
-      pathnameMock.mockReturnValue(path);
+      visit(path);
 
       renderBanner();
 
-      expect(screen.queryByRole("status")).toBeNull();
+      expect(banner()).toBeNull();
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(noticeMock).not.toHaveBeenCalled();
-      pathnameMock.mockReturnValue("/forms/42");
     },
   );
 
   it("shows on a settings page that only starts like the review page", () => {
-    pathnameMock.mockReturnValueOnce("/settings/termsheet");
+    visit("/settings/termsheet");
 
     renderBanner();
 
-    expect(screen.getByRole("status")).toBeTruthy();
+    expect(banner()).toBeTruthy();
   });
 
-  it("can be dismissed", () => {
+  it("leaves when a client navigation reaches the review page", () => {
     renderBanner();
 
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    act(() => {
+      visit("/settings/terms");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
 
-    expect(
-      screen.queryByRole("link", { name: "Review and accept" }),
-    ).toBeNull();
+    expect(banner()).toBeNull();
+  });
+
+  it("can be dismissed, hands focus to the main landmark and records nothing more", async () => {
+    const { rerender } = renderBanner();
+    await waitFor(() => expect(noticeMock).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss Terms notice" }),
+    );
+    rerender(
+      <main>
+        <TermsBannerView number={3} effectiveAt="2027-02-01T00:00:00Z" />
+      </main>,
+    );
+
+    expect(banner()).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+    expect(noticeMock).toHaveBeenCalledTimes(1);
   });
 });

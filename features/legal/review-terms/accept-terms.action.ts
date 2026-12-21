@@ -6,7 +6,8 @@ import { redirect } from "next/navigation";
 import { Result, type ResultType } from "@/lib/result";
 import { toResult } from "@/lib/result/map-api-result-to-result";
 import { workspaceDestination } from "@/lib/routes/workspace-destination";
-import { isTermsVersionNumber, staleOr } from "../shared/terms-result";
+import { isTermsVersionNumber } from "../shared/terms-result";
+import { refreshWhenStale } from "../shared/refresh-when-stale.server";
 import { requireLegalApi } from "../shared/require-legal-api.server";
 
 const RETRY = "Could not record the acceptance. Try again.";
@@ -33,7 +34,10 @@ export async function acceptTerms(input: {
   const accepted = await api.value.legal.accept(input.number, userAgent);
   const result = toResult(accepted, LOG);
   if (Result.isError(result))
-    return staleOr(result, result.statusCode === 403 ? ADMIN_ONLY : RETRY);
+    return refreshWhenStale(
+      result,
+      result.statusCode === 403 ? ADMIN_ONLY : RETRY,
+    );
   revalidatePath("/", "layout");
   redirect(workspaceDestination(input.returnUrl));
 }
