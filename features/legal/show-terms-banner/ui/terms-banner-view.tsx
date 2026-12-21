@@ -155,14 +155,19 @@ function readNoHref(): null {
   return null;
 }
 
-/** Client navigations go through the History API; the Navigation API reports them. */
+/**
+ * Client navigations go through the History API; the Navigation API reports
+ * them. Next pushes history inside `useInsertionEffect`, where React refuses
+ * updates, so the change is reported a microtask later.
+ */
 function subscribeToLocation(onChange: () => void) {
   const navigation = (window as Window & { navigation?: EventTarget })
     .navigation;
-  window.addEventListener("popstate", onChange);
-  navigation?.addEventListener("currententrychange", onChange);
+  const later = () => queueMicrotask(onChange);
+  window.addEventListener("popstate", later);
+  navigation?.addEventListener("currententrychange", later);
   return () => {
-    window.removeEventListener("popstate", onChange);
-    navigation?.removeEventListener("currententrychange", onChange);
+    window.removeEventListener("popstate", later);
+    navigation?.removeEventListener("currententrychange", later);
   };
 }

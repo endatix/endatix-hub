@@ -89,12 +89,13 @@ describe("TermsBannerView", () => {
     expect(banner()).toBeTruthy();
   });
 
-  it("leaves when a client navigation reaches the review page", () => {
+  it("leaves when a client navigation reaches the review page", async () => {
     renderBanner();
 
-    act(() => {
+    await act(async () => {
       visit("/settings/terms");
       window.dispatchEvent(new PopStateEvent("popstate"));
+      await Promise.resolve();
     });
 
     expect(banner()).toBeNull();
