@@ -35,7 +35,7 @@ function draftPrecondition(
 }
 
 /**
- * The path and precondition headers of a write to a form's draft.
+ * The path and precondition headers of a request that names the draft it observed.
  * A malformed form ID, version or baseline is refused before the call.
  */
 export function versionedFormRequest(

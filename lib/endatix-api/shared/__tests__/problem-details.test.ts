@@ -64,6 +64,21 @@ describe("parseProblemDetails existingId", () => {
     expect(result?.existingId).toBe("1526934587983265792");
   });
 
+  it("reads the publication a publication_in_progress 409 names", () => {
+    // Arrange
+    const data = {
+      status: 409,
+      errorCode: "publication_in_progress",
+      publicationId: "9007199254740993",
+    };
+
+    // Act
+    const result = parseProblemDetails(data);
+
+    // Assert
+    expect(result?.existingId).toBe("9007199254740993");
+  });
+
   it("leaves out an existingId that is not an Endatix id", () => {
     // Arrange
     const data = {

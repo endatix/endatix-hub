@@ -105,6 +105,40 @@ describe("draftCheckRows", () => {
     ]);
   });
 
+  it("does not claim a check ran when the report's outcome is unknown", () => {
+    const { report } = checked(exportNotChecked);
+
+    const rows = draftCheckRows({ status: "checked", report: { ...report, outcome: "inconclusive" } });
+
+    expect(rows).toEqual([
+      ["Survey structure", "Not checked", "Unavailable"],
+      ["Question types", "Not checked", "Unavailable"],
+      ["Report column keys", "Not checked", "Unavailable"],
+      ["Reporting limits", "Not checked", "Unavailable"],
+    ]);
+  });
+
+  it("still shows the findings of a report whose outcome is unknown", () => {
+    const { report } = checked(finding("element/unknown-type", { message: "Unknown element type 'x'." }));
+
+    const rows = draftCheckRows({ status: "checked", report: { ...report, outcome: "inconclusive" } });
+
+    expect(rows).toEqual([
+      ["Survey structure", "Not checked", "Unavailable"],
+      ["Question types", "Unknown element type 'x'.", "Needs review"],
+      ["Report column keys", "Not checked", "Unavailable"],
+      ["Reporting limits", "Not checked", "Unavailable"],
+    ]);
+  });
+
+  it("keeps an information finding but not its OK when the report's outcome is unknown", () => {
+    const { report } = checked(finding("element/unknown-type", { severity: "info", requiresAck: false, message: "A note." }));
+
+    const rows = draftCheckRows({ status: "checked", report: { ...report, outcome: "inconclusive" } });
+
+    expect(row(rows, "Question types")).toEqual(["Question types", "A note.", "Unavailable"]);
+  });
+
   it("marks the reporting limits for review with the server's message", () => {
     const limit = finding("reporting/compile-limit", { message: "Reporting will not compile this form." });
 

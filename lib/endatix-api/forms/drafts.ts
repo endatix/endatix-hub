@@ -3,6 +3,7 @@ import { Result } from "@/lib/result";
 import { validateEndatixId } from "@/lib/utils/type-validators";
 import type { EndatixApi } from "../endatix-api";
 import { ApiResult } from "../shared/api-result";
+import { checked } from "../shared/checked-result";
 import { preconditionPayload } from "../shared/precondition";
 import { isDraftToken, type DraftObservation } from "./draft-observation";
 import {
@@ -29,18 +30,6 @@ const staleDraftPayload = z.object({ draft: formDraftSchema });
 /** The draft that won the race, from a stale write's 412; `undefined` when the API sent none. */
 export function staleDraft(result: ApiResult<unknown>): FormDraft | undefined {
   return preconditionPayload(result, staleDraftPayload)?.draft;
-}
-
-// A reply whose body is not the shape the API documents is refused, not passed on as typed.
-function checked<T>(
-  result: ApiResult<unknown>,
-  schema: z.ZodType<T>,
-  what: string,
-): ApiResult<T> {
-  if (!result.success) return result;
-  const parsed = schema.safeParse(result.data);
-  if (parsed.success) return ApiResult.success(parsed.data);
-  return ApiResult.jsonParseError(`Could not read the ${what}.`);
 }
 
 async function jsonOf(response: Response): Promise<ApiResult<unknown>> {

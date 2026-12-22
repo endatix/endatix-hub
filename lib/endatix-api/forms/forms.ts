@@ -22,9 +22,11 @@ import {
 } from "./types";
 import { CreateFormRequest } from "@/lib/form-types";
 import { FormDrafts } from "./drafts";
+import { FormPublications } from "./publications";
 
 export class Forms {
   private _drafts?: FormDrafts;
+  private _publications?: FormPublications;
 
   constructor(private readonly endatix: EndatixApi) {}
 
@@ -32,6 +34,12 @@ export class Forms {
   get drafts(): FormDrafts {
     this._drafts ??= new FormDrafts(this.endatix);
     return this._drafts;
+  }
+
+  /** The form's publications: publish or check a saved draft, and follow the run. */
+  get publications(): FormPublications {
+    this._publications ??= new FormPublications(this.endatix);
+    return this._publications;
   }
 
   async create(request: CreateFormRequest): Promise<ApiResult<Form>> {

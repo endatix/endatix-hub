@@ -134,6 +134,23 @@ describe("mapResponseToApiError", () => {
     expect(result.error.details?.retryAfter).toBe(30);
   });
 
+  it.each([
+    [503, 1],
+    [500, undefined],
+  ])("reads Retry-After on a %i as %s", async (status, retryAfter) => {
+    // Arrange
+    const response = new Response(null, {
+      status,
+      headers: { "Retry-After": "1" },
+    });
+
+    // Act
+    const result = await mapResponseToApiError(response, {});
+
+    // Assert
+    expect(ApiResult.getErrorDetails(result)?.retryAfter).toBe(retryAfter);
+  });
+
   it("maps HTTP-date Retry-After headers to non-negative retryAfter seconds", async () => {
     // Arrange
     vi.useFakeTimers();

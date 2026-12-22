@@ -3,6 +3,9 @@ import { getErrorMessageWithFallback } from "./error-codes";
 import { parseErrorResponse, type ProblemDetails } from "./problem-details";
 import { isDecimalDigitString } from "@/lib/utils/type-validators";
 
+/** Rate limited (429) or briefly busy (503). */
+const RETRY_AFTER_STATUSES: ReadonlySet<number> = new Set([429, 503]);
+
 /**
  * Maps a non-OK fetch Response to an ApiResult error using shared problem-details parsing
  * and consistent status -> ApiErrorType mapping. Used by both the Node-side EndatixApi and
@@ -14,40 +17,36 @@ export async function mapResponseToApiError<T>(
 ): Promise<ApiResult<T>> {
   const problemDetails = await parseErrorResponse(response).catch(() => null);
 
-  const serverErrorCode = problemDetails?.errorCode;
-
-  const problemMessage =
-    (problemDetails?.detail ?? problemDetails?.title)?.trim() || undefined;
-  // Prefer the server's problem detail over a canned error-code message.
-  // When the body has no readable detail/title and no errorCode, leave message
-  // undefined so status-specific factories (e.g. conflictError) apply their own fallback.
-  let message: string | undefined;
-  if (problemDetails) {
-    message = problemMessage;
-    if (!message && serverErrorCode) {
-      message = getErrorMessageWithFallback(serverErrorCode);
-    }
-  }
-
-  const enrichedDetails = enrichDetails(details, response, problemDetails);
-
-  const retryAfter = response.headers.get("Retry-After");
-  const retryAfterSeconds = parseRetryAfter(retryAfter);
-  const detailsWithRetryAfter =
-    response.status === 429 && retryAfterSeconds !== undefined
-      ? {
-          ...enrichedDetails,
-          retryAfter: retryAfterSeconds,
-        }
-      : enrichedDetails;
-
   return ApiResult.httpStatusError(
     response.status,
-    message,
-    serverErrorCode,
-    detailsWithRetryAfter,
+    messageOf(problemDetails),
+    problemDetails?.errorCode,
+    {
+      ...enrichDetails(details, response, problemDetails),
+      ...retryDetails(response),
+    },
     problemDetails?.fields,
   );
+}
+
+/**
+ * The server's problem detail, preferred over a canned error-code message.
+ * With no readable detail, title or errorCode it is undefined, so status-specific
+ * factories (e.g. conflictError) apply their own fallback.
+ */
+function messageOf(problemDetails: ProblemDetails | null): string | undefined {
+  if (!problemDetails) return undefined;
+  const message = (problemDetails.detail ?? problemDetails.title)?.trim();
+  if (message) return message;
+  const { errorCode } = problemDetails;
+  return errorCode ? getErrorMessageWithFallback(errorCode) : undefined;
+}
+
+/** When to send the request again, on the statuses that say so. */
+function retryDetails(response: Response): ApiErrorDetails {
+  if (!RETRY_AFTER_STATUSES.has(response.status)) return {};
+  const retryAfter = parseRetryAfter(response.headers.get("Retry-After"));
+  return retryAfter === undefined ? {} : { retryAfter };
 }
 
 /** The request's details, completed from the response and its problem details. */

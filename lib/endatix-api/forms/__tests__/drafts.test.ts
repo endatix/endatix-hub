@@ -454,8 +454,17 @@ it("checks the draft without a version and reads the findings", async () => {
   });
 });
 
+it("reads a check report whose outcome is newer than the Hub", async () => {
+  const report = { ...checkReport, outcome: "inconclusive" };
+  reply(report);
+
+  const result = await forms.drafts.checks(formId);
+
+  expect(result).toEqual({ success: true, data: report });
+});
+
 it("refuses a check report that is not the documented shape", async () => {
-  reply({ ...checkReport, outcome: "fine" });
+  reply({ ...checkReport, outcome: undefined });
 
   const result = await forms.drafts.checks(formId);
 
