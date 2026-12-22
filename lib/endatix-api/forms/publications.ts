@@ -51,14 +51,16 @@ export class FormPublications {
     return this.post(formId, observed, choices);
   }
 
-  /** Runs the publication checks and stops. The draft's earlier run is returned unless `refresh` asks for a new one. */
+  /**
+   * Runs the publication checks and stops. Returns the draft's latest run when it has one, a failed one too.
+   * `refresh` starts a new run once that one has ended; until then it also returns the unfinished run.
+   */
   async check(
     formId: string,
     observed: string | DraftObservation,
     { refresh = false }: { refresh?: boolean } = {},
   ): Promise<ApiResult<FormPublication>> {
-    const body = refresh ? { mode: "check", refresh } : { mode: "check" };
-    return this.post(formId, observed, body);
+    return this.post(formId, observed, { mode: "check", refresh });
   }
 
   /** The latest check run of the observed draft, finished or not; a 404 when it has none. */
@@ -104,6 +106,6 @@ export class FormPublications {
       body,
       options,
     );
-    return checked(started, formPublicationSchema, "started publication");
+    return checked(started, formPublicationSchema, "publication run");
   }
 }

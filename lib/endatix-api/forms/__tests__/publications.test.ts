@@ -93,10 +93,13 @@ const calls = [
 const versionedCalls = calls.slice(0, 3);
 
 it("starts a publication of the observed draft with only its version", async () => {
+  // Arrange
   reply(queued, 202);
 
+  // Act
   const result = await forms.publications.start(formId, version);
 
+  // Assert
   expect(result).toEqual({ success: true, data: queued });
   expect(lastRequest()).toEqual({
     url: publications,
@@ -108,6 +111,7 @@ it("starts a publication of the observed draft with only its version", async () 
 });
 
 it("sends the reviewed warnings and the note as given", async () => {
+  // Arrange
   const choices = {
     partials: { policy: "keep_all" },
     acknowledgedFindingProofs: [
@@ -117,20 +121,24 @@ it("sends the reviewed warnings and the note as given", async () => {
   } as const;
   reply(queued, 202);
 
+  // Act
   await forms.publications.start(formId, version, choices);
 
+  // Assert
   expect(lastRequest().body).toBe(JSON.stringify(choices));
 });
 
 it.each([
-  [undefined, '{"mode":"check"}'],
-  [{ refresh: false }, '{"mode":"check"}'],
+  [undefined, '{"mode":"check","refresh":false}'],
   [{ refresh: true }, '{"mode":"check","refresh":true}'],
 ])("starts a check run with %j", async (options, body) => {
+  // Arrange
   reply({ ...queued, mode: "check" }, 202);
 
+  // Act
   const result = await forms.publications.check(formId, version, options);
 
+  // Assert
   expect(result).toMatchObject({ success: true, data: { mode: "check" } });
   expect(lastRequest()).toEqual({
     url: publications,
@@ -142,10 +150,13 @@ it.each([
 });
 
 it("reads the latest check of the observed draft with each warning's review token", async () => {
+  // Arrange
   reply(checkRun);
 
+  // Act
   const result = await forms.publications.latestCheck(formId, version);
 
+  // Assert
   expect(result).toEqual({ success: true, data: checkRun });
   expect(lastRequest()).toEqual({
     url: `${publications}/latest-check`,
@@ -157,6 +168,7 @@ it("reads the latest check of the observed draft with each warning's review toke
 });
 
 it("reads one publication without a version", async () => {
+  // Arrange
   const completed = {
     ...queued,
     status: "completed",
@@ -168,8 +180,10 @@ it("reads one publication without a version", async () => {
   };
   reply(completed);
 
+  // Act
   const result = await forms.publications.get(formId, publicationId);
 
+  // Assert
   expect(result).toEqual({ success: true, data: completed });
   expect(lastRequest()).toEqual({
     url: `${publications}/${publicationId}`,
@@ -181,7 +195,10 @@ it("reads one publication without a version", async () => {
 });
 
 it("names the baseline of a version-zero draft on every versioned call", async () => {
+  // Arrange
   const observed = { version: "0", baselineToken };
+
+  // Act & Assert
   for (const call of [
     () => forms.publications.start(formId, observed),
     () => forms.publications.check(formId, observed),
@@ -198,8 +215,10 @@ it("names the baseline of a version-zero draft on every versioned call", async (
 });
 
 it.each(calls)("refuses a %s reply without an id", async (_, call) => {
+  // Arrange
   reply({ ...queued, id: undefined });
 
+  // Act & Assert
   expect(await call()).toMatchObject({
     success: false,
     error: { type: ApiErrorType.JsonParseError },
@@ -213,8 +232,10 @@ it.each([
   ["a numeric definition number", { definitionNumber: 5 }],
   ["a numeric draft version", { draftVersion: 18 }],
 ])("refuses a publication with %s", async (_, wrong) => {
+  // Arrange
   reply({ ...queued, ...wrong });
 
+  // Act & Assert
   expect(await forms.publications.get(formId, publicationId)).toMatchObject({
     success: false,
     error: { type: ApiErrorType.JsonParseError },
@@ -222,17 +243,21 @@ it.each([
 });
 
 it("names the publication to follow when one is already in progress", async () => {
+  // Arrange
   reply(
     { status: 409, errorCode: "publication_in_progress", publicationId },
     409,
   );
 
+  // Act
   const result = await forms.publications.start(formId, version);
 
+  // Assert
   expect(runningPublicationId(result)).toBe(publicationId);
 });
 
 it("names no running publication for another conflict or a success", async () => {
+  // Arrange & Act
   reply(
     { status: 409, errorCode: "submission_exists", submissionId: "7" },
     409,
@@ -241,6 +266,7 @@ it("names no running publication for another conflict or a success", async () =>
   reply(queued, 202);
   const started = await forms.publications.start(formId, version);
 
+  // Assert
   expect(runningPublicationId(conflict)).toBeUndefined();
   expect(runningPublicationId(started)).toBeUndefined();
 });
@@ -248,6 +274,7 @@ it("names no running publication for another conflict or a success", async () =>
 it.each(versionedCalls)(
   "keeps the current draft of a stale %s",
   async (_, call) => {
+    // Arrange
     const draft = {
       version: "9007199254740997",
       jsonData: '{"title":"Newer"}',
@@ -259,8 +286,10 @@ it.each(versionedCalls)(
       ETag: `"${draft.version}"`,
     });
 
+    // Act
     const result = await call();
 
+    // Assert
     expect(isPreconditionFailed(result)).toBe(true);
     expect(staleDraft(result)).toEqual(draft);
   },
@@ -269,8 +298,10 @@ it.each(versionedCalls)(
 it.each(versionedCalls)(
   "reports a missing baseline on %s as a missing precondition",
   async (_, call) => {
+    // Arrange
     reply({ status: 428, title: "Precondition required" }, 428);
 
+    // Act & Assert
     expect(isPreconditionRequired(await call())).toBe(true);
   },
 );
@@ -278,25 +309,32 @@ it.each(versionedCalls)(
 it.each(["publication_busy", "draft_busy"])(
   "says when to retry after %s",
   async (code) => {
+    // Arrange
     reply({ status: 503, errorCode: code }, 503, { "Retry-After": "1" });
 
+    // Act
     const result = await forms.publications.start(formId, version);
 
+    // Assert
     expect(publicationUnavailable(result)).toEqual({ code, retryAfter: 1 });
   },
 );
 
 it("gives no retry time when the start was not confirmed", async () => {
+  // Arrange
   reply({ status: 503, errorCode: "publication_unconfirmed" }, 503);
 
+  // Act
   const result = await forms.publications.start(formId, version);
 
+  // Assert
   expect(publicationUnavailable(result)).toEqual({
     code: "publication_unconfirmed",
   });
 });
 
 it("reads no publication refusal from a success, another 503 or another status", async () => {
+  // Arrange & Act
   const results = [];
   for (const [body, status] of [
     [queued, 202],
@@ -307,6 +345,7 @@ it("reads no publication refusal from a success, another 503 or another status",
     results.push(await forms.publications.start(formId, version));
   }
 
+  // Assert
   expect(results.map((result) => publicationUnavailable(result))).toEqual([
     undefined,
     undefined,
@@ -315,6 +354,7 @@ it("reads no publication refusal from a success, another 503 or another status",
 });
 
 it("refuses malformed ids, versions and baselines before calling the API", async () => {
+  // Arrange & Act
   const results = await Promise.all([
     forms.publications.start("bad", version),
     forms.publications.start(formId, "0"),
@@ -324,6 +364,7 @@ it("refuses malformed ids, versions and baselines before calling the API", async
     forms.publications.get(formId, "../drafts"),
   ]);
 
+  // Assert
   for (const result of results) {
     expect(result).toMatchObject({
       success: false,
