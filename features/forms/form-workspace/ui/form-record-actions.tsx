@@ -12,6 +12,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { DeleteFormConfirm } from "@/features/forms/ui/delete-form-confirm";
 import { SaveAsTemplateDialog } from "@/features/forms/ui/save-as-template-dialog";
+import {
+  CopyFormLinkButton,
+  type FormShare,
+} from "@/features/forms/share-form";
 import { ShareDialog } from "@/features/forms/ui/share-dialog";
 import type { Form } from "@/types";
 import { FormDesignButton } from "./form-design-button";
@@ -22,6 +26,7 @@ type FormRecord = Pick<Form, "id" | "name" | "submissionsCount">;
 type RecordActionsProps = {
   formId: string;
   from?: FormWorkspaceSectionId;
+  share: FormShare;
   /** Absent when the form failed to load; Design and Share still work. */
   form?: FormRecord | null;
 };
@@ -30,11 +35,12 @@ type Dialog = "share" | "template" | "delete" | null;
 
 /**
  * Record actions for every form page: Design is the one primary. Share is beside it from
- * `md` up and in the menu below that, with Save as template and Delete.
+ * `md` up and in the menu below that, with Save as template and Delete. Copy link is always shown.
  */
 export function FormRecordActions({
   formId,
   from,
+  share,
   form,
 }: Readonly<RecordActionsProps>) {
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -49,6 +55,7 @@ export function FormRecordActions({
         <Share2 />
         Share
       </Button>
+      <CopyFormLinkButton formId={formId} access={share.access} />
       <FormDesignButton formId={formId} from={from} variant="default" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -85,6 +92,7 @@ export function FormRecordActions({
       </DropdownMenu>
       <ShareDialog
         formId={formId}
+        share={share}
         open={dialog === "share"}
         onOpenChange={(open) => !open && close()}
       />

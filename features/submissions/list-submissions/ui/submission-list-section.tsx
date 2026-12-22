@@ -3,6 +3,7 @@ import { NotFoundComponent } from "@/components/error-handling/not-found";
 import { Button } from "@/components/ui/button";
 import { getSession } from "@/features/auth";
 import type { SubmissionListUrlState } from "@/features/submissions/list-submission-query";
+import { loadFormShare } from "@/features/forms/form-workspace/load-form-share.server";
 import { loadSubmissionExportAccess } from "@/features/submissions/browse-submissions/browse-submissions.server";
 import { SubmissionsWithFilters } from "@/features/submissions/ui/submissions-with-filters";
 import { reportingExportFlag } from "@/lib/feature-flags/flags";
@@ -24,10 +25,11 @@ export async function SubmissionListSection({
   formId,
   listState,
 }: Readonly<SubmissionListSectionProps>) {
-  const [session, useReportingExport, exportAccess] = await Promise.all([
+  const [session, useReportingExport, exportAccess, share] = await Promise.all([
     getSession(),
     reportingExportFlag(),
     loadSubmissionExportAccess(),
+    loadFormShare(formId),
   ]);
   const outcome = await loadSubmissionListPage({
     formId,
@@ -48,6 +50,7 @@ export async function SubmissionListSection({
         <SubmissionsWithFilters
           {...outcome.model}
           exportAccess={exportAccess}
+          share={share}
         />
       );
   }

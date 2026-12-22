@@ -4,6 +4,7 @@ import FormsBreadcrumbNav from "@/components/layout-ui/navigation/forms-breadcru
 import { Skeleton } from "@/components/ui/skeleton";
 import { NavSwitcher } from "@/components/layout-ui/navigation/nav-switcher";
 import { Separator } from "@/components/ui/separator";
+import { loadFormShare } from "../load-form-share.server";
 import { getWorkspaceForm } from "../load-workspace-form.server";
 import { loadFormPageNav } from "../form-workspace.server";
 import type { FormWorkspaceSectionId } from "../form-workspace-sections";
@@ -32,12 +33,16 @@ async function FormPageNav({ formId, active }: Readonly<Props>) {
 }
 
 async function FormRecordActionsSlot({ formId, active }: Readonly<Props>) {
-  const result = await getWorkspaceForm(formId);
+  const [result, share] = await Promise.all([
+    getWorkspaceForm(formId),
+    loadFormShare(formId),
+  ]);
   const loaded = result.success ? result.data : null;
   return (
     <FormRecordActions
       formId={formId}
       from={active}
+      share={share}
       form={
         loaded
           ? {
@@ -53,7 +58,7 @@ async function FormRecordActionsSlot({ formId, active }: Readonly<Props>) {
 
 /**
  * The sticky header of a form's pages: the trail to the form, a divider, the switcher of its
- * pages, and the record actions (Design, Share, more).
+ * pages, and the record actions (Design, Share, Copy link, more).
  */
 export function FormPageHeaderSlot(props: Readonly<Props>) {
   return (
