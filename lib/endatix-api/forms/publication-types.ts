@@ -63,7 +63,9 @@ export interface PublishChoices {
 
 /**
  * Why a publication route answered 503. A busy one takes the same request again after `retryAfter` seconds.
- * An unconfirmed start may have been admitted: read the draft and the publication before starting again.
+ * An unconfirmed start may have been admitted; sending it again with the same draft version is safe. An unfinished
+ * run answers 409 with its id (`runningPublicationId`), a draft that has moved on answers 412, and content already
+ * live ends with outcome `unchanged`, without a second version.
  */
 export type PublicationUnavailable =
   | { code: "publication_busy" | "draft_busy"; retryAfter?: number }

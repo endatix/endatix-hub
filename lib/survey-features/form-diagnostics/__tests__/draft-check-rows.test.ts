@@ -131,6 +131,14 @@ describe("draftCheckRows", () => {
     ]);
   });
 
+  it("keeps an information finding but not its OK when the report's outcome is unknown", () => {
+    const { report } = checked(finding("element/unknown-type", { severity: "info", requiresAck: false, message: "A note." }));
+
+    const rows = draftCheckRows({ status: "checked", report: { ...report, outcome: "inconclusive" } });
+
+    expect(row(rows, "Question types")).toEqual(["Question types", "A note.", "Unavailable"]);
+  });
+
   it("marks the reporting limits for review with the server's message", () => {
     const limit = finding("reporting/compile-limit", { message: "Reporting will not compile this form." });
 

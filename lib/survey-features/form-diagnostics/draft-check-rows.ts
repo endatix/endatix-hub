@@ -40,8 +40,9 @@ function findingsRow(label: string, findings: readonly FormCheckFinding[], ran: 
   const lead = findings.find(f => f.blocking) ?? findings.find(f => needsReview(f)) ?? first;
   const more = findings.length > 1 ? ` (+${findings.length - 1} more)` : "";
   const blocking = lead.blocking ? " · Fix before publishing" : "";
-  const review = lead.blocking || needsReview(lead);
-  return [label, `${lead.message}${more}${blocking}`, review ? "Needs review" : "OK"];
+  const message = `${lead.message}${more}${blocking}`;
+  if (lead.blocking || needsReview(lead)) return [label, message, "Needs review"];
+  return [label, message, ran ? "OK" : "Unavailable"];
 }
 
 /** Rows for "All checks and settings": every draft check, OK when it ran and found nothing. */
