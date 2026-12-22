@@ -15,7 +15,7 @@ import { sameSurvey } from "./same-survey";
 import { saveDraftAction, type DraftSaveReply } from "./save-draft.action";
 
 const UNREACHABLE: DraftSaveReply = {
-  kind: "failed",
+  kind: "unconfirmed",
   message: "Could not reach the server. Your changes are not saved yet.",
 };
 
@@ -96,8 +96,8 @@ export function useFormDraft(formId: string, opened: FormDraft) {
         jsonData,
         unconfirmed.current,
       );
-      if (reply.kind === "failed") {
-        unconfirmed.current.push(jsonData);
+      if (reply.kind === "failed" || reply.kind === "unconfirmed") {
+        if (reply.kind === "unconfirmed") unconfirmed.current.push(jsonData);
         toast.error(reply.message);
         return false;
       }

@@ -136,20 +136,32 @@ describe("saving", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/(main)/forms/42/design");
   });
 
-  it("answers a moved draft with that draft, and any other refusal with its message", async () => {
+  it("answers a moved draft with that draft", async () => {
     // Arrange
-    drafts.replace
-      .mockResolvedValueOnce(stale)
-      .mockResolvedValueOnce(ApiResult.serverError("Busy."));
+    drafts.replace.mockResolvedValue(stale);
 
     // Act & Assert
     expect(await saveDraftAction("42", observed, "{}")).toEqual({
       kind: "conflict",
       head,
     });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a bad request", ApiResult.validationError("No."), "failed"],
+    ["a missing permission", ApiResult.forbiddenError("No."), "failed"],
+    ["a server error", ApiResult.serverError("No."), "unconfirmed"],
+    ["a lost reply", ApiResult.networkError("No."), "unconfirmed"],
+    ["an unreadable reply", ApiResult.jsonParseError("No."), "unconfirmed"],
+  ])("answers %s as %s", async (_, answer, kind) => {
+    // Arrange
+    drafts.replace.mockResolvedValue(answer);
+
+    // Act & Assert
     expect(await saveDraftAction("42", observed, "{}")).toEqual({
-      kind: "failed",
-      message: "Busy.",
+      kind,
+      message: expect.any(String),
     });
     expect(revalidatePath).not.toHaveBeenCalled();
   });

@@ -601,6 +601,23 @@ describe("a draft saved elsewhere", () => {
   });
 });
 
+it("does not take another editor's matching draft for a save that was refused", async () => {
+  // Arrange
+  await open();
+  await retitle("Mine");
+  save.mockResolvedValueOnce({ kind: "failed", message: "Refused." });
+  await press("Save");
+  await retitle("Mine, continued");
+  save.mockResolvedValueOnce({ kind: "conflict", head: draftOf("4", "Mine") });
+
+  // Act
+  await press("Save");
+
+  // Assert
+  expect(screen.getByRole("alertdialog")).toBeTruthy();
+  expect(save).toHaveBeenCalledTimes(2);
+});
+
 describe("Publish", () => {
   it("saves unsaved edits, then publishes exactly the version that save returned", async () => {
     // Arrange
