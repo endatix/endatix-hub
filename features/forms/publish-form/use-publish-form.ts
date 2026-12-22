@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState, type RefObject } from "react";
+import { toast } from "@/components/ui/toast";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type {
   FormPublication,
@@ -16,6 +17,8 @@ export type PublishView =
   | { step: "live"; run: FormPublication }
   /** Another publication ended; it held a different saved draft. */
   | { step: "overtaken"; run: FormPublication }
+  /** It may be live or still running. */
+  | { step: "unconfirmed"; message: string }
   | { step: "failed"; message: string };
 
 type PublishFormOptions = {
@@ -25,10 +28,16 @@ type PublishFormOptions = {
   /** Saves unsaved edits; `false` when they were not saved. */
   save: () => Promise<boolean>;
   onStale: (head: FormDraft) => void;
-  onEnded: () => Promise<void>;
+  /** `isLive`: the draft this designer last saved is what respondents get now. */
+  onEnded: (isLive: boolean) => Promise<void>;
 };
 
 const FAILED = "Publishing did not finish. Try again.";
+const SAVED_SINCE =
+  "You saved newer changes after this publish started. Publish again to check them.";
+
+export const liveName = ({ definitionNumber }: FormPublication) =>
+  definitionNumber ? `v${definitionNumber}` : "The draft";
 
 function endedView(run: FormPublication, draft: FormDraft): PublishView {
   if (run.draftVersion !== draft.version) return { step: "overtaken", run };
@@ -52,6 +61,11 @@ export function usePublishForm({
 }: PublishFormOptions) {
   const [isOpen, setIsOpen] = useState(false);
   const [view, setView] = useState<PublishView>({ step: "confirm" });
+  const isShown = useRef(false);
+  const show = useCallback((shown: boolean) => {
+    isShown.current = shown;
+    setIsOpen(shown);
+  }, []);
   const signal = useUnmountSignal();
   const isRunning = useRef(false);
 
@@ -68,21 +82,35 @@ export function usePublishForm({
         signal: signal(),
       });
       if (signal().aborted) return;
+      if (
+        outcome.kind === "stale" &&
+        outcome.head.version === latest.current.version
+      ) {
+        setView({ step: "failed", message: SAVED_SINCE });
+        show(true);
+        return;
+      }
       if (outcome.kind === "stale") {
-        setIsOpen(false);
+        show(false);
         setView({ step: "confirm" });
         onStale(outcome.head);
         return;
       }
-      if (outcome.kind === "ended") await onEnded();
-      const next =
+      const next: PublishView =
         outcome.kind === "ended"
           ? endedView(outcome.run, draft)
-          : ({ step: "failed", message: outcome.message } as const);
+          : { step: outcome.kind, message: outcome.message };
+      if (outcome.kind === "ended")
+        await onEnded(
+          next.step === "live" && draft.version === latest.current.version,
+        );
       setView(next);
-      setIsOpen(true);
+      // Success does not interrupt an author who went back to editing.
+      if (next.step === "live" && !isShown.current)
+        toast.success(`${liveName(next.run)} is live`);
+      else show(true);
     },
-    [formId, signal, onStale, onEnded],
+    [formId, signal, latest, show, onStale, onEnded],
   );
 
   /** Runs one publish at a time: a second click before the dialog changes does nothing. */
@@ -103,10 +131,10 @@ export function usePublishForm({
     () =>
       once(async () => {
         if (await save()) return run(latest.current, []);
-        setIsOpen(false);
+        show(false);
         setView({ step: "confirm" });
       }),
-    [once, save, run, latest],
+    [once, save, run, latest, show],
   );
 
   /** Publishes the same saved draft again, with the warnings the author accepted. */
@@ -120,9 +148,9 @@ export function usePublishForm({
     setView((shown) =>
       shown.step === "publishing" ? shown : { step: "confirm" },
     );
-    setIsOpen(true);
-  }, []);
-  const close = useCallback(() => setIsOpen(false), []);
+    show(true);
+  }, [show]);
+  const close = useCallback(() => show(false), [show]);
 
   return { isOpen, view, open, close, publish, publishAnyway };
 }

@@ -2,14 +2,21 @@
 
 import { Permissions } from "@/features/auth/authorization";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import { Result, toResult } from "@/lib/result";
 import { designerForms } from "./designer-access.server";
 
-/** The form's draft as saved now; `undefined` when it cannot be read. */
+/** The form's draft as saved now. */
 export async function readDraftAction(
   formId: string,
-): Promise<FormDraft | undefined> {
-  const access = await designerForms(Permissions.Forms.View, "");
-  if (!("forms" in access)) return undefined;
-  const read = await access.forms.drafts.get(formId);
-  return read.success ? read.data : undefined;
+): Promise<Result<FormDraft>> {
+  const access = await designerForms(
+    Permissions.Forms.View,
+    "You don't have permission to view this form.",
+  );
+  if (!("forms" in access)) return Result.error(access.message);
+  return toResult(await access.forms.drafts.get(formId), {
+    fallbackMessage: "Could not read the draft.",
+    logMessage: "Draft read failed.",
+    loggerName: "forms.draft",
+  });
 }

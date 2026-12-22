@@ -8,7 +8,10 @@ import {
   Permissions,
   type Permission,
 } from "@/features/auth/authorization";
-import { EndatixApi } from "@/lib/endatix-api";
+import { EndatixApi, type ApiResult } from "@/lib/endatix-api";
+import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import { staleDraft } from "@/lib/endatix-api/forms/drafts";
+import { isPreconditionFailed } from "@/lib/endatix-api/shared/api-result";
 
 export type Refused = { kind: "failed"; message: string };
 
@@ -38,4 +41,17 @@ export async function designerForms(
   if (isAuthenticationRequired(granted) || isInvalidTokenError(granted))
     return SIGNED_OUT;
   return { kind: "failed", message: refusal };
+}
+
+/** The draft that made the API refuse a stale version, read again when the refusal does not carry it. */
+export async function movedDraft(
+  forms: EndatixApi["forms"],
+  formId: string,
+  reply: ApiResult<unknown>,
+): Promise<FormDraft | undefined> {
+  if (!isPreconditionFailed(reply)) return undefined;
+  const carried = staleDraft(reply);
+  if (carried) return carried;
+  const read = await forms.drafts.get(formId);
+  return read.success ? read.data : undefined;
 }

@@ -26,6 +26,7 @@ export interface FormDesignerWrapperProps {
   formId: string;
   /** The form's draft when the page was opened. A page refresh does not replace the open canvas. */
   draft: FormDraft;
+  canEdit: boolean;
   canPublish: boolean;
   formName: string;
   options?: ICreatorOptions;
@@ -51,8 +52,9 @@ function useOpenDraft(formId: string, opened: FormDraft) {
     async () => (await editor.current?.saveAll()) ?? false,
     [],
   );
+  // Until the editor has loaded there are no edits to save.
   const saveSurvey = useCallback(
-    async () => (await editor.current?.saveSurvey()) ?? false,
+    async () => (await editor.current?.saveSurvey()) ?? true,
     [],
   );
   const readSurvey = useCallback(() => editor.current?.survey(), []);
@@ -110,6 +112,7 @@ function publishBlockedBy(state: {
 function FormDesignerContent({
   formId,
   draft: opened,
+  canEdit,
   canPublish,
   formName,
   themeId,
@@ -164,6 +167,7 @@ function FormDesignerContent({
         isCurrentThemeModified={isThemeUnsaved}
         isPublic={isPublic}
         hasUnpublishedChanges={hasUnpublishedChanges}
+        canEdit={canEdit}
         backLabel={`Back to ${designReturn?.label ?? "Overview"}`}
         publishAction={
           <PublishButton

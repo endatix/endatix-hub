@@ -401,7 +401,7 @@ describe("PreviewAsView", () => {
   it("asks for a save before there is a form to preview", () => {
     renderView({ form: null });
 
-    screen.getByText(/Save the form in the designer/);
+    screen.getByText(/Publish the form in the designer/);
     expect(survey).not.toHaveBeenCalled();
   });
 });

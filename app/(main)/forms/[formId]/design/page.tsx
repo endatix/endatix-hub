@@ -115,6 +115,7 @@ export default async function FormDesignerPage({
   const props: FormDesignerWrapperProps = {
     formId: formId,
     draft: draftResult.value,
+    canEdit,
     canPublish,
     formName: form.name,
     themeId: form.themeId ?? undefined,

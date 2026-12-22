@@ -52,7 +52,7 @@ function SavedLine({ savedAt }: Readonly<{ savedAt: string }>) {
 }
 
 function emptyReason(props: PreviewAsViewProps): string | null {
-  if (!props.form) return "Save the form in the designer to preview it.";
+  if (!props.form) return "Publish the form in the designer to preview it.";
   if (!props.hasVariables)
     return "This form has no Properties yet. Add one on the Participants tab to preview the form as a participant.";
   if (!props.selected)

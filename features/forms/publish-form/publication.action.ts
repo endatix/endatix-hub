@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { Permissions } from "@/features/auth/authorization";
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
-import { staleDraft } from "@/lib/endatix-api/forms/drafts";
 import type {
   AcknowledgedFindingProof,
   FormPublication,
@@ -20,6 +19,7 @@ import {
 import { Result, toResult } from "@/lib/result";
 import {
   designerForms,
+  movedDraft,
   type Refused,
 } from "../edit-draft/designer-access.server";
 
@@ -54,11 +54,13 @@ function refused(error: ApiError, fallbackMessage: string): Refused {
 function startRefusal(error: ApiError): StartReply {
   const id = runningPublicationId(error);
   if (id) return { kind: "running", id };
-  const head = staleDraft(error);
-  if (head) return { kind: "stale", head };
   const busy = publicationUnavailable(error);
-  // Without an answer the start may have been admitted; sending the same one again is safe.
-  if (busy || isNetworkError(error)) {
+  // Without a clear answer the start may have been admitted; sending the same one again is safe.
+  if (
+    busy ||
+    isNetworkError(error) ||
+    (error.error.details?.statusCode ?? 0) >= 500
+  ) {
     const afterSeconds =
       busy && "retryAfter" in busy ? busy.retryAfter : undefined;
     return { kind: "retry", afterSeconds };
@@ -77,9 +79,9 @@ export async function startPublicationAction(
   const started = await access.forms.publications.start(formId, observed, {
     acknowledgedFindingProofs,
   });
-  return started.success
-    ? { kind: "run", run: started.data }
-    : startRefusal(started);
+  if (started.success) return { kind: "run", run: started.data };
+  const head = await movedDraft(access.forms, formId, started);
+  return head ? { kind: "stale", head } : startRefusal(started);
 }
 
 function readRefusal(error: ApiError): ReadReply {
@@ -98,10 +100,10 @@ export async function readPublicationAction(
   if (!("forms" in access)) return access;
   const read = await access.forms.publications.get(formId, publicationId);
   if (!read.success) return readRefusal(read);
+  // Not the designer: it reads its draft itself, and rendering it again could cost the open canvas.
   if (read.data.completedAt && read.data.committedAt) {
     revalidatePath("/(main)/forms");
     revalidatePath(`/(main)/forms/${formId}`);
-    revalidatePath(`/(main)/forms/${formId}/design`);
   }
   return { kind: "run", run: read.data };
 }

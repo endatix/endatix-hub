@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DisabledButton } from "@/components/ui/disabled-button";
 import { ArrowLeftIcon } from "lucide-react";
 import {
   SurveyDesignSaveButton,
@@ -16,6 +17,7 @@ interface FormEditorHeaderProps extends FormEditorHeaderState {
   isPublic?: boolean;
   /** The saved draft differs from the live form. */
   hasUnpublishedChanges: boolean;
+  canEdit: boolean;
   publishAction: ReactNode;
   /** Names where Back goes ("Back to Participants"); it does not save. */
   backLabel: string;
@@ -44,6 +46,7 @@ export default function FormEditorHeader({
   isCurrentThemeModified,
   isPublic,
   hasUnpublishedChanges,
+  canEdit,
   publishAction,
   backLabel,
   handleSaveAndGoBack,
@@ -105,13 +108,19 @@ export default function FormEditorHeader({
           isShown={hasUnpublishedChanges}
           isBusy={showUnsavedChanges || hasJsonErrors || isSaving}
         />
-        <SurveyDesignSaveButton
-          disabled={saveDisabled}
-          onClick={saveFormHandler}
-          label="Save"
-          isPending={isSaving}
-          savingLabel="Saving..."
-        />
+        {canEdit ? (
+          <SurveyDesignSaveButton
+            disabled={saveDisabled}
+            onClick={saveFormHandler}
+            label="Save"
+            isPending={isSaving}
+            savingLabel="Saving..."
+          />
+        ) : (
+          <DisabledButton tooltip="You don't have permission to edit this form.">
+            Save
+          </DisabledButton>
+        )}
         {publishAction}
       </div>
     </div>

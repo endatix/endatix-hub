@@ -12,7 +12,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
-import type { PublishForm, PublishView } from "../use-publish-form";
+import {
+  liveName,
+  type PublishForm,
+  type PublishView,
+} from "../use-publish-form";
 import { PublishFindings } from "./publish-findings";
 
 type PublishDialogProps = {
@@ -23,8 +27,10 @@ type PublishDialogProps = {
   hasUnpublishedChanges: boolean;
 };
 
-const liveName = ({ definitionNumber }: FormPublication) =>
-  definitionNumber ? `v${definitionNumber}` : "The draft";
+const RETRY_LABEL: Partial<Record<PublishView["step"], string>> = {
+  failed: "Try again",
+  unconfirmed: "Try again",
+};
 
 function reviewTitle(view: PublishView & { step: "review" }) {
   return view.findings.some(({ blocking }) => blocking)
@@ -41,11 +47,11 @@ function titleOf(view: PublishView) {
     case "review":
       return reviewTitle(view);
     case "live":
-      return view.run.outcome === "unchanged"
-        ? `${liveName(view.run)} was already live`
-        : `${liveName(view.run)} is live`;
+      return `${liveName(view.run)} is live`;
     case "overtaken":
       return "Your draft is not published yet";
+    case "unconfirmed":
+      return "Publishing is not confirmed";
     case "failed":
       return "The form was not published";
   }
@@ -74,8 +80,9 @@ function descriptionOf(
       return liveDescription(view.run, hasUnpublishedChanges);
     case "overtaken":
       return view.run.committedAt
-        ? `${liveName(view.run)} went live from an earlier save of the draft while you were publishing.`
+        ? `${liveName(view.run)} went live from another save of the draft while you were publishing.`
         : "Another publish of this form was running. It ended without publishing.";
+    case "unconfirmed":
     case "failed":
       return view.message;
   }
@@ -129,7 +136,7 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
               Cancel
             </Button>
             <Button onClick={() => void publish()}>
-              {view.step === "failed" ? "Try again" : "Publish"}
+              {RETRY_LABEL[view.step] ?? "Publish"}
             </Button>
           </DialogFooter>
         </>
@@ -147,11 +154,9 @@ export function PublishDialog(props: Readonly<PublishDialogProps>) {
       }}
     >
       <DialogContent>
-        <DialogHeader>
+        <DialogHeader aria-live="polite">
           <DialogTitle>{titleOf(view)}</DialogTitle>
-          <DialogDescription aria-live="polite">
-            {descriptionOf(view, props)}
-          </DialogDescription>
+          <DialogDescription>{descriptionOf(view, props)}</DialogDescription>
         </DialogHeader>
         <PublishSteps {...props} />
       </DialogContent>

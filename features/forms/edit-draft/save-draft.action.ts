@@ -4,9 +4,12 @@ import { revalidatePath } from "next/cache";
 import { Permissions } from "@/features/auth/authorization";
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
-import { staleDraft } from "@/lib/endatix-api/forms/drafts";
 import { Result, toResult } from "@/lib/result";
-import { designerForms, type Refused } from "./designer-access.server";
+import {
+  designerForms,
+  movedDraft,
+  type Refused,
+} from "./designer-access.server";
 
 /** `conflict` carries the draft that was saved since this one was read. */
 export type DraftSaveReply =
@@ -31,7 +34,7 @@ export async function saveDraftAction(
     revalidatePath(`/(main)/forms/${formId}/design`);
     return { kind: "saved", head: reply.data };
   }
-  const theirs = staleDraft(reply);
+  const theirs = await movedDraft(access.forms, formId, reply);
   if (theirs) return { kind: "conflict", head: theirs };
   const failure = toResult(reply, {
     fallbackMessage: "Could not save the draft. Try again.",

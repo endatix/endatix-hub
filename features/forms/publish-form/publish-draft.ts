@@ -16,8 +16,9 @@ const MAX_UNKNOWN_READS = 30;
 
 const NOT_STARTED =
   "Could not confirm that publishing started. Try again: publishing the same draft twice is safe.";
-const NOT_CONFIRMED =
-  "Lost contact while publishing. It may still finish: reopen the designer to see whether the draft is live.";
+const MAY_FINISH =
+  "Publishing may still finish: reopen the designer to see whether the draft is live.";
+const NOT_CONFIRMED = `Lost contact while publishing. ${MAY_FINISH}`;
 
 export type PublishRequest = {
   formId: string;
@@ -31,7 +32,11 @@ export type PublishRequest = {
 export type PublishOutcome =
   | { kind: "ended"; run: FormPublication }
   | { kind: "stale"; head: FormDraft }
+  /** It may be running or done: nothing says it failed. */
+  | { kind: "unconfirmed"; message: string }
   | { kind: "failed"; message: string };
+
+type Unconfirmed = Extract<PublishOutcome, { kind: "unconfirmed" }>;
 
 function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
@@ -47,7 +52,9 @@ function pause(ms: number, signal: AbortSignal) {
   });
 }
 
-async function start(request: PublishRequest): Promise<StartReply> {
+async function start(
+  request: PublishRequest,
+): Promise<Exclude<StartReply, { kind: "retry" }> | Unconfirmed> {
   const { formId, draft, proofs, signal } = request;
   for (let tries = 1; tries <= MAX_STARTS && !signal.aborted; tries++) {
     const reply = await startPublicationAction(formId, draft, proofs).catch(
@@ -57,7 +64,7 @@ async function start(request: PublishRequest): Promise<StartReply> {
     if (tries < MAX_STARTS)
       await pause((reply.afterSeconds ?? POLL_MS / 1000) * 1000, signal);
   }
-  return { kind: "failed", message: NOT_STARTED };
+  return { kind: "unconfirmed", message: NOT_STARTED };
 }
 
 async function follow(
@@ -71,12 +78,13 @@ async function follow(
     const reply = await readPublicationAction(formId, id).catch(
       () => ({ kind: "unknown" }) as const,
     );
-    if (reply.kind === "failed") return reply;
+    if (reply.kind === "failed")
+      return { kind: "unconfirmed", message: `${reply.message} ${MAY_FINISH}` };
     if (reply.kind === "run" && reply.run.completedAt)
       return { kind: "ended", run: reply.run };
     unknown = reply.kind === "unknown" ? unknown + 1 : 0;
   }
-  return { kind: "failed", message: NOT_CONFIRMED };
+  return { kind: "unconfirmed", message: NOT_CONFIRMED };
 }
 
 /** Publishes one saved draft and follows it until it has ended. The server finishes it without us. */
@@ -89,8 +97,6 @@ export async function publishDraft(
       return follow(request, reply.run.id);
     case "running":
       return follow(request, reply.id);
-    case "retry":
-      return { kind: "failed", message: NOT_STARTED };
     default:
       return reply;
   }

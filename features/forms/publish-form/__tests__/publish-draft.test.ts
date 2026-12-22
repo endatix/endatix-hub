@@ -94,7 +94,7 @@ describe("publishDraft", () => {
     const outcome = await outcomeOf();
 
     // Assert
-    expect(outcome.kind).toBe("failed");
+    expect(outcome.kind).toBe("unconfirmed");
     expect(start).toHaveBeenCalledTimes(5);
     expect(read).not.toHaveBeenCalled();
   });
@@ -115,8 +115,8 @@ describe("publishDraft", () => {
 
     // Act & Assert
     expect(await outcomeOf()).toEqual({
-      kind: "failed",
-      message: expect.stringContaining("It may still finish"),
+      kind: "unconfirmed",
+      message: expect.stringContaining("may still finish"),
     });
   });
 

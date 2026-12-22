@@ -12,6 +12,7 @@ import {
   startPublicationAction,
 } from "@/features/forms/publish-form/publication.action";
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
+import { Result } from "@/lib/result";
 import { readDraftAction } from "../read-draft.action";
 import { saveDraftAction } from "../save-draft.action";
 
@@ -101,7 +102,7 @@ describe("who may call", () => {
       kind: "failed",
       message: expect.stringContaining("signed out"),
     });
-    expect(await readDraftAction("42")).toBeUndefined();
+    expect(Result.isError(await readDraftAction("42"))).toBe(true);
     expect(EndatixApi).not.toHaveBeenCalled();
   });
 
@@ -154,10 +155,33 @@ describe("saving", () => {
   });
 });
 
+it("reads the moved draft when the refusal does not carry it", async () => {
+  // Arrange
+  const bare = ApiResult.preconditionFailed("Stale.", { statusCode: 412 });
+  drafts.replace.mockResolvedValue(bare);
+  publications.start.mockResolvedValue(bare);
+  drafts.get.mockResolvedValue(ApiResult.success(head));
+
+  // Act & Assert
+  expect(await saveDraftAction("42", observed, "{}")).toEqual({
+    kind: "conflict",
+    head,
+  });
+  expect(await startPublicationAction("42", observed, [])).toEqual({
+    kind: "stale",
+    head,
+  });
+});
+
 describe("publishing", () => {
   it.each([
     ["a started run", ApiResult.success(run), { kind: "run", run }],
     ["a moved draft", stale, { kind: "stale", head }],
+    [
+      "a server error",
+      ApiResult.serverError("Down.", { statusCode: 502 }),
+      { kind: "retry" },
+    ],
     [
       "a publication that is running",
       ApiResult.conflictError(
@@ -180,7 +204,7 @@ describe("publishing", () => {
     ["a lost reply", ApiResult.networkError("Timeout."), { kind: "retry" }],
     [
       "any other refusal",
-      ApiResult.serverError("Broken."),
+      ApiResult.validationError("Broken."),
       { kind: "failed", message: "Broken." },
     ],
   ])("maps %s", async (_, answer, reply) => {
@@ -233,7 +257,6 @@ describe("publishing", () => {
     expect(vi.mocked(revalidatePath).mock.calls.flat()).toEqual([
       "/(main)/forms",
       "/(main)/forms/42",
-      "/(main)/forms/42/design",
     ]);
   });
 });

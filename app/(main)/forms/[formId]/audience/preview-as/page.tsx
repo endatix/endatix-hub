@@ -38,7 +38,7 @@ async function guardPreviewAs(formId: string) {
 const HEADER = (
   <FormWorkspaceHeader
     title="Preview as"
-    description="The saved form as each participant gets it. Nothing you do here is saved."
+    description="The live form as each participant gets it. Nothing you do here is saved."
   />
 );
 

@@ -83,14 +83,12 @@ interface UseThemeManagementProps {
   formId: string;
   creator?: SurveyCreator | null;
   themeId?: string;
-  onThemeIdChanged?: (themeId: string) => void;
 }
 
 export const useThemeManagement = ({
   formId,
   creator,
   themeId,
-  onThemeIdChanged,
 }: UseThemeManagementProps) => {
   const [isThemeDirty, setIsThemeDirty] = useState(false);
   const [currentThemeId, setCurrentThemeId] = useState<string | undefined>(
@@ -100,7 +98,6 @@ export const useThemeManagement = ({
     useState<ThemeSaveRequest | null>(null);
   const [themeDeleteRequest, setThemeDeleteRequest] =
     useState<ThemeDeleteRequest | null>(null);
-  const [originalThemeId] = useState<string | undefined>(themeId);
   const themeManagementInitializedRef = useRef(false);
   const isHydratingThemeTabRef = useRef(false);
   const isThemeDirtyRef = useRef(false);
@@ -224,12 +221,11 @@ export const useThemeManagement = ({
         creator.themeEditor.removeTheme(theme, true);
         creator.theme = { themeName: DEFAULT_THEME_NAME };
         setCurrentThemeId(undefined);
-        onThemeIdChanged?.(DEFAULT_THEME_ID);
         setIsThemeDirty(false);
         toast.success("Theme deleted successfully");
       },
     });
-  }, [creator, formId, onThemeIdChanged]);
+  }, [creator, formId]);
 
   const deleteThemeActionBtn = useMemo(
     () =>
@@ -258,14 +254,8 @@ export const useThemeManagement = ({
       // Switching themes discards the edits made to the previous one.
       setIsThemeDirty(false);
       setCurrentThemeId(selectedThemeId);
-
-      if (selectedThemeId !== originalThemeId) {
-        setTimeout(() => {
-          onThemeIdChanged?.(selectedThemeId ?? DEFAULT_THEME_ID);
-        }, 0);
-      }
     },
-    [originalThemeId, onThemeIdChanged],
+    [],
   );
 
   const handleThemePropertyChanged = useCallback(() => {

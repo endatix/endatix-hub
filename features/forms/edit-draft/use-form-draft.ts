@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { toast } from "@/components/ui/toast";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { LoadedSurvey } from "@/lib/survey-features/survey-design/ui";
+import { Result } from "@/lib/result";
 import { parseSurveyJson } from "@/lib/survey-js";
 import { readDraftAction } from "./read-draft.action";
 import { sameSurvey } from "./same-survey";
@@ -51,21 +52,22 @@ async function saveOver(
 export function useFormDraft(formId: string, opened: FormDraft) {
   const [head, setHead] = useState(opened);
   const [loaded, setLoaded] = useState<LoadedSurvey>(() => ({
-    json: parseSurveyJson(opened.jsonData),
+    json: parseSurveyJson(opened.jsonData) ?? {},
   }));
   const [conflict, setConflict] = useState<FormDraft>();
   // Publish saves and then reads the new version before React renders again.
   const latest = useRef(opened);
   // Saves that got no clear answer: each can still have reached the draft.
   const unconfirmed = useRef<string[]>([]);
+  // One save at a time: Save, Publish and "Save my version" can overlap, and each needs the version before it.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
 
   const adopt = useCallback((next: FormDraft) => {
     latest.current = next;
     setHead(next);
   }, []);
 
-  /** Saves the survey as the draft; `false` when it was not saved, which the author has been told. */
-  const save = useCallback(
+  const saveNow = useCallback(
     async (json: object): Promise<boolean> => {
       const jsonData = JSON.stringify(json);
       const reply = await saveOver(
@@ -87,18 +89,38 @@ export function useFormDraft(formId: string, opened: FormDraft) {
     [formId, adopt],
   );
 
-  /** Reads what publishing changed. A draft saved elsewhere meanwhile keeps this canvas on its own version. */
-  const refresh = useCallback(async () => {
-    const read = await readDraftAction(formId).catch(() => undefined);
-    if (!read) return;
-    const { hasUnpublishedChanges, activeNumber } = read;
-    const isSameDraft = read.contentHash === latest.current.contentHash;
-    adopt(
-      isSameDraft
-        ? read
-        : { ...latest.current, hasUnpublishedChanges, activeNumber },
-    );
-  }, [formId, adopt]);
+  /** Saves the survey as the draft; `false` when it was not saved, which the author has been told. */
+  const save = useCallback(
+    (json: object): Promise<boolean> => {
+      const next = saving.current.then(() => saveNow(json));
+      saving.current = next.catch(() => undefined);
+      return next;
+    },
+    [saveNow],
+  );
+
+  /**
+   * Reads what a publication changed. `isLive` is what its result already says about this draft.
+   * A draft saved elsewhere meanwhile leaves this canvas on its own version, still unpublished.
+   */
+  const refresh = useCallback(
+    async (isLive: boolean) => {
+      const read = await readDraftAction(formId).catch(() => undefined);
+      const own = latest.current;
+      if (!read || Result.isError(read)) {
+        if (isLive) adopt({ ...own, hasUnpublishedChanges: false });
+        return;
+      }
+      const isSameDraft = read.value.contentHash === own.contentHash;
+      const { activeNumber } = read.value;
+      adopt(
+        isSameDraft
+          ? read.value
+          : { ...own, activeNumber, hasUnpublishedChanges: !isLive },
+      );
+    },
+    [formId, adopt],
+  );
 
   const load = useCallback((json: object) => setLoaded({ json }), []);
 

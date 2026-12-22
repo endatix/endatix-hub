@@ -31,10 +31,7 @@ vi.mock("@/components/ui/toast", () => ({
 import { deleteThemeAction } from "@/features/themes/delete-theme";
 import { getFormsForThemeAction } from "@/features/themes/list-forms-for-theme";
 import { Result } from "@/lib/result";
-import {
-  DEFAULT_THEME_ID,
-  useThemeManagement,
-} from "../use-theme-management.hook";
+import { useThemeManagement } from "../use-theme-management.hook";
 
 class FakeEvent<TSender, TOptions> {
   handlers: Array<(sender: TSender, options: TOptions) => void> = [];
@@ -110,7 +107,7 @@ function makeCreator(theme: Record<string, unknown>) {
 
 function renderThemeManagement(
   theme: Record<string, unknown>,
-  extras?: { onThemeIdChanged?: (themeId: string) => void; activeTab?: string },
+  extras?: { activeTab?: string },
 ) {
   const creator = makeCreator(theme);
   creator.activeTab = extras?.activeTab ?? "designer";
@@ -120,7 +117,6 @@ function renderThemeManagement(
       // The hook only touches the subset of the Creator modelled above.
       creator: creator as never,
       themeId: theme.id as string | undefined,
-      onThemeIdChanged: extras?.onThemeIdChanged,
     }),
   );
   return { creator, view };
@@ -511,11 +507,10 @@ describe("useThemeManagement delete", () => {
   it("clears the theme id and marks the form dirty so Save persists Default", async () => {
     vi.mocked(getFormsForThemeAction).mockResolvedValue(Result.success([]));
     vi.mocked(deleteThemeAction).mockResolvedValue(Result.success("t1"));
-    const onThemeIdChanged = vi.fn();
-    const { creator, view } = renderThemeManagement(
-      { id: "t1", themeName: "Acme" },
-      { onThemeIdChanged },
-    );
+    const { creator, view } = renderThemeManagement({
+      id: "t1",
+      themeName: "Acme",
+    });
 
     const titleActions: unknown[] = [];
     act(() => {
@@ -538,7 +533,6 @@ describe("useThemeManagement delete", () => {
     });
 
     expect(creator.themeEditor.removeTheme).toHaveBeenCalled();
-    expect(onThemeIdChanged).toHaveBeenCalledWith(DEFAULT_THEME_ID);
     expect(view.result.current.currentThemeId).toBeUndefined();
   });
 });
