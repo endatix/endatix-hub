@@ -11,6 +11,8 @@ import type { LocalEdit } from "./journal-batch";
 export interface JournalTarget {
   readonly lastSeq: number;
   readonly localDocument: string;
+  /** While the author must choose a draft it queues nothing, but keeps what the canvas shows. */
+  readonly editingPaused?: boolean;
   edit(jsonData: string, records: LocalEdit["records"]): void;
 }
 
@@ -41,6 +43,7 @@ function holdsAlready(
   jsonData: string,
 ) {
   return (
+    !target.editingPaused &&
     onlySnapshots(records) &&
     canonicalSurvey(jsonData) === canonicalSurvey(target.localDocument)
   );
@@ -62,7 +65,11 @@ export interface CanvasSource {
 
 function feedWhole(target: JournalTarget, survey: object) {
   const whole = JSON.stringify(survey);
-  if (canonicalSurvey(whole) !== canonicalSurvey(target.localDocument))
+  // Undo can take a paused canvas back to the queued survey, after another one was kept.
+  if (
+    target.editingPaused ||
+    canonicalSurvey(whole) !== canonicalSurvey(target.localDocument)
+  )
     target.edit(whole, []);
 }
 

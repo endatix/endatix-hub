@@ -9,6 +9,12 @@ import {
   toApiResponse,
 } from "@/lib/utils/route-handlers";
 
+/** What a server action may take: `bodySizeLimit` in next.config.ts, which a route does not have. */
+const LIMIT = {
+  bytes: 20 * 1024 * 1024,
+  detail: "This form is too large for the assistant.",
+};
+
 /**
  * Sends a prompt to the assistant. A route and not a server action: the browser runs server
  * actions one at a time, so a slow reply would hold the designer's saves and its Publish.
@@ -25,7 +31,9 @@ export async function POST(request: Request): Promise<Response> {
   // A page of another origin can only send JSON when the Hub allows it, which it does not.
   if (!request.headers.get("content-type")?.startsWith("application/json"))
     return apiResponses.badRequest({ detail: "Send the prompt as JSON." });
-  const body = await parseJsonBody<DefineFormRequest>(request);
+  const body = await parseJsonBody<DefineFormRequest>(request, {
+    limit: LIMIT,
+  });
   if (!body.ok) return body.error;
   return toApiResponse(await defineForm(body.value, session?.accessToken));
 }

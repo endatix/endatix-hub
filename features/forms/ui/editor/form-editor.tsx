@@ -378,7 +378,7 @@ function FormEditor({
     if (Result.isError(themed)) toast.error(themed.message);
     else if (themed.value)
       toast.success(`Theme set to ${themed.value}. It is live now.`);
-    else if (edits === "saved") toast.success("Theme saved. It is live now.");
+    else if (edits === "saved") toast.success("Theme saved.");
   }, [saveThemeHandler, formId, creator, themeId]);
 
   useEffect(() => {

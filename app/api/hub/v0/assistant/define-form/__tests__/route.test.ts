@@ -50,6 +50,80 @@ beforeEach(() => {
 });
 
 describe("POST define-form", () => {
+  const tooLarge = JSON.stringify({ prompt: "é".repeat(10_500_000) });
+  const streamed = (text: string) =>
+    new Request("http://hub.test/define-form", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: new Blob([text]).stream(),
+      duplex: "half",
+    } as RequestInit);
+
+  it.each([
+    ["says its size", () => post(tooLarge)],
+    ["does not say its size", () => POST(streamed(tooLarge))],
+  ])("refuses a request over 20 MB that %s", async (_, send) => {
+    // Act
+    const response = await send();
+
+    // Assert
+    expect(response.status).toBe(413);
+    expect((await response.json()).detail).toMatch(/too large/);
+    expect(mocks.defineForm).not.toHaveBeenCalled();
+  });
+
+  it("stops reading a request at the limit", async () => {
+    // Arrange
+    const chunk = new Uint8Array(1_000_000).fill(32);
+    let read = 0;
+    const endless = new ReadableStream({
+      pull(controller) {
+        if (++read > 100) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+
+    // Act
+    const response = await POST(
+      new Request("http://hub.test/define-form", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: endless,
+        duplex: "half",
+      } as RequestInit),
+    );
+
+    // Assert
+    expect(response.status).toBe(413);
+    expect(read).toBeLessThan(30);
+  });
+
+  it("keeps characters that a chunk splits", async () => {
+    // Arrange
+    const bytes = new TextEncoder().encode(JSON.stringify({ prompt: "é" }));
+    const split = bytes.indexOf(0xc3) + 1;
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, split));
+        controller.enqueue(bytes.slice(split));
+        controller.close();
+      },
+    });
+
+    // Act
+    await POST(
+      new Request("http://hub.test/define-form", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        duplex: "half",
+      } as RequestInit),
+    );
+
+    // Assert
+    expect(mocks.defineForm.mock.lastCall![0]).toMatchObject({ prompt: "é" });
+  });
+
   it("answers with the assistant's survey", async () => {
     // Act
     const response = await post(JSON.stringify({ prompt: "Add a page" }));

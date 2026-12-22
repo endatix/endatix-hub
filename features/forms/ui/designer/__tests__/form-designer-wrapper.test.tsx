@@ -1358,6 +1358,30 @@ describe("a draft saved elsewhere", () => {
     ]);
   });
 
+  it("saves what is on screen when an edit was undone while the author chose", async () => {
+    // Arrange
+    const image = `<img src="https://example.invalid/a.png" width="20">`;
+    await open();
+    await meetConflict(() =>
+      act(async () => {
+        creator().survey.getQuestionByName("q").title = image;
+      }),
+    );
+    await retitle("Undone");
+    await act(async () => creator().undo());
+    expect(creator().survey.title).toBe("Draft");
+
+    // Act
+    await press("Save my version");
+
+    // Assert
+    await isSaved();
+    expect(savedSurveys().at(-1)).toMatchObject({
+      title: "Draft",
+      pages: [{ elements: [{ title: image }] }],
+    });
+  });
+
   async function meetConflict(edit = () => retitle("Mine")) {
     save.mockResolvedValueOnce({ kind: "stale", head: theirs });
     await edit();
@@ -2220,9 +2244,14 @@ describe("the theme", () => {
     expect(leavingAsks()).toBe(true);
   });
 
-  it.each<[string, ThemeSaveOutcome, number]>([
-    ["says that its own changes are live", "saved", 1],
-    ["claims nothing when the author discards its changes", "unchanged", 0],
+  it.each<[string, ThemeSaveOutcome, string[][]]>([
+    // Another editor may have given the form another theme meanwhile.
+    [
+      "does not claim that its own changes are live",
+      "saved",
+      [["Theme saved."]],
+    ],
+    ["claims nothing when the author discards its changes", "unchanged", []],
   ])("%s", async (_, outcome, messages) => {
     // Arrange
     theme(undefined, outcome);
@@ -2237,7 +2266,7 @@ describe("the theme", () => {
 
     // Assert
     expect(updateFormThemeAction).not.toHaveBeenCalled();
-    expect(toast.success).toHaveBeenCalledTimes(messages);
+    expect(vi.mocked(toast.success).mock.calls).toEqual(messages);
   });
 
   it("is not saved, and says so, when the request is lost", async () => {
