@@ -143,7 +143,7 @@ describe("useThemeManagement dirty tracking", () => {
     expect(view.result.current.isThemeDirty).toBe(false);
 
     await act(async () => {
-      await view.result.current.saveThemeHandler();
+      expect(await view.result.current.saveThemeHandler()).toBe(true);
     });
 
     expect(view.result.current.themeSaveRequest).toBeNull();
@@ -412,7 +412,7 @@ describe("useThemeManagement save flow", () => {
       creator.themeEditor.onThemePropertyChanged.fire(null, {});
     });
 
-    let saved: Promise<void>;
+    let saved!: Promise<boolean>;
     act(() => {
       saved = view.result.current.saveThemeHandler();
     });
@@ -426,7 +426,7 @@ describe("useThemeManagement save flow", () => {
 
     await act(async () => {
       request.resolve({ action: "overwrite" });
-      await saved;
+      expect(await saved).toBe(true);
     });
 
     expect(updateThemeAction).toHaveBeenCalledTimes(1);
@@ -449,7 +449,7 @@ describe("useThemeManagement save flow", () => {
       creator.themeEditor.onThemePropertyChanged.fire(null, {});
     });
 
-    let saved: Promise<void>;
+    let saved!: Promise<boolean>;
     act(() => {
       saved = view.result.current.saveThemeHandler();
     });
@@ -464,7 +464,7 @@ describe("useThemeManagement save flow", () => {
         action: "save-as-new",
         name: "Midnight",
       });
-      await saved;
+      expect(await saved).toBe(true);
     });
 
     expect(createThemeAction).toHaveBeenCalledTimes(1);
@@ -472,6 +472,54 @@ describe("useThemeManagement save flow", () => {
     expect(view.result.current.currentThemeId).toBe("t9");
     expect(view.result.current.isThemeDirty).toBe(false);
   });
+
+  it.each([
+    ["create", "an error", createThemeAction, "error"],
+    ["create", "no answer", createThemeAction, "nothing"],
+    ["create", "a lost request", createThemeAction, "throws"],
+    ["update", "an error", updateThemeAction, "error"],
+    ["update", "no answer", updateThemeAction, "nothing"],
+    ["update", "a lost request", updateThemeAction, "throws"],
+  ])(
+    "says so when the %s ends with %s, and keeps the edits",
+    async (kind, _, action, answer) => {
+      // Arrange
+      if (answer === "throws")
+        action.mockRejectedValueOnce(new Error("fetch failed"));
+      else
+        action.mockResolvedValueOnce(
+          answer === "error" ? Result.error("No.") : undefined,
+        );
+      const { creator, view } = renderThemeManagement({
+        id: "t1",
+        themeName: "Acme",
+      });
+      act(() => {
+        creator.themeEditor.onThemePropertyChanged.fire(null, {});
+      });
+      let saved!: Promise<boolean>;
+      act(() => {
+        saved = view.result.current.saveThemeHandler();
+      });
+      await waitFor(() =>
+        expect(view.result.current.themeSaveRequest).not.toBeNull(),
+      );
+
+      // Act
+      await act(async () => {
+        view.result.current.themeSaveRequest!.resolve(
+          kind === "create"
+            ? { action: "save-as-new", name: "Midnight" }
+            : { action: "overwrite" },
+        );
+        expect(await saved).toBe(false);
+      });
+
+      // Assert
+      expect(view.result.current.isThemeDirty).toBe(true);
+      expect(view.result.current.currentThemeId).toBe("t1");
+    },
+  );
 
   it("persists nothing when the user discards the theme changes", async () => {
     const { creator, view } = renderThemeManagement({
@@ -483,7 +531,7 @@ describe("useThemeManagement save flow", () => {
       creator.themeEditor.onThemePropertyChanged.fire(null, {});
     });
 
-    let saved: Promise<void>;
+    let saved!: Promise<boolean>;
     act(() => {
       saved = view.result.current.saveThemeHandler();
     });
@@ -493,7 +541,7 @@ describe("useThemeManagement save flow", () => {
     );
     await act(async () => {
       view.result.current.themeSaveRequest!.resolve({ action: "skip" });
-      await saved;
+      expect(await saved).toBe(true);
     });
 
     expect(createThemeAction).not.toHaveBeenCalled();

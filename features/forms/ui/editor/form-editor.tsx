@@ -378,10 +378,11 @@ function FormEditor({
   const isThemeUnsaved = isThemeDirty || isThemePicked;
 
   // `saveThemeHandler` does nothing for a clean theme and resolves once the author has
-  // answered its dialog; a theme it creates is the one assigned below.
+  // answered its dialog; a theme it creates is the one assigned below. When it could not save the
+  // theme, the survey is still saved but no theme goes live.
   const saveAll = useCallback(async () => {
-    await saveThemeHandler();
-    if (!(await saveSurvey())) return false;
+    const isThemeSaved = await saveThemeHandler();
+    if (!(await saveSurvey()) || !isThemeSaved) return false;
     const themed = await saveFormTheme({ formId, creator, themeId });
     if (Result.isError(themed)) {
       toast.error(themed.message);

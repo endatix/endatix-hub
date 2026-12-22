@@ -132,7 +132,7 @@ vi.mock("@/features/themes/manage-theme-editor", () => ({
   ThemeDeleteDialog: () => null,
   ThemeSaveDialog: () => null,
   useThemeManagement: () => ({
-    saveThemeHandler: vi.fn(),
+    saveThemeHandler: async () => true,
     isThemeDirty: false,
     themeSaveRequest: null,
     themeDeleteRequest: null,

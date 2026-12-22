@@ -168,9 +168,9 @@ const creator = () => mounted.creator as SurveyCreatorModel;
 const save = vi.mocked(saveDraftAction);
 const start = vi.mocked(startPublicationAction);
 
-const theme = (currentThemeId?: string) =>
+const theme = (currentThemeId?: string, isSaved = true) =>
   vi.mocked(useThemeManagement).mockReturnValue({
-    saveThemeHandler: async () => {},
+    saveThemeHandler: async () => isSaved,
     currentThemeId,
     isThemeDirty: false,
     themeSaveRequest: null,
@@ -1252,6 +1252,23 @@ describe("the theme", () => {
     await press("Save");
 
     // Assert
+    expect(screen.queryByText("Saved")).toBeNull();
+    expect(leavingAsks()).toBe(true);
+  });
+
+  it("does not go live when its own changes could not be saved, but the survey is saved", async () => {
+    // Arrange
+    theme("9", false);
+    await open();
+    await pickTheme();
+    await retitle("Edited");
+
+    // Act
+    await press("Save");
+
+    // Assert
+    expect(savedSurveys()).toEqual([survey("Edited")]);
+    expect(updateFormThemeAction).not.toHaveBeenCalled();
     expect(screen.queryByText("Saved")).toBeNull();
     expect(leavingAsks()).toBe(true);
   });
