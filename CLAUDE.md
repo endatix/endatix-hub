@@ -1,5 +1,5 @@
 # Endatix Hub
 
-Agent guidance for this repo lives in [AGENTS.md](./AGENTS.md). Read it before making changes.
+@AGENTS.md
 
-Keep that file as the single source — add updates there, not here.
+Keep that file as the single source: add updates there, not here.
