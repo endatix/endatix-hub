@@ -55,6 +55,26 @@ describe("publishDraft", () => {
     expect(Date.now() - from).toBe(4000);
   });
 
+  it("sends only which draft to publish, not its survey", async () => {
+    // Arrange
+    const draft = {
+      version: "0",
+      baselineToken: "b",
+      contentHash: "h",
+      jsonData: "{}",
+      recordsSinceSnapshot: 0,
+      hasUnpublishedChanges: true,
+    };
+
+    // Act
+    await outcomeOf({ draft });
+
+    // Assert
+    expect(start.mock.calls).toEqual([
+      ["42", { version: "0", baselineToken: "b" }, []],
+    ]);
+  });
+
   it("follows the publication that is already running", async () => {
     // Arrange
     start.mockResolvedValue({ kind: "running", id: "76" });

@@ -52,20 +52,25 @@ function FindingList({
 
 type PublishFindingsProps = {
   findings: PublicationFinding[];
+  /** The author has edits this check did not see: its warnings can't be accepted. */
+  isOutdated: boolean;
   onCancel: () => void;
+  onCheckAgain: () => void;
   onPublishAnyway: (accepted: PublicationFinding[]) => void;
 };
 
 /** The findings that stopped a publish. Blocking ones need an edit; every warning needs its own yes. */
 export function PublishFindings({
   findings,
+  isOutdated,
   onCancel,
+  onCheckAgain,
   onPublishAnyway,
 }: Readonly<PublishFindingsProps>) {
   const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
   const blocking = findings.filter((finding) => finding.blocking);
   const warnings = findings.filter((finding) => !finding.blocking);
-  const isBlocked = blocking.length > 0;
+  const canAccept = blocking.length === 0 && !isOutdated;
   const accept = (key: string, isAccepted: boolean) =>
     setAccepted((keys) => {
       const next = new Set(keys);
@@ -86,9 +91,7 @@ export function PublishFindings({
         </FindingList>
         <FindingList title="Warnings" findings={warnings}>
           {(finding) =>
-            isBlocked ? (
-              <Finding finding={finding} />
-            ) : (
+            canAccept ? (
               <label className="flex cursor-pointer items-start gap-3">
                 <Checkbox
                   className="mt-0.5"
@@ -99,6 +102,8 @@ export function PublishFindings({
                 />
                 <Finding finding={finding} />
               </label>
+            ) : (
+              <Finding finding={finding} />
             )
           }
         </FindingList>
@@ -107,7 +112,10 @@ export function PublishFindings({
         <Button variant="outline" onClick={onCancel}>
           Back to editing
         </Button>
-        {!isBlocked && (
+        {isOutdated && (
+          <Button onClick={onCheckAgain}>Save and check again</Button>
+        )}
+        {canAccept && (
           <Button
             disabled={warnings.some(({ key }) => !accepted.has(key))}
             onClick={() => onPublishAnyway(warnings)}

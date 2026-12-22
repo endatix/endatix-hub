@@ -55,11 +55,15 @@ function pause(ms: number, signal: AbortSignal) {
 async function start(
   request: PublishRequest,
 ): Promise<Exclude<StartReply, { kind: "retry" }> | Unconfirmed> {
-  const { formId, draft, proofs, signal } = request;
+  const { formId, proofs, signal } = request;
+  // Callers pass a whole draft; its survey must not travel with every start.
+  const { version, baselineToken } = request.draft;
   for (let tries = 1; tries <= MAX_STARTS && !signal.aborted; tries++) {
-    const reply = await startPublicationAction(formId, draft, proofs).catch(
-      (): StartReply => ({ kind: "retry" }),
-    );
+    const reply = await startPublicationAction(
+      formId,
+      { version, baselineToken },
+      proofs,
+    ).catch((): StartReply => ({ kind: "retry" }));
     if (reply.kind !== "retry") return reply;
     if (tries < MAX_STARTS)
       await pause((reply.afterSeconds ?? POLL_MS / 1000) * 1000, signal);

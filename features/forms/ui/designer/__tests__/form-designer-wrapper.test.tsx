@@ -30,6 +30,7 @@ import type {
 } from "@/lib/endatix-api/forms/publication-types";
 import { Result } from "@/lib/result";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
+import { BuiltInBrand } from "@/test/render-with-brand";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 // The designer imports the editor on demand; loading it here keeps that out of the first test.
 import "@/features/forms/ui/editor/form-editor";
@@ -37,7 +38,7 @@ import FormDesignerWrapper from "../form-designer-wrapper";
 
 const mounted = vi.hoisted(() => ({ creator: undefined as unknown }));
 const push = vi.hoisted(() => vi.fn());
-const prompted = vi.hoisted(() => vi.fn());
+const sendPrompt = vi.hoisted(() => vi.fn());
 const searchParams = vi.hoisted(() => new URLSearchParams());
 
 vi.mock("@/components/ui/toast", () => ({
@@ -96,11 +97,6 @@ vi.mock(
 );
 vi.mock("@/features/forms/ui/chat/chat-thread", () => ({
   default: () => null,
-}));
-vi.mock("@/features/forms/ui/chat/chat-box", () => ({
-  default: ({ readDefinition }: { readDefinition: () => string }) => (
-    <button onClick={() => prompted(readDefinition())}>Send prompt</button>
-  ),
 }));
 vi.mock("@/features/forms/ui/editor/survey-creator-custom-questions", () => ({
   loadBuiltInCustomQuestionClasses: async () => [],
@@ -185,6 +181,7 @@ const assistant = (resultDefinition?: object) =>
   vi.mocked(useFormAssistant).mockReturnValue({
     isAssistantEnabled: true,
     chatContext: { formId: "42", resultDefinition },
+    sendPrompt,
   } as never);
 const publication = (fields: Partial<FormPublication>) =>
   ({
@@ -232,16 +229,18 @@ const publishEndsWith = (run: FormPublication) =>
 
 type Props = Partial<React.ComponentProps<typeof FormDesignerWrapper>>;
 const designer = (props: Props) => (
-  <TooltipProvider>
-    <FormDesignerWrapper
-      formId="42"
-      formName="Survey"
-      draft={opened}
-      canEdit
-      canPublish
-      {...props}
-    />
-  </TooltipProvider>
+  <BuiltInBrand>
+    <TooltipProvider>
+      <FormDesignerWrapper
+        formId="42"
+        formName="Survey"
+        draft={opened}
+        canEdit
+        canPublish
+        {...props}
+      />
+    </TooltipProvider>
+  </BuiltInBrand>
 );
 async function open(props: Props = {}) {
   const view = render(designer(props));
@@ -287,6 +286,17 @@ async function publish() {
     );
   });
 }
+const promptBox = () =>
+  screen.getByLabelText<HTMLTextAreaElement>("Your prompt here");
+async function ask(prompt: string) {
+  fireEvent.change(promptBox(), { target: { value: prompt } });
+  await act(async () => {
+    fireEvent.keyDown(promptBox(), { key: "Enter" });
+  });
+}
+const jsonText = () =>
+  creator().getPlugin<TabJsonEditorBasePlugin>(SURVEY_CREATOR_BUILT_IN_TAB.json)
+    .model.text;
 const savedSurveys = () =>
   save.mock.calls.map(([, , json]) => JSON.parse(json));
 /** Whether closing the tab now would ask first. */
@@ -311,6 +321,7 @@ beforeEach(() => {
     kind: "saved",
     head: draftOf(`${Number(version) + 1}`, JSON.parse(jsonData).title),
   }));
+  sendPrompt.mockResolvedValue({});
   start.mockResolvedValue({ kind: "run", run: publication({}) });
   publishEndsWith(live());
   vi.mocked(readDraftAction).mockResolvedValue(
@@ -798,6 +809,52 @@ describe("Publish", () => {
     ]);
   });
 
+  it.each([
+    ["warnings", "Review before publishing", finding("a")],
+    [
+      "a blocking finding",
+      "This draft can't be published yet",
+      finding("a", { blocking: true, requiresAck: false, reviewToken: null }),
+    ],
+  ])(
+    "saves and checks again when the author edited during a check that found %s",
+    async (_, title, found) => {
+      // Arrange
+      await open();
+      let end!: () => void;
+      vi.mocked(readPublicationAction).mockReturnValueOnce(
+        new Promise((resolve) => {
+          end = () => resolve({ kind: "run", run: refused(found) });
+        }),
+      );
+      await publish();
+      await waitFor(() => expect(readPublicationAction).toHaveBeenCalled(), {
+        timeout: 6000,
+      });
+      fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+      await retitle("Newer");
+
+      // Act
+      await act(async () => end());
+
+      // Assert
+      await screen.findByText(title);
+      screen.getByText(/Your unsaved changes are not part of this check\./);
+      expect(screen.queryByRole("checkbox")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Publish anyway" }),
+      ).toBeNull();
+      publishEndsWith({ ...refused(finding("a")), draftVersion: "4" });
+      await press("Save and check again");
+      await screen.findByRole("checkbox");
+      expect(savedSurveys()).toEqual([survey("Newer")]);
+      expect(start).toHaveBeenCalledTimes(2);
+      expect(start.mock.lastCall!.slice(1)).toEqual([{ version: "4" }, []]);
+      expect(button("Publish anyway").hasAttribute("disabled")).toBe(true);
+      expect(screen.queryByText(/not part of this check/)).toBeNull();
+    },
+  );
+
   it("offers no way past a blocking finding", async () => {
     // Arrange
     await open();
@@ -967,6 +1024,19 @@ describe("the theme", () => {
 });
 
 describe("the assistant", () => {
+  /** The open conversation gets this answer. */
+  async function answer(
+    { refresh }: Awaited<ReturnType<typeof open>>,
+    title = "Answer",
+  ) {
+    assistant(survey(title));
+    await act(async () => refresh({}));
+  }
+  const question = () =>
+    screen.queryByRole("alertdialog", {
+      name: "Replace your edits with the assistant's version?",
+    });
+
   it("does not put its earlier result on the canvas, and is asked about the canvas", async () => {
     // Arrange
     assistant(survey("Assistant"));
@@ -974,11 +1044,49 @@ describe("the assistant", () => {
     // Act
     await open();
     await retitle("Edited");
+    await ask("Add a page");
 
     // Assert
     expect(creator().survey.title).toBe("Edited");
-    fireEvent.click(screen.getByRole("button", { name: "Send prompt" }));
-    expect(prompted).toHaveBeenCalledWith(JSON.stringify(survey("Edited")));
+    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith(
+      "Add a page",
+      JSON.stringify(survey("Edited")),
+    );
+    expect(promptBox().value).toBe("");
+  });
+
+  it("is asked about text the JSON tab has not applied yet", async () => {
+    // Arrange
+    assistant();
+    await open();
+    await typeJson(JSON.stringify(survey("Typed")));
+
+    // Act
+    await ask("Add a page");
+
+    // Assert
+    expect(sendPrompt).toHaveBeenCalledExactlyOnceWith(
+      "Add a page",
+      JSON.stringify(survey("Typed")),
+    );
+  });
+
+  it("is not asked while the JSON tab's text is invalid, and says why", async () => {
+    // Arrange
+    assistant();
+    await open();
+    await typeJson('{ "title": ');
+
+    // Act
+    await ask("Add a page");
+
+    // Assert
+    expect(sendPrompt).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "Please fix the errors in the JSON schema and try again.",
+    );
+    expect(promptBox().value).toBe("Add a page");
+    expect(jsonText()).toBe('{ "title": ');
   });
 
   it.each([
@@ -987,16 +1095,83 @@ describe("the assistant", () => {
   ])("shows a new answer as an unsaved change on %s", async (_, onJsonTab) => {
     // Arrange
     assistant(survey("Earlier"));
-    const { refresh } = await open();
-    if (onJsonTab) await openJsonTab();
+    const view = await open();
+    if (onJsonTab) await typeJson(JSON.stringify(survey("Typed")));
+    else await retitle("Edited");
+    await ask("Add a page");
 
     // Act
-    assistant(survey("Answer"));
-    await act(async () => refresh({}));
+    await answer(view);
 
     // Assert
+    expect(question()).toBeNull();
     expect(creator().JSON).toEqual(survey("Answer"));
     expect(leavingAsks()).toBe(true);
     expect(save).not.toHaveBeenCalled();
   });
+
+  const newerEdits = [
+    {
+      where: "the canvas",
+      edit: () => retitle("Newer"),
+      shown: () => creator().JSON as unknown,
+      edited: survey("Newer") as unknown,
+    },
+    {
+      where: "the JSON tab",
+      edit: () => typeJson(JSON.stringify(survey("Newer"))),
+      shown: jsonText,
+      edited: JSON.stringify(survey("Newer")),
+    },
+    {
+      where: "the JSON tab, still invalid",
+      edit: () => typeJson('{ "title": '),
+      shown: jsonText,
+      edited: '{ "title": ',
+    },
+  ];
+
+  it.each(newerEdits)(
+    "keeps edits made on $where while it was answering",
+    async ({ edit, shown, edited }) => {
+      // Arrange
+      assistant();
+      const view = await open();
+      await ask("Add a page");
+      await edit();
+
+      // Act
+      await answer(view);
+
+      // Assert
+      expect(question()).toBeTruthy();
+      expect(shown()).toEqual(edited);
+      await press("Keep my edits");
+      expect(question()).toBeNull();
+      expect(shown()).toEqual(edited);
+      expect(leavingAsks()).toBe(true);
+    },
+  );
+
+  it.each(newerEdits)(
+    "replaces edits made on $where only after a yes",
+    async ({ edit }) => {
+      // Arrange
+      assistant();
+      const view = await open();
+      await ask("Add a page");
+      await edit();
+      await answer(view);
+
+      // Act
+      await press("Replace my edits");
+
+      // Assert
+      expect(question()).toBeNull();
+      expect(creator().JSON).toEqual(survey("Answer"));
+      expect(leavingAsks()).toBe(true);
+      await press("Save");
+      expect(savedSurveys()).toEqual([survey("Answer")]);
+    },
+  );
 });

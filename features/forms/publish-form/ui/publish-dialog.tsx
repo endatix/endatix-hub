@@ -88,29 +88,48 @@ function descriptionOf(
   }
 }
 
-function ThemeNote({ isUnsaved }: Readonly<{ isUnsaved: boolean }>) {
+function Note({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <p className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
-      {isUnsaved
-        ? "Your theme change is not saved, and publishing does not include it. Select Save to make it live."
-        : "The theme is not part of publishing: a theme change is live as soon as you save it."}
+      {children}
     </p>
   );
 }
 
+function ThemeNote({ isUnsaved }: Readonly<{ isUnsaved: boolean }>) {
+  return (
+    <Note>
+      {isUnsaved
+        ? "Your theme change is not saved, and publishing does not include it. Select Save to make it live."
+        : "The theme is not part of publishing: a theme change is live as soon as you save it."}
+    </Note>
+  );
+}
+
 function PublishSteps(props: Readonly<PublishDialogProps>) {
-  const { publishing, isThemeUnsaved } = props;
+  const { publishing, hasUnsavedChanges, isThemeUnsaved } = props;
   const { view, close, publish, publishAnyway } = publishing;
   switch (view.step) {
     case "review":
       return (
-        <PublishFindings
-          findings={view.findings}
-          onCancel={close}
-          onPublishAnyway={(accepted) =>
-            void publishAnyway(view.draft, accepted)
-          }
-        />
+        <>
+          {hasUnsavedChanges && (
+            <Note>
+              Your unsaved changes are not part of this check. Save and check
+              again to include them: the draft goes live if nothing needs
+              review.
+            </Note>
+          )}
+          <PublishFindings
+            findings={view.findings}
+            isOutdated={hasUnsavedChanges}
+            onCancel={close}
+            onCheckAgain={() => void publish()}
+            onPublishAnyway={(accepted) =>
+              void publishAnyway(view.draft, accepted)
+            }
+          />
+        </>
       );
     case "publishing":
       return (

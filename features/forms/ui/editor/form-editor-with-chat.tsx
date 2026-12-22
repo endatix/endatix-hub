@@ -21,6 +21,7 @@ import { AssistantFolderSelect } from "@/features/forms/use-cases/design-form/ui
 import ChatThread from "../chat/chat-thread";
 import DotLoader from "@/components/loaders/dot-loader";
 import FormEditorContainer from "./form-editor-container";
+import type { Result } from "@/lib/result";
 import type { LoadedSurvey } from "@/lib/survey-features/survey-design/ui";
 import { ICreatorOptions } from "survey-creator-core";
 import { useFormAssistant } from "../../use-cases/design-form/form-assistant.context";
@@ -56,14 +57,14 @@ export interface FormEditorWithChatProps {
   onSaveDraft: (survey: object) => Promise<boolean>;
   onEditorReady?: (editor: FormEditorHandle) => void;
   onAssistantAnswer: (survey: object) => void;
-  /** The survey on the canvas, for the prompt. */
-  readSurvey: () => object | undefined;
+  /** The survey for the prompt, or why it cannot be sent now. */
+  readDefinition: () => Result<string>;
 }
 
 type PanelProps = { isMobile: boolean; toggleCollapse: () => void };
 type ConversationProps = {
   /** The survey the prompt is about, read when it is sent. */
-  readDefinition: () => string;
+  readDefinition: () => Result<string>;
 };
 
 function CollapsedAssistant({
@@ -201,7 +202,7 @@ export default function FormEditorWithChat({
   onSaveDraft,
   onEditorReady,
   onAssistantAnswer,
-  readSurvey,
+  readDefinition,
 }: FormEditorWithChatProps) {
   const chatPanelRef = useRef<PanelImperativeHandle>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -290,9 +291,7 @@ export default function FormEditorWithChat({
               <OpenAssistant
                 isMobile={isMobile}
                 toggleCollapse={toggleCollapse}
-                readDefinition={() =>
-                  JSON.stringify(readSurvey() ?? loaded.json)
-                }
+                readDefinition={readDefinition}
               />
             )}
           </div>

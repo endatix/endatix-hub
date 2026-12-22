@@ -36,6 +36,7 @@ import {
 } from "@/lib/survey-features/form-diagnostics";
 import { JSON_CHANGED_TYPE } from "@/lib/survey-features/json-editor/json-editor-state";
 import {
+  getJsonModel,
   JsonEditorState,
   useJsonEditor,
 } from "@/lib/survey-features/json-editor/use-json-editor.hook";
@@ -137,7 +138,8 @@ export interface FormEditorHandle {
   saveSurvey: () => Promise<boolean>;
   /** Saves the survey to the draft and a changed theme to the live form. */
   saveAll: () => Promise<boolean>;
-  survey: () => object | undefined;
+  /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
+  survey: () => Result<object> | undefined;
 }
 
 interface FormEditorProps {
@@ -392,7 +394,11 @@ function FormEditor({
   }, [isThemeUnsaved, onThemeModificationChange]);
 
   useEffect(() => {
-    onEditorReady?.({ saveSurvey, saveAll, survey: () => creator?.JSON });
+    onEditorReady?.({
+      saveSurvey,
+      saveAll,
+      survey: () => (creator ? getJsonModel(creator) : undefined),
+    });
   }, [saveSurvey, saveAll, creator, onEditorReady]);
 
   // Provide property grid controller to parent

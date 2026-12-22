@@ -19,6 +19,8 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { toast } from "@/components/ui/toast";
+import { Result } from "@/lib/result";
 import { cn } from "@/lib/utils";
 import {
   useActionState,
@@ -87,8 +89,8 @@ const SubmitButton = ({
 };
 
 interface ChatBoxProps extends React.HTMLAttributes<HTMLDivElement> {
-  /** Reads the survey the prompt is about, when it is sent. */
-  readDefinition?: () => string;
+  /** Reads the survey the prompt is about, when it is sent; an error refuses to send. */
+  readDefinition?: () => Result<string>;
   placeholder?: string;
   onFormGenerated?: () => void;
 }
@@ -160,9 +162,17 @@ const ChatBox = ({
       return undefined;
     }
 
+    const definition = readDefinition?.();
+    if (definition && Result.isError(definition)) {
+      toast.error(definition.message);
+      // Also keeps a translation request, which has its own input.
+      setInput(prompt);
+      return undefined;
+    }
+
     setRetryMode(false);
 
-    const newChatContext = await sendPrompt(prompt, readDefinition?.());
+    const newChatContext = await sendPrompt(prompt, definition?.value);
     if (newChatContext.error) {
       setRetryMode(true);
       return newChatContext;

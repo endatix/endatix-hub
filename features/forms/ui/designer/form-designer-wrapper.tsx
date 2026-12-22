@@ -14,6 +14,7 @@ import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useState, useCallback, useRef } from "react";
 import { useFormAssistant } from "@/features/forms/use-cases/design-form/form-assistant.context";
+import { Result } from "@/lib/result";
 import type { FormDesignReturn } from "../../form-workspace";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
 import { useFormDraft } from "../../edit-draft/use-form-draft";
@@ -21,6 +22,8 @@ import { PublishButton } from "../../publish-form/ui/publish-button";
 import { PublishDialog } from "../../publish-form/ui/publish-dialog";
 import { usePublishForm } from "../../publish-form/use-publish-form";
 import type { DesignerAudience, FormEditorHandle } from "../editor/form-editor";
+import { AssistantVersionDialog } from "./assistant-version-dialog";
+import { useAssistantVersion } from "./use-assistant-version";
 
 export interface FormDesignerWrapperProps {
   formId: string;
@@ -43,7 +46,7 @@ function useOpenDraft(formId: string, opened: FormDraft) {
   const { setHasUnsavedChanges, setIsJsonModified } = useSurveyDesigner();
   const editor = useRef<FormEditorHandle | null>(null);
   const draft = useFormDraft(formId, opened);
-  const { load, setConflict, resolveConflict } = draft;
+  const { load, loaded, setConflict, resolveConflict } = draft;
 
   const onEditorReady = useCallback((ready: FormEditorHandle) => {
     editor.current = ready;
@@ -57,14 +60,18 @@ function useOpenDraft(formId: string, opened: FormDraft) {
     async () => (await editor.current?.saveSurvey()) ?? true,
     [],
   );
-  const readSurvey = useCallback(() => editor.current?.survey(), []);
-  const onAssistantAnswer = useCallback(
+  const readSurvey = useCallback(
+    () => editor.current?.survey() ?? Result.success(loaded.json ?? {}),
+    [loaded],
+  );
+  const loadAnswer = useCallback(
     (survey: object) => {
       load(survey);
       setHasUnsavedChanges(true);
     },
     [load, setHasUnsavedChanges],
   );
+  const assistant = useAssistantVersion({ readSurvey, onUse: loadAnswer });
   const onStale = useCallback(
     (head: FormDraft) => {
       // The canvas now differs from the saved draft, so Save has something to do.
@@ -88,8 +95,7 @@ function useOpenDraft(formId: string, opened: FormDraft) {
     onEditorReady,
     saveAll,
     saveSurvey,
-    readSurvey,
-    onAssistantAnswer,
+    assistant,
     onStale,
     loadTheirs,
     replaceTheirs,
@@ -193,11 +199,12 @@ function FormDesignerContent({
         onLoadTheirs={draft.loadTheirs}
         onReplaceTheirs={draft.replaceTheirs}
       />
+      <AssistantVersionDialog {...draft.assistant.dialog} />
       {isAssistantEnabled ? (
         <FormEditorWithChat
           {...shared}
-          onAssistantAnswer={draft.onAssistantAnswer}
-          readSurvey={draft.readSurvey}
+          onAssistantAnswer={draft.assistant.onAnswer}
+          readDefinition={draft.assistant.readDefinition}
         />
       ) : (
         <FormEditorContainer {...shared} />
