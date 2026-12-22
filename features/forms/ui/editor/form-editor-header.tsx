@@ -21,6 +21,15 @@ interface FormEditorHeaderProps extends FormEditorHeaderState {
   backLabel: string;
 }
 
+/** Gives way to the badge about the work in progress. */
+function UnpublishedBadge({
+  isShown,
+  isBusy,
+}: Readonly<{ isShown: boolean; isBusy: boolean }>) {
+  if (!isShown || isBusy) return null;
+  return <Badge variant="outline">Unpublished changes</Badge>;
+}
+
 export default function FormEditorHeader({
   isEditingName,
   name,
@@ -92,10 +101,10 @@ export default function FormEditorHeader({
           showSavedSuccess={showSavedSuccess}
           onSavedSuccessDismiss={clearSavedSuccess}
         />
-        {hasUnpublishedChanges &&
-          !showUnsavedChanges &&
-          !hasJsonErrors &&
-          !isSaving && <Badge variant="outline">Unpublished changes</Badge>}
+        <UnpublishedBadge
+          isShown={hasUnpublishedChanges}
+          isBusy={showUnsavedChanges || hasJsonErrors || isSaving}
+        />
         <SurveyDesignSaveButton
           disabled={saveDisabled}
           onClick={saveFormHandler}

@@ -82,6 +82,14 @@ export async function startPublicationAction(
     : startRefusal(started);
 }
 
+function readRefusal(error: ApiError): ReadReply {
+  const status = error.error.details?.statusCode ?? 0;
+  const isFinal = status >= 400 && status < 500 && status !== 429;
+  return isFinal
+    ? refused(error, "Could not follow the publication.")
+    : { kind: "unknown" };
+}
+
 export async function readPublicationAction(
   formId: string,
   publicationId: string,
@@ -89,13 +97,7 @@ export async function readPublicationAction(
   const access = await designerForms(Permissions.Forms.Publish, NO_GRANT);
   if (!("forms" in access)) return access;
   const read = await access.forms.publications.get(formId, publicationId);
-  if (!read.success) {
-    const status = read.error.details?.statusCode ?? 0;
-    const isFinal = status >= 400 && status < 500 && status !== 429;
-    return isFinal
-      ? refused(read, "Could not follow the publication.")
-      : { kind: "unknown" };
-  }
+  if (!read.success) return readRefusal(read);
   if (read.data.completedAt && read.data.committedAt) {
     revalidatePath("/(main)/forms");
     revalidatePath(`/(main)/forms/${formId}`);

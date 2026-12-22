@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import type { PublicationFinding } from "@/lib/endatix-api/forms/publication-types";
+import { cn } from "@/lib/utils";
 
 function whereOf({ path }: PublicationFinding) {
   if (path.element) return `Question ${path.element}`;
@@ -22,6 +23,34 @@ function Finding({ finding }: Readonly<{ finding: PublicationFinding }>) {
         </span>
       )}
     </span>
+  );
+}
+
+function FindingList({
+  title,
+  isBlocking = false,
+  findings,
+  children,
+}: Readonly<{
+  title: string;
+  isBlocking?: boolean;
+  findings: PublicationFinding[];
+  children: (finding: PublicationFinding) => ReactNode;
+}>) {
+  if (findings.length === 0) return null;
+  return (
+    <section>
+      <h3 className={cn("mb-2 font-medium", isBlocking && "text-destructive")}>
+        {title}
+      </h3>
+      <ul className="flex flex-col gap-2">
+        {findings.map((finding) => (
+          <li key={finding.key} className="rounded-md border p-3">
+            {children(finding)}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -52,45 +81,31 @@ export function PublishFindings({
   return (
     <>
       <div className="flex max-h-[50vh] flex-col gap-4 overflow-y-auto text-sm">
-        {isBlocked && (
-          <section>
-            <h3 className="mb-2 font-medium text-destructive">
-              Fix before publishing
-            </h3>
-            <ul className="flex flex-col gap-2">
-              {blocking.map((finding) => (
-                <li key={finding.key} className="rounded-md border p-3">
-                  <Finding finding={finding} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {warnings.length > 0 && (
-          <section>
-            <h3 className="mb-2 font-medium">Warnings</h3>
-            <ul className="flex flex-col gap-2">
-              {warnings.map((finding) => (
-                <li key={finding.key} className="rounded-md border p-3">
-                  {isBlocked ? (
-                    <Finding finding={finding} />
-                  ) : (
-                    <label className="flex cursor-pointer items-start gap-3">
-                      <Checkbox
-                        className="mt-0.5"
-                        checked={accepted.has(finding.key)}
-                        onCheckedChange={(checked) =>
-                          accept(finding.key, checked === true)
-                        }
-                      />
-                      <Finding finding={finding} />
-                    </label>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <FindingList
+          title="Fix before publishing"
+          isBlocking
+          findings={blocking}
+        >
+          {(finding) => <Finding finding={finding} />}
+        </FindingList>
+        <FindingList title="Warnings" findings={warnings}>
+          {(finding) =>
+            isBlocked ? (
+              <Finding finding={finding} />
+            ) : (
+              <label className="flex cursor-pointer items-start gap-3">
+                <Checkbox
+                  className="mt-0.5"
+                  checked={accepted.has(finding.key)}
+                  onCheckedChange={(checked) =>
+                    accept(finding.key, checked === true)
+                  }
+                />
+                <Finding finding={finding} />
+              </label>
+            )
+          }
+        </FindingList>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onCancel}>

@@ -51,6 +51,14 @@ function titleOf(view: PublishView) {
   }
 }
 
+function liveDescription(run: FormPublication, hasNewerChanges: boolean) {
+  if (run.status === "failed")
+    return "Respondents get this version, but some work after publishing did not finish.";
+  return hasNewerChanges
+    ? "Respondents get this version. The saved draft has newer changes that are not published."
+    : "Respondents get this version.";
+}
+
 function descriptionOf(
   view: PublishView,
   { hasUnsavedChanges, hasUnpublishedChanges }: PublishDialogProps,
@@ -63,11 +71,7 @@ function descriptionOf(
     case "review":
       return "Nothing was published. The live form is unchanged.";
     case "live":
-      if (view.run.status === "failed")
-        return "Respondents get this version, but some work after publishing did not finish.";
-      return hasUnpublishedChanges
-        ? "Respondents get this version. The saved draft has newer changes that are not published."
-        : "Respondents get this version.";
+      return liveDescription(view.run, hasUnpublishedChanges);
     case "overtaken":
       return view.run.committedAt
         ? `${liveName(view.run)} went live from an earlier save of the draft while you were publishing.`

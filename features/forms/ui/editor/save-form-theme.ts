@@ -17,6 +17,10 @@ function isDefault(theme: StoredTheme | undefined) {
   return theme?.themeName?.toLowerCase() === DEFAULT_THEME_NAME;
 }
 
+function idOf(theme: StoredTheme | undefined) {
+  return isDefault(theme) ? DEFAULT_THEME_ID : theme?.id;
+}
+
 /** Assigns the designer's theme to the live form when it differs; returns its name, or `undefined` when nothing changed. */
 export async function saveFormTheme({
   formId,
@@ -24,9 +28,7 @@ export async function saveFormTheme({
   themeId = DEFAULT_THEME_ID,
 }: AssignedTheme): Promise<Result<string | undefined>> {
   const theme = creator?.theme as StoredTheme | undefined;
-  const newThemeId = isDefault(theme)
-    ? DEFAULT_THEME_ID
-    : (theme?.id ?? themeId);
+  const newThemeId = idOf(theme) ?? themeId;
   if (newThemeId === themeId) return Result.success(undefined);
 
   const updated = await updateFormThemeAction({ formId, themeId: newThemeId });

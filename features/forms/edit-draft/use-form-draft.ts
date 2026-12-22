@@ -25,6 +25,25 @@ function send(
 }
 
 /**
+ * Saves over the draft that was read. The draft can already hold this survey, or an earlier save
+ * of this designer whose reply was lost (`unconfirmed`); neither is someone else's change.
+ */
+async function saveOver(
+  formId: string,
+  draft: FormDraft,
+  jsonData: string,
+  unconfirmed: string[],
+): Promise<DraftSaveReply> {
+  const reply = await send(formId, draft, jsonData);
+  if (reply.kind !== "conflict") return reply;
+  const holds = (survey: string) => sameSurvey(reply.head.jsonData, survey);
+  if (holds(jsonData)) return { kind: "saved", head: reply.head };
+  return unconfirmed.some((lost) => holds(lost))
+    ? send(formId, reply.head, jsonData)
+    : reply;
+}
+
+/**
  * The draft an open designer works on: the version its canvas was read from or last saved as.
  * The survey and that version change together, only on a save or when the author loads another
  * draft. A page refresh changes neither, so a save can never overwrite a draft the author has not seen.
@@ -37,8 +56,8 @@ export function useFormDraft(formId: string, opened: FormDraft) {
   const [conflict, setConflict] = useState<FormDraft>();
   // Publish saves and then reads the new version before React renders again.
   const latest = useRef(opened);
-  // The last save that got no clear answer: it can still have reached the draft.
-  const unconfirmed = useRef<string>(undefined);
+  // Saves that got no clear answer: each can still have reached the draft.
+  const unconfirmed = useRef<string[]>([]);
 
   const adopt = useCallback((next: FormDraft) => {
     latest.current = next;
@@ -49,31 +68,21 @@ export function useFormDraft(formId: string, opened: FormDraft) {
   const save = useCallback(
     async (json: object): Promise<boolean> => {
       const jsonData = JSON.stringify(json);
-      let reply = await send(formId, latest.current, jsonData);
-      // Our own save, whose reply was lost, is not someone else's draft: save on top of it.
-      const lost = unconfirmed.current;
-      if (
-        reply.kind === "conflict" &&
-        lost &&
-        sameSurvey(reply.head.jsonData, lost)
-      ) {
-        adopt(reply.head);
-        reply = await send(formId, reply.head, jsonData);
-      }
-      unconfirmed.current = reply.kind === "failed" ? jsonData : undefined;
+      const reply = await saveOver(
+        formId,
+        latest.current,
+        jsonData,
+        unconfirmed.current,
+      );
       if (reply.kind === "failed") {
+        unconfirmed.current.push(jsonData);
         toast.error(reply.message);
         return false;
       }
-      if (
-        reply.kind === "conflict" &&
-        !sameSurvey(reply.head.jsonData, jsonData)
-      ) {
-        setConflict(reply.head);
-        return false;
-      }
-      adopt(reply.head);
-      return true;
+      unconfirmed.current = [];
+      if (reply.kind === "conflict") setConflict(reply.head);
+      else adopt(reply.head);
+      return reply.kind === "saved";
     },
     [formId, adopt],
   );
