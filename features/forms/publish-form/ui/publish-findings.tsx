@@ -6,14 +6,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import type { PublicationFinding } from "@/lib/endatix-api/forms/publication-types";
 import { cn } from "@/lib/utils";
-
-function whereOf({ path }: PublicationFinding) {
-  if (path.element) return `Question ${path.element}`;
-  return path.page ? `Page ${path.page}` : undefined;
-}
+import { findingLocation } from "../finding-location";
 
 function Finding({ finding }: Readonly<{ finding: PublicationFinding }>) {
-  const where = whereOf(finding);
+  const where = findingLocation(finding.path);
   return (
     <span className="flex min-w-0 flex-col gap-0.5">
       <span className="wrap-anywhere">{finding.message}</span>

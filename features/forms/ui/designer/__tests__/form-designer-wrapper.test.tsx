@@ -210,7 +210,7 @@ const finding = (key: string, fields?: Partial<PublicationFinding>) => ({
   blocking: false,
   requiresAck: true,
   message: `Finding ${key}`,
-  path: { element: "q" },
+  path: { element: "/pages/name:p/elements/name:q" },
   origin: "server",
   reviewToken: `token-${key}`,
   ...fields,
