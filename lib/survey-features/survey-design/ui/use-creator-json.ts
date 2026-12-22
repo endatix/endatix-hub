@@ -17,10 +17,10 @@ function isSameDefinition(left: object | null, right: object): boolean {
   return Helpers.checkIfValuesEqual(left, right, SAME_DEFINITION);
 }
 
-type Applied = { creator: SurveyCreatorModel; json: object; definitionId?: string };
+type Applied = { creator: SurveyCreatorModel; json: object };
 
 function alreadyLoaded(next: Applied, last: Applied | null) {
-  if (last?.creator !== next.creator || last.definitionId !== next.definitionId) return false;
+  if (last?.creator !== next.creator) return false;
   return isSameDefinition(last.json, next.json) || isSameDefinition(next.creator.JSON, next.json);
 }
 
@@ -30,7 +30,6 @@ function alreadyLoaded(next: Applied, last: Applied | null) {
 export function useCreatorJson(
   creator: SurveyCreatorModel | null,
   json: object | null,
-  definitionId?: string,
 ) {
   const last = useRef<Applied | null>(null);
   useEffect(() => () => {
@@ -40,12 +39,12 @@ export function useCreatorJson(
 
   useEffect(() => {
     if (!creator || !json) return;
-    const next = { creator, json, definitionId };
-    // Saving an active definition with submissions creates a new version. Its echo must not reset a newer edit.
+    const next = { creator, json };
+    // The page refresh after a Save brings that Save back. It must not reset a newer edit.
     if (definitionSource(creator)?.consumeSaveEcho(json)) { last.current = next; return; }
     if (alreadyLoaded(next, last.current)) return;
     creator.JSON = structuredClone(json);
     bindDefinitionSource(creator, json);
     last.current = next;
-  }, [creator, json, definitionId]);
+  }, [creator, json]);
 }

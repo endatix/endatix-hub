@@ -48,7 +48,7 @@ function feed(target: JournalTarget) {
 
 /**
  * Feeds the designer's edits to the autosave, continuing the seqs the queue already stored.
- * `show` puts a document on the canvas; the host binds it to its canvas JSON owner (`useCreatorJson`).
+ * `show` puts a document on the canvas; the host binds it to its canvas JSON owner (`useLoadedSurvey`).
  */
 export function attachCreatorJournal(
   creator: SurveyCreatorModel,

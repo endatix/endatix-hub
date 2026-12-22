@@ -10,7 +10,7 @@ import type {
   ThemeSaveDecision,
   ThemeSaveRequest,
 } from "./ui/theme-save-dialog";
-import { Result } from "@/lib/result";
+import { Result, toActionFailure } from "@/lib/result";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Action, ITheme } from "survey-core";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
@@ -46,9 +46,16 @@ async function loadAssignedTheme(
   return parsed;
 }
 
+/** A request that never got an answer is a failure like any other: the survey is still saved. */
+const lostRequest = toActionFailure<{
+  id: string;
+  name: string;
+  jsonData: string;
+}>("Something went wrong. Try again.");
+
 /** Returns the created theme, or null once the failure has been surfaced. */
 async function createTheme(theme: StoredTheme): Promise<StoredTheme | null> {
-  const result = await createThemeAction(theme);
+  const result = await createThemeAction(theme).catch(lostRequest);
   if (result === undefined || Result.isError(result)) {
     toast.error(
       `Failed to create theme: ${result?.message ?? "unknown error"}`,
@@ -67,7 +74,10 @@ async function createTheme(theme: StoredTheme): Promise<StoredTheme | null> {
 }
 
 async function updateTheme(theme: StoredTheme): Promise<boolean> {
-  const result = await updateThemeAction({ themeId: theme.id, theme });
+  const result = await updateThemeAction({
+    themeId: theme.id,
+    theme,
+  }).catch(lostRequest);
   if (result === undefined || Result.isError(result)) {
     toast.error(
       `Failed to update theme: ${result?.message ?? "unknown error"}`,
@@ -83,14 +93,12 @@ interface UseThemeManagementProps {
   formId: string;
   creator?: SurveyCreator | null;
   themeId?: string;
-  onThemeIdChanged?: (themeId: string) => void;
 }
 
 export const useThemeManagement = ({
   formId,
   creator,
   themeId,
-  onThemeIdChanged,
 }: UseThemeManagementProps) => {
   const [isThemeDirty, setIsThemeDirty] = useState(false);
   const [currentThemeId, setCurrentThemeId] = useState<string | undefined>(
@@ -100,7 +108,6 @@ export const useThemeManagement = ({
     useState<ThemeSaveRequest | null>(null);
   const [themeDeleteRequest, setThemeDeleteRequest] =
     useState<ThemeDeleteRequest | null>(null);
-  const [originalThemeId] = useState<string | undefined>(themeId);
   const themeManagementInitializedRef = useRef(false);
   const isHydratingThemeTabRef = useRef(false);
   const isThemeDirtyRef = useRef(false);
@@ -150,12 +157,13 @@ export const useThemeManagement = ({
 
   /**
    * Persists the current theme when it is dirty. Resolves once the user has chosen,
-   * so the caller can always save the form JSON afterwards.
+   * so the caller can always save the form JSON afterwards: to `false` only when the
+   * theme could not be created or updated, so the caller must not make it live.
    */
-  const saveThemeHandler = useCallback(async (): Promise<void> => {
+  const saveThemeHandler = useCallback(async (): Promise<boolean> => {
     const themeModel = creator?.themeEditor?.themeModel;
     if (!isThemeDirty || !themeModel) {
-      return;
+      return true;
     }
 
     const currentTheme = creator?.theme as StoredTheme | undefined;
@@ -174,7 +182,7 @@ export const useThemeManagement = ({
     setThemeSaveRequest(null);
 
     if (decision.action === "skip") {
-      return;
+      return true;
     }
 
     // A failure is already surfaced by the helper; leave the theme dirty and let
@@ -186,17 +194,18 @@ export const useThemeManagement = ({
         name: decision.name,
       });
       if (!created) {
-        return;
+        return false;
       }
 
       setCurrentThemeId(created.id);
       addCustomTheme(created);
       creator!.themeEditor.themeModel.setTheme(created);
     } else if (!(await updateTheme({ ...theme, name: themeName }))) {
-      return;
+      return false;
     }
 
     setIsThemeDirty(false);
+    return true;
   }, [creator, isThemeDirty, currentThemeId, addCustomTheme]);
 
   const deleteThemeHandler = useCallback(async () => {
@@ -224,12 +233,11 @@ export const useThemeManagement = ({
         creator.themeEditor.removeTheme(theme, true);
         creator.theme = { themeName: DEFAULT_THEME_NAME };
         setCurrentThemeId(undefined);
-        onThemeIdChanged?.(DEFAULT_THEME_ID);
         setIsThemeDirty(false);
         toast.success("Theme deleted successfully");
       },
     });
-  }, [creator, formId, onThemeIdChanged]);
+  }, [creator, formId]);
 
   const deleteThemeActionBtn = useMemo(
     () =>
@@ -258,14 +266,8 @@ export const useThemeManagement = ({
       // Switching themes discards the edits made to the previous one.
       setIsThemeDirty(false);
       setCurrentThemeId(selectedThemeId);
-
-      if (selectedThemeId !== originalThemeId) {
-        setTimeout(() => {
-          onThemeIdChanged?.(selectedThemeId ?? DEFAULT_THEME_ID);
-        }, 0);
-      }
     },
-    [originalThemeId, onThemeIdChanged],
+    [],
   );
 
   const handleThemePropertyChanged = useCallback(() => {

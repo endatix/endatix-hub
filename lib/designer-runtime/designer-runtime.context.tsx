@@ -24,7 +24,6 @@ export type DesignerScope = {
  * The state of the designer runtime.
  */
 export interface DesignerRuntimeState extends DesignerScope {
-  definitionId?: string;
   canConvertImages?: boolean;
   canCreateListCopy?: boolean;
   formName?: string;
@@ -40,7 +39,7 @@ export interface DesignerRuntimeState extends DesignerScope {
  * The context value of the designer runtime.
  */
 export interface DesignerRuntimeContextValue
-  extends Pick<DesignerRuntimeState, "definitionId" | "templateId" | "canConvertImages" | "canCreateListCopy"> {
+  extends Pick<DesignerRuntimeState, "templateId" | "canConvertImages" | "canCreateListCopy"> {
   stateRef: React.RefObject<DesignerRuntimeState>;
   /** The same state as `stateRef`, for reads during render. */
   state: DesignerRuntimeState;
@@ -85,10 +84,10 @@ export function DesignerRuntimeProvider({
   useFollowPageProps(initialState, updateState);
 
   // Read during render, so they come from props, not the ref.
-  const { definitionId, templateId, canConvertImages, canCreateListCopy } = initialState;
+  const { templateId, canConvertImages, canCreateListCopy } = initialState;
   const contextValue = useMemo(
-    () => ({ stateRef, state, revision, updateState, definitionId, templateId, canConvertImages, canCreateListCopy }),
-    [state, definitionId, templateId, canConvertImages, canCreateListCopy, revision, updateState],
+    () => ({ stateRef, state, revision, updateState, templateId, canConvertImages, canCreateListCopy }),
+    [state, templateId, canConvertImages, canCreateListCopy, revision, updateState],
   );
 
   return (

@@ -1,0 +1,163 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { publishDraft, type PublishRequest } from "../publish-draft";
+import {
+  readPublicationAction,
+  startPublicationAction,
+} from "../publication.action";
+
+vi.mock("../publication.action", () => ({
+  readPublicationAction: vi.fn(),
+  startPublicationAction: vi.fn(),
+}));
+
+const start = vi.mocked(startPublicationAction);
+const read = vi.mocked(readPublicationAction);
+const running = { id: "77", draftVersion: "8", status: "checking" } as never;
+const ended = {
+  id: "77",
+  draftVersion: "8",
+  status: "completed",
+  completedAt: "2026-12-22T10:00:00Z",
+} as never;
+
+/** Runs a publish to its end on a fake clock. */
+async function outcomeOf(fields: Partial<PublishRequest> = {}) {
+  const outcome = publishDraft({
+    formId: "42",
+    draft: { version: "8" },
+    proofs: [],
+    signal: new AbortController().signal,
+    ...fields,
+  });
+  await vi.runAllTimersAsync();
+  return outcome;
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers();
+  start.mockResolvedValue({ kind: "run", run: running });
+  read.mockResolvedValue({ kind: "run", run: ended });
+});
+
+describe("publishDraft", () => {
+  it("polls every two seconds until the run has ended", async () => {
+    // Arrange
+    read.mockResolvedValueOnce({ kind: "run", run: running });
+    const from = Date.now();
+
+    // Act
+    const outcome = await outcomeOf();
+
+    // Assert
+    expect(outcome).toEqual({ kind: "ended", run: ended });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(Date.now() - from).toBe(4000);
+  });
+
+  it("sends only which draft to publish, not its survey", async () => {
+    // Arrange
+    const draft = {
+      version: "0",
+      baselineToken: "b",
+      contentHash: "h",
+      jsonData: "{}",
+      recordsSinceSnapshot: 0,
+      hasUnpublishedChanges: true,
+    };
+
+    // Act
+    await outcomeOf({ draft });
+
+    // Assert
+    expect(start.mock.calls).toEqual([
+      ["42", { version: "0", baselineToken: "b" }, []],
+    ]);
+  });
+
+  it("follows the publication that is already running", async () => {
+    // Arrange
+    start.mockResolvedValue({ kind: "running", id: "76" });
+
+    // Act
+    await outcomeOf();
+
+    // Assert
+    expect(read).toHaveBeenCalledWith("42", "76");
+    expect(start).toHaveBeenCalledOnce();
+  });
+
+  it("sends the same start again after the server's delay, and after a lost reply", async () => {
+    // Arrange
+    start
+      .mockResolvedValueOnce({ kind: "retry", afterSeconds: 7 })
+      .mockRejectedValueOnce(new Error("offline"));
+    const proofs = [{ key: "k", reviewToken: "t" }];
+    const from = Date.now();
+
+    // Act
+    const outcome = await outcomeOf({ proofs });
+
+    // Assert
+    expect(outcome.kind).toBe("ended");
+    expect(start.mock.calls).toEqual(
+      Array.from({ length: 3 }, () => ["42", { version: "8" }, proofs]),
+    );
+    expect(Date.now() - from).toBe(7000 + 2000 + 2000);
+  });
+
+  it("gives up on a form that stays busy", async () => {
+    // Arrange
+    start.mockResolvedValue({ kind: "retry" });
+
+    // Act
+    const outcome = await outcomeOf();
+
+    // Assert
+    expect(outcome.kind).toBe("unconfirmed");
+    expect(start).toHaveBeenCalledTimes(5);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("does not call a publication failed when it only lost contact for a while", async () => {
+    // Arrange
+    read
+      .mockResolvedValueOnce({ kind: "unknown" })
+      .mockRejectedValueOnce(new Error("offline"));
+
+    // Act & Assert
+    expect((await outcomeOf()).kind).toBe("ended");
+  });
+
+  it("says it may still finish when contact does not come back", async () => {
+    // Arrange
+    read.mockResolvedValue({ kind: "unknown" });
+
+    // Act & Assert
+    expect(await outcomeOf()).toEqual({
+      kind: "unconfirmed",
+      message: expect.stringContaining("may still finish"),
+    });
+  });
+
+  it("stops polling when the designer closes", async () => {
+    // Arrange
+    read.mockResolvedValue({ kind: "run", run: running });
+    const designer = new AbortController();
+    const outcome = publishDraft({
+      formId: "42",
+      draft: { version: "8" },
+      proofs: [],
+      signal: designer.signal,
+    });
+    await vi.advanceTimersByTimeAsync(4000);
+
+    // Act
+    designer.abort();
+    await vi.runAllTimersAsync();
+    await outcome;
+
+    // Assert
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+});

@@ -13,8 +13,6 @@ import {
   ThemeSaveDialog,
   useThemeManagement,
 } from "@/features/themes/manage-theme-editor";
-import { StoredTheme } from "@/features/themes/types";
-import { updateFormThemeAction } from "@/features/themes/update-form-theme";
 import { useDesignerRuntime } from "@/lib/designer-runtime";
 import type { DesignerAudience } from "@/lib/personalization/authoring";
 import { registerAudioQuestionUI } from "@/lib/questions/audio-recorder";
@@ -38,15 +36,18 @@ import {
 } from "@/lib/survey-features/form-diagnostics";
 import { JSON_CHANGED_TYPE } from "@/lib/survey-features/json-editor/json-editor-state";
 import {
+  getJsonModel,
   JsonEditorState,
   useJsonEditor,
 } from "@/lib/survey-features/json-editor/use-json-editor.hook";
 import { useQuestionLoops } from "@/lib/survey-features/question-loops";
 import { useRichTextEditing } from "@/lib/survey-features/rich-text";
 import { useLoopAwareSummaryTableEditing } from "@/lib/survey-features/summary-table";
+import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
 import {
-  useCreatorJson,
   useCreatorTabUrl,
+  useLoadedSurvey,
+  type LoadedSurvey,
 } from "@/lib/survey-features/survey-design/ui";
 import { applyEndatixCreatorTheme } from "@/lib/themes/creator-theme";
 import { registerThemes } from "@/lib/themes/survey-theme";
@@ -77,7 +78,7 @@ import {
   type CustomQuestionRequest,
 } from "./custom-question-dialog";
 import { createCustomQuestionAction } from "../../application/actions/create-custom-question.action";
-import { updateFormDefinitionJsonAction } from "../../application/actions/update-form-definition-json.action";
+import { saveFormTheme } from "./save-form-theme";
 import {
   customizeQuestionClassesOnCreator,
   loadBuiltInCustomQuestionClasses,
@@ -102,8 +103,6 @@ Serializer.addProperty("survey", {
 
 registerAudioQuestionUI();
 addRandomizeGroupFeature();
-
-const DEFAULT_THEME_NAME = "default";
 
 const translations = getLocaleStrings("en");
 
@@ -133,10 +132,23 @@ SvgRegistry.registerIcon("icon-question-loops", questionLoopsIcon);
 
 registerThemes();
 
+/** What the designer's header and the assistant ask of the canvas. */
+export interface FormEditorHandle {
+  /** Saves the survey to the draft; `false` when it was not saved. */
+  saveSurvey: () => Promise<boolean>;
+  /** Saves the survey to the draft and a changed theme to the live form. */
+  saveAll: () => Promise<boolean>;
+  /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
+  survey: () => Result<object> | undefined;
+}
+
 interface FormEditorProps {
   formId: string;
-  formJson: object | null;
+  /** The survey to show; a new object replaces the canvas. */
+  loaded: LoadedSurvey;
   formName: string;
+  /** The survey can be looked at but not changed. */
+  readOnly?: boolean;
   options?: ICreatorOptions;
   themeId?: string;
   isPublic?: boolean;
@@ -145,7 +157,9 @@ interface FormEditorProps {
   audience?: DesignerAudience | null;
   initialPropertyGridVisible?: boolean;
   onThemeModificationChange?: (isModified: boolean) => void;
-  onSaveHandlerReady?: (saveHandler: () => Promise<void>) => void;
+  /** Saves a survey to the form's draft and tells the author when it could not. */
+  onSaveDraft: (survey: object) => Promise<boolean>;
+  onEditorReady?: (editor: FormEditorHandle) => void;
   onPropertyGridControllerReady?: (
     controller: (visible: boolean) => void,
   ) => void;
@@ -172,15 +186,17 @@ function nameToTitle(name: string): string {
 }
 
 function FormEditor({
-  formJson,
+  loaded,
   formId,
   formName,
+  readOnly = false,
   options,
   themeId,
   audience,
   initialPropertyGridVisible = true,
   onThemeModificationChange,
-  onSaveHandlerReady,
+  onSaveDraft,
+  onEditorReady,
   onPropertyGridControllerReady,
 }: Readonly<FormEditorProps>) {
   const slkVal = useSurveyLicenseKey();
@@ -255,7 +271,7 @@ function FormEditor({
     creator,
     markFormModified,
   });
-  useCreatorJson(creator, formJson, designerRuntime.definitionId);
+  useLoadedSurvey(creator, loaded);
   useCreatorTabUrl(creator);
 
   const saveCustomQuestion = useCallback(
@@ -317,79 +333,28 @@ function FormEditor({
     [creator],
   );
 
-  const saveForm = useCallback(async () => {
-    const isDraft = false;
-
+  const saveSurvey = useCallback(async () => {
+    if (!hasUnsavedChanges && !isJsonModified) return true;
     const prepared = prepareSave(creator);
     if (Result.isError(prepared)) {
       toast.error(prepared.message);
-      return;
+      return false;
     }
-    const theme = creator?.theme as StoredTheme;
-    let isThemeUpdated = false;
-
-    const updateDefinitionResult = await updateFormDefinitionJsonAction(
-      formId,
-      isDraft,
-      prepared.value.payload,
-    );
-
-    if (updateDefinitionResult === undefined) {
-      toast.error("Could not proceed with updating form definition");
-      return;
-    }
-
-    if (Result.isError(updateDefinitionResult)) {
-      toast.error(
-        updateDefinitionResult.message || "Failed to update form definition",
-      );
-      return;
-    }
-
-    const newThemeId =
-      theme?.themeName?.toLowerCase() === DEFAULT_THEME_NAME
-        ? DEFAULT_THEME_ID
-        : (theme?.id ?? themeId);
-    const currentThemeId = themeId ?? DEFAULT_THEME_ID;
-
-    if (newThemeId !== currentThemeId) {
-      const updateThemeResult = await updateFormThemeAction({
-        formId,
-        themeId: newThemeId,
-      });
-
-      if (updateThemeResult === undefined) {
-        toast.error("Could not proceed with updating form theme");
-        return;
-      }
-
-      if (Result.isError(updateThemeResult)) {
-        toast.error(updateThemeResult.message || "Failed to update form theme");
-        return;
-      }
-
-      isThemeUpdated = true;
-    }
-
-    if (prepared.value.acknowledge()) {
+    const revision = definitionSource(creator)?.revision;
+    if (!(await onSaveDraft(prepared.value.payload))) return false;
+    const isSettled = prepared.value.acknowledge();
+    // An edit made while the save was running is not in it.
+    if (isSettled && revision === definitionSource(creator)?.revision) {
       setHasUnsavedChanges(false);
       setIsJsonModified(false);
     }
-    toast.success(
-      <p>
-        Form changes saved.{" "}
-        {isThemeUpdated && (
-          <span>
-            Theme set to <b>{theme.themeName}</b>
-          </span>
-        )}
-      </p>,
-    );
+    return true;
   }, [
+    hasUnsavedChanges,
+    isJsonModified,
     prepareSave,
     creator,
-    formId,
-    themeId,
+    onSaveDraft,
     setHasUnsavedChanges,
     setIsJsonModified,
   ]);
@@ -398,6 +363,7 @@ function FormEditor({
     useState<CustomQuestionRequest | null>(null);
   const {
     saveThemeHandler,
+    currentThemeId,
     isThemeDirty,
     themeSaveRequest,
     themeDeleteRequest,
@@ -406,36 +372,38 @@ function FormEditor({
     formId,
     creator,
     themeId,
-    onThemeIdChanged: markFormModified,
   });
+  const isThemePicked =
+    (currentThemeId ?? DEFAULT_THEME_ID) !== (themeId ?? DEFAULT_THEME_ID);
+  const isThemeUnsaved = isThemeDirty || isThemePicked;
 
-  // The theme is persisted first so `saveForm` picks up a newly created theme id.
-  // `saveThemeHandler` is a no-op when the theme is clean and resolves once the
-  // user has answered the dialog, so the form JSON is always saved exactly once.
-  const saveFormHandler = useCallback(async () => {
-    if (!hasUnsavedChanges && !isThemeDirty && !isJsonModified) {
-      toast.info("Nothing to save");
-      return;
+  // `saveThemeHandler` does nothing for a clean theme and resolves once the author has
+  // answered its dialog; a theme it creates is the one assigned below. When it could not save the
+  // theme, the survey is still saved but no theme goes live.
+  const saveAll = useCallback(async () => {
+    const isThemeSaved = await saveThemeHandler();
+    if (!(await saveSurvey()) || !isThemeSaved) return false;
+    const themed = await saveFormTheme({ formId, creator, themeId });
+    if (Result.isError(themed)) {
+      toast.error(themed.message);
+      return false;
     }
-
-    await saveThemeHandler();
-    await saveForm();
-  }, [
-    hasUnsavedChanges,
-    isThemeDirty,
-    isJsonModified,
-    saveThemeHandler,
-    saveForm,
-  ]);
+    if (themed.value)
+      toast.success(`Theme set to ${themed.value}. It is live now.`);
+    return true;
+  }, [saveThemeHandler, saveSurvey, formId, creator, themeId]);
 
   useEffect(() => {
-    onThemeModificationChange?.(isThemeDirty);
-  }, [isThemeDirty, onThemeModificationChange]);
+    onThemeModificationChange?.(isThemeUnsaved);
+  }, [isThemeUnsaved, onThemeModificationChange]);
 
-  // Provide save handler to parent
   useEffect(() => {
-    onSaveHandlerReady?.(saveFormHandler);
-  }, [saveFormHandler, onSaveHandlerReady]);
+    onEditorReady?.({
+      saveSurvey,
+      saveAll,
+      survey: () => (creator ? getJsonModel(creator) : undefined),
+    });
+  }, [saveSurvey, saveAll, creator, onEditorReady]);
 
   // Provide property grid controller to parent
   useEffect(() => {
@@ -501,6 +469,7 @@ function FormEditor({
           ...(options || defaultCreatorOptions),
           showSidebar: initialPropertyGridVisible,
           showCreatorThemeSettings: false,
+          readOnly,
         };
         initAnyAnsweredGlobals();
         initQuestionLoopsGlobals();
@@ -576,11 +545,11 @@ function FormEditor({
     });
   }, [
     formId,
+    readOnly,
     options,
     slkVal,
     creator,
     initialPropertyGridVisible,
-    formJson,
     bindAudience,
     registerStorageHandlers,
     registerJsonEditor,
@@ -660,7 +629,7 @@ function FormEditor({
 
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges || isThemeDirty) {
+      if (hasUnsavedChanges || isThemeUnsaved) {
         e.preventDefault();
         e.returnValue = ""; // Required for Chrome
       }
@@ -669,7 +638,7 @@ function FormEditor({
     globalThis.window.addEventListener("beforeunload", handleBeforeUnload);
     return () =>
       globalThis.window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasUnsavedChanges, isThemeDirty]);
+  }, [hasUnsavedChanges, isThemeUnsaved]);
 
   const isCreatorLoading = isLoading || !isStorageReady;
 

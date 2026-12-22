@@ -43,7 +43,8 @@ next review. Undo works only while the conversion is the latest edit.
 
 - `survey-design/definition-source.ts`: `DefinitionSource`, the stored source
   behind one Creator load. Both editors use it on every Save and load: Save
-  echoes, JSON tab edits, the conversion generation. Bound by `useCreatorJson`.
+  echoes, JSON tab edits, the conversion generation. Bound by
+  `useCreatorJson` (templates) and `useLoadedSurvey` (forms).
 - `survey-design/source-definition.ts`: definition equality and replaying
   canvas edits onto a source.
 - `form-diagnostics/conversion-session.ts`: `ConversionSession`, image

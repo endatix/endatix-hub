@@ -36,12 +36,12 @@ describe("useCreatorJson", () => {
     });
     creator.dispose();
   });
-  it.each(["form", "template"])("retains %s edits when an acknowledged Save refresh follows a failed Save", owner => {
+  it("retains edits when an acknowledged Save refresh follows a failed Save", () => {
     // Arrange
     const creator = new SurveyCreatorModel();
     const original: object = { logo: "data:image/png;base64,iVBORw0KGgo=", pages: [{ name: "page", visible: true }] };
-    const { rerender } = renderHook(({ source, version }: { source: object; version?: string }) =>
-      useCreatorJson(creator, source, version), { initialProps: { source: original, version: owner === "form" ? "1" : undefined } });
+    const { rerender } = renderHook(({ source }: { source: object }) =>
+      useCreatorJson(creator, source), { initialProps: { source: original } });
     const session = conversionSession(creator)!;
     const review = session.review();
     const logo = "https://storage.example/content/image.png";
@@ -53,7 +53,7 @@ describe("useCreatorJson", () => {
     // Act: the later request fails, then the successful request's readback arrives.
     creator.survey.title = "Keep this edit";
     definitionSource(creator)!.prepare(creator.JSON);
-    rerender({ source: saved.payload, version: owner === "form" ? "2" : undefined });
+    rerender({ source: saved.payload });
 
     // Assert
     expect(creator.survey.title).toBe("Keep this edit");
@@ -62,12 +62,12 @@ describe("useCreatorJson", () => {
     });
     creator.dispose();
   });
-  it("keeps a newer canvas edit when saving a conversion creates a new active version", () => {
+  it("keeps a newer canvas edit when a saved conversion comes back", () => {
     // Arrange
     const creator = new SurveyCreatorModel();
     const json: object = { logo: "data:image/png;base64,iVBORw0KGgo=", pages: [{ name: "p", visible: true }] };
-    const { rerender } = renderHook(({ source, id }: { source: object; id: string }) => useCreatorJson(creator, source, id),
-      { initialProps: { source: json, id: "1" } });
+    const { rerender } = renderHook(({ source }: { source: object }) => useCreatorJson(creator, source),
+      { initialProps: { source: json } });
     const session = conversionSession(creator)!;
     const review = session.review();
     session.uploads.set(review.inventory.files[0].key, "https://storage.example/content/f/1/a.png");
@@ -76,27 +76,24 @@ describe("useCreatorJson", () => {
     creator.survey.title = "Edited during Save";
 
     // Act
-    rerender({ source: submitted.payload, id: "2" });
+    rerender({ source: submitted.payload });
 
     // Assert
     expect(creator.survey.title).toBe("Edited during Save");
     expect(submitted.acknowledge()).toBe(false);
     expect(session.review().source).toEqual({ ...submitted.payload, title: "Edited during Save" });
-    rerender({ source: submitted.payload, id: "3" });
-    expect(conversionSession(creator)).not.toBe(session);
-    expect(creator.survey.title).not.toBe("Edited during Save");
     creator.dispose();
   });
-  it("keeps undo history when an unconverted Save echoes back under a new definition id", () => {
+  it("keeps undo history when an unconverted Save comes back", () => {
     // Arrange
     const creator = new SurveyCreatorModel();
-    const { rerender } = renderHook(({ source, id }: { source: object; id: string }) => useCreatorJson(creator, source, id),
-      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] } as object, id: "1" } });
+    const { rerender } = renderHook(({ source }: { source: object }) => useCreatorJson(creator, source),
+      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] } as object } });
     creator.survey.title = "Saved edit";
     const saved = definitionSource(creator)!.prepare(creator.JSON);
 
     // Act
-    rerender({ source: structuredClone(saved.payload), id: "2" });
+    rerender({ source: structuredClone(saved.payload) });
 
     // Assert
     expect(creator.undoRedoManager.canUndo()).toBe(true);
@@ -105,21 +102,21 @@ describe("useCreatorJson", () => {
   it("keeps an edit made while an unconverted Save is in flight", () => {
     // Arrange
     const creator = new SurveyCreatorModel();
-    const { rerender } = renderHook(({ source, id }: { source: object; id: string }) => useCreatorJson(creator, source, id),
-      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] } as object, id: "1" } });
+    const { rerender } = renderHook(({ source }: { source: object }) => useCreatorJson(creator, source),
+      { initialProps: { source: { pages: [{ name: "page1", elements: [{ type: "text", name: "q1" }] }] } as object } });
     creator.survey.title = "Saved edit";
     const session = conversionSession(creator)!;
     const saved = definitionSource(creator)!.prepare(creator.JSON);
     creator.survey.description = "Edited during Save";
 
     // Act
-    rerender({ source: saved.payload, id: "2" });
+    rerender({ source: saved.payload });
 
     // Assert
     expect(creator.survey.description).toBe("Edited during Save");
     expect(conversionSession(creator)).toBe(session);
     expect(session.review().source).toEqual({ ...saved.payload, description: "Edited during Save" });
-    rerender({ source: { pages: [{ name: "page1", elements: [{ type: "text", name: "other" }] }] }, id: "3" });
+    rerender({ source: { pages: [{ name: "page1", elements: [{ type: "text", name: "other" }] }] } });
     expect(creator.survey.getQuestionByName("other")).toBeTruthy();
     creator.dispose();
   });

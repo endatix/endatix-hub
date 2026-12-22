@@ -1,3 +1,4 @@
+export { DEFAULT_THEME_NAME } from "./parse-stored-theme";
 export {
   DEFAULT_THEME_ID,
   useThemeManagement,

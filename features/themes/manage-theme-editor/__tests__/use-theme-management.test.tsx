@@ -31,10 +31,7 @@ vi.mock("@/components/ui/toast", () => ({
 import { deleteThemeAction } from "@/features/themes/delete-theme";
 import { getFormsForThemeAction } from "@/features/themes/list-forms-for-theme";
 import { Result } from "@/lib/result";
-import {
-  DEFAULT_THEME_ID,
-  useThemeManagement,
-} from "../use-theme-management.hook";
+import { useThemeManagement } from "../use-theme-management.hook";
 
 class FakeEvent<TSender, TOptions> {
   handlers: Array<(sender: TSender, options: TOptions) => void> = [];
@@ -110,7 +107,7 @@ function makeCreator(theme: Record<string, unknown>) {
 
 function renderThemeManagement(
   theme: Record<string, unknown>,
-  extras?: { onThemeIdChanged?: (themeId: string) => void; activeTab?: string },
+  extras?: { activeTab?: string },
 ) {
   const creator = makeCreator(theme);
   creator.activeTab = extras?.activeTab ?? "designer";
@@ -120,7 +117,6 @@ function renderThemeManagement(
       // The hook only touches the subset of the Creator modelled above.
       creator: creator as never,
       themeId: theme.id as string | undefined,
-      onThemeIdChanged: extras?.onThemeIdChanged,
     }),
   );
   return { creator, view };
@@ -147,7 +143,7 @@ describe("useThemeManagement dirty tracking", () => {
     expect(view.result.current.isThemeDirty).toBe(false);
 
     await act(async () => {
-      await view.result.current.saveThemeHandler();
+      expect(await view.result.current.saveThemeHandler()).toBe(true);
     });
 
     expect(view.result.current.themeSaveRequest).toBeNull();
@@ -416,7 +412,7 @@ describe("useThemeManagement save flow", () => {
       creator.themeEditor.onThemePropertyChanged.fire(null, {});
     });
 
-    let saved: Promise<void>;
+    let saved!: Promise<boolean>;
     act(() => {
       saved = view.result.current.saveThemeHandler();
     });
@@ -430,7 +426,7 @@ describe("useThemeManagement save flow", () => {
 
     await act(async () => {
       request.resolve({ action: "overwrite" });
-      await saved;
+      expect(await saved).toBe(true);
     });
 
     expect(updateThemeAction).toHaveBeenCalledTimes(1);
@@ -453,7 +449,7 @@ describe("useThemeManagement save flow", () => {
       creator.themeEditor.onThemePropertyChanged.fire(null, {});
     });
 
-    let saved: Promise<void>;
+    let saved!: Promise<boolean>;
     act(() => {
       saved = view.result.current.saveThemeHandler();
     });
@@ -468,7 +464,7 @@ describe("useThemeManagement save flow", () => {
         action: "save-as-new",
         name: "Midnight",
       });
-      await saved;
+      expect(await saved).toBe(true);
     });
 
     expect(createThemeAction).toHaveBeenCalledTimes(1);
@@ -476,6 +472,54 @@ describe("useThemeManagement save flow", () => {
     expect(view.result.current.currentThemeId).toBe("t9");
     expect(view.result.current.isThemeDirty).toBe(false);
   });
+
+  it.each([
+    ["create", "an error", createThemeAction, "error"],
+    ["create", "no answer", createThemeAction, "nothing"],
+    ["create", "a lost request", createThemeAction, "throws"],
+    ["update", "an error", updateThemeAction, "error"],
+    ["update", "no answer", updateThemeAction, "nothing"],
+    ["update", "a lost request", updateThemeAction, "throws"],
+  ])(
+    "says so when the %s ends with %s, and keeps the edits",
+    async (kind, _, action, answer) => {
+      // Arrange
+      if (answer === "throws")
+        action.mockRejectedValueOnce(new Error("fetch failed"));
+      else
+        action.mockResolvedValueOnce(
+          answer === "error" ? Result.error("No.") : undefined,
+        );
+      const { creator, view } = renderThemeManagement({
+        id: "t1",
+        themeName: "Acme",
+      });
+      act(() => {
+        creator.themeEditor.onThemePropertyChanged.fire(null, {});
+      });
+      let saved!: Promise<boolean>;
+      act(() => {
+        saved = view.result.current.saveThemeHandler();
+      });
+      await waitFor(() =>
+        expect(view.result.current.themeSaveRequest).not.toBeNull(),
+      );
+
+      // Act
+      await act(async () => {
+        view.result.current.themeSaveRequest!.resolve(
+          kind === "create"
+            ? { action: "save-as-new", name: "Midnight" }
+            : { action: "overwrite" },
+        );
+        expect(await saved).toBe(false);
+      });
+
+      // Assert
+      expect(view.result.current.isThemeDirty).toBe(true);
+      expect(view.result.current.currentThemeId).toBe("t1");
+    },
+  );
 
   it("persists nothing when the user discards the theme changes", async () => {
     const { creator, view } = renderThemeManagement({
@@ -487,7 +531,7 @@ describe("useThemeManagement save flow", () => {
       creator.themeEditor.onThemePropertyChanged.fire(null, {});
     });
 
-    let saved: Promise<void>;
+    let saved!: Promise<boolean>;
     act(() => {
       saved = view.result.current.saveThemeHandler();
     });
@@ -497,7 +541,7 @@ describe("useThemeManagement save flow", () => {
     );
     await act(async () => {
       view.result.current.themeSaveRequest!.resolve({ action: "skip" });
-      await saved;
+      expect(await saved).toBe(true);
     });
 
     expect(createThemeAction).not.toHaveBeenCalled();
@@ -511,11 +555,10 @@ describe("useThemeManagement delete", () => {
   it("clears the theme id and marks the form dirty so Save persists Default", async () => {
     vi.mocked(getFormsForThemeAction).mockResolvedValue(Result.success([]));
     vi.mocked(deleteThemeAction).mockResolvedValue(Result.success("t1"));
-    const onThemeIdChanged = vi.fn();
-    const { creator, view } = renderThemeManagement(
-      { id: "t1", themeName: "Acme" },
-      { onThemeIdChanged },
-    );
+    const { creator, view } = renderThemeManagement({
+      id: "t1",
+      themeName: "Acme",
+    });
 
     const titleActions: unknown[] = [];
     act(() => {
@@ -538,7 +581,6 @@ describe("useThemeManagement delete", () => {
     });
 
     expect(creator.themeEditor.removeTheme).toHaveBeenCalled();
-    expect(onThemeIdChanged).toHaveBeenCalledWith(DEFAULT_THEME_ID);
     expect(view.result.current.currentThemeId).toBeUndefined();
   });
 });

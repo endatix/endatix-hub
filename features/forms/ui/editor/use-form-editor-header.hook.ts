@@ -15,8 +15,10 @@ interface UseFormEditorHeaderProps {
   formId: string;
   initialFormName: string;
   isCurrentThemeModified: boolean;
-  onSave: () => Promise<void>;
+  /** Resolves to `false` when something was not saved; the author has been told. */
+  onSave: () => Promise<boolean>;
   onNavigateBack: () => void;
+  canEdit: boolean;
 }
 
 export interface FormEditorHeaderState {
@@ -48,11 +50,12 @@ export const useFormEditorHeader = ({
   isCurrentThemeModified,
   onSave,
   onNavigateBack,
+  canEdit,
 }: UseFormEditorHeaderProps): FormEditorHeaderState => {
   const { hasUnsavedChanges, hasJsonErrors, isOnJsonTab, isJsonModified } =
     useSurveyDesigner();
   const [isEditingName, setIsEditingName] = useState(
-    initialFormName === "New Form",
+    canEdit && initialFormName === "New Form",
   );
   const [name, setName] = useState(initialFormName);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -62,17 +65,22 @@ export const useFormEditorHeader = ({
   const [showSavedSuccess, setShowSavedSuccess] = useState(false);
 
   const handleNameSave = useCallback(() => {
+    // A newer name typed while this one was saving stays.
+    const restoreName = () =>
+      setName((current) => (current === name ? originalName : current));
     if (name !== originalName) {
       startTransition(async () => {
         const updateNameResult = await updateFormNameAction(formId, name).catch(
           toActionFailure<string>("Something went wrong. Try again."),
         );
         if (updateNameResult === undefined) {
+          restoreName();
           toast.error("Could not proceed with updating form name");
           return;
         }
 
         if (Result.isError(updateNameResult)) {
+          restoreName();
           toast.error(
             "Failed to update form name: " + updateNameResult.message,
           );
@@ -132,8 +140,7 @@ export const useFormEditorHeader = ({
 
     setIsSaving(true);
     try {
-      await onSave();
-      setShowSavedSuccess(true);
+      setShowSavedSuccess(await onSave());
     } catch (error) {
       console.error("Error in save flow:", error);
       toast.error("Failed to save changes");

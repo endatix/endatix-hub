@@ -27,7 +27,6 @@ import { getCurrentConversationUseCase } from "@/features/forms/use-cases/design
 import { aiFeaturesFlag } from "@/lib/feature-flags/flags";
 import { getFormDesignReturn } from "@/features/forms/form-workspace";
 import { FormDraftChecks } from "@/features/forms/publish-form/draft-checks-provider";
-import { parseSurveyJson } from "@/lib/survey-js";
 import { firstSearchParam, type SearchParamValue } from "@/lib/utils/next-utils";
 import { EndatixApi, type ApiResult } from "@/lib/endatix-api";
 import { Result, toResult } from "@/lib/result";
@@ -70,7 +69,7 @@ export default async function FormDesignerPage({
   const api = new EndatixApi(session?.accessToken);
   const isAllowed = (permission: string) =>
     checkPermission(permission).then((result) => result.success);
-  const [settingsRes, foldersRes, formResult, audienceForDesign, canEdit, canCreate] =
+  const [settingsRes, foldersRes, formResult, draftResult, audienceForDesign, canEdit, canCreate, canPublish] =
     await Promise.all([
       api.tenant.getSettings(),
       api.folders.list(),
@@ -81,9 +80,17 @@ export default async function FormDesignerPage({
           loggerName: "forms.design",
         }),
       ),
+      api.forms.drafts.get(formId).then((apiResult) =>
+        toResult(apiResult, {
+          fallbackMessage: "Failed to load the form's draft.",
+          logMessage: "Failed to load the form's draft for design.",
+          loggerName: "forms.design",
+        }),
+      ),
       loadDesignerAudience({ api, formId, checkPermission }),
       isAllowed(Permissions.Forms.Edit),
       isAllowed(Permissions.Forms.Create),
+      isAllowed(Permissions.Forms.Publish),
     ]);
 
   if (Result.isError(formResult)) {
@@ -94,39 +101,22 @@ export default async function FormDesignerPage({
     return <HubPageLoadError result={formResult} />;
   }
 
+  if (Result.isError(draftResult)) {
+    return <HubPageLoadError result={draftResult} />;
+  }
+
   const form: Form = formResult.value;
   const { requireFolderForNewForms, assignableFolders } = folderRules(
     settingsRes,
     foldersRes,
   );
 
-  let formJson: object | null = null;
-
-  if (form.activeDefinitionId) {
-    const definitionResult = toResult(
-      await api.definitions.get(formId, form.activeDefinitionId),
-      {
-        fallbackMessage: "Failed to load form definition.",
-        logMessage: "Failed to load form definition for design.",
-        loggerName: "forms.design",
-      },
-    );
-
-    // A missing definition is not a missing form - keep the load-error chrome so the
-    // 404 reads as "this resource", not "we couldn't find that form".
-    if (Result.isError(definitionResult)) {
-      return <HubPageLoadError result={definitionResult} />;
-    }
-
-    // A stored definition that is not valid JSON must not take the whole route
-    // segment into error.tsx - open the designer empty, as it did before.
-    formJson = parseSurveyJson(definitionResult.value.jsonData);
-  }
-
   const designerState = designerScope(form, canEdit, canCreate);
   const props: FormDesignerWrapperProps = {
     formId: formId,
-    formJson: formJson,
+    draft: draftResult.value,
+    canEdit,
+    canPublish,
     formName: form.name,
     themeId: form.themeId ?? undefined,
     isPublic: form.isPublic,
@@ -154,7 +144,7 @@ export default async function FormDesignerPage({
                 assignableFolders={assignableFolders}
               >
                 <FormDraftChecks formId={formId} allowed={canEdit}>
-                  <FormDesignerWrapper {...props} />
+                  <FormDesignerWrapper key={formId} {...props} />
                 </FormDraftChecks>
               </FormAssistantProvider>
             </AssetStorageProvider>
@@ -182,7 +172,6 @@ function folderRules(
 function designerScope(form: Form, canConvertImages: boolean, canCreate: boolean) {
   return {
     formId: form.id,
-    definitionId: form.activeDefinitionId ?? undefined,
     formName: form.name,
     folderId: form.folderId,
     isPublic: form.isPublic,

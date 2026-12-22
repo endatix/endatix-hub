@@ -341,10 +341,10 @@ describe("PreviewAsView", () => {
         customQuestions: [],
       }),
     );
-    screen.getByText(/Saved form, last saved/);
+    screen.getByText(/Publish saved edits to see them here/);
     expect(
       screen
-        .getByText(/Saved form/)
+        .getByText(/Live form, last changed/)
         .querySelector("time")
         ?.getAttribute("dateTime"),
     ).toBe("2026-10-23T14:30:00Z");
@@ -401,7 +401,7 @@ describe("PreviewAsView", () => {
   it("asks for a save before there is a form to preview", () => {
     renderView({ form: null });
 
-    screen.getByText(/Save the form in the designer/);
+    screen.getByText(/Publish the form in the designer/);
     expect(survey).not.toHaveBeenCalled();
   });
 });

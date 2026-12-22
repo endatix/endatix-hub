@@ -30,7 +30,7 @@
 Read [`lib/survey-features/AGENTS.md`](lib/survey-features/AGENTS.md) before changing anything that touches the Creator, the Theme Editor, the JSON tab, `lib/survey-js`, `packages/survey-journal` or a SurveyJS upgrade.
 
 - Prefer vendor types from `survey-core` / `survey-creator-core`. Never compare a raw Creator tab id: use `canonicalizeCreatorTabId`.
-- Never set `creator.JSON =` in a slice (use `useCreatorJson`), and never call `creator.getPlugin(id)` to test for a tab or `creator.getPlugin("json")` before the JSON tab first opens.
+- Never set `creator.JSON =` in a slice (use `useLoadedSurvey` for a form, `useCreatorJson` for a template), and never call `creator.getPlugin(id)` to test for a tab or `creator.getPlugin("json")` before the JSON tab first opens.
 - Never load Monaco from a CDN, and never `await` it before `new SurveyCreator`.
 - Never drain the theme catalog at Creator init. Poke vendor privates only from the files that guide lists.
 
@@ -64,7 +64,7 @@ Read [`features/config/AGENTS.md`](features/config/AGENTS.md) before adding or r
 
 ## Freshness: reading again instead of push
 
-The Hub has no push channel (no websockets or SignalR). Data is only as fresh as its last read, so freshness comes from reading again at moments of attention. Do not add polling to get it. The one exception is a server job the user is watching in an open panel: the Audience import reads its own import every 2 s while it checks or writes, paused while the tab is hidden, and never reads `GET jobs/{id}` (`features/audience/import-csv/use-audience-import.hook.ts`, project-structure.md "Audience").
+The Hub has no push channel (no websockets or SignalR). Data is only as fresh as its last read, so freshness comes from reading again at moments of attention. Do not add polling to get it. The exceptions are server jobs the user started and is waiting for: the designer reads its own publication every 2 s until it has ended or the designer closes (`features/forms/publish-form/publish-draft.ts`), and the Audience import reads its own import every 2 s in its open panel while it checks or writes, paused while the tab is hidden, and never reads `GET jobs/{id}` (`features/audience/import-csv/use-audience-import.hook.ts`, project-structure.md "Audience").
 
 - **Navigation:** a server page reads on every request. That covers pages.
 - **After a write:** the action revalidates (`revalidatePath`) and the client calls `router.refresh()` (`useAudienceMutation`).

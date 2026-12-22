@@ -20,18 +20,33 @@ import ChatBox from "../chat/chat-box";
 import { AssistantFolderSelect } from "@/features/forms/use-cases/design-form/ui/assistant-folder-select";
 import ChatThread from "../chat/chat-thread";
 import DotLoader from "@/components/loaders/dot-loader";
-import { LoadingState } from "@/components/common/loading-state";
 import FormEditorContainer from "./form-editor-container";
-import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
+import type { Result } from "@/lib/result";
+import type { LoadedSurvey } from "@/lib/survey-features/survey-design/ui";
 import { ICreatorOptions } from "survey-creator-core";
 import { useFormAssistant } from "../../use-cases/design-form/form-assistant.context";
-import type { DesignerAudience } from "./form-editor";
+import type { DesignerAudience, FormEditorHandle } from "./form-editor";
 
 const CRITICAL_WIDTH = 600;
 
+/**
+ * Hands each new answer of the assistant to the canvas. The result a conversation already had when
+ * the designer opened is skipped: the draft is what the author saved, and it can be newer.
+ */
+function useAssistantAnswer(onAnswer: (survey: object) => void) {
+  const { chatContext } = useFormAssistant();
+  const result = chatContext?.resultDefinition;
+  const seen = useRef(result);
+  useEffect(() => {
+    if (!result || result === seen.current) return;
+    seen.current = result;
+    if (Object.keys(result).length > 0) onAnswer(result);
+  }, [result, onAnswer]);
+}
+
 export interface FormEditorWithChatProps {
   formId: string;
-  formJson: object | null;
+  loaded: LoadedSurvey;
   formName: string;
   options?: ICreatorOptions;
   themeId?: string;
@@ -39,12 +54,144 @@ export interface FormEditorWithChatProps {
   formIsEnabled?: boolean;
   audience?: DesignerAudience | null;
   onThemeModificationChange?: (isModified: boolean) => void;
-  onSaveHandlerReady?: (saveHandler: () => Promise<void>) => void;
+  onSaveDraft: (survey: object) => Promise<boolean>;
+  onEditorReady?: (editor: FormEditorHandle) => void;
+  onAssistantAnswer: (survey: object) => void;
+  /** The survey for the prompt, or why it cannot be sent now. */
+  readDefinition: () => Result<string>;
+}
+
+type PanelProps = { isMobile: boolean; toggleCollapse: () => void };
+type ConversationProps = {
+  /** The survey the prompt is about, read when it is sent. */
+  readDefinition: () => Result<string>;
+};
+
+function CollapsedAssistant({
+  isMobile,
+  toggleCollapse,
+}: Readonly<PanelProps>) {
+  return (
+    <div className="flex w-full flex-col items-center gap-4">
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className={`${
+                isMobile ? "hidden" : "flex"
+              } -mt-2 items-center justify-center`}
+              onClick={toggleCollapse}
+            >
+              <ChevronLeft className="h-10 w-10 stroke-[2.5]" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent className="border-black bg-black text-white">
+            <p>Show AI Assistant</p>
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+      <div className="flex flex-col items-center gap-2">
+        <span
+          className="text-lg font-semibold tracking-wide text-foreground/70"
+          style={{
+            writingMode: "vertical-rl",
+            textOrientation: "mixed",
+          }}
+        >
+          AI Assistant
+        </span>
+        <span
+          className="rounded-full bg-primary px-1 py-2 text-xs font-medium tracking-wide text-primary-foreground"
+          style={{ writingMode: "vertical-rl" }}
+        >
+          Beta
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function Conversation({ readDefinition }: Readonly<ConversationProps>) {
+  const { chatContext } = useFormAssistant();
+  if (chatContext?.error)
+    return (
+      <Alert variant="destructive" className="mt-4">
+        <AlertCircle className="h-4 w-4" />
+        <AlertTitle>Unable to load conversation</AlertTitle>
+        <AlertDescription>
+          {chatContext.error}
+          <br />
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2"
+            onClick={() => window.location.reload()}
+          >
+            Refresh page
+          </Button>
+        </AlertDescription>
+      </Alert>
+    );
+  return (
+    <>
+      <ChatThread />
+      <AssistantFolderSelect />
+      {chatContext?.isResponsePending && (
+        <DotLoader className="m-auto flex flex-none items-center" />
+      )}
+      <ChatBox
+        readDefinition={readDefinition}
+        className="flex-end flex-none"
+        placeholder="Ask for modifications to your form..."
+      />
+    </>
+  );
+}
+
+function OpenAssistant({
+  isMobile,
+  toggleCollapse,
+  readDefinition,
+}: Readonly<PanelProps & ConversationProps>) {
+  return (
+    <div className="-mt-2 flex w-full flex-col gap-4 p-2">
+      <div className="flex w-full items-center justify-between px-2">
+        <div className="flex items-center gap-2">
+          <span className="text-lg font-semibold text-foreground/70">
+            AI Assistant
+          </span>
+          <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
+            Beta
+          </span>
+        </div>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className={`${isMobile ? "hidden" : "flex"}`}
+                onClick={toggleCollapse}
+              >
+                <ChevronRight className="h-6 w-6 stroke-[2.5]" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent className="border-black bg-black text-white">
+              <p>Hide AI Assistant</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </div>
+      <Conversation readDefinition={readDefinition} />
+    </div>
+  );
 }
 
 export default function FormEditorWithChat({
   formId,
-  formJson,
+  loaded,
   formName,
   options,
   themeId,
@@ -52,46 +199,18 @@ export default function FormEditorWithChat({
   formIsEnabled,
   audience,
   onThemeModificationChange,
-  onSaveHandlerReady,
+  onSaveDraft,
+  onEditorReady,
+  onAssistantAnswer,
+  readDefinition,
 }: FormEditorWithChatProps) {
-  const { setHasUnsavedChanges } = useSurveyDesigner();
   const chatPanelRef = useRef<PanelImperativeHandle>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [updatedFormJson, setUpdatedFormJson] = useState<object | null>(
-    formJson,
-  );
-  const [conversationLoaded, setConversationLoaded] = useState(false);
   const propertyGridControllerRef = useRef<((visible: boolean) => void) | null>(
     null,
   );
-  const { chatContext } = useFormAssistant();
-  const isGeneratingResponse = chatContext?.isResponsePending ?? false;
-  const hasNonEmptyFormJson = formJson && Object.keys(formJson).length > 0;
-  const shouldRenderEditor = hasNonEmptyFormJson || conversationLoaded;
-
-  useEffect(() => {
-    const initializeConversation = () => {
-      if (chatContext?.error) {
-        setConversationLoaded(true);
-        return;
-      }
-
-      // If form definition is empty but conversation has resultJson, load it
-      if (chatContext?.resultDefinition) {
-        setUpdatedFormJson(chatContext?.resultDefinition);
-        setHasUnsavedChanges(true);
-      }
-      setConversationLoaded(true);
-    };
-
-    initializeConversation();
-  }, [
-    chatContext?.error,
-    chatContext?.formId,
-    chatContext?.resultDefinition,
-    setHasUnsavedChanges,
-  ]);
+  useAssistantAnswer(onAssistantAnswer);
 
   useEffect(() => {
     const checkWidth = () => {
@@ -134,24 +253,23 @@ export default function FormEditorWithChat({
     <div className="flex flex-1 overflow-hidden">
       <ResizablePanelGroup orientation="horizontal" className="flex-1">
         <ResizablePanel defaultSize={70}>
-          {shouldRenderEditor ? (
-            <FormEditorContainer
-              formId={formId}
-              formJson={updatedFormJson}
-              formName={formName}
-              options={options}
-              themeId={themeId}
-              isPublic={isPublic}
-              formIsEnabled={formIsEnabled}
-              audience={audience}
-              initialPropertyGridVisible={isCollapsed}
-              onThemeModificationChange={onThemeModificationChange}
-              onSaveHandlerReady={onSaveHandlerReady}
-              onPropertyGridControllerReady={(controller) => {
-                propertyGridControllerRef.current = controller;
-              }}
-            />
-          ) : null}
+          <FormEditorContainer
+            formId={formId}
+            loaded={loaded}
+            formName={formName}
+            options={options}
+            themeId={themeId}
+            isPublic={isPublic}
+            formIsEnabled={formIsEnabled}
+            audience={audience}
+            initialPropertyGridVisible={isCollapsed}
+            onThemeModificationChange={onThemeModificationChange}
+            onSaveDraft={onSaveDraft}
+            onEditorReady={onEditorReady}
+            onPropertyGridControllerReady={(controller) => {
+              propertyGridControllerRef.current = controller;
+            }}
+          />
         </ResizablePanel>
         <ResizableHandle />
         <ResizablePanel
@@ -165,112 +283,16 @@ export default function FormEditorWithChat({
         >
           <div className="z-50 flex h-full shrink-0 border-l bg-background pt-6 md:px-4">
             {isCollapsed ? (
-              <div className="flex w-full flex-col items-center gap-4">
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className={`${
-                          isMobile ? "hidden" : "flex"
-                        } -mt-2 items-center justify-center`}
-                        onClick={toggleCollapse}
-                      >
-                        <ChevronLeft className="h-10 w-10 stroke-[2.5]" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent className="border-black bg-black text-white">
-                      <p>Show AI Assistant</p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-                <div className="flex flex-col items-center gap-2">
-                  <span
-                    className="text-lg font-semibold tracking-wide text-foreground/70"
-                    style={{
-                      writingMode: "vertical-rl",
-                      textOrientation: "mixed",
-                    }}
-                  >
-                    AI Assistant
-                  </span>
-                  <span
-                    className="rounded-full bg-primary px-1 py-2 text-xs font-medium tracking-wide text-primary-foreground"
-                    style={{ writingMode: "vertical-rl" }}
-                  >
-                    Beta
-                  </span>
-                </div>
-              </div>
-            ) : null}
-            {!isCollapsed && (
-              <div className="-mt-2 flex w-full flex-col gap-4 p-2">
-                <div className="flex w-full items-center justify-between px-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-lg font-semibold text-foreground/70">
-                      AI Assistant
-                    </span>
-                    <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
-                      Beta
-                    </span>
-                  </div>
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className={`${isMobile ? "hidden" : "flex"}`}
-                          onClick={toggleCollapse}
-                        >
-                          <ChevronRight className="h-6 w-6 stroke-[2.5]" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent className="border-black bg-black text-white">
-                        <p>Hide AI Assistant</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </div>
-                {chatContext?.error ? (
-                  <Alert variant="destructive" className="mt-4">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>Unable to load conversation</AlertTitle>
-                    <AlertDescription>
-                      {chatContext?.error}
-                      <br />
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="mt-2"
-                        onClick={() => window.location.reload()}
-                      >
-                        Refresh page
-                      </Button>
-                    </AlertDescription>
-                  </Alert>
-                ) : !conversationLoaded ? (
-                  <div className="flex h-full items-center justify-center">
-                    <LoadingState label="Loading conversation..." />
-                  </div>
-                ) : (
-                  <>
-                    <ChatThread />
-                    <AssistantFolderSelect />
-                    {isGeneratingResponse && (
-                      <DotLoader className="m-auto flex flex-none items-center" />
-                    )}
-                    <ChatBox
-                      currentDefinition={JSON.stringify(
-                        updatedFormJson || formJson,
-                      )}
-                      className="flex-end flex-none"
-                      placeholder="Ask for modifications to your form..."
-                    />
-                  </>
-                )}
-              </div>
+              <CollapsedAssistant
+                isMobile={isMobile}
+                toggleCollapse={toggleCollapse}
+              />
+            ) : (
+              <OpenAssistant
+                isMobile={isMobile}
+                toggleCollapse={toggleCollapse}
+                readDefinition={readDefinition}
+              />
             )}
           </div>
         </ResizablePanel>

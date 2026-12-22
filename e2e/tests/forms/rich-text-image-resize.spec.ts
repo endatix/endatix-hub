@@ -17,7 +17,7 @@ async function createOwner(api: EndatixApi, owner: Owner) {
   const jsonData = JSON.stringify(definition);
   if (owner === "form") {
     const id = await publishE2eForm(api, { name, definitionJson: jsonData, isPublic: false, limitOnePerUser: false });
-    return { route: `/forms/${id}/design`, read: `/forms/${id}/definition`, remove: () => api.forms.delete(id) };
+    return { route: `/forms/${id}/design`, read: `/forms/${id}/draft`, remove: () => api.forms.delete(id) };
   }
   const created = await api.formTemplates.create({ name, jsonData });
   if (!created.success) throw new Error(created.error.message);
@@ -71,7 +71,7 @@ for (const owner of ["form", "template"] as const) {
       const image = await selectDescription(page);
       await dragCorner(page, image);
       await page.getByRole("button", { name: owner === "form" ? "Save" : "Save Template", exact: true }).click();
-      await expect(page.getByText(owner === "form" ? "Form changes saved." : "Template saved", { exact: true })).toBeVisible();
+      await expect(page.getByText(owner === "form" ? "Saved" : "Template saved", { exact: true })).toBeVisible();
       const width = await expectStoredEdit(api, item.read);
       await page.reload();
       const reopened = await selectDescription(page);

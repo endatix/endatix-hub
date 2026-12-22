@@ -12,9 +12,17 @@ function Port() {
 
 it("gives Diagnostics the draft checks only when the user can edit the form", () => {
   // Act
-  const { rerender } = render(<FormDraftChecks formId="42" allowed><Port /></FormDraftChecks>);
+  const { rerender } = render(
+    <FormDraftChecks formId="42" allowed>
+      <Port />
+    </FormDraftChecks>,
+  );
   expect(screen.getByText("checks")).toBeTruthy();
-  rerender(<FormDraftChecks formId="42"><Port /></FormDraftChecks>);
+  rerender(
+    <FormDraftChecks formId="42">
+      <Port />
+    </FormDraftChecks>,
+  );
 
   // Assert
   expect(screen.getByText("no checks")).toBeTruthy();
