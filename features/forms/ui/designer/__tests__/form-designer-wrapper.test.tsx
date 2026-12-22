@@ -424,6 +424,26 @@ describe("Save", () => {
     await screen.findAllByText("You don't have permission to edit this form.");
   });
 
+  it.each(["Survey", "New Form"])(
+    "shows the name %s as plain text without the permission to edit",
+    async (formName) => {
+      // Act
+      await open({ canEdit: false, formName });
+
+      // Assert
+      expect(screen.getByText(formName).closest("button")).toBeNull();
+      expect(screen.queryByDisplayValue(formName)).toBeNull();
+    },
+  );
+
+  it("starts a new form with its name ready to type", async () => {
+    // Act
+    await open({ formName: "New Form" });
+
+    // Assert
+    expect(screen.getByDisplayValue("New Form")).toBeTruthy();
+  });
+
   it("keeps the canvas and its version when the page refreshes with another draft", async () => {
     // Arrange
     const { refresh } = await open();

@@ -40,7 +40,7 @@ type FormNameProps = Pick<
   | "handleKeyDown"
   | "setIsEditingName"
   | "setName"
->;
+> & { canEdit: boolean };
 
 function FormName({
   isEditingName,
@@ -49,7 +49,9 @@ function FormName({
   handleKeyDown,
   setIsEditingName,
   setName,
+  canEdit,
 }: Readonly<FormNameProps>) {
+  if (!canEdit) return <span className="px-1 text-lg font-bold">{name}</span>;
   if (isEditingName)
     return (
       <input
@@ -121,6 +123,7 @@ export default function FormEditorHeader({
           handleKeyDown={handleKeyDown}
           setIsEditingName={setIsEditingName}
           setName={setName}
+          canEdit={canEdit}
         />
         <FormPublicStatus isPublic={isPublic} />
       </div>

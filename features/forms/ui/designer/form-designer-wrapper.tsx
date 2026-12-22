@@ -143,6 +143,7 @@ function FormDesignerContent({
     isCurrentThemeModified: isThemeUnsaved,
     onSave: draft.saveAll,
     onNavigateBack: handleNavigateBack,
+    canEdit,
   });
   const publishing = usePublishForm({
     formId,
