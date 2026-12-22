@@ -48,7 +48,7 @@ export class FormPublications {
     observed: string | DraftObservation,
     choices: PublishChoices = {},
   ): Promise<ApiResult<FormPublication>> {
-    return this.post(formId, observed, choices, "publication");
+    return this.post(formId, observed, choices);
   }
 
   /** Runs the publication checks and stops. The draft's earlier run is returned unless `refresh` asks for a new one. */
@@ -58,7 +58,7 @@ export class FormPublications {
     { refresh = false }: { refresh?: boolean } = {},
   ): Promise<ApiResult<FormPublication>> {
     const body = refresh ? { mode: "check", refresh } : { mode: "check" };
-    return this.post(formId, observed, body, "check run");
+    return this.post(formId, observed, body);
   }
 
   /** The latest check run of the observed draft, finished or not; a 404 when it has none. */
@@ -95,7 +95,6 @@ export class FormPublications {
     formId: string,
     observed: string | DraftObservation,
     body: object,
-    what: string,
   ): Promise<ApiResult<FormPublication>> {
     const request = versionedFormRequest(formId, observed);
     if (!request.success) return request;
@@ -105,6 +104,6 @@ export class FormPublications {
       body,
       options,
     );
-    return checked(started, formPublicationSchema, what);
+    return checked(started, formPublicationSchema, "started publication");
   }
 }

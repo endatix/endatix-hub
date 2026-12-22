@@ -307,7 +307,7 @@ it("reads no publication refusal from a success, another 503 or another status",
     results.push(await forms.publications.start(formId, version));
   }
 
-  expect(results.map(publicationUnavailable)).toEqual([
+  expect(results.map((result) => publicationUnavailable(result))).toEqual([
     undefined,
     undefined,
     undefined,
