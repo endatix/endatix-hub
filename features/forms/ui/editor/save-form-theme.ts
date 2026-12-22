@@ -1,6 +1,8 @@
 import type { SurveyCreatorModel } from "survey-creator-core";
-import { DEFAULT_THEME_NAME } from "@/features/themes/manage-theme-editor/parse-stored-theme";
-import { DEFAULT_THEME_ID } from "@/features/themes/manage-theme-editor";
+import {
+  DEFAULT_THEME_ID,
+  DEFAULT_THEME_NAME,
+} from "@/features/themes/manage-theme-editor";
 import type { StoredTheme } from "@/features/themes/types";
 import { updateFormThemeAction } from "@/features/themes/update-form-theme";
 import { Result } from "@/lib/result";
