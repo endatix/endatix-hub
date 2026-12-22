@@ -743,16 +743,19 @@ describe("opening the designer again from the browser's history", () => {
 
     // Act
     render(designer({ draft: opened }));
-    await screen.findByText("Canvas");
+    await screen.findByText("Finishing your last save…");
 
     // Assert
-    screen.getByText("Finishing your last save…");
     expect(isInert()).toBe(true);
     await publish();
     expect(start).not.toHaveBeenCalled();
     expect(save).toHaveBeenCalledOnce();
+    // A canvas without the draft would say that the form is empty.
+    screen.getByText("Loading designer...");
+    expect(screen.queryByText("Canvas")).toBeNull();
     await act(async () => answer());
-    await waitFor(() => expect(creator().survey.title).toBe("Edited"));
+    await screen.findByText("Canvas");
+    expect(creator().survey.title).toBe("Edited");
     expect(isInert()).toBe(false);
     await retitle("Next");
     await autosave();
@@ -770,7 +773,7 @@ describe("opening the designer again from the browser's history", () => {
     unmount();
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     render(designer({ draft: opened }));
-    await screen.findByText("Canvas");
+    await screen.findByText("Finishing your last save…");
 
     // Act
     await press("Back to Overview");
@@ -778,6 +781,42 @@ describe("opening the designer again from the browser's history", () => {
     // Assert
     await waitFor(() => expect(push).toHaveBeenCalledWith("/forms/42"));
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("takes no prompt for the assistant until the earlier save has ended", async () => {
+    // Arrange
+    assistant();
+    let answer = () => {};
+    save.mockImplementationOnce(
+      (_, { jsonData }) =>
+        new Promise((resolve) => {
+          answer = () =>
+            resolve({
+              kind: "saved",
+              head: draftOf("4", "Edited", { jsonData }),
+            });
+        }),
+    );
+    const { unmount } = await open();
+    await retitle("Edited");
+    unmount();
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    render(designer({ draft: opened }));
+    await screen.findByText("Finishing your last save…");
+
+    // Act
+    await ask("Add a page");
+
+    // Assert
+    expect(sendPrompt).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining("Your last save has not finished yet"),
+    );
+    expect(promptBox().value).toBe("Add a page");
+    await act(async () => answer());
+    await screen.findByText("Canvas");
+    await ask("Add a page");
+    expect(JSON.parse(sendPrompt.mock.lastCall![1])).toEqual(survey("Edited"));
   });
 
   it("opens the draft this tab last saved, not the one the page was read with", async () => {

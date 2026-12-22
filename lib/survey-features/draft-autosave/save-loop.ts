@@ -25,6 +25,18 @@ function withoutRequest(queue: DraftQueue): DraftQueue {
   };
 }
 
+/**
+ * The most a journal save may send: Next refuses a server action over `bodySizeLimit` (20 MB,
+ * next.config.ts), and a refused save would be sent again forever.
+ */
+const MAX_JOURNAL_BYTES = 15_000_000;
+
+/** A journal also carries a copy of the survey for every snapshot the API wants on the way. */
+function fitsOneRequest(request: DraftWrite) {
+  const { byteLength } = new TextEncoder().encode(JSON.stringify(request));
+  return byteLength <= MAX_JOURNAL_BYTES;
+}
+
 /** A record that is a whole survey itself would send the survey twice, and makes the records before it moot. */
 function isSavedWhole({ records }: LocalEdit) {
   return (
@@ -105,11 +117,12 @@ export class SaveLoop {
 
   private async prepare(edit: LocalEdit): Promise<DraftWrite> {
     const { base } = this.core.queue;
-    const batch = isSavedWhole(edit)
-      ? undefined
-      : await journalBatch(this.core.ports.sessionId, edit, base);
     const { version, baselineToken } = base;
-    return { version, baselineToken, jsonData: edit.jsonData, batch };
+    const whole = { version, baselineToken, jsonData: edit.jsonData };
+    if (isSavedWhole(edit)) return whole;
+    const batch = await journalBatch(this.core.ports.sessionId, edit, base);
+    const journal = { ...whole, batch };
+    return fitsOneRequest(journal) ? journal : whole;
   }
 
   private async sendFirst(edit: LocalEdit) {

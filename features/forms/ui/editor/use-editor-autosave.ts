@@ -11,7 +11,7 @@ const TEXT_SAVE_MS = 1500;
 /** The autosave of someone who can edit; without it the canvas is never saved. */
 export type EditorAutosave = Pick<
   DraftAutosaving,
-  "connect" | "record" | "recordCanvas" | "reportText"
+  "connect" | "record" | "recordCanvas" | "reportText" | "isFinishing"
 >;
 
 type JsonTab = Pick<

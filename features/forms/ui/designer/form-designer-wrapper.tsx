@@ -106,12 +106,13 @@ function useOpenDraft(options: OpenDraftOptions) {
     [isUnsaved, setHasUnsavedChanges],
   );
 
-  const readSurvey = useCallback(
-    () =>
+  const readSurvey = useCallback((): Result<object> => {
+    if (isFinishing) return Result.error(FINISHING);
+    return (
       editor.current?.survey() ??
-      Result.success(parseSurveyJson(latest.current.jsonData) ?? {}),
-    [latest],
-  );
+      Result.success(parseSurveyJson(latest.current.jsonData) ?? {})
+    );
+  }, [isFinishing, latest]);
   const loadAnswer = useCallback(
     (survey: object) => {
       if (!load(survey)) toast.error(NOT_APPLIED);

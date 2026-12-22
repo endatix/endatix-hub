@@ -598,7 +598,8 @@ function FormEditor({
     };
   }, [creator, createCustomQuestionDialog]);
 
-  const isCreatorLoading = isLoading || !isStorageReady;
+  // Before the earlier save ends there is no draft to show, and an empty canvas would say the form is empty.
+  const isCreatorLoading = isLoading || !isStorageReady || autosave.isFinishing;
 
   return (
     <div id="creator" className="relative" inert={isPaused}>
