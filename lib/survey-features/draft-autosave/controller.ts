@@ -31,6 +31,9 @@ export type { ReloadResult } from "./draft-discard";
 
 const SAVE_DELAY_MS = 1500;
 
+/** The author keeps the local version, and the canvas already shows it. */
+type Kept = { keepLocal: boolean; keepCanvas: boolean };
+
 /**
  * Keeps a designer's edits on this device and saves them to the draft in order.
  * Nothing is lost on a failed save: a conflict or an unreplayable journal waits for the author.
@@ -141,7 +144,10 @@ export class DraftAutosave {
 
   edit(jsonData: string, records: LocalEdit["records"] = []) {
     const { core } = this;
-    if (this.refused()) return;
+    if (this.refused()) {
+      core.refusedEdit = jsonData;
+      return;
+    }
     const unseen = unseenRecords(records, core.queue.lastSeq);
     if (!unseen.length && jsonData === core.localDocument) return;
     core.editRevision++;
@@ -219,10 +225,10 @@ export class DraftAutosave {
     if (this.resolving || !hasBaseline(remote)) return;
     this.resolving = true;
     try {
-      await this.adopt(
-        resolvedQueue(core.queue, remote, keepLocal),
+      await this.adopt(resolvedQueue(core.queue, remote, keepLocal), {
+        keepLocal,
         keepCanvas,
-      );
+      });
     } finally {
       this.resolving = false;
     }
@@ -264,12 +270,13 @@ export class DraftAutosave {
     const dropped = core.droppedEdits;
     core.remote = undefined;
     core.droppedEdits = false;
+    core.refusedEdit = undefined;
     if (core.editLifetime.signal.aborted && !core.closed)
       core.editLifetime = new AbortController();
     return dropped;
   }
 
-  /** A canvas edit while paused is not queued; the canvas is reloaded once the author resolves. */
+  /** A canvas edit while paused is not queued; it waits in `refusedEdit` for the author to keep it. */
   private refused() {
     const { core } = this;
     if (!core.editingPaused) return false;
@@ -293,7 +300,7 @@ export class DraftAutosave {
    * A failed device write does not hold the choice back: the editor carries on in memory, shown as unkept.
    * An edit or a newer conflict during the write wins, and the device gets the queue in memory back.
    */
-  private async adopt(next: DraftQueue, keepCanvas: boolean) {
+  private async adopt(next: DraftQueue, { keepLocal, keepCanvas }: Kept) {
     const { core } = this;
     const { editRevision: revision, remote } = core;
     await core.keep(next);
@@ -303,8 +310,11 @@ export class DraftAutosave {
       return;
     }
     core.queue = next;
+    // "Mine" is what is on screen, also when it got there after the pause began.
+    const onScreen = keepLocal ? core.refusedEdit : undefined;
     const dropped = this.leaveConflict();
-    if (!keepCanvas || dropped) core.ports.load(core.localDocument);
+    if (onScreen !== undefined) this.edit(onScreen);
+    else if (!keepCanvas || dropped) core.ports.load(core.localDocument);
     core.show("saving");
     await this.flush();
   }

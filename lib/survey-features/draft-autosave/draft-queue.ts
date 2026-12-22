@@ -5,9 +5,10 @@ import type {
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { LocalEdit } from "./journal-batch";
 
+/** One save. The survey is large, so its journal does not repeat it: the API's batch takes `jsonData` from here. */
 export type DraftWrite = DraftObservation & {
   jsonData: string;
-  batch?: DraftJournalBatch;
+  batch?: Omit<DraftJournalBatch, "jsonData">;
 };
 
 export type WriteResult =

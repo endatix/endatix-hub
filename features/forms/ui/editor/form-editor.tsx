@@ -212,8 +212,6 @@ function FormEditor({
   const slkVal = useSurveyLicenseKey();
   const designerRuntime = useDesignerRuntime();
   const isCreatorInitializedRef = useRef(false);
-  // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.
-  const keepCreatorCleanup = useUnmountCleanup();
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [bindAudience, findParticipantDialog] = useDesignerAudience(formId, audience);
@@ -282,6 +280,9 @@ function FormEditor({
     prepareSave,
     isPaused,
   });
+  // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.
+  // After the autosave's: it closes the JSON tab, whose last text the autosave still reads.
+  const keepCreatorCleanup = useUnmountCleanup();
 
   useCreatorTabUrl(creator);
 

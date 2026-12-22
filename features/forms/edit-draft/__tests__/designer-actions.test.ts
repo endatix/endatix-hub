@@ -193,7 +193,10 @@ describe("saving", () => {
     const reply = await saveDraftAction(owner, { ...whole(), batch });
 
     // Assert
-    expect(drafts.append).toHaveBeenCalledWith("42", observed, batch);
+    expect(drafts.append).toHaveBeenCalledWith("42", observed, {
+      ...(batch as object),
+      jsonData: "{}",
+    });
     expect(drafts.replace).not.toHaveBeenCalled();
     expect(reply.kind).toBe(kind);
   });

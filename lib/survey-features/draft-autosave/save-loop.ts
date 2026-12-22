@@ -1,3 +1,4 @@
+import { JournalOp } from "survey-creator-core/collaboration";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import {
   hasBaseline,
@@ -22,6 +23,14 @@ function withoutRequest(queue: DraftQueue): DraftQueue {
     replacementThrough: undefined,
     rejected: corrected || queue.rejected,
   };
+}
+
+/** A record that is a whole survey itself would send the survey twice, and makes the records before it moot. */
+function isSavedWhole({ records }: LocalEdit) {
+  return (
+    !records.length ||
+    records.some((record) => record.op === JournalOp.FullSnapshot)
+  );
 }
 
 /** Sends sealed edits in order, one request at a time, and keeps each until the server answers. */
@@ -96,9 +105,9 @@ export class SaveLoop {
 
   private async prepare(edit: LocalEdit): Promise<DraftWrite> {
     const { base } = this.core.queue;
-    const batch = edit.records.length
-      ? await journalBatch(this.core.ports.sessionId, edit, base)
-      : undefined;
+    const batch = isSavedWhole(edit)
+      ? undefined
+      : await journalBatch(this.core.ports.sessionId, edit, base);
     const { version, baselineToken } = base;
     return { version, baselineToken, jsonData: edit.jsonData, batch };
   }

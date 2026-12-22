@@ -31,6 +31,11 @@ function afterPublication(
   return { ...own, activeNumber, hasUnpublishedChanges: !isLive };
 }
 
+/** The canvas of someone who may edit takes no edits: this browser cannot save, or still saves the last ones. */
+function cannotEditYet({ error, isFinishing }: DraftAutosaving) {
+  return !!error || !!isFinishing;
+}
+
 /** The autosave shows the draft on an editor's canvas. */
 const SHOWN_BY_AUTOSAVE: LoadedSurvey = { json: null };
 
@@ -77,7 +82,8 @@ function useConflictChoice(
         close: () => viewed.settle(false),
         review,
         loadTheirs: () => viewed.settle(true),
-        keepMine: () => {},
+        /** Nothing of one's own can be saved here. */
+        keepMine: undefined,
       },
     };
   return {
@@ -166,6 +172,7 @@ export function useFormDraft({
     latest,
     loaded: isAutosaved ? SHOWN_BY_AUTOSAVE : viewed.loaded,
     isPaused,
+    isInert: isPaused || (canEdit && cannotEditYet(autosave)),
     conflict,
     onStale,
     refresh,

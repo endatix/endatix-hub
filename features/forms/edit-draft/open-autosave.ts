@@ -10,7 +10,7 @@ import {
   type WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
 import type { DesignerOwner } from "./designer-access.server";
-import { newestDraft, rememberDraft } from "./newest-draft";
+import { rememberDraft } from "./newest-draft";
 import { saveDraftAction } from "./save-draft.action";
 
 const FIRST_RETRY_MS = 5_000;
@@ -18,6 +18,11 @@ const LAST_RETRY_MS = 60_000;
 
 /** Autosaves that still send their last edit after their page closed, by scope. */
 const stopping = new Map<string, Promise<unknown>>();
+
+/** Ends once the draft's previous designer in this tab has sent its last edit; `undefined` when none is sending. */
+export function earlierSave(scope: string) {
+  return stopping.get(scope);
+}
 
 type Bindings = {
   change(view: DraftView): void;
@@ -104,10 +109,6 @@ export function openAutosave(
   for (const event of ["online", "offline", "focus"])
     window.addEventListener(event, resume, { signal: returns.signal });
   controller.open(head);
-  void stopping.get(owner.scope)?.then(() => {
-    const newest = newestDraft(owner.scope, head);
-    if (newest !== head) return controller.refreshPublishedHead(newest);
-  });
   const finish = async () => {
     returns.abort();
     // The canvas detaches in the same unmount and hands over its last edit first.

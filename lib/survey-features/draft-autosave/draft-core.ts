@@ -13,6 +13,8 @@ export class DraftCore {
   editLifetime = new AbortController();
   /** A canvas edit arrived while editing was paused, so the canvas is ahead of the queue. */
   droppedEdits = false;
+  /** The survey of the last such edit: what is on screen. */
+  refusedEdit?: string;
   private writes: Promise<void> = Promise.resolve();
   /** The last device write failed: edits still go to the server, but a reload would lose them. */
   private unkept = false;

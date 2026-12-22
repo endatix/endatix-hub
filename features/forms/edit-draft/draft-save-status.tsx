@@ -42,7 +42,7 @@ function DownloadCopy({ controller }: Readonly<{ controller: DraftAutosave }>) {
 type StatusProps = {
   draft: Pick<
     OpenFormDraft,
-    "controller" | "view" | "error" | "blockedBy" | "conflict"
+    "controller" | "view" | "error" | "isFinishing" | "blockedBy" | "conflict"
   >;
 };
 
@@ -121,5 +121,11 @@ function StatusLine({
 export function DraftSaveStatus({ draft }: Readonly<StatusProps>) {
   if (draft.error)
     return <p className="text-sm text-muted-foreground">{draft.error}</p>;
+  if (draft.isFinishing)
+    return (
+      <output className="text-sm text-muted-foreground">
+        Finishing your last save…
+      </output>
+    );
   return draft.view ? <StatusLine draft={draft} view={draft.view} /> : null;
 }

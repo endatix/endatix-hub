@@ -63,7 +63,7 @@ function write(
 ) {
   const observed = { version, baselineToken };
   return batch
-    ? drafts.append(formId, observed, batch)
+    ? drafts.append(formId, observed, { ...batch, jsonData })
     : drafts.replace(formId, observed, jsonData);
 }
 

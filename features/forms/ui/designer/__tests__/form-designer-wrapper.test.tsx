@@ -613,6 +613,50 @@ describe("saving", () => {
   });
 });
 
+describe("the size of a save", () => {
+  const marker = "Only in the survey";
+  const large = {
+    ...survey("Draft"),
+    description: marker,
+  };
+  const copiesIn = (request: object) =>
+    JSON.stringify(request).split(marker).length - 1;
+  const openLarge = () =>
+    open({ draft: { ...opened, jsonData: JSON.stringify(large) } });
+
+  it("carries the survey once beside the journal of an edit", async () => {
+    // Arrange
+    await openLarge();
+
+    // Act
+    await retitle("Edited");
+    await autosave();
+
+    // Assert
+    const [, request] = save.mock.lastCall!;
+    expect(request.batch?.records).toHaveLength(1);
+    expect(JSON.parse(request.jsonData)).toEqual({ ...large, title: "Edited" });
+    expect(copiesIn(request)).toBe(1);
+  });
+
+  it("carries the survey once when the JSON tab's text replaces the canvas", async () => {
+    // Arrange
+    await openLarge();
+    await typeJson(JSON.stringify({ ...large, title: "Typed" }));
+
+    // Act
+    await act(async () => {
+      creator().activeTab = SURVEY_CREATOR_BUILT_IN_TAB.designer;
+    });
+    await autosave();
+
+    // Assert
+    const sent = save.mock.calls.map(([, request]) => copiesIn(request));
+    expect(savedSurveys().at(-1).title).toBe("Typed");
+    expect(new Set(sent)).toEqual(new Set([1]));
+  });
+});
+
 describe("an edit that cannot be saved", () => {
   /** The next edits cannot be matched to the source that an image conversion left. */
   const blockEdits = () =>
@@ -677,7 +721,7 @@ describe("an edit that cannot be saved", () => {
 });
 
 describe("opening the designer again from the browser's history", () => {
-  it("shows an edit whose save was still running when the page closed", async () => {
+  it("takes no edit until the save that was still running has ended", async () => {
     // Arrange
     let answer = () => {};
     save.mockImplementationOnce(
@@ -694,16 +738,46 @@ describe("opening the designer again from the browser's history", () => {
     await retitle("Edited");
     unmount();
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    const isInert = () =>
+      document.getElementById("creator")!.hasAttribute("inert");
 
     // Act
-    await open({ draft: opened });
-    await act(async () => answer());
+    render(designer({ draft: opened }));
+    await screen.findByText("Canvas");
 
     // Assert
+    screen.getByText("Finishing your last save…");
+    expect(isInert()).toBe(true);
+    await publish();
+    expect(start).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledOnce();
+    await act(async () => answer());
     await waitFor(() => expect(creator().survey.title).toBe("Edited"));
+    expect(isInert()).toBe(false);
     await retitle("Next");
     await autosave();
     expect(save.mock.lastCall![1].version).toBe("4");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("lets the author go Back without a question while the earlier save runs", async () => {
+    // Arrange
+    const confirm = vi.fn();
+    vi.stubGlobal("confirm", confirm);
+    save.mockReturnValueOnce(new Promise(() => {}));
+    const { unmount } = await open();
+    await retitle("Edited");
+    unmount();
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    render(designer({ draft: opened }));
+    await screen.findByText("Canvas");
+
+    // Act
+    await press("Back to Overview");
+
+    // Assert
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/forms/42"));
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it("opens the draft this tab last saved, not the one the page was read with", async () => {
@@ -845,6 +919,31 @@ describe("leaving", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it("sends the JSON tab's text after an image conversion too, with what Creator does not know", async () => {
+    // Arrange
+    const known = { type: "text", name: "q" };
+    const whole = (title: string, element: object) => ({
+      title,
+      pages: [{ name: "p", elements: [element] }],
+    });
+    const { unmount } = await open();
+    definitionSource(creator())!.recordConversion(
+      whole("Draft", { ...known, hint: "unknown" }),
+      creator().JSON,
+    );
+    await typeJson(JSON.stringify(whole("Typed", known)));
+
+    // Act
+    unmount();
+
+    // Assert
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    expect(savedSurveys().at(-1)).toEqual(
+      whole("Typed", { ...known, hint: "unknown" }),
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("says that invalid JSON is lost when the page closes without asking", async () => {
     // Arrange
     const { unmount } = await open();
@@ -966,6 +1065,68 @@ describe("a draft saved elsewhere", () => {
     // Assert
     await conflictDialog();
     expect(start).not.toHaveBeenCalled();
+  });
+
+  it("saves a value that reached the canvas only once the dialog was open", async () => {
+    // Arrange
+    await open();
+    await meetConflict();
+    await retitle("Typed as it opened");
+
+    // Act
+    await press("Save my version");
+
+    // Assert
+    await isSaved();
+    expect(savedSurveys().at(-1)).toEqual(survey("Typed as it opened"));
+    expect(save.mock.lastCall![1].version).toBe("9");
+    expect(creator().survey.title).toBe("Typed as it opened");
+    expect(leavingAsks()).toBe(false);
+  });
+
+  it("saves JSON typed as the dialog opened once the author keeps it", async () => {
+    // Arrange
+    await open();
+    let answer = () => {};
+    save.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve({ kind: "stale", head: theirs });
+        }),
+    );
+    await typeJson(JSON.stringify(survey("First")));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce(), { timeout: 5000 });
+    await typeJson(JSON.stringify(survey("Typed as it opened")));
+    await act(async () => answer());
+    await conflictDialog();
+
+    // Act
+    await press("Save my version");
+
+    // Assert
+    await waitFor(
+      () => expect(savedSurveys().at(-1)).toEqual(survey("Typed as it opened")),
+      { timeout: 5000 },
+    );
+    expect(save.mock.calls[1][1].version).toBe("9");
+  });
+
+  it("offers no version to save where the browser cannot save one", async () => {
+    // Arrange
+    vi.stubGlobal("crypto", { randomUUID: () => "id" });
+    start.mockResolvedValue({ kind: "stale", head: theirs });
+    await open();
+
+    // Act
+    await publish();
+
+    // Assert
+    await conflictDialog();
+    expect(
+      screen.queryByRole("button", { name: "Save my version" }),
+    ).toBeNull();
+    await press("Load the saved draft");
+    await waitFor(() => expect(creator().survey.title).toBe("Theirs"));
   });
 
   it("replaces exactly the version the dialog was about", async () => {

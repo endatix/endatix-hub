@@ -62,6 +62,7 @@ type OpenDraftOptions = Pick<
   "formId" | "scope" | "canEdit"
 > & { opened: FormDraft };
 
+const FINISHING = "Your last save has not finished yet. Try again in a moment.";
 const NOT_APPLIED =
   "The assistant's version was not applied. Choose which draft to keep, then ask again.";
 
@@ -79,7 +80,7 @@ function useOpenDraft(options: OpenDraftOptions) {
   const { isJsonModified, setHasUnsavedChanges } = useSurveyDesigner();
   const editor = useRef<FormEditorHandle | null>(null);
   const draft = useFormDraft(options);
-  const { controller, latest } = draft;
+  const { controller, latest, isFinishing } = draft;
   const { flush, load, conflict } = draft;
 
   const onEditorReady = useCallback((ready: FormEditorHandle) => {
@@ -92,12 +93,12 @@ function useOpenDraft(options: OpenDraftOptions) {
     return text && Result.isError(text) ? text.message : flush();
   }, [flush]);
   const saveToPublish = useCallback(async () => {
-    const problem = await settle();
+    const problem = isFinishing ? FINISHING : await settle();
     if (!problem) return true;
     if (controller?.editingPaused) conflict.review();
     else toast.error(problem);
     return false;
-  }, [settle, controller, conflict]);
+  }, [isFinishing, settle, controller, conflict]);
 
   const isUnsaved = canEdit && hasUnsavedWork(draft, isJsonModified);
   useEffect(
@@ -223,7 +224,7 @@ function FormDesignerContent({
     isPublic,
     loaded: draft.loaded,
     autosave: canEdit ? draft : undefined,
-    isPaused: draft.isPaused || (canEdit && !!draft.error),
+    isPaused: draft.isInert,
     onEditorReady: draft.onEditorReady,
     onThemeModificationChange: setIsThemeUnsaved,
   };
@@ -262,7 +263,7 @@ function FormDesignerContent({
         savedDraft={draft.head}
         hasUnpublishedChanges={hasUnpublishedChanges}
       />
-      <DraftConflictDialog conflict={draft.conflict} canEdit={canEdit} />
+      <DraftConflictDialog conflict={draft.conflict} />
       <AssistantVersionDialog {...draft.assistant.dialog} />
       <DesignerEditor
         {...shared}

@@ -13,15 +13,14 @@ import { Button } from "@/components/ui/button";
 import type { OpenFormDraft } from "./use-form-draft";
 
 type DraftConflictDialogProps = {
+  /** Without `keepMine` there is no version of one's own to keep. */
   conflict: OpenFormDraft["conflict"];
-  /** Without it there is no version of one's own to keep. */
-  canEdit: boolean;
 };
 
 const MOVED = "The draft changed elsewhere";
 
-function copyFor(isUnreplayable: boolean, canEdit: boolean) {
-  if (!canEdit)
+function copyFor(isUnreplayable: boolean, canKeep: boolean) {
+  if (!canKeep)
     return {
       title: MOVED,
       description:
@@ -43,9 +42,9 @@ function copyFor(isUnreplayable: boolean, canEdit: boolean) {
 /** Shown when a save cannot go on without the author. Nothing has been overwritten. */
 export function DraftConflictDialog({
   conflict,
-  canEdit,
 }: Readonly<DraftConflictDialogProps>) {
-  const { title, description } = copyFor(conflict.isUnreplayable, canEdit);
+  const canKeep = !!conflict.keepMine;
+  const { title, description } = copyFor(conflict.isUnreplayable, canKeep);
   return (
     <AlertDialog
       open={conflict.isOpen}
@@ -60,12 +59,12 @@ export function DraftConflictDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>
-            {canEdit ? "Decide later" : "Cancel"}
+            {canKeep ? "Decide later" : "Cancel"}
           </AlertDialogCancel>
           <Button variant="outline" onClick={conflict.loadTheirs}>
             Load the saved draft
           </Button>
-          {canEdit && (
+          {canKeep && (
             <Button onClick={conflict.keepMine}>Save my version</Button>
           )}
         </AlertDialogFooter>
