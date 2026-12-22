@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 
 type DraftConflictDialogProps = {
   isOpen: boolean;
+  /** Without it there is no version of one's own to keep. */
+  canEdit: boolean;
   onKeepEditing: () => void;
   onLoadTheirs: () => void;
   onReplaceTheirs: () => void;
@@ -21,6 +23,7 @@ type DraftConflictDialogProps = {
 /** Shown when the draft was saved elsewhere since this designer read it. Nothing has been overwritten. */
 export function DraftConflictDialog({
   isOpen,
+  canEdit,
   onKeepEditing,
   onLoadTheirs,
   onReplaceTheirs,
@@ -36,17 +39,21 @@ export function DraftConflictDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>The draft changed elsewhere</AlertDialogTitle>
           <AlertDialogDescription>
-            Someone saved this form&apos;s draft after you opened it, or you
-            saved it in another tab. Your version is still on screen and nothing
-            was overwritten. Choose which one to keep; the other one is lost.
+            {canEdit
+              ? "Someone saved this form's draft after you opened it, or you saved it in another tab. Your version is still on screen and nothing was overwritten. Choose which one to keep; the other one is lost."
+              : "Someone saved this form's draft after you opened it. Nothing was published. Load the saved draft to see what you would publish."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep editing</AlertDialogCancel>
+          <AlertDialogCancel>
+            {canEdit ? "Keep editing" : "Cancel"}
+          </AlertDialogCancel>
           <Button variant="outline" onClick={onLoadTheirs}>
             Load the saved draft
           </Button>
-          <Button onClick={onReplaceTheirs}>Save my version</Button>
+          {canEdit && (
+            <Button onClick={onReplaceTheirs}>Save my version</Button>
+          )}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

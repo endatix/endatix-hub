@@ -147,6 +147,8 @@ interface FormEditorProps {
   /** The survey to show; a new object replaces the canvas. */
   loaded: LoadedSurvey;
   formName: string;
+  /** The survey can be looked at but not changed. */
+  readOnly?: boolean;
   options?: ICreatorOptions;
   themeId?: string;
   isPublic?: boolean;
@@ -187,6 +189,7 @@ function FormEditor({
   loaded,
   formId,
   formName,
+  readOnly = false,
   options,
   themeId,
   audience,
@@ -465,6 +468,7 @@ function FormEditor({
           ...(options || defaultCreatorOptions),
           showSidebar: initialPropertyGridVisible,
           showCreatorThemeSettings: false,
+          readOnly,
         };
         initAnyAnsweredGlobals();
         initQuestionLoopsGlobals();
@@ -540,6 +544,7 @@ function FormEditor({
     });
   }, [
     formId,
+    readOnly,
     options,
     slkVal,
     creator,

@@ -42,7 +42,7 @@ export interface FormDesignerWrapperProps {
 }
 
 /** The open draft, what loads onto the canvas, and what the author chose when the draft changed elsewhere. */
-function useOpenDraft(formId: string, opened: FormDraft) {
+function useOpenDraft(formId: string, opened: FormDraft, canEdit: boolean) {
   const { setHasUnsavedChanges, setIsJsonModified } = useSurveyDesigner();
   const editor = useRef<FormEditorHandle | null>(null);
   const draft = useFormDraft(formId, opened);
@@ -55,10 +55,10 @@ function useOpenDraft(formId: string, opened: FormDraft) {
     async () => (await editor.current?.saveAll()) ?? false,
     [],
   );
-  // Until the editor has loaded there are no edits to save.
+  // Until the editor has loaded, or without the permission to edit, there are no edits to save.
   const saveSurvey = useCallback(
-    async () => (await editor.current?.saveSurvey()) ?? true,
-    [],
+    async () => !canEdit || ((await editor.current?.saveSurvey()) ?? true),
+    [canEdit],
   );
   const readSurvey = useCallback(
     () => editor.current?.survey() ?? Result.success(loaded.json ?? {}),
@@ -75,10 +75,10 @@ function useOpenDraft(formId: string, opened: FormDraft) {
   const onStale = useCallback(
     (head: FormDraft) => {
       // The canvas now differs from the saved draft, so Save has something to do.
-      setHasUnsavedChanges(true);
+      if (canEdit) setHasUnsavedChanges(true);
       setConflict(head);
     },
-    [setHasUnsavedChanges, setConflict],
+    [canEdit, setHasUnsavedChanges, setConflict],
   );
   const loadTheirs = useCallback(() => {
     resolveConflict("theirs");
@@ -129,7 +129,7 @@ function FormDesignerContent({
   const router = useRouter();
   const { isAssistantEnabled } = useFormAssistant();
   const [isThemeUnsaved, setIsThemeUnsaved] = useState(false);
-  const draft = useOpenDraft(formId, opened);
+  const draft = useOpenDraft(formId, opened, canEdit);
   const { hasUnpublishedChanges } = draft.head;
 
   const backHref = designReturn?.href ?? (`/forms/${formId}` as Route);
@@ -151,8 +151,9 @@ function FormDesignerContent({
     onStale: draft.onStale,
     onEnded: draft.refresh,
   });
+  // Without the permission to edit, only the saved draft counts: nothing on screen is ever saved.
   const hasUnsavedSurvey =
-    headerState.hasUnsavedChanges || headerState.isJsonModified;
+    canEdit && (headerState.hasUnsavedChanges || headerState.isJsonModified);
 
   const shared = {
     ...editorProps,
@@ -179,7 +180,7 @@ function FormDesignerContent({
           <PublishButton
             blockedBy={publishBlockedBy({
               canPublish,
-              hasJsonErrors: headerState.hasJsonErrors,
+              hasJsonErrors: canEdit && headerState.hasJsonErrors,
               hasChanges: hasUnpublishedChanges || hasUnsavedSurvey,
             })}
             isPublishing={publishing.view.step === "publishing"}
@@ -195,19 +196,20 @@ function FormDesignerContent({
       />
       <DraftConflictDialog
         isOpen={draft.conflict !== undefined}
+        canEdit={canEdit}
         onKeepEditing={() => draft.resolveConflict("keep-editing")}
         onLoadTheirs={draft.loadTheirs}
         onReplaceTheirs={draft.replaceTheirs}
       />
       <AssistantVersionDialog {...draft.assistant.dialog} />
-      {isAssistantEnabled ? (
+      {isAssistantEnabled && canEdit ? (
         <FormEditorWithChat
           {...shared}
           onAssistantAnswer={draft.assistant.onAnswer}
           readDefinition={draft.assistant.readDefinition}
         />
       ) : (
-        <FormEditorContainer {...shared} />
+        <FormEditorContainer {...shared} readOnly={!canEdit} />
       )}
     </div>
   );

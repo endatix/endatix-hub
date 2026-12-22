@@ -35,7 +35,7 @@ export function bindConvertInlineChoicesTitleActions(
       titleActions: Array<{ id?: string }>;
     },
   ) => {
-    if (options.property?.name !== "choices") {
+    if (creator.readOnly || options.property?.name !== "choices") {
       return;
     }
 

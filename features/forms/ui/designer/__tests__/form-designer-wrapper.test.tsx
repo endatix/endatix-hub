@@ -1019,6 +1019,71 @@ describe("Publish", () => {
   });
 });
 
+describe("without the permission to edit", () => {
+  it("shows a read-only canvas and no assistant", async () => {
+    // Arrange
+    assistant();
+
+    // Act
+    await open({ canEdit: false });
+
+    // Assert
+    expect(creator().readOnly).toBe(true);
+    expect(creator().survey.title).toBe("Draft");
+    expect(screen.queryByLabelText("Your prompt here")).toBeNull();
+  });
+
+  it.each([
+    ["the canvas", () => retitle("Stray")],
+    ["the JSON tab", () => typeJson('{ "title": ')],
+  ])(
+    "publishes the saved draft without saving, whatever changed on %s",
+    async (_, change) => {
+      // Arrange
+      await open({ canEdit: false });
+      await change();
+
+      // Act
+      await press("Publish");
+      expect(screen.queryByText(/saved first/)).toBeNull();
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Publish",
+        }),
+      );
+
+      // Assert
+      await screen.findByText("v5 is live");
+      expect(start.mock.lastCall![1].version).toBe("3");
+      expect(save).not.toHaveBeenCalled();
+    },
+  );
+
+  it("loads a draft saved elsewhere, then publishes that one", async () => {
+    // Arrange
+    await open({ canEdit: false });
+    start.mockResolvedValueOnce({
+      kind: "stale",
+      head: draftOf("9", "Theirs"),
+    });
+
+    // Act
+    await publish();
+    await screen.findByRole("alertdialog");
+    expect(
+      screen.queryByRole("button", { name: "Save my version" }),
+    ).toBeNull();
+    await press("Load the saved draft");
+    await publish();
+
+    // Assert
+    expect(creator().survey.title).toBe("Theirs");
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start.mock.lastCall![1].version).toBe("9");
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
 describe("the theme", () => {
   const pickTheme = () =>
     act(async () => {
