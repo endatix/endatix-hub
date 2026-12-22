@@ -27,9 +27,11 @@ function familyOf(code: string): string {
 const needsReview = (f: FormCheckFinding) => f.requiresAck || f.severity !== "info";
 
 // The server refuses an unreadable survey before its other checks run: a block on survey-structure
-// findings alone. Every other report ran them all.
+// findings alone. Any other pass, warn or block ran them all; an outcome the Hub does not know claims nothing.
 function checksRan({ outcome, findings }: FormCheckReport): boolean {
-  return !(outcome === "block" && findings.length > 0 && findings.every(f => f.code.startsWith("definition/")));
+  if (outcome === "pass" || outcome === "warn") return true;
+  if (outcome !== "block") return false;
+  return !(findings.length > 0 && findings.every(f => f.code.startsWith("definition/")));
 }
 
 function findingsRow(label: string, findings: readonly FormCheckFinding[], ran: boolean): CheckRow {

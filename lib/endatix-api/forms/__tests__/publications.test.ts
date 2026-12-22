@@ -128,6 +128,18 @@ it("sends the reviewed warnings and the note as given", async () => {
   expect(lastRequest().body).toBe(JSON.stringify(choices));
 });
 
+it("never turns a start into a check, whatever else the choices carry", async () => {
+  // Arrange
+  const wider = { note: "Approved", mode: "check", refresh: true };
+  reply(queued, 202);
+
+  // Act
+  await forms.publications.start(formId, version, wider);
+
+  // Assert
+  expect(lastRequest().body).toBe('{"note":"Approved"}');
+});
+
 it.each([
   [undefined, '{"mode":"check","refresh":false}'],
   [{ refresh: true }, '{"mode":"check","refresh":true}'],

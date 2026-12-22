@@ -48,7 +48,13 @@ export class FormPublications {
     observed: string | DraftObservation,
     choices: PublishChoices = {},
   ): Promise<ApiResult<FormPublication>> {
-    return this.post(formId, observed, choices);
+    // The route also runs checks, on `mode`: send the documented choices only.
+    const { partials, acknowledgedFindingProofs, note } = choices;
+    return this.post(formId, observed, {
+      partials,
+      acknowledgedFindingProofs,
+      note,
+    });
   }
 
   /**
