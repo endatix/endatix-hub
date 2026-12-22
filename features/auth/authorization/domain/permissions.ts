@@ -41,6 +41,8 @@ export const Permissions = {
     Edit: "forms.edit",
     Delete: "forms.delete",
     Test: "forms.test",
+    /** Makes a draft the live form; editing alone does not. */
+    Publish: "forms.publish",
   },
   Folders: {
     Manage: "folders.manage",

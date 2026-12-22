@@ -87,7 +87,8 @@ const SubmitButton = ({
 };
 
 interface ChatBoxProps extends React.HTMLAttributes<HTMLDivElement> {
-  currentDefinition?: string;
+  /** Reads the survey the prompt is about, when it is sent. */
+  readDefinition?: () => string;
   placeholder?: string;
   onFormGenerated?: () => void;
 }
@@ -95,7 +96,7 @@ interface ChatBoxProps extends React.HTMLAttributes<HTMLDivElement> {
 const ChatBox = ({
   className,
   placeholder,
-  currentDefinition,
+  readDefinition,
   onFormGenerated,
   ...props
 }: ChatBoxProps) => {
@@ -161,7 +162,7 @@ const ChatBox = ({
 
     setRetryMode(false);
 
-    const newChatContext = await sendPrompt(prompt, currentDefinition);
+    const newChatContext = await sendPrompt(prompt, readDefinition?.());
     if (newChatContext.error) {
       setRetryMode(true);
       return newChatContext;

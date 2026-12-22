@@ -15,7 +15,8 @@ interface UseFormEditorHeaderProps {
   formId: string;
   initialFormName: string;
   isCurrentThemeModified: boolean;
-  onSave: () => Promise<void>;
+  /** Resolves to `false` when something was not saved; the author has been told. */
+  onSave: () => Promise<boolean>;
   onNavigateBack: () => void;
 }
 
@@ -132,8 +133,7 @@ export const useFormEditorHeader = ({
 
     setIsSaving(true);
     try {
-      await onSave();
-      setShowSavedSuccess(true);
+      setShowSavedSuccess(await onSave());
     } catch (error) {
       console.error("Error in save flow:", error);
       toast.error("Failed to save changes");

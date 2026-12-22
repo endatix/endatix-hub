@@ -1,0 +1,105 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { Permissions } from "@/features/auth/authorization";
+import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
+import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import { staleDraft } from "@/lib/endatix-api/forms/drafts";
+import type {
+  AcknowledgedFindingProof,
+  FormPublication,
+} from "@/lib/endatix-api/forms/publication-types";
+import {
+  publicationUnavailable,
+  runningPublicationId,
+} from "@/lib/endatix-api/forms/publications";
+import {
+  isNetworkError,
+  type ApiError,
+} from "@/lib/endatix-api/shared/api-result";
+import { Result, toResult } from "@/lib/result";
+import {
+  designerForms,
+  type Refused,
+} from "../edit-draft/designer-access.server";
+
+/** What the server answered a start with. `running` names an unfinished publication to follow instead. */
+export type StartReply =
+  | { kind: "run"; run: FormPublication }
+  | { kind: "running"; id: string }
+  | { kind: "stale"; head: FormDraft }
+  | { kind: "retry"; afterSeconds?: number }
+  | Refused;
+
+/** `unknown` is a read that failed: it says nothing about the publication. */
+export type ReadReply =
+  | { kind: "run"; run: FormPublication }
+  | { kind: "unknown" }
+  | Refused;
+
+const NO_GRANT = "You don't have permission to publish this form.";
+
+function refused(error: ApiError, fallbackMessage: string): Refused {
+  const failure = toResult(error, {
+    fallbackMessage,
+    logMessage: "Form publication request failed.",
+    loggerName: "forms.publish",
+  });
+  return {
+    kind: "failed",
+    message: Result.isError(failure) ? failure.message : fallbackMessage,
+  };
+}
+
+function startRefusal(error: ApiError): StartReply {
+  const id = runningPublicationId(error);
+  if (id) return { kind: "running", id };
+  const head = staleDraft(error);
+  if (head) return { kind: "stale", head };
+  const busy = publicationUnavailable(error);
+  // Without an answer the start may have been admitted; sending the same one again is safe.
+  if (busy || isNetworkError(error)) {
+    const afterSeconds =
+      busy && "retryAfter" in busy ? busy.retryAfter : undefined;
+    return { kind: "retry", afterSeconds };
+  }
+  return refused(error, "Could not publish the form.");
+}
+
+/** Starts publishing exactly the observed draft; follow the run with `readPublicationAction`. */
+export async function startPublicationAction(
+  formId: string,
+  observed: DraftObservation,
+  acknowledgedFindingProofs: AcknowledgedFindingProof[],
+): Promise<StartReply> {
+  const access = await designerForms(Permissions.Forms.Publish, NO_GRANT);
+  if (!("forms" in access)) return access;
+  const started = await access.forms.publications.start(formId, observed, {
+    acknowledgedFindingProofs,
+  });
+  return started.success
+    ? { kind: "run", run: started.data }
+    : startRefusal(started);
+}
+
+export async function readPublicationAction(
+  formId: string,
+  publicationId: string,
+): Promise<ReadReply> {
+  const access = await designerForms(Permissions.Forms.Publish, NO_GRANT);
+  if (!("forms" in access)) return access;
+  const read = await access.forms.publications.get(formId, publicationId);
+  if (!read.success) {
+    const status = read.error.details?.statusCode ?? 0;
+    const isFinal = status >= 400 && status < 500 && status !== 429;
+    return isFinal
+      ? refused(read, "Could not follow the publication.")
+      : { kind: "unknown" };
+  }
+  if (read.data.completedAt && read.data.committedAt) {
+    revalidatePath("/(main)/forms");
+    revalidatePath(`/(main)/forms/${formId}`);
+    revalidatePath(`/(main)/forms/${formId}/design`);
+  }
+  return { kind: "run", run: read.data };
+}

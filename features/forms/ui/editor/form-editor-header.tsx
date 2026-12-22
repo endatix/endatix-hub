@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowLeftIcon } from "lucide-react";
 import {
@@ -12,6 +14,9 @@ import FormPublicStatus from "./form-public-status";
 interface FormEditorHeaderProps extends FormEditorHeaderState {
   isCurrentThemeModified: boolean;
   isPublic?: boolean;
+  /** The saved draft differs from the live form. */
+  hasUnpublishedChanges: boolean;
+  publishAction: ReactNode;
   /** Names where Back goes ("Back to Participants"); it does not save. */
   backLabel: string;
 }
@@ -29,6 +34,8 @@ export default function FormEditorHeader({
   showSavedSuccess,
   isCurrentThemeModified,
   isPublic,
+  hasUnpublishedChanges,
+  publishAction,
   backLabel,
   handleSaveAndGoBack,
   handleKeyDown,
@@ -85,6 +92,10 @@ export default function FormEditorHeader({
           showSavedSuccess={showSavedSuccess}
           onSavedSuccessDismiss={clearSavedSuccess}
         />
+        {hasUnpublishedChanges &&
+          !showUnsavedChanges &&
+          !hasJsonErrors &&
+          !isSaving && <Badge variant="outline">Unpublished changes</Badge>}
         <SurveyDesignSaveButton
           disabled={saveDisabled}
           onClick={saveFormHandler}
@@ -92,6 +103,7 @@ export default function FormEditorHeader({
           isPending={isSaving}
           savingLabel="Saving..."
         />
+        {publishAction}
       </div>
     </div>
   );

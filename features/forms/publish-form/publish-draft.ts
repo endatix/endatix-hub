@@ -1,0 +1,97 @@
+import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
+import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import type {
+  AcknowledgedFindingProof,
+  FormPublication,
+} from "@/lib/endatix-api/forms/publication-types";
+import {
+  readPublicationAction,
+  startPublicationAction,
+  type StartReply,
+} from "./publication.action";
+
+const POLL_MS = 2000;
+const MAX_STARTS = 5;
+const MAX_UNKNOWN_READS = 30;
+
+const NOT_STARTED =
+  "Could not confirm that publishing started. Try again: publishing the same draft twice is safe.";
+const NOT_CONFIRMED =
+  "Lost contact while publishing. It may still finish: reopen the designer to see whether the draft is live.";
+
+export type PublishRequest = {
+  formId: string;
+  draft: DraftObservation;
+  /** The warnings the author accepted. */
+  proofs: AcknowledgedFindingProof[];
+  signal: AbortSignal;
+};
+
+/** `ended` can be another editor's publication: compare its `draftVersion`. */
+export type PublishOutcome =
+  | { kind: "ended"; run: FormPublication }
+  | { kind: "stale"; head: FormDraft }
+  | { kind: "failed"; message: string };
+
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+}
+
+async function start(request: PublishRequest): Promise<StartReply> {
+  const { formId, draft, proofs, signal } = request;
+  for (let tries = 1; tries <= MAX_STARTS && !signal.aborted; tries++) {
+    const reply = await startPublicationAction(formId, draft, proofs).catch(
+      (): StartReply => ({ kind: "retry" }),
+    );
+    if (reply.kind !== "retry") return reply;
+    if (tries < MAX_STARTS)
+      await pause((reply.afterSeconds ?? POLL_MS / 1000) * 1000, signal);
+  }
+  return { kind: "failed", message: NOT_STARTED };
+}
+
+async function follow(
+  { formId, signal }: PublishRequest,
+  id: string,
+): Promise<PublishOutcome> {
+  let unknown = 0;
+  while (unknown < MAX_UNKNOWN_READS && !signal.aborted) {
+    await pause(POLL_MS, signal);
+    if (signal.aborted) break;
+    const reply = await readPublicationAction(formId, id).catch(
+      () => ({ kind: "unknown" }) as const,
+    );
+    if (reply.kind === "failed") return reply;
+    if (reply.kind === "run" && reply.run.completedAt)
+      return { kind: "ended", run: reply.run };
+    unknown = reply.kind === "unknown" ? unknown + 1 : 0;
+  }
+  return { kind: "failed", message: NOT_CONFIRMED };
+}
+
+/** Publishes one saved draft and follows it until it has ended. The server finishes it without us. */
+export async function publishDraft(
+  request: PublishRequest,
+): Promise<PublishOutcome> {
+  const reply = await start(request);
+  switch (reply.kind) {
+    case "run":
+      return follow(request, reply.run.id);
+    case "running":
+      return follow(request, reply.id);
+    case "retry":
+      return { kind: "failed", message: NOT_STARTED };
+    default:
+      return reply;
+  }
+}
