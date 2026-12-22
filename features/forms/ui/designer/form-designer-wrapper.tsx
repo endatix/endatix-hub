@@ -3,7 +3,7 @@
 import { useFormEditorHeader } from "../editor/use-form-editor-header.hook";
 import FormEditorHeader from "../editor/form-editor-header";
 import FormEditorContainer from "../editor/form-editor-container";
-import FormEditorWithChat from "../editor/form-editor-with-chat";
+import type { FormEditorWithChatProps } from "../editor/form-editor-with-chat";
 import {
   DesignSurveyProvider,
   useSurveyDesigner,
@@ -11,13 +11,13 @@ import {
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { ICreatorOptions } from "survey-creator-core";
 import type { Route } from "next";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   useState,
   useCallback,
   useEffect,
   useRef,
-  type ComponentProps,
   type RefObject,
 } from "react";
 import { useFormAssistant } from "@/features/forms/use-cases/design-form/form-assistant.context";
@@ -159,8 +159,16 @@ function backTo(designReturn: FormDesignReturn | undefined, formId: string) {
   );
 }
 
+/**
+ * Only for authors with the assistant. It loads as the designer opens, whole: a part that loads on a
+ * later click is gone after a Hub update, and the failed load would take unsaved edits with it.
+ */
+const FormEditorWithChat = dynamic(
+  () => import("../editor/form-editor-with-chat"),
+);
+
 type DesignerEditorProps = Omit<
-  ComponentProps<typeof FormEditorWithChat>,
+  FormEditorWithChatProps,
   "onAssistantAnswer" | "readDefinition"
 > & { canEdit: boolean; assistant: ReturnType<typeof useAssistantVersion> };
 
