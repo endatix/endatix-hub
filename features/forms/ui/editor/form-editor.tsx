@@ -58,7 +58,6 @@ import { logJsonEditsNotTracked, logMonacoLoadFailure } from "./json-tab-telemet
 import {
   useCallback,
   useEffect,
-  useEffectEvent,
   useRef,
   useState,
 } from "react";
@@ -80,7 +79,7 @@ import {
   type CustomQuestionRequest,
 } from "./custom-question-dialog";
 import { createCustomQuestionAction } from "../../application/actions/create-custom-question.action";
-import type { DraftAutosaving } from "../../edit-draft/use-draft-autosave";
+import { useEditorAutosave, type EditorAutosave } from "./use-editor-autosave";
 import { saveFormTheme } from "./save-form-theme";
 import {
   customizeQuestionClassesOnCreator,
@@ -135,9 +134,6 @@ SvgRegistry.registerIcon("icon-question-loops", questionLoopsIcon);
 
 registerThemes();
 
-/** How long text typed in the JSON tab waits before it is saved. */
-const TEXT_SAVE_MS = 1500;
-
 /** What the designer's header and the assistant ask of the canvas. */
 export interface FormEditorHandle {
   /** Hands the JSON tab's text to the autosave; an error says why that text cannot be saved. */
@@ -147,12 +143,6 @@ export interface FormEditorHandle {
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
   survey: () => Result<object> | undefined;
 }
-
-/** The autosave of someone who can edit; without it the canvas is never saved. */
-export type EditorAutosave = Pick<
-  DraftAutosaving,
-  "connect" | "record" | "recordCanvas" | "reportText"
->;
 
 interface FormEditorProps {
   formId: string;
@@ -169,7 +159,8 @@ interface FormEditorProps {
   audience?: DesignerAudience | null;
   initialPropertyGridVisible?: boolean;
   onThemeModificationChange?: (isModified: boolean) => void;
-  autosave?: EditorAutosave;
+  /** Absent for someone who cannot edit: the canvas is then never saved. */
+  autosave?: Partial<EditorAutosave>;
   /** The author must first choose which version of the draft to keep. */
   isPaused?: boolean;
   onEditorReady?: (editor: FormEditorHandle) => void;
@@ -198,6 +189,11 @@ function nameToTitle(name: string): string {
   return words.join(" ");
 }
 
+/** No theme is the default one. */
+const isSameTheme = (a = DEFAULT_THEME_ID, b = DEFAULT_THEME_ID) => a === b;
+
+const NOT_SAVED: Partial<EditorAutosave> = {};
+
 function FormEditor({
   loaded,
   formId,
@@ -208,7 +204,7 @@ function FormEditor({
   audience,
   initialPropertyGridVisible = true,
   onThemeModificationChange,
-  autosave,
+  autosave = NOT_SAVED,
   isPaused = false,
   onEditorReady,
   onPropertyGridControllerReady,
@@ -223,8 +219,6 @@ function FormEditor({
   const [bindAudience, findParticipantDialog] = useDesignerAudience(formId, audience);
 
   const {
-    isJsonModified,
-    hasJsonErrors,
     setHasJsonErrors,
     setIsOnJsonTab,
     setIsJsonModified,
@@ -257,7 +251,7 @@ function FormEditor({
   const [questionClasses, setQuestionClasses] = useState<
     SpecializedSurveyQuestionType[]
   >([]);
-  const { connect, record, recordCanvas, reportText } = autosave ?? {};
+  const { recordCanvas } = autosave;
   const markFormModified = useCallback(
     () => recordCanvas?.(),
     [recordCanvas],
@@ -284,30 +278,10 @@ function FormEditor({
     markFormModified,
   });
   useLoadedSurvey(creator, loaded);
-  const commitText = useCallback((): Result<void> => {
-    if (!record || !isJsonModified) return Result.success(undefined);
-    const prepared = prepareSave(creator);
-    reportText?.(Result.isError(prepared) ? prepared.message : undefined);
-    if (Result.isError(prepared)) return prepared;
-    if (record(prepared.value.payload) && prepared.value.acknowledge())
-      setIsJsonModified(false);
-    return Result.success(undefined);
-  }, [
-    record,
-    reportText,
-    isJsonModified,
+  const commitText = useEditorAutosave(creator, autosave, {
     prepareSave,
-    creator,
-    setIsJsonModified,
-  ]);
-
-  // The browser's own Back closes the page without a word: what the JSON tab holds goes along.
-  const commitLastText = useEffectEvent(commitText);
-  useEffect(() => {
-    if (!creator || !connect) return;
-    const disconnect = connect(creator);
-    return () => disconnect(Result.isError(commitLastText()));
-  }, [creator, connect]);
+    isPaused,
+  });
 
   useCreatorTabUrl(creator);
 
@@ -370,14 +344,6 @@ function FormEditor({
     [creator],
   );
 
-  // The Creator applies the JSON tab's text only when the tab closes.
-  const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;
-  useEffect(() => {
-    if (!isTextWaiting) return;
-    const timer = setInterval(commitText, TEXT_SAVE_MS);
-    return () => clearInterval(timer);
-  }, [isTextWaiting, commitText]);
-
   const [customQuestionRequest, setCustomQuestionRequest] =
     useState<CustomQuestionRequest | null>(null);
   const {
@@ -392,8 +358,7 @@ function FormEditor({
     creator,
     themeId,
   });
-  const isThemePicked =
-    (currentThemeId ?? DEFAULT_THEME_ID) !== (themeId ?? DEFAULT_THEME_ID);
+  const isThemePicked = !isSameTheme(currentThemeId, themeId);
   const isThemeUnsaved = isThemeDirty || isThemePicked;
 
   // `saveThemeHandler` does nothing for a clean theme and resolves once the author has

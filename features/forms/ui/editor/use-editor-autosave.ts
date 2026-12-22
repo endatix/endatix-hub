@@ -1,0 +1,66 @@
+import { useCallback, useEffect, useEffectEvent } from "react";
+import type { SurveyCreatorModel } from "survey-creator-core";
+import { Result } from "@/lib/result";
+import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
+import type { useJsonEditor } from "@/lib/survey-features/json-editor/use-json-editor.hook";
+import type { DraftAutosaving } from "../../edit-draft/use-draft-autosave";
+
+/** How long text typed in the JSON tab waits before it is saved. */
+const TEXT_SAVE_MS = 1500;
+
+/** The autosave of someone who can edit; without it the canvas is never saved. */
+export type EditorAutosave = Pick<
+  DraftAutosaving,
+  "connect" | "record" | "recordCanvas" | "reportText"
+>;
+
+type JsonTab = {
+  prepareSave: ReturnType<typeof useJsonEditor>["prepareSave"];
+  /** Text is not saved while the author must first choose a draft. */
+  isPaused: boolean;
+};
+
+/**
+ * Connects the canvas to the autosave, and hands it the JSON tab's text, which the Creator applies
+ * only when the tab closes. The returned call does so now; an error says why the text cannot be saved.
+ */
+export function useEditorAutosave(
+  creator: SurveyCreatorModel | null,
+  { connect, record, reportText }: Partial<EditorAutosave>,
+  { prepareSave, isPaused }: JsonTab,
+) {
+  const { isJsonModified, hasJsonErrors, setIsJsonModified } =
+    useSurveyDesigner();
+  const commitText = useCallback((): Result<void> => {
+    if (!record || !isJsonModified) return Result.success(undefined);
+    const prepared = prepareSave(creator);
+    reportText?.(Result.isError(prepared) ? prepared.message : undefined);
+    if (Result.isError(prepared)) return prepared;
+    if (record(prepared.value.payload) && prepared.value.acknowledge())
+      setIsJsonModified(false);
+    return Result.success(undefined);
+  }, [
+    record,
+    reportText,
+    isJsonModified,
+    prepareSave,
+    creator,
+    setIsJsonModified,
+  ]);
+
+  // The browser's own Back closes the page without a word: what the JSON tab holds goes along.
+  const commitLastText = useEffectEvent(commitText);
+  useEffect(() => {
+    if (!creator || !connect) return;
+    const disconnect = connect(creator);
+    return () => disconnect(Result.isError(commitLastText()));
+  }, [creator, connect]);
+
+  const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;
+  useEffect(() => {
+    if (!isTextWaiting) return;
+    const timer = setInterval(commitText, TEXT_SAVE_MS);
+    return () => clearInterval(timer);
+  }, [isTextWaiting, commitText]);
+  return commitText;
+}

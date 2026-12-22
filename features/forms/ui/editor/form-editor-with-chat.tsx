@@ -27,9 +27,9 @@ import { ICreatorOptions } from "survey-creator-core";
 import { useFormAssistant } from "../../use-cases/design-form/form-assistant.context";
 import type {
   DesignerAudience,
-  EditorAutosave,
   FormEditorHandle,
 } from "./form-editor";
+import type { EditorAutosave } from "./use-editor-autosave";
 
 const CRITICAL_WIDTH = 600;
 
