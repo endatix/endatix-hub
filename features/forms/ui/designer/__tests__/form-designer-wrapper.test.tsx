@@ -79,6 +79,7 @@ vi.mock("@/features/themes/update-form-theme", () => ({
 }));
 vi.mock("@/features/themes/manage-theme-editor", () => ({
   DEFAULT_THEME_ID: "0",
+  DEFAULT_THEME_NAME: "default",
   ThemeDeleteDialog: () => null,
   ThemeSaveDialog: () => null,
   useThemeManagement: vi.fn(),

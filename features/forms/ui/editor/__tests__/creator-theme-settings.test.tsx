@@ -128,6 +128,7 @@ vi.mock("@/lib/survey-features/survey-design/ui", () => ({
 
 vi.mock("@/features/themes/manage-theme-editor", () => ({
   DEFAULT_THEME_ID: "default",
+  DEFAULT_THEME_NAME: "default",
   ThemeDeleteDialog: () => null,
   ThemeSaveDialog: () => null,
   useThemeManagement: () => ({
