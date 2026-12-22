@@ -9,9 +9,7 @@
 - Reporting export wire keys (`csv`, `xlsx`, `codebook`, …) live in [`lib/endatix-api/reporting/reporting-export-wire.ts`](lib/endatix-api/reporting/reporting-export-wire.ts). Lookups are **exact** (no case-fold). Legacy downloads use the closed `BUILT_IN_EXPORT_FILE_KINDS` list (`csv` | `xlsx` | `json`), not `Extract<wire, FileKindKey>`.
 - A form's Hub URLs that features link to across slices (Audience, a participant, Submission Details) come from `formRoutes` in [`lib/routes/form-routes.ts`](lib/routes/form-routes.ts), never a hand-built template string. It lives in `lib/` so a feature can link to another's page without importing it.
 - Keep `app/` routing-focused. Data mutations should flow through server actions.
-- Submission PDF: `features/pdf-export/`. Public token + Hub API routes both call `renderSubmissionPdf`. Bound by server env `PDF_RENDER_TIMEOUT_SECONDS` (default 40, never `NEXT_PUBLIC_`). Public failures: `/export-error?code=&ref=`.
-- PDF matrix: ordinary matrices use `PdfMatrixTable` + `computeMatrixDataColumnWidth` (even A4 split, stacked fallback). For `matrixdynamic` with `transposeData: true`, `PdfTransposedMatrix` fits entries across horizontal panels. SurveyJS `visibleColumns` is page-specific: collect visible fields across pages in authored order, and check each cell's visibility. Read answers through `row.isEmpty` / `getCellByColumn`, never `question.value[row.value]`.
-- PDF `<Text>`: `pdfPlainText` in [`lib/utils/pdf-plain-text.ts`](lib/utils/pdf-plain-text.ts) (lives in `lib/` so `lib/questions/*pdf-answer*` can import it). Not `sanitizeInline`. Hub UI labels: `htmlSanitizer.toPlainText` only.
+- Submission PDF: `features/pdf-export/`, rules in [`features/pdf-export/AGENTS.md`](features/pdf-export/AGENTS.md). PDF `<Text>` takes `pdfPlainText`, never `sanitizeInline`; Hub UI labels take `htmlSanitizer.toPlainText` only.
 - Hub telemetry: `features/telemetry/` — `TelemetrySdk` (`NodeSDK` + explicit `LoggerProvider`, not Azure `useAzureMonitor`). Env: `APPLICATIONINSIGHTS_CONNECTION_STRING`, `OTEL_EXPORTER_OTLP_*`, `OTEL_SDK_DISABLED`, `OTEL_SERVICE_NAME`. App logs: `TelemetryLogger`. Details: [`features/telemetry/README.md`](features/telemetry/README.md).
 - Sticky chrome (submission details search + ToC): do not put `overflow-hidden` (or other overflow clip) on an ancestor of `position: sticky` — it creates a containing block and silently unpins the child.
 - Submission label locale: one picker, the metadata card Language cell (`label-language.tsx`, DESIGN.md §6 “View choices vs edits”). Details page and `@header` do not share React context, so `SubmissionDetailsProvider` publishes `{ catalogLocales, displayCatalogLocale }` to `submission-display-locale.store.ts` while a model is loaded and clears it on unmount. The header derives one `pdfLocale` (multi-language surveys only) for Export PDF and the PDF share link. PDF locale query + policy live in `features/pdf-export/submission/pdf-locale.ts` (`PDF_LOCALE_PARAM`, `parsePdfLocaleQuery`, `resolvePdfLocale`): legacy `?defaultLocale=true` wins, unknown codes fall back to the survey default. Routes parse, they do not read locale params themselves.
@@ -29,71 +27,21 @@
 
 ## SurveyJS domain
 
-Prefer vendor types from `survey-core` / `survey-creator-core`. Closed Hub unions for vendor `string`s: [`lib/survey-js/`](lib/survey-js/) (`FORM_DIAGNOSTICS_PLUGIN_NAME` is `ENDATIX_CREATOR_TAB.diagnostics`). Placement: [`project-structure.md`](project-structure.md) `lib/survey-js`.
+Read [`lib/survey-features/AGENTS.md`](lib/survey-features/AGENTS.md) before changing anything that touches the Creator, the Theme Editor, the JSON tab, `lib/survey-js`, `packages/survey-journal` or a SurveyJS upgrade.
 
-- Preview id is `preview`; Creator still emits `test` — `canonicalizeCreatorTabId`, never a raw compare.
-- `?tab=` map: `creator/tab-url.ts`. Sync with [`useCreatorTabUrl`](lib/survey-features/survey-design/ui/use-creator-tab-url.ts) (`history.replaceState`). Lists keep `useUrlSearchParamsUpdater` so they refetch (h939). It runs before the hooks declared after it, so a deep link activates the plugin before they subscribe — wire tab work from `creator.activeTab` at mount too, never from `activate`/`onActiveTabChanged` alone.
-- Canvas JSON: [`useCreatorJson`](lib/survey-features/survey-design/ui/use-creator-json.ts) only — never `creator.JSON =` in a slice. Compare with `SAME_DEFINITION` in that file (`Helpers.checkIfValuesEqual`, not `isTwoValueEquals`). Flags are pinned in `use-creator-json.test.ts`. `useCreatorJson` takes the `definitionId` and binds the Creator's [`DefinitionSource`](lib/survey-features/survey-design/definition-source.ts); Save goes through `useJsonEditor`'s `prepareSave`, which calls `DefinitionSource.prepare` so the revalidated echo of every Save (a new active definition included) never reloads the Creator. Diagnostics' image conversion wraps it, never the reverse.
-- Theme hydration: `hydrateThemeTab` in [`use-theme-management.hook.ts`](features/themes/manage-theme-editor/use-theme-management.hook.ts). Hub dirty is `isThemeDirty`; Creator's save signal is `hasPendingThemeChanges` — do not clear the latter while the former is true. `creator.theme =` (`applyTheme`) skips the Theme tab plugin while that tab is active, so a theme that resolves after the tab opened must go in via `themeEditor.themeModel.setTheme`, inside `hydrateThemeTab`.
-- Theme Editor `themeName` is lazy-paged: [`bind-theme-catalog-lazy-choices.ts`](features/themes/manage-theme-editor/bind-theme-catalog-lazy-choices.ts). Never drain the catalog at Creator init — the assigned theme is `GET /themes/{id}`. A loaded page only _registers_ themes (`addTheme`); re-applying the assigned one would discard the edits in progress. The last page must report the item count accumulated so far, or the chooser keeps a "Loading…" row. Chooser search stays off until `GET /themes` accepts a name filter. `activate()` rebuilds `propertyGrid.survey` every time, so a binding must supersede the previous one instead of stacking wrappers on the long-lived plugin.
-- SurveyJS lazy-dropdown quirks are shared, not per-feature: skip/take math in [`choices-lazy-load-page.ts`](lib/survey-features/infrastructure/choices-lazy-load-page.ts), `DropdownListModel` internals (dedupe, buffer reset, loading-row observer) in [`choices-lazy-load-dropdown.ts`](lib/survey-features/infrastructure/choices-lazy-load-dropdown.ts). `setItems` **appends**, so dedupe before handing it a page. Poke vendor privates only from those two files, [`json-download-menu.ts`](lib/survey-features/json-editor/json-download-menu.ts) (swaps the JSON tab's `svc-json-export` toolbar action for a menu), and [`preview-as-none.ts`](lib/personalization/authoring/preview-as-none.ts) (overrides the Preview view model's private `updateVariablePresetActions` to add None, inserts Find participant into its `pages` toolbar, and wraps the Preview plugin's `activate`, because `updateLocalizedStrings` rebuilds the open tab without a tab change), and [`always-rerun.ts`](lib/survey-features/any-answered/infrastructure/always-rerun.ts) (wraps `FunctionOperand.prototype.hasFunction` so `anyAnsweredByPrefix` reruns on every value change; its tests in `variable-prefix.test.ts` fail when survey-core changes how it skips expressions). The guarded recorder callback in [`capture.ts`](packages/survey-journal/capture.ts) is also an upgrade seam, and so is [`undo-steps.ts`](packages/survey-journal/undo-steps.ts) (wraps the undo manager's `changesFinishedCallback` and the controller's `updateSurvey`, because Creator notifies an undo step's actions last to first). Verify both with the real recorder tests under `packages/survey-journal/__tests__/` when upgrading SurveyJS. These seven files are the upgrade checklist for `scripts/upgrade-surveyjs.mjs`.
-- JSON editors use Monaco, loaded only through [`load-monaco.ts`](lib/monaco/load-monaco.ts) (async chunks from the Hub's build, never a CDN). Never `await` it before `new SurveyCreator`: [`bindMonacoJsonTab`](lib/survey-features/json-editor/monaco-json-tab.ts) picks the JSON tab's editor when the tab first opens, holds the switch while Monaco loads, and falls back to Creator's textarea. Nothing may call `creator.getPlugin("json")` before the JSON tab first opens: that builds Creator's stock plugin, whose edits Save does not see. Its plugins and models ([`hub-json-editor-models.ts`](lib/survey-features/json-editor/hub-json-editor-models.ts)) override Creator's protected `onTextChanged` and `getEditorOptions`; check both files on a SurveyJS upgrade too. Monaco has one theme per page, so every editor takes it from the Hub theme (`monacoThemeName`).
-- Tab presence: `creator.tabs`. Never `creator.getPlugin(id)` (answers for hidden tabs and instantiates the plugin).
-- Product allowlists stay in the owning feature.
+- Prefer vendor types from `survey-core` / `survey-creator-core`. Never compare a raw Creator tab id: use `canonicalizeCreatorTabId`.
+- Never set `creator.JSON =` in a slice (use `useCreatorJson`), and never call `creator.getPlugin(id)` to test for a tab or `creator.getPlugin("json")` before the JSON tab first opens.
+- Never load Monaco from a CDN, and never `await` it before `new SurveyCreator`.
+- Never drain the theme catalog at Creator init. Poke vendor privates only from the files that guide lists.
 
 ## Configuration: public values are request-time
 
-The Hub promotes one image across environments, so nothing public may be baked at build. Next
-inlines any `NEXT_PUBLIC_`-prefixed literal in a client-reachable module at bundle time — the
-prefix, not `"use client"`, is what decides.
+Read [`features/config/AGENTS.md`](features/config/AGENTS.md) before adding or renaming an environment variable, a public value or a feature flag.
 
-- **Prefix by owner, not “this is Hub”.** `ENDATIX_*` is Endatix API / product identity
-  (extensions, SurveyJS licence we ship, submitter copy, Hub debug). Third-party or Hub
-  subsystems use a domain stem: `POSTHOG_*`, `STORAGE_*`, `AUTH_*`, `FLAG_*`, `SLACK_*`,
-  `OTEL_*`, `MAINTENANCE_*`. Public vs secret is **which module reads the var**
-  (`readPublicEndatixEnv` / `ClientEndatixConfig` vs server-only), not the letters `ENDATIX_`.
-- **Never add a `NEXT_PUBLIC_*` value or reach for `--build-arg`.** Public runtime values reach
-  the browser through the request-time projection. Replacing a licence key must be a config
-  change, never a rebuild. `features/config/__tests__/no-build-time-client-config.test.ts`
-  fails on any new `NEXT_PUBLIC_` read outside its allowlist. The only allowed build-time
-  public name is `NEXT_PUBLIC_BASE_PATH` (see below).
-- Read config with `await getClientEndatixConfig()` from `@/features/config/server` (Server
-  Components), `getBrowserEndatixConfig()` (browser, non-React SurveyJS handlers), or
-  `getIsomorphicEndatixConfig()` (either side; omits `apiBaseUrl` / `extensionsEnabled`). Keep
-  `@/features/config` config-safe for `next.config.ts` (no `@/` imports in that graph — Next
-  rewrites them as `./…` next to the importer; use relative paths like `endatix-config.ts`). Anything
-  needing `next/server` goes in the server barrel.
-- **Adding a public value:** field on `ClientEndatixConfig`, default in
-  `EMPTY_CLIENT_ENDATIX_CONFIG` plus pass-through in `toClientEndatixConfig`. Wire it in
-  `readPublicEndatixEnv()` with an owner-stem name (`ENDATIX_*` only when it is Endatix-product;
-  PostHog uses `POSTHOG_PROJECT_TOKEN` / `POSTHOG_HOST` / `POSTHOG_UI_HOST`). It is then
-  serialised into the HTML of every page mounting `AppProvider`, anonymous form layouts
-  included — `AssertNoSecretsInClientConfig` only backstops a few known secret names.
-- **A secret a client component needs is scoped to its routes**, not added to the projection:
-  `getSurveyLicenseKey()` + `SurveyLicenseProvider`, mounted only on SurveyJS routes, never on
-  `(main)`.
-- Deprecated `NEXT_PUBLIC_*` names still fold into `ENDATIX_*` at boot via `applyLegacyPublicEnv()`,
-  except the PostHog aliases (`NEXT_PUBLIC_POSTHOG_*`) which were removed — use
-  `POSTHOG_PROJECT_TOKEN`, `POSTHOG_HOST`, and `POSTHOG_UI_HOST` (PostHog’s Next.js docs names
-  without the `NEXT_PUBLIC_` prefix). Never restore `NEXT_PUBLIC_` for PostHog.
-  Retiring an env name means adding it to the scan in
-  [`lib/feature-flags/__tests__/flag-env-contract.test.ts`](lib/feature-flags/__tests__/flag-env-contract.test.ts);
-  that guard keeps a dead name out of source, so individual tests need no legacy assertions.
-  Never import `legacy-public-env.server.ts` from a client component.
-- **Feature flags** (server only): evaluate after `connection()` so values are not baked at
-  `next build`. Pattern: [`lib/feature-flags/utils.ts`](lib/feature-flags/utils.ts) `flag()`.
-  Do not call `getFactory()` at module load. First `getFactory()` freezes PostHog vs env
-  for the process (config is 12-factor; restart to switch). PostHog:
-  `FLAG_PROVIDER=posthog` **and** `POSTHOG_PROJECT_TOKEN`; else `FLAG_*` / `defaultValue`.
-  Adapter is `createPostHogAdapter` (callable / `.payload`), not `isFeatureEnabled`.
-  Do not set `POSTHOG_SECRET_KEY` on SWA. Never `NEXT_PUBLIC_POSTHOG_*`. Product flags live
-  here, not `features/analytics/posthog`. Admin → Environment shows the resolved provider.
-  `flags` / `flags/next` types: Hub `types/flags-sdk.d.ts`. The npm package only lists
-  types in `typesVersions`, which `moduleResolution: bundler` skips ([vercel/flags](https://github.com/vercel/flags)
-  `packages/flags/package.json`). Remove the shim when `exports` includes a `types` condition.
-- Only `basePath` stays build-time (`NEXT_PUBLIC_BASE_PATH` in `lib/hosting/base-path.ts`): no
-  runtime equivalent, so the published image serves at `/` whatever the operator sets. Subfolder
-  hosting needs per-origin hosting or a self-build.
+- One image serves every environment. Never add a `NEXT_PUBLIC_*` value or reach for `--build-arg`; the only build-time public name is `NEXT_PUBLIC_BASE_PATH`.
+- Never put a secret in the client projection (`ClientEndatixConfig`): it is serialized into every page, anonymous ones included.
+- Evaluate feature flags on the server after `connection()`, and never call `getFactory()` at module load.
+- Never import `legacy-public-env.server.ts` from a client component.
 
 ## Server Actions
 
@@ -147,32 +95,14 @@ Client reads go through a `"use server"` read action. It gates like any action (
 
 ## Assume tenant (support)
 
-- Support session only: `POST /auth/assume-tenant` `{ tenantId }` then `POST /auth/exit-assume`. Both return new access+refresh tokens. Swap cookies with `replaceSessionTokens` (`server-only`; never `"use server"` — that would let the client set arbitrary tokens).
-- JWT `act` + `tid` means assumed (`readAssumeSession`). Confirm before assume. Success lands on `/forms`; exit on `/admin/tenants`. Enter with `requireTenantManagement`; exit with the current session token (`readAssumeSession`) so a flag/role change cannot strand the operator. Worked example: `features/platform-admin/assume-tenant/`.
-- The sticky banner is `SupportAccessBannerSlot`, mounted by `(main)/layout.tsx` and living in the slice (see project-structure.md "Layout and parallel-route slots"). It decides _whether_ to render synchronously from the JWT and streams only the tenant **name**, with the unnamed banner as the `Suspense` fallback: an `await` in the layout blocks every route under it, and a `null` fallback would make the sticky banner pop in and shift the page.
-- A swap that already wrote the session cookie must report success. Invalidating the authorization cache is a best-effort follow-up — log it and continue, never fold it into the same `try` as `unstable_update`, or a cache error strands the operator in the old context with a false failure.
-- Both actions return `Result` and only _return_ on failure (success `redirect()`s). Callers must consume that value — the assume dialog and the exit button both `useTransition` + toast.
+Read [`features/platform-admin/assume-tenant/AGENTS.md`](features/platform-admin/assume-tenant/AGENTS.md) before changing support sessions or the support banner. Never expose `replaceSessionTokens` through `"use server"`: that would let the client set arbitrary tokens.
 
 ## Paged list sort and calendar From/To
 
-**Reference implementation: `lib/endatix-api/themes/` (+ `lib/endatix-api/__tests__/themes/themes.test.ts`).** Copy that shape for every new paged list client; there is exactly one right answer per bullet below.
+Read [`lib/endatix-api/AGENTS.md`](lib/endatix-api/AGENTS.md) before adding or changing a list client. Copy `lib/endatix-api/themes/`.
 
-- Compose list/export request DTOs from `lib/endatix-api/shared` types: `IPagedRequest`, `SortRequest<TFields>`, `DateRangeFilter<"created">` / `AuditDateFilters` (and other stems). Do **not** hand-copy `createdFrom`/`sortDir` fields onto every interface.
-- Parse and append via `lib/endatix-api/shared/list-query.ts` (`parseCalendarDateYmd`, `parseSortBy`/`parseSortDir`, `pickDateRangeFilters`, `appendSortParams`, `appendDateRangeFilters`). Feature URL glue stays in `features/`; raw URL state may keep `string` until parse.
-- Sort allowlists use property names (`createdAt`); date stems use bare verbs (`"created"` → `createdFrom`/`createdTo`). Keep those namespaces distinct.
-- Wire stays flat (`createdFrom`/`createdTo`). OSS Core uses `UtcDateTimeRange` only after API parse — do not nest Hub query objects to mirror that struct.
-- These helpers live in the `lib/endatix-api` package candidate (future `@endatix/api-client`); do not import `@/features` or Next into that folder.
-
-### The one list-client shape
-
-1. **Export a pure `buildList<Entity>Endpoint(request)`** next to the class. It builds a `URLSearchParams` with `appendPagingQueryParams(params, request, { page: 1, pageSize: N })` → `appendSortParams` → `appendDateRangeFilters(params, request, ["created", "modified"])` → `appendQueryParam` for entity-specific filters, and returns `buildEndpointWithQuery(BASE, params)`. Assert the query contract against this function in tests — no `EndatixApi` instance needed. Do **not** hand-build `new URLSearchParams()` + `params.set(...)` inside `list()`.
-2. **`list()` returns one page**, not a flat array: `Promise<ApiResult<NormalizedPagedResponse<T>>>` via `normalizePagedResponse(response.data)` (`shared/paged-response.ts`). That preserves `page`/`totalRecords`/`totalPages` for `PagedTableFooter` and adds `hasNextPage`. Never drop the envelope on the floor — a `list()` that returns `T[]` cannot render paging.
-3. **Draining every page is a separate, named method** (`Themes.listAll`) and a last resort, for a UI with no paging affordance at all. A Creator dropdown is not one — page it with SurveyJS lazy load over `list()`, as the Theme Editor chooser does. `listAll` omits `page` from its request type, loops from page 1, stops on `!hasNextPage`, and is bounded by a `LIST_ALL_MAX_PAGES` constant so a server that misreports `totalPages` cannot loop forever. Do **not** bolt "start at `request.page` and drain to the end" onto `list()` — that reads as paging but returns `[]` for any `page > 1` before the first response arrives.
-4. **Boolean filter sugar maps to the wire filter in the builder**, not at every call site (`unassignedOnly: true` → `filter=folderId:null`). Call sites pass the intent; the builder owns the encoding.
-5. **Validate path ids with `validateEndatixId(...)` and return `ApiResult.validationError(...)`** before touching the network (see `Themes.partialUpdate` / `Themes.delete`).
-6. **Server actions map with `toResult(...)`**, never a hand-written `if (ApiResult.isError(...)) return Result.error(...)` — see "Server Actions" above. `features/themes/*/*.action.ts` are the worked examples.
-
-Known deviations, to be migrated when next touched (do not copy them): `Forms.list` / `Users.list` return the raw `PagedResponse<T>` without `normalizePagedResponse`; `FormTemplates.list` is a drain that has not yet been renamed to `listAll`; `listPlatformAdminUsers` still throws `DataLoadError` instead of returning `Result` (`listPlatformTenants` was migrated — follow that one).
+- `list()` returns one page through `normalizePagedResponse`, never a flat array. Draining is a separate, bounded `listAll`.
+- Do not import `@/features` or Next into `lib/endatix-api`.
 
 ## Server Pages
 
@@ -214,35 +144,19 @@ A component that only renders rows may take `folders ?? []` at that call. Do not
 
 ## Table filter state (client)
 
-- One debounced field (a search box): `useListUrlState()` (`components/table`).
-- One list page → one `useListUrlState()` call in a **client shell** that keeps the toolbar mounted and keys `Suspense` around the table only. Toolbar and table take props from that shell — do not call the hook in both. Pass `listKey` (and the list promise) from the RSC so Suspense remounts with the matching payload. Reference: `features/platform-admin/list-tenants/ui/tenants-list.tsx`.
-- **Two or more** debounced fields on the same table (search + a free-text filter, etc.): `useTableFiltersUrlState(keys)` (`components/table`), not one `useListUrlState` / `useUrlSearchParamsUpdater` call per field. Independent debounced writers race — each rebuilds the next URL from its own `searchParams` snapshot at the moment its timer fires, so whichever settles second can silently drop the other's just-committed change. `useTableFiltersUrlState` commits every field together in a single `updateUrl` call per settle window, so there is exactly one writer.
-  - `keys` must be a module-level constant array (e.g. `const FILTER_KEYS = ["search", "hasLocale"] as const;`), not an inline literal — it drives the hook's effect dependencies.
-  - Non-debounced filters (`Select`s, checkboxes) still call `updateUrl` directly; they don't need to be listed in `keys`.
+Read [`components/table/AGENTS.md`](components/table/AGENTS.md) before building a list page. One debounced field: `useListUrlState()`, called once in the client shell. Two or more: `useTableFiltersUrlState(keys)`, never one hook call per field.
 
 ## Detail → list back navigation
 
-When a detail page has a "Back to `<list>`" control that should restore the list's last paging/filters, use `BackToTableButton` (`components/table/back-to-table-button.tsx`) backed by `lib/list-page/table-return-to`. Do **not** carry list state back via a URL param (e.g. `?from=...`) for this — session-scoped storage keeps detail URLs shareable/bookmarkable without embedding list state, and is naturally scoped per browser tab (a middle-click into a new tab correctly falls back to the bare list path instead of inheriting another tab's filters).
-
-- The list page remembers its own current query in a `useEffect` keyed on `searchParams`: `rememberTableReturnTo(tableKey, searchParams.toString(), parse, scopeId?)`.
-- The detail page's back control is `<BackToTableButton tableKey="..." fallbackHref="..." parse={...} buildHref={...} />` (or call `getTableReturnHref(...)` directly outside a `Link`).
-- `tableKey` scopes the storage key (e.g. `"data-lists"`, `"submissions"`); also pass `scopeId` when the list itself is per-parent-entity (e.g. a formId for `/forms/:formId/submissions`).
-- **`parse` is mandatory and is the whitelist.** It must be the same `parse*ListParams` + `serialize*ListSearchParams` round-trip the list page's own URL parsing already uses (paging clamped to positive ints, enums/culture-codes validated, unknown keys dropped). `table-return-to` re-runs `parse` on read too — defense in depth, since a value written by an older app version (or edited via storage/devtools) must be re-validated before ever being reused for navigation — and falls back to `fallbackHref` if `parse` throws or empties the query. Never pass a function that returns raw/unvalidated input, and `buildHref` must build against a hardcoded list path, never treat the stored value itself as a redirect target.
-- `parse` / `buildHref` should be stable references (module-level functions, not inline closures) — they're effect dependencies on `BackToTableButton`.
-- Reference implementation: `features/data-lists/view-lists/utils.ts` (`parseDataListsReturnQuery`, `dataListsListHrefFromQuery`), wired into `data-lists-page.tsx` (remember) and `data-list-details-page.tsx` (`BackToTableButton`).
-- `features/submissions/list-submission-query/submission-list-return-to.ts` + `back-to-submissions-button.tsx` predate this shared abstraction (bespoke sessionStorage, same shape, not yet migrated). Move it onto `table-return-to` / `BackToTableButton` next time that code is touched rather than adding a third bespoke copy.
+Use `BackToTableButton`, never a `?from=` URL parameter. `parse` is the whitelist: never pass a function that returns unvalidated input, and never treat the stored value as a redirect target. Details: [`components/table/AGENTS.md`](components/table/AGENTS.md).
 
 ## Embed SDK (`src/embed`)
 
-Standalone esbuild IIFE (`public/embed/v1/embed.js`) for third-party host pages. Iframe: `app/(public)/embed/[formId]`.
+Read [`src/embed/AGENTS.md`](src/embed/AGENTS.md) before changing `src/embed`, `features/embed-form`, `app/(public)/embed`, or the parts of `features/public-form` that the iframe uses: height reporting, reserved query params, prefill cleanup and `.embedShell`.
 
-- **Framework-free bundle.** No `next` / `react` / `@/*` — eslint `no-restricted-imports` on `src/embed/**` and on `features/embed-form/embed-query-params.ts` (the shared contract). Share constants with a relative import, not `@/`.
-- **Handshake query keys** live in `embed-query-params.ts` (`EMBED_QUERY_PARAMS` / `EMBED_RESERVED_QUERY_PARAMS`). Fold the reserved set into public-form `IGNORED_PARAMS`. A missed key makes every embed load enqueue an empty partial (h934). Do not re-spell the names.
-- **Ignored ≠ stripped.** `cleanupUrl` removes prefill keys only; reserved keys stay on the iframe URL for `getEmbedMessagingContext()`. Parse/validate there (`embedId` charset, http(s) `parentOrigin`). Query input is untrusted — not proof the SDK loaded the page.
-- **Do not test embed by opening `/embed/{formId}` alone** — that is the iframe document, not a host; it skips `embed.js`. Host page: WebHost `GET /dev/embed-host` (query is the contract: `formId`, `view=bare` for no chrome, `heightMode`, `token`/`prefill`, `hubBaseUrl`). Local Hub HTTP: use `http://localhost:5000/dev/embed-host` (HTTPS `:5001` cannot load HTTP Hub `embed.js`). Playwright: `e2e/utils/open-embed-host.ts` + `E2E_EMBED_HOST_URL` (API origin, handshake uses `view=bare`). Fill-mode e2e stays on the same-origin mock (fixed-height parent; playground fill is viewport-sized). Public-form data-collection features: check **share and embed**.
-- **Height is reported, never pinned.** `EmbedHeightReporter` posts `document.body.scrollHeight` on every mutation/resize; the host clamps it. Do not freeze reporting around submit — the complete page is shorter than the form, so a frozen height leaves the thank-you page below the iframe fold (h947).
-- **No viewport-percentage units under `.embedShell`** (`vh`/`vw`/`vmin`/`vmax`/`vi`/`vb` and `s`/`l`/`d` variants). Inside the iframe they resolve against the height we reported, so each resize shrinks the next one. Viewport units belong on standalone `.layoutFullHeight`; `survey-component-embed-css.test.ts` pins this.
-- **Scroll signal.** `endatix:scroll` is smooth by default; `onCompleting` sends `behavior: "instant"` so the host is at the iframe top before the form collapses. Current `embed.js` eases the following `endatix:resize` once (`prefers-reduced-motion` skips the transition). Older hosts ignore `behavior` and keep smooth.
+- Never import `next`, `react` or `@/*` into the bundle, and never re-spell the handshake query keys.
+- Do not test embed by opening `/embed/{formId}` alone. Check public-form data-collection features in both share and embed.
+- No viewport-percentage units under `.embedShell`.
 
 ## Tests
 
@@ -336,72 +250,7 @@ Some Hub modules re-implement an OSS Core rule so the UI can validate before a r
 
 ### Error page chrome (`ErrorPage`)
 
-- Every full-page error renders through `components/error-handling/error-page` — 404, 403, auth, unexpected, public share/embed. One centred layout, one sheep, one type scale. Do not hand-roll an error screen with its own icon treatment.
-- `code` is the **watermark** and takes an HTTP status only (`404`, `500`, `403`). Anything longer than 4 characters is ignored by design: a phrase wraps across the copy it sits behind. Put the words in `eyebrow`.
-- `eyebrow` is the short label (`Form not found`), `title` is the sentence (`We couldn't find that form.`). Never repeat one in the other — the watermark, eyebrow and title used to say "Form not found" three times.
-- Rendering custom error data? Type the copy map as `ErrorPresentation` (`lib/errors/error-presentation.ts`) — its fields _are_ `ErrorPageProps`, so `<ErrorPage {...presentation} />` renders it and `<ErrorPage {...presentation} title="…" />` overrides a field; look it up with `resolveErrorPresentation(map, key, fallback)`, and if the surface also shows a support code call it `supportCode`, never `code`.
-- The sheep scales through `--sheep-scale` and pauses under `prefers-reduced-motion`; both live in `not-found-sheep.css`. Don't add per-call-site sizing.
-- Absent diagnostics render as a dash on the row, not as a sentence about what is missing.
-
-### Example: API leaf action (`toResult`)
-
-```typescript
-const result = toResult(await api.dataLists.delete(dataListId), {
-  fallbackMessage: "Failed to delete data list",
-  logMessage: "Failed to delete data list",
-  loggerName: "data-lists",
-});
-
-if (Result.isSuccess(result)) {
-  revalidatePath("/(main)/data-lists");
-}
-
-return result;
-```
-
-### Example: FormData action (`fromZodError` / `fromFailure`)
-
-```typescript
-const validated = schema.safeParse(rawData);
-if (!validated.success) {
-  return ServerActionState.fromZodError(validated.error, rawData);
-}
-
-const result = toResult(await api.reporting.exportFormats.create(body), {
-  fallbackMessage: "Failed to create export format.",
-  logMessage: "Failed to create export format.",
-  loggerName: "export.manage-export-formats",
-});
-if (Result.isSuccess(result)) {
-  revalidatePath("/settings/organization/export-formats");
-  return { isSuccess: true, message: "Export format created." };
-}
-
-return ServerActionState.fromFailure(result, rawData);
-```
-
-### Example: composing action (rollback / multi-step)
-
-```typescript
-const imported = await replaceDataListItemsAction(...);
-if (Result.isError(imported)) {
-  const rollback = await deleteDataListAction(dataListId);
-  if (Result.isError(rollback)) {
-    TelemetryLogger.error(
-      "Failed to roll back data list creation after import failure",
-      undefined,
-      { dataListId, errorCode: rollback.errorCode },
-      "data-lists.createWithImport",
-    );
-    return Result.error(
-      `${imported.message} Cleanup failed (id: ${dataListId}).`,
-      imported.details,
-      imported.errorCode,
-    );
-  }
-}
-return imported;
-```
+Every full-page error renders through `components/error-handling/error-page`; never hand-roll an error screen. Rules for `code`, `eyebrow` and `title`: [`components/error-handling/AGENTS.md`](components/error-handling/AGENTS.md).
 
 ## UI Feedback
 
@@ -417,13 +266,6 @@ When the Endatix API exposes a catalog for options, labels, or descriptions (cap
 - **Do not** hardcode parallel Hub catalogs such as `EXPORT_PROFILE_OPTIONS` / `HARDCODED_*` that duplicate API `label` / `description` / `example` fields.
 - **Do not** invent fallback option lists when the catalog is empty; show an error or empty state and fix the data load instead.
 - Prefer displaying `capability.label` / `format.label` / naming-convention `label` over concatenating Hub-authored strings.
-
-**Status (reporting export):**
-
-- Done: Hub derives create-form options + type labels from `GET /settings/export-capabilities` and column naming from `GET /settings/export-naming-conventions` (`lib/endatix-api/reporting/export-format-types.ts` projects only; no Hub label catalog).
-- Not yet: target group headings still use raw wire enum names; no i18n for API-sourced copy; no codegen of wire unions/labels from .NET into TypeScript.
-
-**Hints / follow-ups:** route remaining Hub-authored strings through i18n (or keep them only on the API); consider CI that generates TS wire unions (and optional label maps) from Reporting contracts/capabilities so Hub and .NET stay aligned. When a stronger pattern ships, update this section so agents keep following it.
 
 ## Analytics
 
@@ -450,14 +292,13 @@ Single-context. `GLOSSARY.md` and `docs/adr/` at the root are created lazily by 
 - Test: `pnpm test run` (Vitest, one run, no coverage); with coverage as in CI: `pnpm test:coverage`; e2e: `pnpm test:e2e`
 - Lint: `pnpm lint`
 - Check (types): `pnpm typecheck` (`tsc` over app and test files with `tsconfig.vitest.json`; Vitest and `next build` never type-check tests)
-- Check (bundle-budget): when the change touches a path in the `Bundle Budget` workflow's `paths` list (`.github/workflows/bundle-budget.yml`), `pnpm discover-questions && pnpm build:analyze && node scripts/bundle-budget.mjs` (the workflow's steps without `--write`; see Bundle budget below)
+- Check (bundle-budget): when the change touches a path in the `Bundle Budget` workflow's `paths` list (`.github/workflows/bundle-budget.yml`), `pnpm discover-questions && pnpm build:analyze && node scripts/bundle-budget.mjs` (the workflow's steps without `--write`; see [`scripts/README.md`](scripts/README.md#bundle-budget))
 - Measure: `<clean-code skill folder>/scripts/python.sh <clean-code skill folder>/scripts/measure.py . --changed --base main --compare`, `<clean-code skill folder>/scripts/python.sh <clean-code skill folder>/scripts/boundaries.py . --base main --compare`, `<clean-code skill folder>/scripts/python.sh <clean-code skill folder>/scripts/solid.py . --base main --compare` (no SOLID count may go up) and `<clean-code skill folder>/scripts/python.sh <clean-code skill folder>/scripts/crap.py --hub . --base main` (runs `vitest related` with coverage) (no changed function over CRAP 10), from this repo's root after `pnpm install` (the measure reads TypeScript from `node_modules`; `python.sh` picks the first Python 3.11+ and exits 2 with one line when there is none)
 - Check (quality): `git diff --name-only --diff-filter=d --merge-base origin/main -- '*.ts' '*.tsx' | xargs -r pnpm exec eslint --no-warn-ignored --rule '{"sonarjs/cognitive-complexity":["warn",15],"complexity":["warn",10],"max-params":["warn",5]}'` (after `git fetch`). Sonar's size rules on the changed files, for agent runs only: `pnpm lint` and CI leave them off until main is clean. Fix every warning in a function the change touches
 - Run: `pnpm dev` (http://localhost:3000)
 - Debug (slow request): `pnpm dev` turns on Next.js Request Insights (`lib/hosting/request-insights.ts`, `next dev` only). Open the Next.js Dev Tools badge → Request Insights for a request's timeline, server fetches and cache hits. Agents read the same data while `pnpm dev` runs with `pnpm next experimental-request-insights list --json` or the Next MCP server's `get_request_insights` tool
-- Slow route (optional): Vercel's `next-performance` skill (`npx skills add vercel/next.js --skill next-performance`, not installed here) reproduces a request and reads its timeline, and uses the Turbopack Bundle Analyzer for slow browser navigation. Guide: https://nextjs.org/docs/app/guides/request-insights
 - Bundle size: `pnpm build:analyze` (`next build --analyze`) also writes the bundle report to `.next/diagnostics/analyze` (a static folder; serve it to browse). It skips the linked-externals check, so it does not replace `pnpm build`. `pnpm next analyze` analyzes without a build and serves the report on port 4000
-- Bundle budget: `bundle-budget.json` holds each route's gzipped client JavaScript limit (`initial`, and `total` with dynamic imports) plus `main`, the size `main` measured at the last re-baseline; the limit is that plus `headroom` (2%). The `Bundle Budget` workflow fails a PR when a route is over its limit, or is more than the headroom smaller than `main` and the budget was not re-baselined; its run summary has the per-route table with limit, main and head sizes. Re-baseline: take the Linux runner's numbers, not a local build's (gzip differs by a few bytes per route; a difference of 100 bytes or less counts as the same size). On `main`, `gh run download <Bundle budget run id> --repo endatix/endatix-hub -n bundle-budget` and copy the file to `bundle-budget.json`; or locally on a clean `main`, `pnpm bundle-budget:rebaseline` (`pnpm discover-questions && pnpm build:analyze`, then `node scripts/bundle-budget.mjs --rebaseline`, optional `--headroom 0.03`), which resets every limit up or down and refuses a dirty tree or another branch without `--force`. A PR that made a route smaller runs `pnpm bundle-budget:rebaseline --shrink-only`: it lowers only the routes that shrank (and adds or drops routes) and never raises a limit. A PR that grows a route on purpose raises that route's limit by hand. On `main` the check only reports: a red `main` run means drift passed the headroom, so re-baseline (a budget-only PR) before the next PR pays for it. `node scripts/bundle-budget.mjs` after `pnpm build:analyze` prints the same table (`--write` writes the full re-baselined file to `.next/diagnostics/bundle-budget.json`)
+- Bundle budget: limits, re-baselining and `--shrink-only` are in [`scripts/README.md`](scripts/README.md#bundle-budget). Re-baseline from the Linux runner's numbers, not a local build's. A PR that grows a route on purpose raises that route's limit by hand
 - PR title scope: `h[0-9]+|deps|deps-dev` (the full title and branch rules are in [CONTRIBUTING.md](CONTRIBUTING.md))
 - Branch name: `<type>/h<issue>-<slug>`
 
