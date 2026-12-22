@@ -34,7 +34,6 @@ import {
   applyFormDiagnosticsAudience,
   useFormDiagnostics,
 } from "@/lib/survey-features/form-diagnostics";
-import { JSON_CHANGED_TYPE } from "@/lib/survey-features/json-editor/json-editor-state";
 import {
   getJsonModel,
   JsonEditorState,
@@ -43,7 +42,6 @@ import {
 import { useQuestionLoops } from "@/lib/survey-features/question-loops";
 import { useRichTextEditing } from "@/lib/survey-features/rich-text";
 import { useLoopAwareSummaryTableEditing } from "@/lib/survey-features/summary-table";
-import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
 import {
   useCreatorTabUrl,
   useLoadedSurvey,
@@ -66,8 +64,6 @@ import "survey-core/survey-core.css";
 import {
   getLocaleStrings,
   ICreatorOptions,
-  ModifiedEvent,
-  SurveyCreatorModel,
   SurveyInstanceCreatedEvent,
 } from "survey-creator-core";
 import "survey-creator-core/i18n";
@@ -78,6 +74,7 @@ import {
   type CustomQuestionRequest,
 } from "./custom-question-dialog";
 import { createCustomQuestionAction } from "../../application/actions/create-custom-question.action";
+import type { DraftAutosaving } from "../../edit-draft/use-draft-autosave";
 import { saveFormTheme } from "./save-form-theme";
 import {
   customizeQuestionClassesOnCreator,
@@ -132,19 +129,28 @@ SvgRegistry.registerIcon("icon-question-loops", questionLoopsIcon);
 
 registerThemes();
 
+/** How long text typed in the JSON tab waits before it is saved. */
+const TEXT_SAVE_MS = 1500;
+
 /** What the designer's header and the assistant ask of the canvas. */
 export interface FormEditorHandle {
-  /** Saves the survey to the draft; `false` when it was not saved. */
-  saveSurvey: () => Promise<boolean>;
-  /** Saves the survey to the draft and a changed theme to the live form. */
-  saveAll: () => Promise<boolean>;
+  /** Hands the JSON tab's text to the autosave; an error says why that text cannot be saved. */
+  commitText: () => Result<void>;
+  /** Saves a changed theme to the live form; `false` when it was not saved. */
+  saveTheme: () => Promise<boolean>;
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
   survey: () => Result<object> | undefined;
 }
 
+/** The autosave of someone who can edit; without it the canvas is never saved. */
+export type EditorAutosave = Pick<
+  DraftAutosaving,
+  "connect" | "record" | "recordCanvas"
+>;
+
 interface FormEditorProps {
   formId: string;
-  /** The survey to show; a new object replaces the canvas. */
+  /** The survey to show, unless the autosave shows it; a new object replaces the canvas. */
   loaded: LoadedSurvey;
   formName: string;
   /** The survey can be looked at but not changed. */
@@ -157,8 +163,9 @@ interface FormEditorProps {
   audience?: DesignerAudience | null;
   initialPropertyGridVisible?: boolean;
   onThemeModificationChange?: (isModified: boolean) => void;
-  /** Saves a survey to the form's draft and tells the author when it could not. */
-  onSaveDraft: (survey: object) => Promise<boolean>;
+  autosave?: EditorAutosave;
+  /** The author must first choose which version of the draft to keep. */
+  isPaused?: boolean;
   onEditorReady?: (editor: FormEditorHandle) => void;
   onPropertyGridControllerReady?: (
     controller: (visible: boolean) => void,
@@ -195,7 +202,8 @@ function FormEditor({
   audience,
   initialPropertyGridVisible = true,
   onThemeModificationChange,
-  onSaveDraft,
+  autosave,
+  isPaused = false,
   onEditorReady,
   onPropertyGridControllerReady,
 }: Readonly<FormEditorProps>) {
@@ -209,9 +217,8 @@ function FormEditor({
   const [bindAudience, findParticipantDialog] = useDesignerAudience(formId, audience);
 
   const {
-    hasUnsavedChanges,
     isJsonModified,
-    setHasUnsavedChanges,
+    hasJsonErrors,
     setHasJsonErrors,
     setIsOnJsonTab,
     setIsJsonModified,
@@ -226,11 +233,8 @@ function FormEditor({
       setHasJsonErrors(state.hasErrors);
       setIsOnJsonTab(state.isOnJsonTab);
       setIsJsonModified(state.isJsonModified);
-      if (state.isJsonModified) {
-        setHasUnsavedChanges(true);
-      }
     },
-    [setHasJsonErrors, setIsOnJsonTab, setIsJsonModified, setHasUnsavedChanges],
+    [setHasJsonErrors, setIsOnJsonTab, setIsJsonModified],
   );
   const { registerJsonEditor, prepareSave } = useJsonEditor({
     onJsonStateChange,
@@ -247,9 +251,11 @@ function FormEditor({
   const [questionClasses, setQuestionClasses] = useState<
     SpecializedSurveyQuestionType[]
   >([]);
-  const markFormModified = useCallback(() => {
-    setHasUnsavedChanges(true);
-  }, [setHasUnsavedChanges]);
+  const { connect, record, recordCanvas } = autosave ?? {};
+  const markFormModified = useCallback(
+    () => recordCanvas?.(),
+    [recordCanvas],
+  );
   useRichTextEditing(creator);
   useLoopAwareSummaryTableEditing(creator);
   const {
@@ -272,6 +278,10 @@ function FormEditor({
     markFormModified,
   });
   useLoadedSurvey(creator, loaded);
+  useEffect(
+    () => (creator && connect ? connect(creator) : undefined),
+    [creator, connect],
+  );
   useCreatorTabUrl(creator);
 
   const saveCustomQuestion = useCallback(
@@ -333,31 +343,22 @@ function FormEditor({
     [creator],
   );
 
-  const saveSurvey = useCallback(async () => {
-    if (!hasUnsavedChanges && !isJsonModified) return true;
+  const commitText = useCallback((): Result<void> => {
+    if (!record || !isJsonModified) return Result.success(undefined);
     const prepared = prepareSave(creator);
-    if (Result.isError(prepared)) {
-      toast.error(prepared.message);
-      return false;
-    }
-    const revision = definitionSource(creator)?.revision;
-    if (!(await onSaveDraft(prepared.value.payload))) return false;
-    const isSettled = prepared.value.acknowledge();
-    // An edit made while the save was running is not in it.
-    if (isSettled && revision === definitionSource(creator)?.revision) {
-      setHasUnsavedChanges(false);
+    if (Result.isError(prepared)) return prepared;
+    if (record(prepared.value.payload) && prepared.value.acknowledge())
       setIsJsonModified(false);
-    }
-    return true;
-  }, [
-    hasUnsavedChanges,
-    isJsonModified,
-    prepareSave,
-    creator,
-    onSaveDraft,
-    setHasUnsavedChanges,
-    setIsJsonModified,
-  ]);
+    return Result.success(undefined);
+  }, [record, isJsonModified, prepareSave, creator, setIsJsonModified]);
+
+  // The Creator applies the JSON tab's text only when the tab closes.
+  const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;
+  useEffect(() => {
+    if (!isTextWaiting) return;
+    const timer = setInterval(commitText, TEXT_SAVE_MS);
+    return () => clearInterval(timer);
+  }, [isTextWaiting, commitText]);
 
   const [customQuestionRequest, setCustomQuestionRequest] =
     useState<CustomQuestionRequest | null>(null);
@@ -378,20 +379,21 @@ function FormEditor({
   const isThemeUnsaved = isThemeDirty || isThemePicked;
 
   // `saveThemeHandler` does nothing for a clean theme and resolves once the author has
-  // answered its dialog; a theme it creates is the one assigned below. When it could not save the
-  // theme, the survey is still saved but no theme goes live.
-  const saveAll = useCallback(async () => {
-    const isThemeSaved = await saveThemeHandler();
-    if (!(await saveSurvey()) || !isThemeSaved) return false;
+  // answered its dialog; a theme it creates is the one assigned below.
+  const saveTheme = useCallback(async () => {
+    if (!(await saveThemeHandler())) return false;
     const themed = await saveFormTheme({ formId, creator, themeId });
     if (Result.isError(themed)) {
       toast.error(themed.message);
       return false;
     }
-    if (themed.value)
-      toast.success(`Theme set to ${themed.value}. It is live now.`);
+    toast.success(
+      themed.value
+        ? `Theme set to ${themed.value}. It is live now.`
+        : "Theme saved. It is live now.",
+    );
     return true;
-  }, [saveThemeHandler, saveSurvey, formId, creator, themeId]);
+  }, [saveThemeHandler, formId, creator, themeId]);
 
   useEffect(() => {
     onThemeModificationChange?.(isThemeUnsaved);
@@ -399,11 +401,11 @@ function FormEditor({
 
   useEffect(() => {
     onEditorReady?.({
-      saveSurvey,
-      saveAll,
+      commitText,
+      saveTheme,
       survey: () => (creator ? getJsonModel(creator) : undefined),
     });
-  }, [saveSurvey, saveAll, creator, onEditorReady]);
+  }, [commitText, saveTheme, creator, onEditorReady]);
 
   // Provide property grid controller to parent
   useEffect(() => {
@@ -590,19 +592,6 @@ function FormEditor({
   useEffect(() => {
     if (!creator) return;
 
-    const setAsModified = (_: SurveyCreatorModel, options: ModifiedEvent) => {
-      if (options.type === JSON_CHANGED_TYPE) return;
-
-      setHasUnsavedChanges(true);
-    };
-    creator.onModified.add(setAsModified);
-
-    return () => creator.onModified.remove(setAsModified);
-  }, [creator, setHasUnsavedChanges]);
-
-  useEffect(() => {
-    if (!creator) return;
-
     creator.onElementGetActions.add((_, options) => {
       const element = options.element as Question;
       if (element?.isQuestion || element?.isPanel) {
@@ -627,23 +616,10 @@ function FormEditor({
     };
   }, [creator, createCustomQuestionDialog]);
 
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges || isThemeUnsaved) {
-        e.preventDefault();
-        e.returnValue = ""; // Required for Chrome
-      }
-    };
-
-    globalThis.window.addEventListener("beforeunload", handleBeforeUnload);
-    return () =>
-      globalThis.window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasUnsavedChanges, isThemeUnsaved]);
-
   const isCreatorLoading = isLoading || !isStorageReady;
 
   return (
-    <div id="creator" className="relative">
+    <div id="creator" className="relative" inert={isPaused}>
       <JsonTabLoading {...jsonTabLoading} />
       <ConvertInlineChoicesDialog {...convertInlineChoicesUi.dialog} />
       <ThemeSaveDialog request={themeSaveRequest} />

@@ -161,6 +161,15 @@ export class DraftAutosave {
     return this.loop.start();
   }
 
+  /** Saves every edit made until now; `false` when one of them was not saved. Later edits do not count. */
+  async saveSoFar(): Promise<boolean> {
+    const through = this.core.queue.next - 1;
+    await this.flush();
+    const { editingPaused, queue } = this.core;
+    if (editingPaused || queue.rawText !== undefined) return false;
+    return queue.edits.every((edit) => edit.saveNo > through);
+  }
+
   discard(observed: FormDraft, send: DiscardRequest): Promise<DiscardResult> {
     return this.discards.discard(observed, send);
   }
@@ -204,6 +213,9 @@ export class DraftAutosave {
   async resolve(keepLocal: boolean) {
     const { core } = this;
     const remote = core.remote;
+    // A refused publish finds everything saved: "mine" is then the survey as it was last saved.
+    if (keepLocal && core.status === "conflict" && !core.hasLocalWork)
+      core.queue = queueEdit(core.queue, core.localDocument, []);
     const keepCanvas =
       keepLocal && core.status === "conflict" && core.queue.edits.length > 0;
     await this.loop.pending;

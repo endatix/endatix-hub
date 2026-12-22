@@ -1,0 +1,181 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { SurveyCreatorModel } from "survey-creator-core";
+import { toast } from "@/components/ui/toast";
+import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import type {
+  DraftAutosave,
+  DraftView,
+} from "@/lib/survey-features/draft-autosave/controller";
+import {
+  attachCreatorJournal,
+  type CreatorJournal,
+} from "@/lib/survey-features/draft-autosave/creator-journal";
+import {
+  definitionSource,
+  unbindDefinitionSource,
+} from "@/lib/survey-features/survey-design/definition-source";
+import { showSurvey } from "@/lib/survey-features/survey-design/ui";
+import { parseSurveyJson } from "@/lib/survey-js";
+import type { DesignerOwner } from "./designer-access.server";
+import { newestDraft } from "./newest-draft";
+import { openAutosave } from "./open-autosave";
+
+const LEFT_BEHIND =
+  "Your last changes to the form did not reach the server and are lost.";
+const CANNOT_MATCH =
+  "The last edit does not match the converted definition. Undo it, or reload to go back to the saved draft.";
+const NOT_SAVED = "Your changes are not saved yet.";
+const PAUSED = "Choose which version of the draft to keep first.";
+
+type Opened = {
+  controller?: DraftAutosave;
+  view?: DraftView;
+  /** Why this browser cannot edit the draft at all. */
+  error?: string;
+};
+
+/** Opens the draft for editing. Without `canEdit` nothing is opened, so nothing can be saved. */
+function useOpenedAutosave(
+  owner: DesignerOwner,
+  page: FormDraft,
+  canEdit: boolean,
+) {
+  const [opened, setOpened] = useState<Opened>({});
+  const journal = useRef<CreatorJournal>(undefined);
+  // A page refresh can bring another draft; the open canvas meets that through its next save.
+  const [first] = useState({ owner, page });
+  useEffect(() => {
+    if (!canEdit) return;
+    const { owner, page } = first;
+    try {
+      const autosave = openAutosave(owner, newestDraft(owner.scope, page), {
+        change: (view) => setOpened((last) => ({ ...last, view })),
+        load: (json) => journal.current?.show(json),
+      });
+      const { controller } = autosave;
+      setOpened((last) => ({ ...last, controller }));
+      return () => {
+        void autosave.stop().then((isLeft) => {
+          if (isLeft) toast.error(LEFT_BEHIND);
+        });
+      };
+    } catch (error) {
+      setOpened({ error: (error as Error).message });
+    }
+  }, [first, canEdit]);
+  return { ...opened, journal };
+}
+
+/** Connects a canvas to the autosave: shows the draft on it and records each edit. */
+function useCanvasConnection(
+  controller: DraftAutosave | undefined,
+  journal: React.RefObject<CreatorJournal | undefined>,
+) {
+  const [blockedBy, setBlockedBy] = useState<string>();
+  // Leaving and publishing ask before React renders the reason.
+  const blocked = useRef<string>(undefined);
+  const block = useCallback((reason: string | undefined) => {
+    blocked.current = reason;
+    setBlockedBy(reason);
+  }, []);
+  const connect = useMemo(
+    () =>
+      controller &&
+      ((creator: SurveyCreatorModel) => {
+        // A draft that does not parse opens empty, as it does with the page.
+        const show = (json: string) =>
+          showSurvey(creator, parseSurveyJson(json) ?? {});
+        show(controller.localDocument);
+        const attached = attachCreatorJournal(creator, controller, {
+          show,
+          wholeSurvey: () => definitionSource(creator)?.wholeSurvey(),
+          onBlocked: (error) => block(error ? CANNOT_MATCH : undefined),
+        });
+        journal.current = attached;
+        return () => {
+          journal.current = undefined;
+          attached.detach();
+          unbindDefinitionSource(creator);
+        };
+      }),
+    [controller, journal, block],
+  );
+  return { connect, blockedBy, blocked, block };
+}
+
+/** Saves an open designer's edits to the form's draft as the author works. */
+export function useDraftAutosave(
+  owner: DesignerOwner,
+  page: FormDraft,
+  canEdit: boolean,
+) {
+  const { controller, view, error, journal } = useOpenedAutosave(
+    owner,
+    page,
+    canEdit,
+  );
+  const { connect, blockedBy, blocked, block } = useCanvasConnection(
+    controller,
+    journal,
+  );
+
+  /** Queues a survey that is not on the canvas yet, such as the JSON tab's text; `false` while editing is paused. */
+  const record = useCallback(
+    (survey: object) => {
+      if (!controller || controller.editingPaused) return false;
+      controller.edit(JSON.stringify(survey));
+      return true;
+    },
+    [controller],
+  );
+
+  /** Puts another version on the canvas and saves it; `false` while editing is paused. */
+  const load = useCallback(
+    (survey: object) => {
+      if (!journal.current || !controller || controller.editingPaused)
+        return false;
+      journal.current.load(JSON.stringify(survey));
+      return true;
+    },
+    [controller, journal],
+  );
+
+  /** Saves a change that Creator does not announce. */
+  const recordCanvas = useCallback(() => journal.current?.sync(), [journal]);
+
+  /** Sends the edits made until now; the reason when some of it did not reach the server. */
+  const flush = useCallback(async (): Promise<string | undefined> => {
+    // The canvas delivers an edit at the end of the current step.
+    await Promise.resolve();
+    const isSaved = await controller?.saveSoFar();
+    if (controller?.editingPaused) return PAUSED;
+    if (blocked.current) return blocked.current;
+    return isSaved === false ? NOT_SAVED : undefined;
+  }, [controller, blocked]);
+
+  /** Settles a conflict: this canvas replaces the other draft, or shows it. */
+  const resolve = useCallback(
+    async (keepMine: boolean) => {
+      if (!keepMine) block(undefined);
+      await controller?.resolve(keepMine);
+    },
+    [controller, block],
+  );
+
+  return {
+    controller,
+    view,
+    error,
+    connect,
+    blockedBy,
+    record,
+    recordCanvas,
+    load,
+    flush,
+    resolve,
+  };
+}
+
+export type DraftAutosaving = ReturnType<typeof useDraftAutosave>;

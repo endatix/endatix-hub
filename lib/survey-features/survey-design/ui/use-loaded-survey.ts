@@ -30,8 +30,18 @@ function discardJsonTab(creator: SurveyCreatorModel) {
 }
 
 /**
+ * Puts a survey on the canvas, whatever tab is open. The Creator gets its own copy; `json` stays
+ * the source that a save merges the edits into.
+ */
+export function showSurvey(creator: SurveyCreatorModel, json: object) {
+  discardJsonTab(creator);
+  creator.JSON = structuredClone(json);
+  bindDefinitionSource(creator, json);
+}
+
+/**
  * Puts a survey on the canvas when `loaded` changes, and at no other time: a page refresh never
- * replaces what the author sees. The Creator gets its own copy; `loaded` stays the source for Save.
+ * replaces what the author sees.
  */
 export function useLoadedSurvey(
   creator: SurveyCreatorModel | null,
@@ -39,9 +49,7 @@ export function useLoadedSurvey(
 ) {
   useEffect(() => {
     if (!creator || !loaded.json) return;
-    discardJsonTab(creator);
-    creator.JSON = structuredClone(loaded.json);
-    bindDefinitionSource(creator, loaded.json);
+    showSurvey(creator, loaded.json);
     return () => unbindDefinitionSource(creator);
   }, [creator, loaded]);
 }

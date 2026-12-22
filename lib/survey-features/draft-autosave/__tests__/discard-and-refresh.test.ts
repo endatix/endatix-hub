@@ -228,6 +228,7 @@ it("shows unkept after a failed refresh write, and saved once a later refresh is
   const newest = {
     ...head,
     version: "9007199254741001",
+    contentHash: "peer-3",
     jsonData: '{"peer":3}',
   };
   const durable = Promise.withResolvers<void>();

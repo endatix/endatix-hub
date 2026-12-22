@@ -30,10 +30,15 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => ({
   EndatixApi: vi.fn(),
 }));
 
-const drafts = { get: vi.fn(), replace: vi.fn() };
+const drafts = { get: vi.fn(), replace: vi.fn(), append: vi.fn() };
 const publications = { start: vi.fn(), get: vi.fn() };
 const checkAllPermissions = vi.fn();
+const getAuthorizationData = vi.fn();
+const actor = (tenantId: string, userId: string) =>
+  AuthorizationResult.success({ tenantId, userId });
+const owner = { formId: "42", scope: JSON.stringify(["1", "7", "42"]) };
 const observed = { version: "8" };
+const whole = (jsonData = "{}") => ({ ...observed, jsonData });
 const head = {
   version: "9",
   contentHash: "b",
@@ -53,22 +58,26 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(auth).mockResolvedValue({ accessToken: "token" } as never);
   checkAllPermissions.mockResolvedValue(AuthorizationResult.success());
-  vi.mocked(authorization).mockResolvedValue({ checkAllPermissions } as never);
+  getAuthorizationData.mockResolvedValue(actor("1", "7"));
+  vi.mocked(authorization).mockResolvedValue({
+    checkAllPermissions,
+    getAuthorizationData,
+  } as never);
   vi.mocked(EndatixApi).mockImplementation(function () {
     return { forms: { drafts, publications } } as never;
   });
 });
 
 describe("who may call", () => {
-  const save = () => saveDraftAction("42", observed, "{}");
+  const save = () => saveDraftAction(owner, whole());
   const start = () => startPublicationAction("42", observed, []);
   const read = () => readPublicationAction("42", "77");
 
   it.each([
-    ["save", save, Permissions.Forms.Edit, "edit"],
-    ["publish", start, Permissions.Forms.Publish, "publish"],
-    ["follow a publication", read, Permissions.Forms.Publish, "publish"],
-  ])("refuses to %s without the permission", async (_, act, grant, verb) => {
+    ["save", save, Permissions.Forms.Edit, "edit", "error"],
+    ["publish", start, Permissions.Forms.Publish, "publish", "failed"],
+    ["follow a publication", read, Permissions.Forms.Publish, "publish", "failed"],
+  ])("refuses to %s without the permission", async (_, act, grant, verb, kind) => {
     // Arrange
     checkAllPermissions.mockResolvedValue(AuthorizationResult.forbidden("No."));
 
@@ -81,7 +90,7 @@ describe("who may call", () => {
       grant,
     ]);
     expect(reply).toEqual({
-      kind: "failed",
+      kind,
       message: `You don't have permission to ${verb} this form.`,
     });
     expect(EndatixApi).not.toHaveBeenCalled();
@@ -99,10 +108,10 @@ describe("who may call", () => {
 
     // Act & Assert
     expect(await save()).toEqual({
-      kind: "failed",
+      kind: "auth",
       message: expect.stringContaining("signed out"),
     });
-    expect(Result.isError(await readDraftAction("42"))).toBe(true);
+    expect(Result.isError(await readDraftAction(owner))).toBe(true);
     expect(EndatixApi).not.toHaveBeenCalled();
   });
 
@@ -116,24 +125,77 @@ describe("who may call", () => {
 
     // Act & Assert
     expect(await save()).toEqual({
-      kind: "failed",
+      kind: "auth",
       message: expect.stringContaining("signed out"),
     });
   });
 });
 
+describe("a tab that outlives its account", () => {
+  it.each([
+    ["another user", "1", "8"],
+    ["another tenant", "2", "7"],
+  ])("does not save or read for %s", async (_, tenantId, userId) => {
+    // Arrange
+    getAuthorizationData.mockResolvedValue(actor(tenantId, userId));
+
+    // Act & Assert
+    expect(await saveDraftAction(owner, whole())).toEqual({
+      kind: "auth",
+      message: expect.stringContaining("another account"),
+    });
+    expect(Result.isError(await readDraftAction(owner))).toBe(true);
+    expect(EndatixApi).not.toHaveBeenCalled();
+  });
+
+  it("does not say signed out when the account could not be checked", async () => {
+    // Arrange
+    getAuthorizationData.mockResolvedValue(AuthorizationResult.error());
+
+    // Act & Assert
+    expect(await saveDraftAction(owner, whole())).toEqual({
+      kind: "error",
+      message: "Could not check your account. Try again.",
+    });
+  });
+});
+
 describe("saving", () => {
-  it("replaces the observed draft and refreshes the designer route", async () => {
+  it("replaces the observed draft without reading the page again", async () => {
     // Arrange
     drafts.replace.mockResolvedValue(ApiResult.success(head));
 
     // Act
-    const reply = await saveDraftAction("42", observed, head.jsonData);
+    const reply = await saveDraftAction(owner, whole(head.jsonData));
 
     // Assert
     expect(drafts.replace).toHaveBeenCalledWith("42", observed, head.jsonData);
     expect(reply).toEqual({ kind: "saved", head });
-    expect(revalidatePath).toHaveBeenCalledWith("/(main)/forms/42/design");
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  const batch = {
+    sessionId: "tab",
+    saveNo: 4,
+    contentHash: "h",
+    records: [],
+  } as never;
+
+  it.each([
+    [4, "acknowledged"],
+    [3, "error"],
+  ])("answers a journal confirmed as save %s with %s", async (saveNo, kind) => {
+    // Arrange
+    const acknowledgement = { version: "9", contentHash: "h", saveNo };
+    drafts.append.mockResolvedValue(ApiResult.success(acknowledgement));
+
+    // Act
+    const reply = await saveDraftAction(owner, { ...whole(), batch });
+
+    // Assert
+    expect(drafts.append).toHaveBeenCalledWith("42", observed, batch);
+    expect(drafts.replace).not.toHaveBeenCalled();
+    expect(reply.kind).toBe(kind);
   });
 
   it("answers a moved draft with that draft", async () => {
@@ -141,29 +203,50 @@ describe("saving", () => {
     drafts.replace.mockResolvedValue(stale);
 
     // Act & Assert
-    expect(await saveDraftAction("42", observed, "{}")).toEqual({
-      kind: "conflict",
+    expect(await saveDraftAction(owner, whole())).toEqual({
+      kind: "stale",
       head,
     });
-    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("takes a moved draft that holds this very survey for this save", async () => {
+    // Arrange: the same content with its keys in another order.
+    const landed = { ...head, jsonData: '{"pages":[],"title":"Mine"}' };
+    drafts.replace.mockResolvedValue(
+      ApiResult.preconditionFailed("Stale.", {
+        statusCode: 412,
+        payload: { draft: landed },
+      }),
+    );
+
+    // Act
+    const reply = await saveDraftAction(
+      owner,
+      whole('{"title":"Mine","pages":[]}'),
+    );
+
+    // Assert
+    expect(reply).toEqual({ kind: "saved", head: landed });
   });
 
   it.each([
-    ["a bad request", ApiResult.validationError("No."), "failed"],
-    ["a missing permission", ApiResult.forbiddenError("No."), "failed"],
-    ["a server error", ApiResult.serverError("No."), "unconfirmed"],
-    ["a lost reply", ApiResult.networkError("No."), "unconfirmed"],
-    ["an unreadable reply", ApiResult.jsonParseError("No."), "unconfirmed"],
+    ["a bad request", ApiResult.validationError("No.", undefined, { statusCode: 400 }), "rejected"],
+    ["a conflict", ApiResult.validationError("No."), "error"],
+    ["a missing permission", ApiResult.forbiddenError("No."), "error"],
+    ["an expired session", ApiResult.authError("No."), "auth"],
+    ["too many saves", ApiResult.rateLimitError("No."), "offline"],
+    ["a server error", ApiResult.serverError("No."), "offline"],
+    ["a lost reply", ApiResult.networkError("No."), "offline"],
+    ["an unreadable reply", ApiResult.jsonParseError("No."), "offline"],
   ])("answers %s as %s", async (_, answer, kind) => {
     // Arrange
     drafts.replace.mockResolvedValue(answer);
 
     // Act & Assert
-    expect(await saveDraftAction("42", observed, "{}")).toEqual({
+    expect(await saveDraftAction(owner, whole())).toEqual({
       kind,
       message: expect.any(String),
     });
-    expect(revalidatePath).not.toHaveBeenCalled();
   });
 });
 
@@ -175,8 +258,8 @@ it("reads the moved draft when the refusal does not carry it", async () => {
   drafts.get.mockResolvedValue(ApiResult.success(head));
 
   // Act & Assert
-  expect(await saveDraftAction("42", observed, "{}")).toEqual({
-    kind: "conflict",
+  expect(await saveDraftAction(owner, whole())).toEqual({
+    kind: "stale",
     head,
   });
   expect(await startPublicationAction("42", observed, [])).toEqual({

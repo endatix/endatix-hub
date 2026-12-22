@@ -104,7 +104,7 @@ function ThemeNote({ isUnsaved }: Readonly<{ isUnsaved: boolean }>) {
   return (
     <Note>
       {isUnsaved
-        ? "Your theme change is not saved, and publishing does not include it. Select Save to make it live."
+        ? "Your theme change is not saved, and publishing does not include it. Select Save theme to make it live."
         : "The theme is not part of publishing: a theme change is live as soon as you save it."}
     </Note>
   );

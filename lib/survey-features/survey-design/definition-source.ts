@@ -79,6 +79,15 @@ export class DefinitionSource {
     return { projection, source: sourceWithEdits(this.source, this.baseline, projection) };
   }
 
+  /** The source with its edits replayed, once the canvas alone would lose values of it; throws when they cannot be matched. */
+  wholeSurvey(): object | undefined {
+    return this.isSourced ? this.projectedSource().source : undefined;
+  }
+
+  private get isSourced() {
+    return this.generation > 0 || this.imageEdits > this.savedImageEdits;
+  }
+
   /** A conversion (or its undo/redo) replaced the source the canvas projects. */
   recordConversion(source: object, baseline: object) {
     this.source = source;
@@ -126,7 +135,7 @@ export class DefinitionSource {
 
   /** Records every Save, so its revalidated echo never reloads the Creator. */
   prepare(projection: object, buffer?: EditorText) {
-    const sourced = this.generation > 0 || this.imageEdits > this.savedImageEdits;
+    const sourced = this.isSourced;
     const payload = sourced ? this.sourcedPayload(projection, buffer) : projection;
     const request: SaveEcho = {
       payload, projection, generation: this.generation, sourced, imageEdits: this.imageEdits, echoed: false,

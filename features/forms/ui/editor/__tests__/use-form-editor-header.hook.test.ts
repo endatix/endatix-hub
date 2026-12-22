@@ -15,23 +15,11 @@ vi.mock("@/components/ui/toast", () => ({
 vi.mock("@/features/forms/application/actions/update-form-name.action", () => ({
   updateFormNameAction: vi.fn(),
 }));
-vi.mock("@/lib/survey-features/designer/design-survey.context", () => ({
-  useSurveyDesigner: () => ({
-    hasUnsavedChanges: false,
-    hasJsonErrors: false,
-    isOnJsonTab: false,
-    isJsonModified: false,
-  }),
-}));
-
 function renderHeader() {
   return renderHook(() =>
     useFormEditorHeader({
       formId: "1",
       initialFormName: "Survey",
-      isCurrentThemeModified: false,
-      onSave: vi.fn(),
-      onNavigateBack: vi.fn(),
       canEdit: true,
     }),
   );

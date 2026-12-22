@@ -15,8 +15,15 @@ export interface JournalTarget {
 }
 
 export interface CreatorJournal {
-  /** Shows a document the autosave already holds, such as the server head or the local copy. */
+  /** Puts another version on the canvas and records it as an edit, such as an assistant's answer. */
   load(jsonData: string): void;
+  /**
+   * Shows a document the autosave already holds, such as the server head or the local copy. It is
+   * never an edit, also when Creator does not project every stored value.
+   */
+  show(jsonData: string): void;
+  /** Records the canvas as it is, for a change that Creator does not announce. */
+  sync(): void;
   detach(): void;
 }
 
@@ -39,30 +46,75 @@ function holdsAlready(
   );
 }
 
-function feed(target: JournalTarget) {
+/** The canvas a journal is attached to, and what its projection alone cannot say. */
+export interface CanvasSource {
+  /** Puts a document on the canvas. */
+  show(jsonData: string): void;
+  /**
+   * The whole survey, when the canvas does not project all of it (after an image conversion).
+   * It is saved whole: a journal cannot replay values that Creator does not know. A throw means
+   * that the edits cannot be matched to it, and nothing is queued.
+   */
+  wholeSurvey?(): object | undefined;
+  /** Edits cannot be saved, or can again (`undefined`). The next edit tries the whole survey. */
+  onBlocked?(error: unknown): void;
+}
+
+function feedWhole(target: JournalTarget, survey: object) {
+  const whole = JSON.stringify(survey);
+  if (canonicalSurvey(whole) !== canonicalSurvey(target.localDocument))
+    target.edit(whole, []);
+}
+
+function feed(target: JournalTarget, source: CanvasSource) {
   return (records: IJournalRecord[], jsonData: string) => {
-    if (holdsAlready(target, records, jsonData)) return;
-    target.edit(jsonData, records as unknown as LocalEdit["records"]);
+    let whole: object | undefined;
+    try {
+      whole = source.wholeSurvey?.();
+    } catch (error) {
+      source.onBlocked?.(error);
+      return;
+    }
+    source.onBlocked?.(undefined);
+    if (whole) feedWhole(target, whole);
+    else if (!holdsAlready(target, records, jsonData))
+      target.edit(jsonData, records as unknown as LocalEdit["records"]);
   };
 }
 
 /**
  * Feeds the designer's edits to the autosave, continuing the seqs the queue already stored.
- * `show` puts a document on the canvas; the host binds it to its canvas JSON owner (`useLoadedSurvey`).
+ * The host binds `source` to its canvas JSON owner (`showSurvey`).
  */
 export function attachCreatorJournal(
   creator: SurveyCreatorModel,
   target: JournalTarget,
-  show: (jsonData: string) => void,
+  source: CanvasSource,
 ): CreatorJournal {
-  const capture = captureJournal(creator, feed(target), {
-    startSeq: target.lastSeq,
-  });
+  const record = feed(target, source);
+  let isHeld = false;
+  const capture = captureJournal(
+    creator,
+    (records, jsonData) => {
+      if (!isHeld) record(records, jsonData);
+    },
+    { startSeq: target.lastSeq },
+  );
   return {
     load(jsonData) {
-      show(jsonData);
+      source.show(jsonData);
       capture.snapshot();
     },
+    show(jsonData) {
+      isHeld = true;
+      try {
+        source.show(jsonData);
+        capture.snapshot();
+      } finally {
+        isHeld = false;
+      }
+    },
+    sync: capture.snapshot,
     detach: capture.detach,
   };
 }

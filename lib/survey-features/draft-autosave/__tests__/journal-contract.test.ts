@@ -19,8 +19,10 @@ afterEach(() => {
 });
 
 function canvas(creator: SurveyCreatorModel) {
-  return (jsonData: string) => {
-    creator.JSON = JSON.parse(jsonData);
+  return {
+    show: (jsonData: string) => {
+      creator.JSON = JSON.parse(jsonData);
+    },
   };
 }
 
@@ -75,6 +77,7 @@ describe("journal capture contract", () => {
     const head = {
       ...base,
       version: "9007199254741000",
+      contentHash: "server",
       jsonData: JSON.stringify({ title: "Server" }),
     };
     ports.send.mockImplementation(async (request) => savedAs(request));
@@ -359,7 +362,7 @@ describe("canvas loader", () => {
     const creator = new SurveyCreatorModel({});
     creators.push(creator);
     const show = vi.fn();
-    const journal = attachCreatorJournal(creator, controller, show);
+    const journal = attachCreatorJournal(creator, controller, { show });
     journal.load(base.jsonData);
     journal.detach();
     expect(show).toHaveBeenCalledExactlyOnceWith(base.jsonData);

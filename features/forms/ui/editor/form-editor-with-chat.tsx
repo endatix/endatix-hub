@@ -25,7 +25,11 @@ import type { Result } from "@/lib/result";
 import type { LoadedSurvey } from "@/lib/survey-features/survey-design/ui";
 import { ICreatorOptions } from "survey-creator-core";
 import { useFormAssistant } from "../../use-cases/design-form/form-assistant.context";
-import type { DesignerAudience, FormEditorHandle } from "./form-editor";
+import type {
+  DesignerAudience,
+  EditorAutosave,
+  FormEditorHandle,
+} from "./form-editor";
 
 const CRITICAL_WIDTH = 600;
 
@@ -54,7 +58,8 @@ export interface FormEditorWithChatProps {
   formIsEnabled?: boolean;
   audience?: DesignerAudience | null;
   onThemeModificationChange?: (isModified: boolean) => void;
-  onSaveDraft: (survey: object) => Promise<boolean>;
+  autosave?: EditorAutosave;
+  isPaused?: boolean;
   onEditorReady?: (editor: FormEditorHandle) => void;
   onAssistantAnswer: (survey: object) => void;
   /** The survey for the prompt, or why it cannot be sent now. */
@@ -199,7 +204,8 @@ export default function FormEditorWithChat({
   formIsEnabled,
   audience,
   onThemeModificationChange,
-  onSaveDraft,
+  autosave,
+  isPaused,
   onEditorReady,
   onAssistantAnswer,
   readDefinition,
@@ -264,7 +270,8 @@ export default function FormEditorWithChat({
             audience={audience}
             initialPropertyGridVisible={isCollapsed}
             onThemeModificationChange={onThemeModificationChange}
-            onSaveDraft={onSaveDraft}
+            autosave={autosave}
+            isPaused={isPaused}
             onEditorReady={onEditorReady}
             onPropertyGridControllerReady={(controller) => {
               propertyGridControllerRef.current = controller;

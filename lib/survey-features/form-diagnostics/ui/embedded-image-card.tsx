@@ -21,7 +21,7 @@ function ReviewDescription({template}: Readonly<{template: boolean}>) {
       <p className="text-sm">
         Only the source changes. Captions, dimensions and styling stay the same.
         Each distinct file uploads once without resizing. The {template ? "template" : "form"} changes in the designer.
-        Use {template ? "Save Template" : "Save"} to keep the change, or undo it.
+        {template ? "Use Save Template to keep the change, or undo it." : "The change saves itself; you can undo it."}
       </p>
   );
 }
@@ -92,16 +92,19 @@ function ReviewActions({ controls, placements, detailsId }: Readonly<ActionProps
 function Actions({ controls, placements, session, detailsId }: Readonly<ActionProps & { session: ConversionSession }>) {
   const { hasUnsavedChanges } = useSurveyDesigner();
   const runtime = useOptionalDesignerRuntime();
-  const unsaved = controls.done && hasUnsavedChanges && Boolean(session.lastConversion);
+  const undoable = controls.done && Boolean(session.lastConversion);
+  // A form saves itself, so only a template has a conversion that still needs a Save.
+  const unsaved = undoable && hasUnsavedChanges && Boolean(runtime?.templateId);
+  const canUndo = runtime?.templateId ? unsaved : undoable;
   return <>
       {unsaved && <Badge variant="warning">Not saved</Badge>}
       <output className="block text-sm">
-        {controls.message} {unsaved && `Changes not saved. Use ${runtime?.templateId ? "Save Template" : "Save"} to keep this version.`}
+        {controls.message} {unsaved && "Changes not saved. Use Save Template to keep this version."}
       </output>
       <div className="flex flex-wrap gap-2">
         <ReviewActions controls={controls} placements={placements} detailsId={detailsId} />
         {controls.done && <PreviewButton session={session} />}
-        {unsaved && runtime?.canConvertImages && (
+        {canUndo && runtime?.canConvertImages && (
           <Button variant="outline" onClick={controls.undo}>
             Undo conversion
           </Button>
@@ -169,7 +172,7 @@ function imageEffect(controls: Controls, runtime: {canConvertImages?: boolean; t
   if (!controls.review?.eligible.length) return "Review by hand";
   if (!controls.enabled) return "Unavailable · storage off";
   if (!runtime?.canConvertImages) return "Needs edit access";
-  return runtime.templateId ? "Changes this template after Save" : "Changes this form after Save";
+  return runtime.templateId ? "Changes this template after Save" : "Changes this form's draft";
 }
 function ImageOverview({controls, prominent, blocked}: Readonly<{controls: Controls; prominent: boolean; blocked: boolean}>) {
   const snapshot = controls.snapshot;

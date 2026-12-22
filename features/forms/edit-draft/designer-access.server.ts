@@ -13,13 +13,49 @@ import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { staleDraft } from "@/lib/endatix-api/forms/drafts";
 import { isPreconditionFailed } from "@/lib/endatix-api/shared/api-result";
 
-export type Refused = { kind: "failed"; message: string };
+type Access = Awaited<ReturnType<typeof authorization>>;
+
+/** `needsSignIn`: the same request can succeed once the author has signed in again. */
+export type Refused = { kind: "failed"; message: string; needsSignIn?: true };
 
 const SIGNED_OUT: Refused = {
   kind: "failed",
+  needsSignIn: true,
   message:
     "You are signed out. Your changes are still here: sign in from another tab, then try again.",
 };
+const OTHER_ACCOUNT: Refused = {
+  kind: "failed",
+  needsSignIn: true,
+  message:
+    "You are signed in to another account. Sign in to the one that opened this form to save your changes.",
+};
+const UNKNOWN_ACCOUNT: Refused = {
+  kind: "failed",
+  message: "Could not check your account. Try again.",
+};
+
+/** Who an open designer belongs to: one tenant, one user, one form. `undefined` when that cannot be read. */
+export async function editorScope(
+  { getAuthorizationData }: Pick<Access, "getAuthorizationData">,
+  formId: string,
+): Promise<string | undefined> {
+  const actor = await getAuthorizationData();
+  if (!actor.success) return undefined;
+  return JSON.stringify([actor.data.tenantId, actor.data.userId, formId]);
+}
+
+/** The designer that asks: a tab can outlive the account that opened it. */
+export type DesignerOwner = { formId: string; scope: string };
+
+async function refusedOwner(
+  access: Access,
+  { formId, scope }: DesignerOwner,
+): Promise<Refused | undefined> {
+  const current = await editorScope(access, formId);
+  if (current === undefined) return UNKNOWN_ACCOUNT;
+  return current === scope ? undefined : OTHER_ACCOUNT;
+}
 
 /**
  * The form routes for an open designer. It answers instead of redirecting: a redirect would
@@ -28,19 +64,22 @@ const SIGNED_OUT: Refused = {
 export async function designerForms(
   permission: Permission,
   refusal: string,
+  owner?: DesignerOwner,
 ): Promise<{ forms: EndatixApi["forms"] } | Refused> {
   const session = await auth();
   if (!session?.accessToken || session.error) return SIGNED_OUT;
-  const { checkAllPermissions } = await authorization(session);
-  const granted = await checkAllPermissions([
+  const access = await authorization(session);
+  const granted = await access.checkAllPermissions([
     Permissions.Access.Hub,
     permission,
   ]);
-  if (granted.success)
-    return { forms: new EndatixApi(session.accessToken).forms };
-  if (isAuthenticationRequired(granted) || isInvalidTokenError(granted))
-    return SIGNED_OUT;
-  return { kind: "failed", message: refusal };
+  if (!granted.success) {
+    return isAuthenticationRequired(granted) || isInvalidTokenError(granted)
+      ? SIGNED_OUT
+      : { kind: "failed", message: refusal };
+  }
+  const refused = owner && (await refusedOwner(access, owner));
+  return refused ?? { forms: new EndatixApi(session.accessToken).forms };
 }
 
 /** The draft that made the API refuse a stale version, read again when the refusal does not carry it. */
