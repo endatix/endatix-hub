@@ -192,6 +192,7 @@ function FormDesignerContent({
         publishing={publishing}
         hasUnsavedChanges={hasUnsavedSurvey}
         isThemeUnsaved={isThemeUnsaved}
+        savedDraft={draft.head}
         hasUnpublishedChanges={hasUnpublishedChanges}
       />
       <DraftConflictDialog

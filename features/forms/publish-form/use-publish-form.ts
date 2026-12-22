@@ -18,9 +18,8 @@ export type PublishView =
   | { step: "live"; run: FormPublication }
   /** Another publication ended; it held a different saved draft. */
   | { step: "overtaken"; run: FormPublication }
-  /** It may be live or still running. */
-  | { step: "unconfirmed"; message: string }
-  | { step: "failed"; message: string };
+  /** `unconfirmed` may be live or still running. `draft` is the one it tried to publish. */
+  | { step: "unconfirmed" | "failed"; message: string; draft?: FormDraft };
 
 type PublishFormOptions = {
   formId: string;
@@ -41,7 +40,9 @@ export const liveName = ({ definitionNumber }: FormPublication) =>
   definitionNumber ? `v${definitionNumber}` : "The draft";
 
 function endedView(run: FormPublication, draft: FormDraft): PublishView {
-  if (run.draftVersion !== draft.version) return { step: "overtaken", run };
+  const { draftVersion: version, baselineToken } = run;
+  if (!sameObservation({ version, baselineToken }, draft))
+    return { step: "overtaken", run };
   if (run.committedAt || run.outcome === "unchanged")
     return { step: "live", run };
   const findings = run.findings?.findings.filter(
@@ -49,7 +50,7 @@ function endedView(run: FormPublication, draft: FormDraft): PublishView {
   );
   if (run.status === "refused" && findings?.length)
     return { step: "review", draft, findings };
-  return { step: "failed", message: run.failureReason ?? FAILED };
+  return { step: "failed", message: run.failureReason ?? FAILED, draft };
 }
 
 function viewAfter(
@@ -58,7 +59,7 @@ function viewAfter(
 ): PublishView {
   return outcome.kind === "ended"
     ? endedView(outcome.run, draft)
-    : { step: outcome.kind, message: outcome.message };
+    : { step: outcome.kind, message: outcome.message, draft };
 }
 
 const proofsOf = (accepted: PublicationFinding[]) =>
@@ -126,8 +127,9 @@ export function usePublishForm({
   const report = useCallback(
     (next: PublishView) => {
       setView(next);
-      // Success does not interrupt an author who went back to editing.
-      if (next.step === "live" && !isShown.current)
+      // Success does not interrupt an author who went back to editing, unless work was left undone.
+      const isDone = next.step === "live" && next.run.status !== "failed";
+      if (isDone && !isShown.current)
         toast.success(`${liveName(next.run)} is live`);
       else show(true);
     },
@@ -135,9 +137,9 @@ export function usePublishForm({
   );
 
   const reportStale = useCallback(
-    (moved: FormDraft) => {
+    (moved: FormDraft, draft: FormDraft) => {
       if (sameObservation(moved, latest.current))
-        return report({ step: "failed", message: SAVED_SINCE });
+        return report({ step: "failed", message: SAVED_SINCE, draft });
       dismiss();
       onStale(moved);
     },
@@ -153,7 +155,7 @@ export function usePublishForm({
         signal: signal(),
       });
       if (signal().aborted) return;
-      if (outcome.kind === "stale") return reportStale(outcome.head);
+      if (outcome.kind === "stale") return reportStale(outcome.head, draft);
       const next = viewAfter(outcome, draft);
       if (outcome.kind === "ended")
         await onEnded(next.step === "live" ? draft : undefined);

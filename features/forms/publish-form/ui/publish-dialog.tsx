@@ -11,6 +11,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
+import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import {
   liveName,
@@ -23,6 +25,8 @@ type PublishDialogProps = {
   publishing: PublishForm;
   hasUnsavedChanges: boolean;
   isThemeUnsaved: boolean;
+  /** The draft as last saved from, or loaded into, this designer. */
+  savedDraft: FormDraft;
   /** The saved draft differs from the live form. */
   hasUnpublishedChanges: boolean;
 };
@@ -106,23 +110,45 @@ function ThemeNote({ isUnsaved }: Readonly<{ isUnsaved: boolean }>) {
   );
 }
 
+/** Why a check says nothing about the newer changes, and how to include them. */
+function OutdatedNote({ isUnsaved }: Readonly<{ isUnsaved: boolean }>) {
+  return (
+    <Note>
+      {isUnsaved
+        ? "Your unsaved changes are not part of this check. Save and check again to include them: the draft goes live if nothing needs review."
+        : "You saved newer changes after this check. Check again to include them: the draft goes live if nothing needs review."}
+    </Note>
+  );
+}
+
+/** The author has changes, unsaved or saved, that this publish did not include. */
+function hasNewerEdits({
+  publishing: { view },
+  savedDraft,
+  hasUnsavedChanges,
+}: PublishDialogProps) {
+  const published = "draft" in view ? view.draft : undefined;
+  return (
+    hasUnsavedChanges ||
+    (published !== undefined && !sameObservation(published, savedDraft))
+  );
+}
+
 function PublishSteps(props: Readonly<PublishDialogProps>) {
   const { publishing, hasUnsavedChanges, isThemeUnsaved } = props;
-  const { view, close, publish, publishAnyway } = publishing;
+  const { view, open, close, publish, publishAnyway } = publishing;
+  const isOutdated = hasNewerEdits(props);
   switch (view.step) {
     case "review":
       return (
         <>
-          {hasUnsavedChanges && (
-            <Note>
-              Your unsaved changes are not part of this check. Save and check
-              again to include them: the draft goes live if nothing needs
-              review.
-            </Note>
-          )}
+          {isOutdated && <OutdatedNote isUnsaved={hasUnsavedChanges} />}
           <PublishFindings
             findings={view.findings}
-            isOutdated={hasUnsavedChanges}
+            isOutdated={isOutdated}
+            checkAgainLabel={
+              hasUnsavedChanges ? "Save and check again" : "Check again"
+            }
             onCancel={close}
             onCheckAgain={() => void publish()}
             onPublishAnyway={(accepted) =>
@@ -146,7 +172,9 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
           <Button onClick={close}>Done</Button>
         </DialogFooter>
       );
-    default:
+    default: {
+      // Newer edits were never confirmed: trying again asks about them first.
+      const asksFirst = view.step !== "confirm" && isOutdated;
       return (
         <>
           {view.step === "confirm" && <ThemeNote isUnsaved={isThemeUnsaved} />}
@@ -154,12 +182,13 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
             <Button variant="outline" onClick={close}>
               Cancel
             </Button>
-            <Button onClick={() => void publish()}>
+            <Button onClick={asksFirst ? open : () => void publish()}>
               {RETRY_LABEL[view.step] ?? "Publish"}
             </Button>
           </DialogFooter>
         </>
       );
+    }
   }
 }
 

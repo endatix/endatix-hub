@@ -52,8 +52,9 @@ function FindingList({
 
 type PublishFindingsProps = {
   findings: PublicationFinding[];
-  /** The author has edits this check did not see: its warnings can't be accepted. */
+  /** The author has changes this check did not see: its warnings can't be accepted. */
   isOutdated: boolean;
+  checkAgainLabel: string;
   onCancel: () => void;
   onCheckAgain: () => void;
   onPublishAnyway: (accepted: PublicationFinding[]) => void;
@@ -63,6 +64,7 @@ type PublishFindingsProps = {
 export function PublishFindings({
   findings,
   isOutdated,
+  checkAgainLabel,
   onCancel,
   onCheckAgain,
   onPublishAnyway,
@@ -113,7 +115,7 @@ export function PublishFindings({
           Back to editing
         </Button>
         {isOutdated && (
-          <Button onClick={onCheckAgain}>Save and check again</Button>
+          <Button onClick={onCheckAgain}>{checkAgainLabel}</Button>
         )}
         {canAccept && (
           <Button

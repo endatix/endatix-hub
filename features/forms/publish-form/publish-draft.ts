@@ -28,7 +28,7 @@ export type PublishRequest = {
   signal: AbortSignal;
 };
 
-/** `ended` can be another editor's publication: compare its `draftVersion`. */
+/** `ended` can be another editor's publication: compare the draft it names. */
 export type PublishOutcome =
   | { kind: "ended"; run: FormPublication }
   | { kind: "stale"; head: FormDraft }
@@ -40,15 +40,13 @@ type Unconfirmed = Extract<PublishOutcome, { kind: "unconfirmed" }>;
 
 function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
+    const end = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", end);
+      resolve();
+    };
+    const timer = setTimeout(end, ms);
+    signal.addEventListener("abort", end);
   });
 }
 

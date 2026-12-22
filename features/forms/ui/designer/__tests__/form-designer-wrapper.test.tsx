@@ -745,7 +745,7 @@ describe("Publish", () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
-  it.each([
+  it.each<[string, Result<FormDraft>]>([
     ["fails", Result.error("Offline.")],
     [
       "returns another editor's later draft",
@@ -781,18 +781,21 @@ describe("Publish", () => {
   );
 
   it("does not call the author's own later save someone else's draft", async () => {
-    // Arrange: the author saves version 4 while version 3 is being checked.
+    // Arrange: the author saves version 4 while the start with version 3 is on its way.
     await open();
-    publishEndsWith(refused(finding("a")));
+    let answer!: () => void;
+    start.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = () =>
+          resolve({ kind: "stale", head: draftOf("4", "Later") });
+      }),
+    );
     await publish();
-    await screen.findByText("Review before publishing");
-    fireEvent.click(screen.getByRole("checkbox"));
     await retitle("Later");
     await act(async () => fireEvent.click(screen.getByText("Save")));
-    start.mockResolvedValue({ kind: "stale", head: draftOf("4", "Later") });
 
     // Act
-    await press("Publish anyway");
+    await act(async () => answer());
 
     // Assert
     await screen.findByText(/^You saved newer changes/);
@@ -928,6 +931,119 @@ describe("Publish", () => {
       expect(screen.queryByText(/not part of this check/)).toBeNull();
     },
   );
+
+  it("checks again when the author saved newer changes after the check", async () => {
+    // Arrange
+    await open();
+    publishEndsWith(refused(finding("a")));
+    await publish();
+    await screen.findByText("Review before publishing");
+
+    // Act
+    await retitle("Newer");
+    await act(async () => fireEvent.click(screen.getByText("Save")));
+
+    // Assert
+    await screen.findByText(/^You saved newer changes after this check\./);
+    expect(screen.queryByText(/Your unsaved changes/)).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Publish anyway" })).toBeNull();
+    publishEndsWith({ ...refused(finding("a")), draftVersion: "4" });
+    await press("Check again");
+    await screen.findByRole("checkbox");
+    expect(save).toHaveBeenCalledOnce();
+    expect(start.mock.lastCall!.slice(1)).toEqual([{ version: "4" }, []]);
+  });
+
+  it.each([
+    ["fails", publication({ status: "failed" })],
+    ["is not confirmed", undefined],
+  ])(
+    "asks before it publishes newer edits after a publish that %s",
+    async (_, run) => {
+      // Arrange
+      await open();
+      if (run) publishEndsWith(run);
+      else
+        vi.mocked(readPublicationAction).mockResolvedValue({
+          kind: "failed",
+          message: "Signed out.",
+        });
+      await publish();
+      await screen.findByRole("button", { name: "Try again" });
+      await retitle("Newer");
+
+      // Act
+      await press("Try again");
+
+      // Assert
+      screen.getByText("Publish this form?");
+      expect(start).toHaveBeenCalledOnce();
+      expect(save).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([[false], [true]])(
+    "tries again: with newer changes saved (%s) it asks first",
+    async (isNewer) => {
+      // Arrange
+      await open();
+      publishEndsWith(publication({ status: "failed" }));
+      await publish();
+      await screen.findByRole("button", { name: "Try again" });
+      if (isNewer) {
+        await retitle("Newer");
+        await act(async () => fireEvent.click(screen.getByText("Save")));
+      }
+
+      // Act
+      await press("Try again");
+
+      // Assert
+      expect(start).toHaveBeenCalledTimes(isNewer ? 1 : 2);
+      expect(screen.queryByText("Publish this form?") !== null).toBe(isNewer);
+    },
+  );
+
+  it("opens again when the form is live but work after publishing did not finish", async () => {
+    // Arrange
+    await open();
+    publishEndsWith(live({ status: "failed" }));
+    await publish();
+
+    // Act
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+
+    // Assert
+    await screen.findByText(/some work after publishing did not finish/);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("does not claim the publication of another live form under the same version zero", async () => {
+    // Arrange
+    const [mine, theirs] = ["a".repeat(64), "b".repeat(64)];
+    await open({ draft: draftOf("0", "Draft", { baselineToken: mine }) });
+    publishEndsWith(live({ draftVersion: "0", baselineToken: theirs }));
+
+    // Act
+    await publish();
+
+    // Assert
+    await screen.findByText("Your draft is not published yet");
+  });
+
+  it("reports a draft that was never saved as live", async () => {
+    // Arrange
+    const baselineToken = "a".repeat(64);
+    await open({ draft: draftOf("0", "Draft", { baselineToken }) });
+    publishEndsWith(live({ draftVersion: "0", baselineToken }));
+
+    // Act
+    await publish();
+
+    // Assert
+    await screen.findByText("v5 is live");
+  });
 
   it("offers no way past a blocking finding", async () => {
     // Arrange
