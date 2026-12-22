@@ -880,6 +880,7 @@ describe("leaving", () => {
     await open();
     await retitle("Edited");
     await back();
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
     await retitle("Too late");
 
     // Act
