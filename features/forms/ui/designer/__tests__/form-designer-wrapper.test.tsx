@@ -728,6 +728,41 @@ describe("Publish", () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["fails", Result.error("Offline.")],
+    [
+      "returns another editor's later draft",
+      Result.success(draftOf("9", "Theirs")),
+    ],
+  ])(
+    "does not call a save made after publishing live when the read that follows %s",
+    async (_, read) => {
+      // Arrange: version 3 is live, and what that left of the draft is still being read.
+      await open();
+      let end!: () => void;
+      vi.mocked(readDraftAction).mockReturnValueOnce(
+        new Promise((resolve) => {
+          end = () => resolve(read);
+        }),
+      );
+      await publish();
+      await waitFor(() => expect(readDraftAction).toHaveBeenCalled());
+      fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+      await retitle("Newer");
+      await press("Save");
+
+      // Act
+      await act(async () => end());
+
+      // Assert
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith("v5 is live"),
+      );
+      expect(button("Publish").hasAttribute("disabled")).toBe(false);
+      screen.getByText("Unpublished changes");
+    },
+  );
+
   it("does not call the author's own later save someone else's draft", async () => {
     // Arrange: the author saves version 4 while version 3 is being checked.
     await open();

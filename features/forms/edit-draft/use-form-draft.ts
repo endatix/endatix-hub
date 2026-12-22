@@ -2,6 +2,10 @@
 
 import { useCallback, useRef, useState } from "react";
 import { toast } from "@/components/ui/toast";
+import {
+  sameObservation,
+  type DraftObservation,
+} from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { LoadedSurvey } from "@/lib/survey-features/survey-design/ui";
 import { Result } from "@/lib/result";
@@ -45,7 +49,7 @@ async function saveOver(
 }
 
 /**
- * What a publication left of the draft this designer has. `isLive` is what its result already says.
+ * What a publication left of the draft this designer has. `isLive`: it made this very draft live.
  * A draft saved elsewhere meanwhile leaves this canvas on its own version, still unpublished.
  */
 function afterPublication(
@@ -115,11 +119,14 @@ export function useFormDraft(formId: string, opened: FormDraft) {
     [saveNow],
   );
 
-  /** Reads what a publication changed. */
+  /** Reads what a publication changed. `published` is the draft it made live, if it did. */
   const refresh = useCallback(
-    async (isLive: boolean) => {
+    async (published: DraftObservation | undefined) => {
       const read = await readDraftAction(formId).catch(() => undefined);
-      adopt(afterPublication(latest.current, read, isLive));
+      // A save can have ended during the read: only the draft that was published is live.
+      const own = latest.current;
+      const isLive = !!published && sameObservation(published, own);
+      adopt(afterPublication(own, read, isLive));
     },
     [formId, adopt],
   );

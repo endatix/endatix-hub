@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState, type RefObject } from "react";
 import { toast } from "@/components/ui/toast";
+import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type {
   FormPublication,
@@ -28,8 +29,8 @@ type PublishFormOptions = {
   /** Saves unsaved edits; `false` when they were not saved. */
   save: () => Promise<boolean>;
   onStale: (head: FormDraft) => void;
-  /** `isLive`: the draft this designer last saved is what respondents get now. */
-  onEnded: (isLive: boolean) => Promise<void>;
+  /** `published` is the draft respondents get now; `undefined` when this publish made none live. */
+  onEnded: (published: FormDraft | undefined) => Promise<void>;
 };
 
 const FAILED = "Publishing did not finish. Try again.";
@@ -155,12 +156,10 @@ export function usePublishForm({
       if (outcome.kind === "stale") return reportStale(outcome.head);
       const next = viewAfter(outcome, draft);
       if (outcome.kind === "ended")
-        await onEnded(
-          next.step === "live" && draft.version === latest.current.version,
-        );
+        await onEnded(next.step === "live" ? draft : undefined);
       report(next);
     },
-    [formId, signal, latest, reportStale, report, onEnded],
+    [formId, signal, reportStale, report, onEnded],
   );
 
   const publish = useCallback(
