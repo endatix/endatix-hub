@@ -816,6 +816,28 @@ describe("Publish", () => {
     );
   });
 
+  it("asks which draft to keep when the live form changed under a draft that was never saved", async () => {
+    // Arrange: both are version 0; only the token says that they differ.
+    const unsaved = (token: string, title: string) =>
+      draftOf("0", title, { baselineToken: token.repeat(64) });
+    await open({ draft: unsaved("a", "Draft") });
+    start.mockResolvedValueOnce({ kind: "stale", head: unsaved("b", "Live") });
+
+    // Act
+    await publish();
+    await screen.findByRole("alertdialog");
+    await press("Load the saved draft");
+    await publish();
+
+    // Assert
+    expect(creator().survey.title).toBe("Live");
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start.mock.lastCall![1]).toEqual({
+      version: "0",
+      baselineToken: "b".repeat(64),
+    });
+  });
+
   it("sends the same draft again with each warning the author accepted", async () => {
     // Arrange
     await open();

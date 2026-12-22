@@ -136,7 +136,7 @@ export function usePublishForm({
 
   const reportStale = useCallback(
     (moved: FormDraft) => {
-      if (moved.version === latest.current.version)
+      if (sameObservation(moved, latest.current))
         return report({ step: "failed", message: SAVED_SINCE });
       dismiss();
       onStale(moved);
