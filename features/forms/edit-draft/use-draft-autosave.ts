@@ -16,6 +16,7 @@ import {
   definitionSource,
   unbindDefinitionSource,
 } from "@/lib/survey-features/survey-design/definition-source";
+import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { showSurvey } from "@/lib/survey-features/survey-design/ui";
 import { parseSurveyJson } from "@/lib/survey-js";
 import type { DesignerOwner } from "./designer-access.server";
@@ -27,7 +28,7 @@ const LEFT_BEHIND =
 const CANNOT_MATCH =
   "The last edit does not match the converted definition. Undo it, or reload to go back to the saved draft.";
 const NOT_SAVED = "Your changes are not saved yet.";
-const PAUSED = "Choose which version of the draft to keep first.";
+const PAUSED = "Choose which draft to keep first.";
 
 type Opened = {
   controller?: DraftAutosave;
@@ -44,6 +45,8 @@ function useOpenedAutosave(
 ) {
   const [opened, setOpened] = useState<Opened>({});
   const journal = useRef<CreatorJournal>(undefined);
+  /** Something on screen could not even be queued when the canvas closed. */
+  const isLost = useRef(false);
   // A page refresh can bring another draft; the open canvas meets that through its next save.
   const [first] = useState({ owner, page });
   useEffect(() => {
@@ -55,23 +58,25 @@ function useOpenedAutosave(
         load: (json) => journal.current?.show(json),
       });
       const { controller } = autosave;
+      isLost.current = false;
       setOpened((last) => ({ ...last, controller }));
       return () => {
         void autosave.stop().then((isLeft) => {
-          if (isLeft) toast.error(LEFT_BEHIND);
+          if (isLeft || isLost.current) toast.error(LEFT_BEHIND);
         });
       };
     } catch (error) {
       setOpened({ error: (error as Error).message });
     }
   }, [first, canEdit]);
-  return { ...opened, journal };
+  return { ...opened, journal, isLost };
 }
 
 /** Connects a canvas to the autosave: shows the draft on it and records each edit. */
 function useCanvasConnection(
   controller: DraftAutosave | undefined,
   journal: React.RefObject<CreatorJournal | undefined>,
+  isLost: React.RefObject<boolean>,
 ) {
   const [blockedBy, setBlockedBy] = useState<string>();
   // Leaving and publishing ask before React renders the reason.
@@ -85,8 +90,10 @@ function useCanvasConnection(
       controller &&
       ((creator: SurveyCreatorModel) => {
         // A draft that does not parse opens empty, as it does with the page.
-        const show = (json: string) =>
+        const show = (json: string) => {
           showSurvey(creator, parseSurveyJson(json) ?? {});
+          block(undefined);
+        };
         show(controller.localDocument);
         const attached = attachCreatorJournal(creator, controller, {
           show,
@@ -94,15 +101,16 @@ function useCanvasConnection(
           onBlocked: (error) => block(error ? CANNOT_MATCH : undefined),
         });
         journal.current = attached;
-        return () => {
+        return (isTextLost: boolean) => {
           journal.current = undefined;
           attached.detach();
+          isLost.current = isTextLost || !!blocked.current;
           unbindDefinitionSource(creator);
         };
       }),
-    [controller, journal, block],
+    [controller, journal, isLost, block],
   );
-  return { connect, blockedBy, blocked, block };
+  return { connect, blockedBy, blocked };
 }
 
 /** Saves an open designer's edits to the form's draft as the author works. */
@@ -111,15 +119,19 @@ export function useDraftAutosave(
   page: FormDraft,
   canEdit: boolean,
 ) {
-  const { controller, view, error, journal } = useOpenedAutosave(
+  const { controller, view, error, journal, isLost } = useOpenedAutosave(
     owner,
     page,
     canEdit,
   );
-  const { connect, blockedBy, blocked, block } = useCanvasConnection(
+  const { connect, blockedBy, blocked } = useCanvasConnection(
     controller,
     journal,
+    isLost,
   );
+  const { isJsonModified, hasJsonErrors } = useSurveyDesigner();
+  const [textProblem, reportText] = useState<string>();
+  const isTextBlocked = isJsonModified && !hasJsonErrors;
 
   /** Queues a survey that is not on the canvas yet, such as the JSON tab's text; `false` while editing is paused. */
   const record = useCallback(
@@ -157,11 +169,8 @@ export function useDraftAutosave(
 
   /** Settles a conflict: this canvas replaces the other draft, or shows it. */
   const resolve = useCallback(
-    async (keepMine: boolean) => {
-      if (!keepMine) block(undefined);
-      await controller?.resolve(keepMine);
-    },
-    [controller, block],
+    async (keepMine: boolean) => controller?.resolve(keepMine),
+    [controller],
   );
 
   return {
@@ -169,7 +178,10 @@ export function useDraftAutosave(
     view,
     error,
     connect,
-    blockedBy,
+    /** Why an edit on screen cannot be saved. */
+    blockedBy: blockedBy ?? (isTextBlocked ? textProblem : undefined),
+    /** Says why the JSON tab's text cannot be saved, or that it can (`undefined`). */
+    reportText,
     record,
     recordCanvas,
     load,

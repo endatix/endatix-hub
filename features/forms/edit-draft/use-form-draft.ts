@@ -62,13 +62,13 @@ function useViewedDraft(opened: FormDraft) {
 function useConflictChoice(
   viewed: ReturnType<typeof useViewedDraft>,
   { view, resolve }: DraftAutosaving,
-  canEdit: boolean,
+  isAutosaved: boolean,
 ) {
   const [closed, setClosed] = useState<FormDraft>();
   const isUnreplayable = view?.status === "recovery";
   const isPaused = isUnreplayable || view?.status === "conflict";
   const review = () => setClosed(undefined);
-  if (!canEdit)
+  if (!isAutosaved)
     return {
       isPaused,
       conflict: {
@@ -110,7 +110,13 @@ export function useFormDraft({
   const autosave = useDraftAutosave(owner, opened, canEdit);
   const { controller } = autosave;
   const { setHead, setConflict } = viewed;
-  const { isPaused, conflict } = useConflictChoice(viewed, autosave, canEdit);
+  // A browser that cannot save shows the draft like someone who may not edit it.
+  const isAutosaved = canEdit && !autosave.error;
+  const { isPaused, conflict } = useConflictChoice(
+    viewed,
+    autosave,
+    isAutosaved,
+  );
 
   // Publish saves and then reads the new version before React renders again.
   const latest = useMemo(
@@ -122,12 +128,12 @@ export function useFormDraft({
     [controller, viewed.head],
   );
 
-  /** Another editor's save shows when the author comes back, unless it would close the JSON tab. */
+  /** Another editor's save shows when the author comes back, unless it would close the JSON tab or replace an edit that is not queued. */
   useReadOnFocus(
     controller ? scope : null,
     () => readDraftAction(owner),
     (read) => {
-      if (!isOnJsonTab && Result.isSuccess(read))
+      if (!isOnJsonTab && !autosave.blockedBy && Result.isSuccess(read))
         void controller?.refreshPublishedHead(read.value);
     },
   );
@@ -158,7 +164,7 @@ export function useFormDraft({
     ...autosave,
     head: controller?.savedHead ?? viewed.head,
     latest,
-    loaded: canEdit && !autosave.error ? SHOWN_BY_AUTOSAVE : viewed.loaded,
+    loaded: isAutosaved ? SHOWN_BY_AUTOSAVE : viewed.loaded,
     isPaused,
     conflict,
     onStale,

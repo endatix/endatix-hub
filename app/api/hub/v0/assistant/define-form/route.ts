@@ -22,6 +22,9 @@ export async function POST(request: Request): Promise<Response> {
       detail: "You can't use the assistant. Sign in again and retry.",
     });
 
+  // A page of another origin can only send JSON when the Hub allows it, which it does not.
+  if (!request.headers.get("content-type")?.startsWith("application/json"))
+    return apiResponses.badRequest({ detail: "Send the prompt as JSON." });
   const body = await parseJsonBody<DefineFormRequest>(request);
   if (!body.ok) return body.error;
   return toApiResponse(await defineForm(body.value, session?.accessToken));

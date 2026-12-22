@@ -35,8 +35,14 @@ const answer = {
   agentId: "3",
   threadId: "4",
 };
-const post = (body: string) =>
-  POST(new Request("http://hub.test/define-form", { method: "POST", body }));
+const post = (body: string, type = "application/json") =>
+  POST(
+    new Request("http://hub.test/define-form", {
+      method: "POST",
+      headers: { "Content-Type": type },
+      body,
+    }),
+  );
 
 beforeEach(() => {
   mocks.checkAllPermissions.mockResolvedValue(AuthorizationResult.success());
@@ -67,6 +73,15 @@ describe("POST define-form", () => {
 
     // Assert
     expect(response.status).toBe(403);
+    expect(mocks.defineForm).not.toHaveBeenCalled();
+  });
+
+  it("refuses a form or text post, which another site could send", async () => {
+    // Act
+    const response = await post(JSON.stringify({ prompt: "Hi" }), "text/plain");
+
+    // Assert
+    expect(response.status).toBe(400);
     expect(mocks.defineForm).not.toHaveBeenCalled();
   });
 

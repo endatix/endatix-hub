@@ -96,7 +96,7 @@ export default function FormEditorHeader({
         <FormPublicStatus isPublic={isPublic} />
       </div>
       <div className="flex items-center gap-2">
-        {canEdit ? saveStatus : <Badge variant="secondary">View only</Badge>}
+        {canEdit ? saveStatus : <Badge variant="outline">View only</Badge>}
         {hasUnpublishedChanges && (
           <Badge variant="outline">Unpublished changes</Badge>
         )}

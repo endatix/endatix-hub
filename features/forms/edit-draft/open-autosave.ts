@@ -10,11 +10,14 @@ import {
   type WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
 import type { DesignerOwner } from "./designer-access.server";
-import { rememberDraft } from "./newest-draft";
+import { newestDraft, rememberDraft } from "./newest-draft";
 import { saveDraftAction } from "./save-draft.action";
 
 const FIRST_RETRY_MS = 5_000;
 const LAST_RETRY_MS = 60_000;
+
+/** Autosaves that still send their last edit after their page closed, by scope. */
+const stopping = new Map<string, Promise<unknown>>();
 
 type Bindings = {
   change(view: DraftView): void;
@@ -101,17 +104,28 @@ export function openAutosave(
   for (const event of ["online", "offline", "focus"])
     window.addEventListener(event, resume, { signal: returns.signal });
   controller.open(head);
+  void stopping.get(owner.scope)?.then(() => {
+    const newest = newestDraft(owner.scope, head);
+    if (newest !== head) return controller.refreshPublishedHead(newest);
+  });
+  const finish = async () => {
+    returns.abort();
+    // The canvas detaches in the same unmount and hands over its last edit first.
+    await Promise.resolve();
+    await controller.flush();
+    retry.cancel();
+    const isLeft = controller.hasLocalWork;
+    await controller.close();
+    return isLeft;
+  };
   return {
     controller,
-    async stop() {
-      returns.abort();
-      // The canvas detaches in the same unmount and hands over its last edit first.
-      await Promise.resolve();
-      await controller.flush();
-      retry.cancel();
-      const isLeft = controller.hasLocalWork;
-      await controller.close();
-      return isLeft;
+    stop() {
+      const stopped = finish();
+      stopping.set(owner.scope, stopped);
+      return stopped.finally(() => {
+        if (stopping.get(owner.scope) === stopped) stopping.delete(owner.scope);
+      });
     },
   };
 }

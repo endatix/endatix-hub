@@ -85,10 +85,7 @@ function useOpenDraft(options: OpenDraftOptions) {
   const onEditorReady = useCallback((ready: FormEditorHandle) => {
     editor.current = ready;
   }, []);
-  const saveTheme = useCallback(
-    async () => editor.current?.saveTheme() ?? false,
-    [],
-  );
+  const saveTheme = useCallback(async () => editor.current?.saveTheme(), []);
   /** Saves every edit now; the reason when some of it is not saved. */
   const settle = useCallback(async () => {
     const text = editor.current?.commitText();
@@ -192,13 +189,14 @@ function FormDesignerContent({
   const { hasJsonErrors } = useSurveyDesigner();
   const [isThemeUnsaved, setIsThemeUnsaved] = useState(false);
   const draft = useOpenDraft({ formId, scope, opened, canEdit });
-  const { isUnsaved, settle } = draft;
+  const { isUnsaved, settle, controller } = draft;
   const { hasUnpublishedChanges } = draft.head;
 
-  const settleAll = useCallback(
-    async () => (await settle()) === undefined && !isThemeUnsaved,
-    [settle, isThemeUnsaved],
-  );
+  const settleAll = useCallback(async () => {
+    const isSettled = (await settle()) === undefined;
+    // An edit made while the last one was sent also counts.
+    return isSettled && !controller?.hasLocalWork && !isThemeUnsaved;
+  }, [settle, controller, isThemeUnsaved]);
   const { isLeaving, leave } = useLeaveDesigner({
     isUnsaved: isUnsaved || isThemeUnsaved,
     settle: settleAll,

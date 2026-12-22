@@ -23,7 +23,10 @@ import {
   startPublicationAction,
 } from "@/features/forms/publish-form/publication.action";
 import { useFormAssistant } from "@/features/forms/use-cases/design-form/form-assistant.context";
-import { useThemeManagement } from "@/features/themes/manage-theme-editor";
+import {
+  useThemeManagement,
+  type ThemeSaveOutcome,
+} from "@/features/themes/manage-theme-editor";
 import { updateFormThemeAction } from "@/features/themes/update-form-theme";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type {
@@ -31,6 +34,7 @@ import type {
   PublicationFinding,
 } from "@/lib/endatix-api/forms/publication-types";
 import { Result } from "@/lib/result";
+import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 import { BuiltInBrand } from "@/test/render-with-brand";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
@@ -174,9 +178,12 @@ const creator = () => mounted.creator as SurveyCreatorModel;
 const save = vi.mocked(saveDraftAction);
 const start = vi.mocked(startPublicationAction);
 
-const theme = (currentThemeId?: string, isSaved = true) =>
+const theme = (
+  currentThemeId?: string,
+  outcome: ThemeSaveOutcome = "unchanged",
+) =>
   vi.mocked(useThemeManagement).mockReturnValue({
-    saveThemeHandler: async () => isSaved,
+    saveThemeHandler: async () => outcome,
     currentThemeId,
     isThemeDirty: false,
     themeSaveRequest: null,
@@ -556,7 +563,9 @@ describe("saving", () => {
 
     // Assert
     screen.getByText(/needs a secure connection/);
-    expect(document.getElementById("creator")!.hasAttribute("inert")).toBe(true);
+    expect(document.getElementById("creator")!.hasAttribute("inert")).toBe(
+      true,
+    );
     expect(creator().survey.title).toBe("Draft");
   });
 
@@ -604,7 +613,99 @@ describe("saving", () => {
   });
 });
 
+describe("an edit that cannot be saved", () => {
+  /** The next edits cannot be matched to the source that an image conversion left. */
+  const blockEdits = () =>
+    vi
+      .spyOn(definitionSource(creator())!, "wholeSurvey")
+      .mockImplementation(() => {
+        throw new Error("ambiguous");
+      });
+
+  it("is not replaced by someone else's draft when the author comes back to the tab", async () => {
+    // Arrange
+    await open();
+    blockEdits();
+    await retitle("Mine");
+    await screen.findByText(/does not match the converted definition/);
+    vi.mocked(readDraftAction).mockResolvedValue(
+      Result.success(draftOf("9", "Theirs")),
+    );
+
+    // Act
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    // Assert
+    expect(readDraftAction).toHaveBeenCalled();
+    expect(creator().survey.title).toBe("Mine");
+    expect(leavingAsks()).toBe(true);
+  });
+
+  it("is reported as lost when the page closes without asking", async () => {
+    // Arrange
+    const { unmount } = await open();
+    blockEdits();
+    await retitle("Mine");
+
+    // Act
+    unmount();
+
+    // Assert
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("did not reach the server"),
+      ),
+    );
+  });
+
+  it("says why text the JSON tab accepts is not saved", async () => {
+    // Arrange
+    await open();
+    vi.spyOn(definitionSource(creator())!, "prepare").mockImplementation(() => {
+      throw new Error("ambiguous");
+    });
+
+    // Act
+    await typeJson(JSON.stringify(survey("Typed")));
+
+    // Assert
+    await screen.findByText(/Not saved\. Cannot safely match this edit/);
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
 describe("opening the designer again from the browser's history", () => {
+  it("shows an edit whose save was still running when the page closed", async () => {
+    // Arrange
+    let answer = () => {};
+    save.mockImplementationOnce(
+      (_, { jsonData }) =>
+        new Promise((resolve) => {
+          answer = () =>
+            resolve({
+              kind: "saved",
+              head: draftOf("4", "Edited", { jsonData }),
+            });
+        }),
+    );
+    const { unmount } = await open();
+    await retitle("Edited");
+    unmount();
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+
+    // Act
+    await open({ draft: opened });
+    await act(async () => answer());
+
+    // Assert
+    await waitFor(() => expect(creator().survey.title).toBe("Edited"));
+    await retitle("Next");
+    await autosave();
+    expect(save.mock.lastCall![1].version).toBe("4");
+  });
+
   it("opens the draft this tab last saved, not the one the page was read with", async () => {
     // Arrange
     const { unmount } = await open();
@@ -730,10 +831,99 @@ describe("leaving", () => {
     );
     expect(savedSurveys()).toEqual([survey("Edited")]);
   });
+
+  it("sends the JSON tab's text when the page closes without asking", async () => {
+    // Arrange
+    const { unmount } = await open();
+    await typeJson(JSON.stringify(survey("Typed")));
+
+    // Act
+    unmount();
+
+    // Assert
+    await waitFor(() => expect(savedSurveys()).toEqual([survey("Typed")]));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("says that invalid JSON is lost when the page closes without asking", async () => {
+    // Arrange
+    const { unmount } = await open();
+    await typeJson('{ "title": ');
+
+    // Act
+    unmount();
+
+    // Assert
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("did not reach the server"),
+      ),
+    );
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("asks when an edit made while Back was saving is not saved", async () => {
+    // Arrange
+    let answer = () => {};
+    save
+      .mockImplementationOnce(
+        (_, { jsonData }) =>
+          new Promise((resolve) => {
+            answer = () =>
+              resolve({
+                kind: "saved",
+                head: draftOf("4", "Edited", { jsonData }),
+              });
+          }),
+      )
+      .mockResolvedValue({ kind: "error", message: "No." });
+    await open();
+    await retitle("Edited");
+    await back();
+    await retitle("Too late");
+
+    // Act
+    await act(async () => answer());
+
+    // Assert
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(push).not.toHaveBeenCalled();
+  });
 });
 
 describe("a draft saved elsewhere", () => {
   const theirs = draftOf("9", "Theirs");
+
+  it("meets the same choice after an image edit, which saves the whole survey", async () => {
+    // Arrange
+    const image = (width: number) =>
+      `<img src="https://example.invalid/a.png" width="${width}">`;
+    const question = { type: "text", name: "q", hint: "unknown" };
+    const whole = (width: number) => ({
+      pages: [{ name: "p", elements: [{ ...question, title: image(width) }] }],
+    });
+    await open({ draft: { ...opened, jsonData: JSON.stringify(whole(10)) } });
+    save.mockResolvedValueOnce({ kind: "stale", head: theirs });
+    await act(async () => {
+      creator().survey.getQuestionByName("q").title = image(20);
+    });
+    await sendNow();
+    await conflictDialog();
+
+    // Act
+    await press("Save my version");
+
+    // Assert
+    await isSaved();
+    const sent = save.mock.calls
+      .filter(([by]) => by.scope === scope)
+      .map(([, { version, jsonData }]) => [version, JSON.parse(jsonData)]);
+    expect(sent).toEqual([
+      ["3", whole(20)],
+      ["9", whole(20)],
+    ]);
+  });
+
   async function meetConflict(edit = () => retitle("Mine")) {
     save.mockResolvedValueOnce({ kind: "stale", head: theirs });
     await edit();
@@ -1019,8 +1209,7 @@ describe("Publish", () => {
     let answer!: () => void;
     start.mockReturnValueOnce(
       new Promise((resolve) => {
-        answer = () =>
-          resolve({ kind: "stale", head: draftOf("4", "Later") });
+        answer = () => resolve({ kind: "stale", head: draftOf("4", "Later") });
       }),
     );
     await publish();
@@ -1497,7 +1686,7 @@ describe("the theme", () => {
 
   it("does not go live when its own changes could not be saved", async () => {
     // Arrange
-    theme("9", false);
+    theme("9", "failed");
     await open();
     await pickTheme();
 
@@ -1508,6 +1697,41 @@ describe("the theme", () => {
     expect(updateFormThemeAction).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
     expect(leavingAsks()).toBe(true);
+  });
+
+  it.each<[string, ThemeSaveOutcome, number]>([
+    ["says that its own changes are live", "saved", 1],
+    ["claims nothing when the author discards its changes", "unchanged", 0],
+  ])("%s", async (_, outcome, messages) => {
+    // Arrange
+    theme(undefined, outcome);
+    vi.mocked(useThemeManagement).mockReturnValue({
+      ...vi.mocked(useThemeManagement)({} as never),
+      isThemeDirty: true,
+    });
+    await open();
+
+    // Act
+    await press("Save theme");
+
+    // Assert
+    expect(updateFormThemeAction).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledTimes(messages);
+  });
+
+  it("is not saved, and says so, when the request is lost", async () => {
+    // Arrange
+    theme("9");
+    await open();
+    await pickTheme();
+    vi.mocked(updateFormThemeAction).mockRejectedValue(new Error("offline"));
+
+    // Act
+    await press("Save theme");
+
+    // Assert
+    expect(toast.error).toHaveBeenCalledOnce();
+    button("Save theme");
   });
 
   it("is left out of Publish, which says so", async () => {

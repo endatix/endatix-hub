@@ -1,10 +1,15 @@
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 
+/** Surveys can be large, and only the last few pages of the history are worth it. */
+const KEPT = 5;
 const saved = new Map<string, FormDraft>();
 
-/** Keeps the draft as this tab last saved or read it, until the tab closes. */
+/** Keeps the draft as this tab last saved or read it; an older one never replaces it. */
 export function rememberDraft(scope: string, draft: FormDraft) {
-  saved.set(scope, draft);
+  const newest = newestDraft(scope, draft);
+  saved.delete(scope);
+  saved.set(scope, newest);
+  if (saved.size > KEPT) saved.delete(saved.keys().next().value!);
 }
 
 /**

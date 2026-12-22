@@ -55,7 +55,13 @@ import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-j
 import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
 import { useUnmountCleanup } from "@/lib/utils/hooks";
 import { logJsonEditsNotTracked, logMonacoLoadFailure } from "./json-tab-telemetry";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { useDesignerAudience } from "./use-designer-audience";
 import type { Question } from "survey-core";
 import { JsonObject, Serializer, slk, SvgRegistry } from "survey-core";
@@ -136,8 +142,8 @@ const TEXT_SAVE_MS = 1500;
 export interface FormEditorHandle {
   /** Hands the JSON tab's text to the autosave; an error says why that text cannot be saved. */
   commitText: () => Result<void>;
-  /** Saves a changed theme to the live form; `false` when it was not saved. */
-  saveTheme: () => Promise<boolean>;
+  /** Saves a changed theme to the live form, and says how that went. */
+  saveTheme: () => Promise<void>;
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
   survey: () => Result<object> | undefined;
 }
@@ -145,7 +151,7 @@ export interface FormEditorHandle {
 /** The autosave of someone who can edit; without it the canvas is never saved. */
 export type EditorAutosave = Pick<
   DraftAutosaving,
-  "connect" | "record" | "recordCanvas"
+  "connect" | "record" | "recordCanvas" | "reportText"
 >;
 
 interface FormEditorProps {
@@ -251,7 +257,7 @@ function FormEditor({
   const [questionClasses, setQuestionClasses] = useState<
     SpecializedSurveyQuestionType[]
   >([]);
-  const { connect, record, recordCanvas } = autosave ?? {};
+  const { connect, record, recordCanvas, reportText } = autosave ?? {};
   const markFormModified = useCallback(
     () => recordCanvas?.(),
     [recordCanvas],
@@ -278,10 +284,31 @@ function FormEditor({
     markFormModified,
   });
   useLoadedSurvey(creator, loaded);
-  useEffect(
-    () => (creator && connect ? connect(creator) : undefined),
-    [creator, connect],
-  );
+  const commitText = useCallback((): Result<void> => {
+    if (!record || !isJsonModified) return Result.success(undefined);
+    const prepared = prepareSave(creator);
+    reportText?.(Result.isError(prepared) ? prepared.message : undefined);
+    if (Result.isError(prepared)) return prepared;
+    if (record(prepared.value.payload) && prepared.value.acknowledge())
+      setIsJsonModified(false);
+    return Result.success(undefined);
+  }, [
+    record,
+    reportText,
+    isJsonModified,
+    prepareSave,
+    creator,
+    setIsJsonModified,
+  ]);
+
+  // The browser's own Back closes the page without a word: what the JSON tab holds goes along.
+  const commitLastText = useEffectEvent(commitText);
+  useEffect(() => {
+    if (!creator || !connect) return;
+    const disconnect = connect(creator);
+    return () => disconnect(Result.isError(commitLastText()));
+  }, [creator, connect]);
+
   useCreatorTabUrl(creator);
 
   const saveCustomQuestion = useCallback(
@@ -343,15 +370,6 @@ function FormEditor({
     [creator],
   );
 
-  const commitText = useCallback((): Result<void> => {
-    if (!record || !isJsonModified) return Result.success(undefined);
-    const prepared = prepareSave(creator);
-    if (Result.isError(prepared)) return prepared;
-    if (record(prepared.value.payload) && prepared.value.acknowledge())
-      setIsJsonModified(false);
-    return Result.success(undefined);
-  }, [record, isJsonModified, prepareSave, creator, setIsJsonModified]);
-
   // The Creator applies the JSON tab's text only when the tab closes.
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;
   useEffect(() => {
@@ -381,18 +399,15 @@ function FormEditor({
   // `saveThemeHandler` does nothing for a clean theme and resolves once the author has
   // answered its dialog; a theme it creates is the one assigned below.
   const saveTheme = useCallback(async () => {
-    if (!(await saveThemeHandler())) return false;
-    const themed = await saveFormTheme({ formId, creator, themeId });
-    if (Result.isError(themed)) {
-      toast.error(themed.message);
-      return false;
-    }
-    toast.success(
-      themed.value
-        ? `Theme set to ${themed.value}. It is live now.`
-        : "Theme saved. It is live now.",
+    const edits = await saveThemeHandler();
+    if (edits === "failed") return;
+    const themed = await saveFormTheme({ formId, creator, themeId }).catch(() =>
+      Result.error("Could not reach the server. The theme is not live yet."),
     );
-    return true;
+    if (Result.isError(themed)) toast.error(themed.message);
+    else if (themed.value)
+      toast.success(`Theme set to ${themed.value}. It is live now.`);
+    else if (edits === "saved") toast.success("Theme saved. It is live now.");
   }, [saveThemeHandler, formId, creator, themeId]);
 
   useEffect(() => {

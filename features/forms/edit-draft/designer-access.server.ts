@@ -22,7 +22,7 @@ const SIGNED_OUT: Refused = {
   kind: "failed",
   needsSignIn: true,
   message:
-    "You are signed out. Your changes are still here: sign in from another tab, then try again.",
+    "You are signed out. Your changes are still here: sign in from another tab, then come back here.",
 };
 const OTHER_ACCOUNT: Refused = {
   kind: "failed",
