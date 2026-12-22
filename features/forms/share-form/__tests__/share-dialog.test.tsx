@@ -1,13 +1,44 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { ShareDialog } from "../share-dialog";
+import { ShareDialog } from "../ui/share-dialog";
 
 const SHARE = {
   access: { isPublic: false, isEnabled: true },
   settingsHref: "/forms/123/settings" as const,
 };
 
+function ShareButton() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Share</button>
+      <ShareDialog
+        formId="123"
+        share={SHARE}
+        open={open}
+        onOpenChange={setOpen}
+      />
+    </>
+  );
+}
+
 describe("ShareDialog", () => {
+  it("gives the keyboard back to the button that opened it", async () => {
+    // Arrange
+    render(<ShareButton />);
+    const opener = screen.getByRole("button", { name: "Share" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole("dialog");
+
+    // Act
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    // Assert
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
   it("opens with the keyboard on Copy link", async () => {
     // Arrange
     const dialog = (

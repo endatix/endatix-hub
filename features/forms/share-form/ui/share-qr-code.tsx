@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { Download, QrCode } from "lucide-react";
 import { renderSVG } from "uqr";
 import { ShareLinkRowHeader } from "@/components/common/share-link-row";
@@ -31,9 +32,11 @@ export function ShareQrCode({ formId, shareUrl }: Readonly<ShareQrCodeProps>) {
           </a>
         </Button>
       </div>
-      {/* eslint-disable-next-line @next/next/no-img-element -- a generated data URL has nothing to optimize */}
-      <img
+      <Image
         src={source}
+        unoptimized
+        width={144}
+        height={144}
         alt="QR code that opens the share link"
         className="size-36 shrink-0 self-center rounded-md border"
       />

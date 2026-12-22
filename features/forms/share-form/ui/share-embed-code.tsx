@@ -78,7 +78,7 @@ export function ShareEmbedCode({ formId }: Readonly<{ formId: string }>) {
   const embedCode = getEmbedCode(formId, heightMode);
   return (
     <Collapsible className="rounded-lg bg-surface-container-low p-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
         <ShareLinkRowHeader
           icon={Code}
           title="Embed code"
@@ -86,7 +86,7 @@ export function ShareEmbedCode({ formId }: Readonly<{ formId: string }>) {
         />
         <CollapsibleTrigger asChild>
           <Button variant="outline" size="sm" className="group">
-            Embed code
+            Show code
             <ChevronDown className="transition-transform group-data-[state=open]:rotate-180" />
           </Button>
         </CollapsibleTrigger>

@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { FormShare } from "@/features/forms/share-form";
-import { ShareDialog } from "@/features/forms/ui/share-dialog";
+import { ShareDialog, type FormShare } from "@/features/forms/share-form";
 import { NoSubmissionsEmptyState } from "./submissions-empty-state";
 
 type ShareFormEmptyStateProps = { formId: string; share: FormShare };

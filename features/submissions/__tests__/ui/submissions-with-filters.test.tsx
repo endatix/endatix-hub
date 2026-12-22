@@ -66,7 +66,7 @@ vi.mock("@/components/ui/dropdown-menu", () => ({
   DropdownMenuSeparator: () => <hr />,
 }));
 
-vi.mock("@/features/forms/ui/share-dialog", () => ({
+vi.mock("@/features/forms/share-form", () => ({
   ShareDialog: ({ open }: { open: boolean }) =>
     open ? <div>Share dialog</div> : null,
 }));
@@ -192,7 +192,6 @@ const emptyListState: SubmissionListUrlState = {
   sorting: [],
 };
 
-const SHARE = { access: { isPublic: true, isEnabled: true } };
 const EXPORTER = { canExport: true, canPrepare: true, canRebuild: false };
 
 function renderSubmissionsWithFilters({
@@ -242,7 +241,7 @@ function renderSubmissionsWithFilters({
       page={page}
       listState={listState}
       exportAccess={EXPORTER}
-      share={SHARE}
+      share={{ access: null }}
     />,
   );
 }

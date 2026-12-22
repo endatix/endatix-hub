@@ -8,6 +8,7 @@ import { loadFormShare } from "../load-form-share.server";
 import { getWorkspaceForm } from "../load-workspace-form.server";
 import { loadFormPageNav } from "../form-workspace.server";
 import type { FormWorkspaceSectionId } from "../form-workspace-sections";
+import type { Form } from "@/types";
 import { FormRecordActions } from "./form-record-actions";
 
 type Props = { formId: string; active?: FormWorkspaceSectionId };
@@ -32,26 +33,22 @@ async function FormPageNav({ formId, active }: Readonly<Props>) {
   );
 }
 
+/** Only what the actions need, so the rest of the form is not sent to the browser. */
+function toFormRecord({ id, name, submissionsCount }: Form) {
+  return { id, name, submissionsCount };
+}
+
 async function FormRecordActionsSlot({ formId, active }: Readonly<Props>) {
   const [result, share] = await Promise.all([
     getWorkspaceForm(formId),
     loadFormShare(formId),
   ]);
-  const loaded = result.success ? result.data : null;
   return (
     <FormRecordActions
       formId={formId}
       from={active}
       share={share}
-      form={
-        loaded
-          ? {
-              id: loaded.id,
-              name: loaded.name,
-              submissionsCount: loaded.submissionsCount,
-            }
-          : null
-      }
+      form={result.success ? toFormRecord(result.data) : null}
     />
   );
 }

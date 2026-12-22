@@ -51,10 +51,6 @@ vi.mock("../webhook-settings", () => ({
   WebhookSettings: () => <div data-testid="webhook-settings" />,
 }));
 
-vi.mock("../share-dialog", () => ({
-  ShareDialog: () => <div data-testid="share-dialog" />,
-}));
-
 vi.mock("../save-as-template-dialog", () => ({
   SaveAsTemplateDialog: () => <div data-testid="save-as-template-dialog" />,
 }));

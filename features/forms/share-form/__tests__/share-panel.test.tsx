@@ -12,7 +12,7 @@ function renderPanel() {
 
 function openEmbedCode() {
   renderPanel();
-  fireEvent.click(screen.getByRole("button", { name: /embed code/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Show code" }));
   return screen.getByRole<HTMLTextAreaElement>("textbox", {
     name: "Embed code",
   });

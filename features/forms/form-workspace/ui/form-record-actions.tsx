@@ -14,9 +14,9 @@ import { DeleteFormConfirm } from "@/features/forms/ui/delete-form-confirm";
 import { SaveAsTemplateDialog } from "@/features/forms/ui/save-as-template-dialog";
 import {
   CopyFormLinkButton,
+  ShareDialog,
   type FormShare,
 } from "@/features/forms/share-form";
-import { ShareDialog } from "@/features/forms/ui/share-dialog";
 import type { Form } from "@/types";
 import { FormDesignButton } from "./form-design-button";
 import type { FormWorkspaceSectionId } from "../form-workspace-sections";
@@ -30,6 +30,28 @@ type RecordActionsProps = {
   /** Absent when the form failed to load; Design and Share still work. */
   form?: FormRecord | null;
 };
+
+type ShareActionsProps = {
+  formId: string;
+  share: FormShare;
+  onShare: () => void;
+};
+
+function ShareActions({ formId, share, onShare }: Readonly<ShareActionsProps>) {
+  return (
+    <>
+      <Button
+        variant="outline"
+        className="hidden md:inline-flex"
+        onClick={onShare}
+      >
+        <Share2 />
+        Share
+      </Button>
+      <CopyFormLinkButton formId={formId} access={share.access} />
+    </>
+  );
+}
 
 type Dialog = "share" | "template" | "delete" | null;
 
@@ -47,15 +69,11 @@ export function FormRecordActions({
   const close = () => setDialog(null);
   return (
     <div className="flex items-center gap-2">
-      <Button
-        variant="outline"
-        className="hidden md:inline-flex"
-        onClick={() => setDialog("share")}
-      >
-        <Share2 />
-        Share
-      </Button>
-      <CopyFormLinkButton formId={formId} access={share.access} />
+      <ShareActions
+        formId={formId}
+        share={share}
+        onShare={() => setDialog("share")}
+      />
       <FormDesignButton formId={formId} from={from} variant="default" />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
