@@ -3,6 +3,9 @@ import { getErrorMessageWithFallback } from "./error-codes";
 import { parseErrorResponse, type ProblemDetails } from "./problem-details";
 import { isDecimalDigitString } from "@/lib/utils/type-validators";
 
+/** Rate limited, or busy for a moment: the statuses whose `Retry-After` says when to send the request again. */
+const RETRY_AFTER_STATUSES: ReadonlySet<number> = new Set([429, 503]);
+
 /**
  * Maps a non-OK fetch Response to an ApiResult error using shared problem-details parsing
  * and consistent status -> ApiErrorType mapping. Used by both the Node-side EndatixApi and
@@ -34,7 +37,7 @@ export async function mapResponseToApiError<T>(
   const retryAfter = response.headers.get("Retry-After");
   const retryAfterSeconds = parseRetryAfter(retryAfter);
   const detailsWithRetryAfter =
-    response.status === 429 && retryAfterSeconds !== undefined
+    RETRY_AFTER_STATUSES.has(response.status) && retryAfterSeconds !== undefined
       ? {
           ...enrichedDetails,
           retryAfter: retryAfterSeconds,

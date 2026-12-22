@@ -41,6 +41,7 @@ export type ProblemDetails = z.infer<typeof ProblemDetailsSchema> & {
 const EXISTING_ID_FIELDS: Readonly<Record<string, string>> = {
   submission_exists: "submissionId",
   rebuild_in_progress: "rebuildId",
+  publication_in_progress: "publicationId",
 };
 
 function readExistingId(record: Record<string, unknown>): string | undefined {
