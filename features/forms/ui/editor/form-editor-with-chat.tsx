@@ -25,9 +25,33 @@ import FormEditorContainer from "./form-editor-container";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { ICreatorOptions } from "survey-creator-core";
 import { useFormAssistant } from "../../use-cases/design-form/form-assistant.context";
+import { useDraftAssistant } from "../../edit-draft/use-draft-assistant";
 import type { DesignerAudience } from "./form-editor";
 
 const CRITICAL_WIDTH = 600;
+
+/** The survey to edit: the one given, until the assistant's conversation has a newer result. */
+function useAssistedDefinition(formJson: object | null) {
+  const { setHasUnsavedChanges } = useSurveyDesigner();
+  const { chatContext } = useFormAssistant();
+  const [shownFormJson, setShownFormJson] = useState(formJson);
+  const [conversationLoaded, setConversationLoaded] = useState(false);
+  const { error, formId, resultDefinition } = chatContext ?? {};
+  const readDraft = useDraftAssistant(resultDefinition);
+  const isAutosaved = readDraft !== undefined;
+
+  useEffect(() => {
+    if (!error && !isAutosaved && resultDefinition) {
+      setShownFormJson(resultDefinition);
+      setHasUnsavedChanges(true);
+    }
+    setConversationLoaded(true);
+  }, [error, formId, resultDefinition, isAutosaved, setHasUnsavedChanges]);
+
+  const readDefinition =
+    readDraft ?? (() => JSON.stringify(shownFormJson || formJson));
+  return { shownFormJson, conversationLoaded, readDefinition };
+}
 
 export interface FormEditorWithChatProps {
   formId: string;
@@ -54,44 +78,18 @@ export default function FormEditorWithChat({
   onThemeModificationChange,
   onSaveHandlerReady,
 }: FormEditorWithChatProps) {
-  const { setHasUnsavedChanges } = useSurveyDesigner();
   const chatPanelRef = useRef<PanelImperativeHandle>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [updatedFormJson, setUpdatedFormJson] = useState<object | null>(
-    formJson,
-  );
-  const [conversationLoaded, setConversationLoaded] = useState(false);
   const propertyGridControllerRef = useRef<((visible: boolean) => void) | null>(
     null,
   );
   const { chatContext } = useFormAssistant();
   const isGeneratingResponse = chatContext?.isResponsePending ?? false;
+  const { shownFormJson, conversationLoaded, readDefinition } =
+    useAssistedDefinition(formJson);
   const hasNonEmptyFormJson = formJson && Object.keys(formJson).length > 0;
   const shouldRenderEditor = hasNonEmptyFormJson || conversationLoaded;
-
-  useEffect(() => {
-    const initializeConversation = () => {
-      if (chatContext?.error) {
-        setConversationLoaded(true);
-        return;
-      }
-
-      // If form definition is empty but conversation has resultJson, load it
-      if (chatContext?.resultDefinition) {
-        setUpdatedFormJson(chatContext?.resultDefinition);
-        setHasUnsavedChanges(true);
-      }
-      setConversationLoaded(true);
-    };
-
-    initializeConversation();
-  }, [
-    chatContext?.error,
-    chatContext?.formId,
-    chatContext?.resultDefinition,
-    setHasUnsavedChanges,
-  ]);
 
   useEffect(() => {
     const checkWidth = () => {
@@ -137,7 +135,7 @@ export default function FormEditorWithChat({
           {shouldRenderEditor ? (
             <FormEditorContainer
               formId={formId}
-              formJson={updatedFormJson}
+              formJson={shownFormJson}
               formName={formName}
               options={options}
               themeId={themeId}
@@ -262,9 +260,7 @@ export default function FormEditorWithChat({
                       <DotLoader className="m-auto flex flex-none items-center" />
                     )}
                     <ChatBox
-                      currentDefinition={JSON.stringify(
-                        updatedFormJson || formJson,
-                      )}
+                      readDefinition={readDefinition}
                       className="flex-end flex-none"
                       placeholder="Ask for modifications to your form..."
                     />

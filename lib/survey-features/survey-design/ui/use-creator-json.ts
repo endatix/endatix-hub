@@ -17,6 +17,12 @@ function isSameDefinition(left: object | null, right: object): boolean {
   return Helpers.checkIfValuesEqual(left, right, SAME_DEFINITION);
 }
 
+/** Puts a stored definition on the canvas. The Creator gets its own copy; the definition stays the source for Save. */
+export function showDefinition(creator: SurveyCreatorModel, json: object) {
+  creator.JSON = structuredClone(json);
+  bindDefinitionSource(creator, json);
+}
+
 type Applied = { creator: SurveyCreatorModel; json: object; definitionId?: string };
 
 function alreadyLoaded(next: Applied, last: Applied | null) {
@@ -44,8 +50,7 @@ export function useCreatorJson(
     // Saving an active definition with submissions creates a new version. Its echo must not reset a newer edit.
     if (definitionSource(creator)?.consumeSaveEcho(json)) { last.current = next; return; }
     if (alreadyLoaded(next, last.current)) return;
-    creator.JSON = structuredClone(json);
-    bindDefinitionSource(creator, json);
+    showDefinition(creator, json);
     last.current = next;
   }, [creator, json, definitionId]);
 }

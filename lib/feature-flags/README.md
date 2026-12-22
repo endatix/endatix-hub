@@ -21,6 +21,8 @@ lib/feature-flags/
 
 `connection()` (dynamic pages), process-frozen factory, PostHog vs `FLAG_*`: Hub [`AGENTS.md`](../../AGENTS.md) (Configuration).
 
+`form-publish` is the exception: `form-publish.ts` always reads `FLAG_FORM_PUBLISH`, also when PostHog is the provider, so every editor of a deployment saves the same way.
+
 ## 🎯 Flag Types
 
 ### Boolean Flags (Simple Feature Toggles)

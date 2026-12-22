@@ -27,7 +27,7 @@ import { getCurrentConversationUseCase } from "@/features/forms/use-cases/design
 import { aiFeaturesFlag } from "@/lib/feature-flags/flags";
 import { getFormDesignReturn } from "@/features/forms/form-workspace";
 import { FormDraftChecks } from "@/features/forms/publish-form/draft-checks-provider";
-import { parseSurveyJson } from "@/lib/survey-js";
+import { loadDesignerDocument } from "@/features/forms/edit-draft/load-designer-document.server";
 import { firstSearchParam, type SearchParamValue } from "@/lib/utils/next-utils";
 import { EndatixApi, type ApiResult } from "@/lib/endatix-api";
 import { Result, toResult } from "@/lib/result";
@@ -60,7 +60,8 @@ export default async function FormDesignerPage({
   searchParams,
 }: Readonly<Params>) {
   const session = await auth();
-  const { requireHubAccess, checkPermission } = await authorization(session);
+  const access = await authorization(session);
+  const { requireHubAccess, checkPermission } = access;
   await requireHubAccess();
 
   const { formId } = await params;
@@ -100,33 +101,23 @@ export default async function FormDesignerPage({
     foldersRes,
   );
 
-  let formJson: object | null = null;
-
-  if (form.activeDefinitionId) {
-    const definitionResult = toResult(
-      await api.definitions.get(formId, form.activeDefinitionId),
-      {
-        fallbackMessage: "Failed to load form definition.",
-        logMessage: "Failed to load form definition for design.",
-        loggerName: "forms.design",
-      },
-    );
-
-    // A missing definition is not a missing form - keep the load-error chrome so the
-    // 404 reads as "this resource", not "we couldn't find that form".
-    if (Result.isError(definitionResult)) {
-      return <HubPageLoadError result={definitionResult} />;
-    }
-
-    // A stored definition that is not valid JSON must not take the whole route
-    // segment into error.tsx - open the designer empty, as it did before.
-    formJson = parseSurveyJson(definitionResult.value.jsonData);
+  const documentResult = await loadDesignerDocument(api, form, access);
+  // A missing definition is not a missing form - keep the load-error chrome so the
+  // 404 reads as "this resource", not "we couldn't find that form".
+  if (Result.isError(documentResult)) {
+    return <HubPageLoadError result={documentResult} />;
   }
 
-  const designerState = designerScope(form, canEdit, canCreate);
+  const { formJson, draft } = documentResult.value;
+  const designerState = designerScope(form, {
+    // Autosave stores what the canvas shows, without the source values a conversion keeps.
+    canConvertImages: canEdit && !draft,
+    canCreateListCopy: canEdit && canCreate,
+  });
   const props: FormDesignerWrapperProps = {
     formId: formId,
     formJson: formJson,
+    draft,
     formName: form.name,
     themeId: form.themeId ?? undefined,
     isPublic: form.isPublic,
@@ -179,7 +170,10 @@ function folderRules(
   return { requireFolderForNewForms, assignableFolders };
 }
 
-function designerScope(form: Form, canConvertImages: boolean, canCreate: boolean) {
+function designerScope(
+  form: Form,
+  grants: { canConvertImages: boolean; canCreateListCopy: boolean },
+) {
   return {
     formId: form.id,
     definitionId: form.activeDefinitionId ?? undefined,
@@ -187,8 +181,7 @@ function designerScope(form: Form, canConvertImages: boolean, canCreate: boolean
     folderId: form.folderId,
     isPublic: form.isPublic,
     formIsEnabled: form.isEnabled,
-    canConvertImages,
-    canCreateListCopy: canCreate && canConvertImages,
+    ...grants,
   };
 }
 

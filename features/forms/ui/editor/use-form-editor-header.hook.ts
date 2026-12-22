@@ -17,6 +17,8 @@ interface UseFormEditorHeaderProps {
   isCurrentThemeModified: boolean;
   onSave: () => Promise<void>;
   onNavigateBack: () => void;
+  /** Sends what an autosaved form still holds before leaving; true when some of it did not reach the server. */
+  settleDraft?: () => Promise<boolean>;
 }
 
 export interface FormEditorHeaderState {
@@ -48,9 +50,11 @@ export const useFormEditorHeader = ({
   isCurrentThemeModified,
   onSave,
   onNavigateBack,
+  settleDraft,
 }: UseFormEditorHeaderProps): FormEditorHeaderState => {
   const { hasUnsavedChanges, hasJsonErrors, isOnJsonTab, isJsonModified } =
     useSurveyDesigner();
+  const hasOtherChanges = isCurrentThemeModified || isJsonModified;
   const [isEditingName, setIsEditingName] = useState(
     initialFormName === "New Form",
   );
@@ -86,26 +90,16 @@ export const useFormEditorHeader = ({
     setIsEditingName(false);
   }, [formId, name, originalName, startTransition]);
 
-  const handleSaveAndGoBack = useCallback(() => {
-    const hasChanges =
-      hasUnsavedChanges || isCurrentThemeModified || isJsonModified;
-    if (!hasChanges) {
-      onNavigateBack();
-      return;
-    }
-
-    const confirm = window.confirm(
-      "There are unsaved changes. Are you sure you want to leave?",
-    );
-    if (confirm) {
-      onNavigateBack();
-    }
-  }, [
-    hasUnsavedChanges,
-    isCurrentThemeModified,
-    onNavigateBack,
-    isJsonModified,
-  ]);
+  const handleSaveAndGoBack = useCallback(async () => {
+    const isFormUnsaved = settleDraft ? await settleDraft() : hasUnsavedChanges;
+    const hasChanges = isFormUnsaved || hasOtherChanges;
+    const canLeave =
+      !hasChanges ||
+      window.confirm(
+        "There are unsaved changes. Are you sure you want to leave?",
+      );
+    if (canLeave) onNavigateBack();
+  }, [hasUnsavedChanges, hasOtherChanges, onNavigateBack, settleDraft]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -123,8 +117,7 @@ export const useFormEditorHeader = ({
   // waits on the user, and a transition would both keep `isPending` stuck for as long
   // as the dialog is open and deprioritise the render that paints it.
   const saveFormHandler = useCallback(async () => {
-    const hasChanges =
-      hasUnsavedChanges || isCurrentThemeModified || isJsonModified;
+    const hasChanges = hasUnsavedChanges || hasOtherChanges;
     if (!hasChanges) {
       toast.info("Nothing to save");
       return;
@@ -140,7 +133,7 @@ export const useFormEditorHeader = ({
     } finally {
       setIsSaving(false);
     }
-  }, [hasUnsavedChanges, isCurrentThemeModified, isJsonModified, onSave]);
+  }, [hasUnsavedChanges, hasOtherChanges, onSave]);
 
   const clearSavedSuccess = useCallback(() => setShowSavedSuccess(false), []);
 

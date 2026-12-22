@@ -8,13 +8,10 @@ import { CreatorImageStorage, useStorageWithCreator } from "@/features/asset-sto
 import { useSurveyLicenseKey } from "@/features/config/survey-license-provider";
 import { designerRuntimeDeps } from "./designer-runtime-deps";
 import {
-  DEFAULT_THEME_ID,
   ThemeDeleteDialog,
   ThemeSaveDialog,
   useThemeManagement,
 } from "@/features/themes/manage-theme-editor";
-import { StoredTheme } from "@/features/themes/types";
-import { updateFormThemeAction } from "@/features/themes/update-form-theme";
 import { useDesignerRuntime } from "@/lib/designer-runtime";
 import type { DesignerAudience } from "@/lib/personalization/authoring";
 import { registerAudioQuestionUI } from "@/lib/questions/audio-recorder";
@@ -78,6 +75,10 @@ import {
 } from "./custom-question-dialog";
 import { createCustomQuestionAction } from "../../application/actions/create-custom-question.action";
 import { updateFormDefinitionJsonAction } from "../../application/actions/update-form-definition-json.action";
+import { useDraftSession } from "../../edit-draft/draft-session";
+import { useDraftCanvas } from "../../edit-draft/use-draft-canvas";
+import { useDraftTheme } from "../../edit-draft/use-draft-theme";
+import { saveFormTheme } from "./save-form-theme";
 import {
   customizeQuestionClassesOnCreator,
   loadBuiltInCustomQuestionClasses,
@@ -102,8 +103,6 @@ Serializer.addProperty("survey", {
 
 registerAudioQuestionUI();
 addRandomizeGroupFeature();
-
-const DEFAULT_THEME_NAME = "default";
 
 const translations = getLocaleStrings("en");
 
@@ -171,6 +170,19 @@ function nameToTitle(name: string): string {
   return words.join(" ");
 }
 
+/** Asks before the tab closes while something is unsaved. */
+function useLeaveWarning(isUnsaved: boolean) {
+  useEffect(() => {
+    if (!isUnsaved) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = ""; // Required for Chrome
+    };
+    globalThis.window.addEventListener("beforeunload", warn);
+    return () => globalThis.window.removeEventListener("beforeunload", warn);
+  }, [isUnsaved]);
+}
+
 function FormEditor({
   formJson,
   formId,
@@ -231,9 +243,12 @@ function FormEditor({
   const [questionClasses, setQuestionClasses] = useState<
     SpecializedSurveyQuestionType[]
   >([]);
+  // With a draft, its autosave says what is unsaved.
+  const draft = useDraftSession();
+  const savesByHand = draft === null;
   const markFormModified = useCallback(() => {
-    setHasUnsavedChanges(true);
-  }, [setHasUnsavedChanges]);
+    if (savesByHand) setHasUnsavedChanges(true);
+  }, [savesByHand, setHasUnsavedChanges]);
   useRichTextEditing(creator);
   useLoopAwareSummaryTableEditing(creator);
   const {
@@ -256,6 +271,7 @@ function FormEditor({
     markFormModified,
   });
   useCreatorJson(creator, formJson, designerRuntime.definitionId);
+  useDraftCanvas(creator);
   useCreatorTabUrl(creator);
 
   const saveCustomQuestion = useCallback(
@@ -325,8 +341,6 @@ function FormEditor({
       toast.error(prepared.message);
       return;
     }
-    const theme = creator?.theme as StoredTheme;
-    let isThemeUpdated = false;
 
     const updateDefinitionResult = await updateFormDefinitionJsonAction(
       formId,
@@ -346,29 +360,10 @@ function FormEditor({
       return;
     }
 
-    const newThemeId =
-      theme?.themeName?.toLowerCase() === DEFAULT_THEME_NAME
-        ? DEFAULT_THEME_ID
-        : (theme?.id ?? themeId);
-    const currentThemeId = themeId ?? DEFAULT_THEME_ID;
-
-    if (newThemeId !== currentThemeId) {
-      const updateThemeResult = await updateFormThemeAction({
-        formId,
-        themeId: newThemeId,
-      });
-
-      if (updateThemeResult === undefined) {
-        toast.error("Could not proceed with updating form theme");
-        return;
-      }
-
-      if (Result.isError(updateThemeResult)) {
-        toast.error(updateThemeResult.message || "Failed to update form theme");
-        return;
-      }
-
-      isThemeUpdated = true;
+    const themed = await saveFormTheme({ formId, creator, themeId });
+    if (Result.isError(themed)) {
+      toast.error(themed.message);
+      return;
     }
 
     if (prepared.value.acknowledge()) {
@@ -378,9 +373,9 @@ function FormEditor({
     toast.success(
       <p>
         Form changes saved.{" "}
-        {isThemeUpdated && (
+        {themed.value && (
           <span>
-            Theme set to <b>{theme.themeName}</b>
+            Theme set to <b>{themed.value.themeName}</b>
           </span>
         )}
       </p>,
@@ -398,6 +393,7 @@ function FormEditor({
     useState<CustomQuestionRequest | null>(null);
   const {
     saveThemeHandler,
+    currentThemeId,
     isThemeDirty,
     themeSaveRequest,
     themeDeleteRequest,
@@ -408,29 +404,39 @@ function FormEditor({
     themeId,
     onThemeIdChanged: markFormModified,
   });
+  const { isThemePicked, saveTheme } = useDraftTheme({
+    formId,
+    creator,
+    themeId,
+    currentThemeId,
+  });
+  const isThemeUnsaved = isThemeDirty || isThemePicked;
+  useLeaveWarning(hasUnsavedChanges || isThemeUnsaved);
 
   // The theme is persisted first so `saveForm` picks up a newly created theme id.
   // `saveThemeHandler` is a no-op when the theme is clean and resolves once the
   // user has answered the dialog, so the form JSON is always saved exactly once.
   const saveFormHandler = useCallback(async () => {
-    if (!hasUnsavedChanges && !isThemeDirty && !isJsonModified) {
+    if (savesByHand && !hasUnsavedChanges && !isThemeDirty && !isJsonModified) {
       toast.info("Nothing to save");
       return;
     }
 
     await saveThemeHandler();
-    await saveForm();
+    await (savesByHand ? saveForm() : saveTheme());
   }, [
     hasUnsavedChanges,
     isThemeDirty,
     isJsonModified,
     saveThemeHandler,
     saveForm,
+    savesByHand,
+    saveTheme,
   ]);
 
   useEffect(() => {
-    onThemeModificationChange?.(isThemeDirty);
-  }, [isThemeDirty, onThemeModificationChange]);
+    onThemeModificationChange?.(isThemeUnsaved);
+  }, [isThemeUnsaved, onThemeModificationChange]);
 
   // Provide save handler to parent
   useEffect(() => {
@@ -624,12 +630,12 @@ function FormEditor({
     const setAsModified = (_: SurveyCreatorModel, options: ModifiedEvent) => {
       if (options.type === JSON_CHANGED_TYPE) return;
 
-      setHasUnsavedChanges(true);
+      markFormModified();
     };
     creator.onModified.add(setAsModified);
 
     return () => creator.onModified.remove(setAsModified);
-  }, [creator, setHasUnsavedChanges]);
+  }, [creator, markFormModified]);
 
   useEffect(() => {
     if (!creator) return;
@@ -658,23 +664,14 @@ function FormEditor({
     };
   }, [creator, createCustomQuestionDialog]);
 
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges || isThemeDirty) {
-        e.preventDefault();
-        e.returnValue = ""; // Required for Chrome
-      }
-    };
-
-    globalThis.window.addEventListener("beforeunload", handleBeforeUnload);
-    return () =>
-      globalThis.window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasUnsavedChanges, isThemeDirty]);
-
   const isCreatorLoading = isLoading || !isStorageReady;
 
   return (
-    <div id="creator" className="relative">
+    <div
+      id="creator"
+      className="relative"
+      inert={draft?.controller.editingPaused || undefined}
+    >
       <JsonTabLoading {...jsonTabLoading} />
       <ConvertInlineChoicesDialog {...convertInlineChoicesUi.dialog} />
       <ThemeSaveDialog request={themeSaveRequest} />

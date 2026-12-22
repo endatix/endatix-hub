@@ -11,11 +11,20 @@ import { useRouter } from "next/navigation";
 import { useState, useCallback, useRef } from "react";
 import { useFormAssistant } from "@/features/forms/use-cases/design-form/form-assistant.context";
 import type { FormDesignReturn } from "../../form-workspace";
+import {
+  DraftSessionProvider,
+  useDraftSession,
+} from "../../edit-draft/draft-session";
+import { settleDraft } from "../../edit-draft/settle-draft";
+import type { EditorDraft } from "../../edit-draft/load-designer-document.server";
 import type { DesignerAudience } from "../editor/form-editor";
 
 export interface FormDesignerWrapperProps {
   formId: string;
+  /** The live definition to edit and save by hand; `null` when `draft` is set. */
   formJson: object | null;
+  /** The form's draft, saved as the author works. */
+  draft?: EditorDraft;
   formName: string;
   options?: ICreatorOptions;
   themeId?: string;
@@ -26,7 +35,10 @@ export interface FormDesignerWrapperProps {
   audience?: DesignerAudience | null;
 }
 
-interface FormDesignerContentProps extends FormDesignerWrapperProps {
+interface FormDesignerContentProps extends Omit<
+  FormDesignerWrapperProps,
+  "draft"
+> {
   isCurrentThemeModified: boolean;
   setIsCurrentThemeModified: (value: boolean) => void;
   formSaveHandlerRef: React.RefObject<(() => Promise<void>) | null>;
@@ -50,9 +62,7 @@ function FormDesignerContent({
   const { isAssistantEnabled } = useFormAssistant();
 
   const handleSave = useCallback(async () => {
-    if (formSaveHandlerRef.current) {
-      await formSaveHandlerRef.current();
-    }
+    await formSaveHandlerRef.current?.();
   }, [formSaveHandlerRef]);
 
   const setSaveHandler = useCallback(
@@ -67,12 +77,14 @@ function FormDesignerContent({
     router.push(backHref);
   }, [router, backHref]);
 
+  const controller = useDraftSession()?.controller;
   const headerState = useFormEditorHeader({
     formId,
     initialFormName: formName,
     isCurrentThemeModified,
     onSave: handleSave,
     onNavigateBack: handleNavigateBack,
+    settleDraft: controller && (() => settleDraft(controller)),
   });
 
   return (
@@ -115,35 +127,29 @@ function FormDesignerContent({
 }
 
 export default function FormDesignerWrapper({
-  formId,
-  formJson,
-  formName,
-  options,
-  themeId,
-  isPublic,
-  formIsEnabled,
-  designReturn,
-  audience,
-}: FormDesignerWrapperProps) {
+  draft,
+  ...props
+}: Readonly<FormDesignerWrapperProps>) {
   const [isCurrentThemeModified, setIsCurrentThemeModified] = useState(false);
   const formSaveHandlerRef = useRef<(() => Promise<void>) | null>(null);
 
+  const content = (
+    <FormDesignerContent
+      {...props}
+      isCurrentThemeModified={isCurrentThemeModified}
+      setIsCurrentThemeModified={setIsCurrentThemeModified}
+      formSaveHandlerRef={formSaveHandlerRef}
+    />
+  );
   return (
     <DesignSurveyProvider>
-      <FormDesignerContent
-        formId={formId}
-        formJson={formJson}
-        formName={formName}
-        options={options}
-        themeId={themeId}
-        isPublic={isPublic}
-        formIsEnabled={formIsEnabled}
-        designReturn={designReturn}
-        audience={audience}
-        isCurrentThemeModified={isCurrentThemeModified}
-        setIsCurrentThemeModified={setIsCurrentThemeModified}
-        formSaveHandlerRef={formSaveHandlerRef}
-      />
+      {draft ? (
+        <DraftSessionProvider key={draft.scope} draft={draft}>
+          {content}
+        </DraftSessionProvider>
+      ) : (
+        content
+      )}
     </DesignSurveyProvider>
   );
 }
