@@ -79,12 +79,15 @@ describe("loadPublicSurveyPageUseCase after a newer version is published", () =>
   });
 
   it("shows a returning respondent the version they started, with the form's current settings", async () => {
+    // Arrange
     vi.mocked(getPartialSubmissionUseCase).mockResolvedValue(
       ApiResult.success(startedOnVersionOne),
     );
 
+    // Act
     const page = await loadPage();
 
+    // Assert
     expect(page.submissionPhase).toBe("resume");
     expect(page.activeDefinition).toEqual({
       ...versionTwo,
@@ -96,12 +99,15 @@ describe("loadPublicSurveyPageUseCase after a newer version is published", () =>
   });
 
   it("sends the started version to the page once, not again inside the submission", async () => {
+    // Arrange
     vi.mocked(getPartialSubmissionUseCase).mockResolvedValue(
       ApiResult.success(startedOnVersionOne),
     );
 
+    // Act
     const page = await loadPage();
 
+    // Assert
     expect(page.submission).toMatchObject({
       id: "7",
       jsonData: '{"q1":"started"}',
@@ -110,23 +116,29 @@ describe("loadPublicSurveyPageUseCase after a newer version is published", () =>
   });
 
   it("shows a new respondent the live version", async () => {
+    // Arrange
     vi.mocked(getPartialSubmissionUseCase).mockResolvedValue(
       ApiResult.notFoundError("No partial submission"),
     );
 
+    // Act
     const page = await loadPage();
 
+    // Assert
     expect(page.activeDefinition).toEqual(versionTwo);
     expect(page.submission).toBeUndefined();
   });
 
   it("falls back to the live version when the API leaves the started one out", async () => {
+    // Arrange
     vi.mocked(getPartialSubmissionUseCase).mockResolvedValue(
       ApiResult.success({ ...startedOnVersionOne, formDefinition: undefined }),
     );
 
+    // Act
     const page = await loadPage();
 
+    // Assert
     expect(page.activeDefinition).toEqual(versionTwo);
     expect(page.submission?.id).toBe("7");
   });

@@ -205,10 +205,23 @@ describe("anonymous reader resuming the version they started", () => {
   });
 
   it.each(["started", "theme"])("signs the %s image", async (name) => {
+    // Act & Assert
     expect(await read(name)).toMatchObject({ url: `${image(name)}?grant` });
   });
 
+  it("reports a failed read of the current theme instead of a missing image", async () => {
+    // Arrange
+    vi.spyOn(TelemetryLogger, "error").mockImplementation(() => undefined);
+    definition.mockResolvedValue(ApiResult.serverError("API unavailable"));
+    // Act & Assert
+    expect(await read("theme")).toEqual({
+      error: "Form definition could not be loaded",
+    });
+    expect(TelemetryLogger.error).toHaveBeenCalledOnce();
+  });
+
   it("refuses an image only the live version shows", async () => {
+    // Act & Assert
     expect(await read("live")).toEqual({
       error: "Image is not in the form definition",
     });

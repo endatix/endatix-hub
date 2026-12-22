@@ -32,19 +32,25 @@ describe("getPartialSubmissionUseCase", () => {
   });
 
   it("reads as the signed-in respondent, so a private form returns the version they started", async () => {
+    // Arrange
     session.mockResolvedValue({ accessToken: "route-jwt" });
 
+    // Act
     const result = await getPartialSubmissionUseCase({ formId: "12", tokenStore });
 
+    // Assert
     expect(byToken).toHaveBeenCalledExactlyOnceWith("route-jwt", "12", "abc123");
     expect(result).toEqual(ApiResult.success(submission));
   });
 
   it("reads anonymously without a session", async () => {
+    // Arrange
     session.mockResolvedValue(null);
 
+    // Act
     await getPartialSubmissionUseCase({ formId: "12", tokenStore });
 
+    // Assert
     expect(byToken).toHaveBeenCalledExactlyOnceWith(undefined, "12", "abc123");
   });
 });
