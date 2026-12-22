@@ -60,3 +60,8 @@ export function useSurveyDesigner(): DesignSurveyContextValue {
   }
   return ctx;
 }
+
+/** The designer state, or `undefined` outside a form designer (a template or submission editor). */
+export function useOptionalSurveyDesigner(): DesignSurveyContextValue | undefined {
+  return useContext(DesignSurveyContext) ?? undefined;
+}

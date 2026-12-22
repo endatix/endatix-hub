@@ -5,12 +5,15 @@ import { formatBytes } from "@/lib/utils/formatters";
 import { Badge } from "@/components/ui/badge";
 import type { choiceListCheck } from "../diagnostic-recommendations";
 import type { FormDiagnosticsStats } from "../form-diagnostics-logic";
+import type { CheckRow, CheckStatus } from "../check-row";
 
 const audienceLabels: Record<AudienceCheck, string> = {
   unavailable: "Not available", failed: "Could not complete check", checking: "Checking…", checked: "Checked",
 };
-export type CheckStatus = "OK" | "Needs review" | "Unavailable" | "Pending" | "Setting";
-type Check = [string, string, CheckStatus];
+export type { CheckStatus };
+type Check = CheckRow;
+/** The server's checks on the saved draft; absent outside the form designer. */
+export type DraftCheckInputs = { rows: CheckRow[]; stale: boolean };
 export type CheckInputs = { audienceFindings: number; stats: FormDiagnosticsStats; image: Check; audience: AudienceCheck; isPublic: boolean | undefined; requiresReCaptcha: boolean; bytes: number; pages: number; choices: ReturnType<typeof choiceListCheck> };
 const audited = (flagged: boolean): CheckStatus => flagged ? "Needs review" : "OK";
 function audienceStatus(findings: number, audience: AudienceCheck): CheckStatus {
@@ -32,9 +35,10 @@ function checkRows({audienceFindings, stats: s, image, audience, isPublic, requi
   ];
 }
 const variants = { OK: "success", "Needs review": "warning", Unavailable: "secondary", Pending: "info", Setting: "outline" } as const;
-export function AllChecks({healthy, optional, ...inputs}: Readonly<CheckInputs & {healthy: boolean; optional?: React.ReactNode}>) {
+/** `healthy` comes from the Hub's own checks: a server result that arrives later never collapses the section. */
+export function AllChecks({healthy, optional, draft, ...inputs}: Readonly<CheckInputs & {healthy: boolean; optional?: React.ReactNode; draft?: DraftCheckInputs}>) {
   const [choice, setChoice] = useState<boolean>();
-  const rows = checkRows(inputs);
+  const rows = [...checkRows(inputs), ...(draft?.rows ?? [])];
   const open = choice ?? healthy;
   return <section className="rounded-lg border bg-card p-4">
     <button type="button" aria-expanded={open} onClick={() => setChoice(!open)} className="flex w-full flex-wrap items-center gap-2 text-left">
@@ -45,12 +49,19 @@ export function AllChecks({healthy, optional, ...inputs}: Readonly<CheckInputs &
         return total > 0 && <Badge key={status} variant={variants[status]}>{total} {status === "Setting" ? "settings" : status}</Badge>;
       })}
     </button>
-    {open && <><dl className="mt-3 divide-y text-sm">{rows.map(([label,value,status]) =>
-      <div key={label} className="flex flex-wrap items-center justify-between gap-2 py-2">
-        <dt className="font-medium">{label}</dt><dd className="flex flex-wrap items-center gap-2 text-muted-foreground">{value}<Badge variant={variants[status]}>{status}</Badge></dd>
-      </div>)}</dl><p className="mt-2 text-xs text-muted-foreground">Settings describe the configuration; they are not failures.</p></>}
+    {open && <CheckList rows={rows} />}
+    {draft?.stale && <p className={NOTE}>Publish checks reflect the last save.</p>}
     <div hidden={!open}>{optional}</div>
   </section>;
+}
+
+const NOTE = "mt-2 text-xs text-muted-foreground";
+
+function CheckList({ rows }: Readonly<{ rows: Check[] }>) {
+  return <><dl className="mt-3 divide-y text-sm">{rows.map(([label,value,status]) =>
+    <div key={label} className="flex flex-wrap items-center justify-between gap-2 py-2">
+      <dt className="font-medium">{label}</dt><dd className="flex flex-wrap items-center gap-2 text-muted-foreground">{value}<Badge variant={variants[status]}>{status}</Badge></dd>
+    </div>)}</dl><p className={NOTE}>Settings describe the configuration; they are not failures.</p></>;
 }
 
 function overviewTitle(actions: number, notice: string) {
