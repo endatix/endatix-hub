@@ -152,7 +152,7 @@ Use `BackToTableButton`, never a `?from=` URL parameter. `parse` is the whitelis
 
 ## Embed SDK (`src/embed`)
 
-Read [`src/embed/AGENTS.md`](src/embed/AGENTS.md) before changing `src/embed`, `features/embed-form` or `app/(public)/embed`.
+Read [`src/embed/AGENTS.md`](src/embed/AGENTS.md) before changing `src/embed`, `features/embed-form`, `app/(public)/embed`, or the parts of `features/public-form` that the iframe uses: height reporting, reserved query params, prefill cleanup and `.embedShell`.
 
 - Never import `next`, `react` or `@/*` into the bundle, and never re-spell the handshake query keys.
 - Do not test embed by opening `/embed/{formId}` alone. Check public-form data-collection features in both share and embed.
