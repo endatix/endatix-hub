@@ -17,16 +17,26 @@ function inTime(settled: Promise<boolean>): Promise<boolean> {
 
 /** The link a plain click follows in this tab to another page, if any. */
 function linkOf(event: MouseEvent): HTMLAnchorElement | undefined {
-  const isPlain =
-    event.button === 0 &&
-    !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
-  const link = (event.target as Element).closest?.("a");
-  if (!isPlain || !link?.href || link.hasAttribute("download"))
-    return undefined;
-  if (link.target && link.target !== "_self") return undefined;
-  const isElsewhere =
-    link.origin === location.origin && link.pathname !== location.pathname;
-  return isElsewhere ? link : undefined;
+  const hasModifier = [
+    event.metaKey,
+    event.ctrlKey,
+    event.shiftKey,
+    event.altKey,
+  ].includes(true);
+  if (event.button !== 0 || hasModifier) return undefined;
+  const link = (event.target as Element).closest?.<HTMLAnchorElement>(
+    "a[href]:not([download])",
+  );
+  return link && opensHere(link) ? link : undefined;
+}
+
+/** Whether the link replaces the designer with another page of the Hub. */
+function opensHere(link: HTMLAnchorElement): boolean {
+  return (
+    ["", "_self"].includes(link.target) &&
+    link.origin === location.origin &&
+    link.pathname !== location.pathname
+  );
 }
 
 type LeaveOptions = {

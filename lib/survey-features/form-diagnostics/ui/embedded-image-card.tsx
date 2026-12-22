@@ -89,13 +89,16 @@ function ReviewActions({ controls, placements, detailsId }: Readonly<ActionProps
   </>;
 }
 
+/** A form saves itself, so only a template has a conversion that still needs a Save. */
+function conversionState(isConverted: boolean, isTemplate: boolean, hasUnsavedChanges: boolean) {
+  const unsaved = isConverted && isTemplate && hasUnsavedChanges;
+  return { unsaved, undoable: isTemplate ? unsaved : isConverted };
+}
 function Actions({ controls, placements, session, detailsId }: Readonly<ActionProps & { session: ConversionSession }>) {
   const { hasUnsavedChanges } = useSurveyDesigner();
   const runtime = useOptionalDesignerRuntime();
-  const undoable = controls.done && Boolean(session.lastConversion);
-  // A form saves itself, so only a template has a conversion that still needs a Save.
-  const unsaved = undoable && hasUnsavedChanges && Boolean(runtime?.templateId);
-  const canUndo = runtime?.templateId ? unsaved : undoable;
+  const isConverted = controls.done && Boolean(session.lastConversion);
+  const { unsaved, undoable } = conversionState(isConverted, Boolean(runtime?.templateId), hasUnsavedChanges);
   return <>
       {unsaved && <Badge variant="warning">Not saved</Badge>}
       <output className="block text-sm">
@@ -104,7 +107,7 @@ function Actions({ controls, placements, session, detailsId }: Readonly<ActionPr
       <div className="flex flex-wrap gap-2">
         <ReviewActions controls={controls} placements={placements} detailsId={detailsId} />
         {controls.done && <PreviewButton session={session} />}
-        {canUndo && runtime?.canConvertImages && (
+        {undoable && runtime?.canConvertImages && (
           <Button variant="outline" onClick={controls.undo}>
             Undo conversion
           </Button>

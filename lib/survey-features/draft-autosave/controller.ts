@@ -213,11 +213,7 @@ export class DraftAutosave {
   async resolve(keepLocal: boolean) {
     const { core } = this;
     const remote = core.remote;
-    // A refused publish finds everything saved: "mine" is then the survey as it was last saved.
-    if (keepLocal && core.status === "conflict" && !core.hasLocalWork)
-      core.queue = queueEdit(core.queue, core.localDocument, []);
-    const keepCanvas =
-      keepLocal && core.status === "conflict" && core.queue.edits.length > 0;
+    const keepCanvas = keepLocal && this.queueMine();
     await this.loop.pending;
     if (core.remote !== remote || core.closed || !remote) return;
     if (this.resolving || !hasBaseline(remote)) return;
@@ -230,6 +226,16 @@ export class DraftAutosave {
     } finally {
       this.resolving = false;
     }
+  }
+
+  /** Makes sure "mine" has something to save in a conflict; `false` outside one or with nothing left. */
+  private queueMine(): boolean {
+    const { core } = this;
+    if (core.status !== "conflict") return false;
+    // A refused publish finds everything saved: "mine" is then the survey as it was last saved.
+    if (!core.hasLocalWork)
+      core.queue = queueEdit(core.queue, core.localDocument, []);
+    return core.queue.edits.length > 0;
   }
 
   async resume() {

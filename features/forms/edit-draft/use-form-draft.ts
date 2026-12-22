@@ -13,7 +13,7 @@ import { Result } from "@/lib/result";
 import { parseSurveyJson } from "@/lib/survey-js";
 import type { DesignerOwner } from "./designer-access.server";
 import { readDraftAction } from "./read-draft.action";
-import { useDraftAutosave } from "./use-draft-autosave";
+import { useDraftAutosave, type DraftAutosaving } from "./use-draft-autosave";
 
 /**
  * What a publication left of the draft this designer has. `isLive`: it made this very draft live.
@@ -58,6 +58,41 @@ function useViewedDraft(opened: FormDraft) {
   return { head, setHead, loaded, conflict, setConflict, settle };
 }
 
+/** The choice an author has when the draft was saved elsewhere, and whether editing waits for it. */
+function useConflictChoice(
+  viewed: ReturnType<typeof useViewedDraft>,
+  { view, resolve }: DraftAutosaving,
+  canEdit: boolean,
+) {
+  const [closed, setClosed] = useState<FormDraft>();
+  const isUnreplayable = view?.status === "recovery";
+  const isPaused = isUnreplayable || view?.status === "conflict";
+  const review = () => setClosed(undefined);
+  if (!canEdit)
+    return {
+      isPaused,
+      conflict: {
+        isOpen: viewed.conflict !== undefined,
+        isUnreplayable,
+        close: () => viewed.settle(false),
+        review,
+        loadTheirs: () => viewed.settle(true),
+        keepMine: () => {},
+      },
+    };
+  return {
+    isPaused,
+    conflict: {
+      isOpen: isPaused && view?.head !== closed,
+      isUnreplayable,
+      close: () => setClosed(view?.head),
+      review,
+      loadTheirs: () => void resolve(false),
+      keepMine: () => void resolve(true),
+    },
+  };
+}
+
 /**
  * The draft an open designer works on: the version its canvas was read from or last saved as.
  * Edits save themselves; a page refresh changes neither the canvas nor that version, so a save can
@@ -73,9 +108,9 @@ export function useFormDraft({
   const { isOnJsonTab } = useSurveyDesigner();
   const viewed = useViewedDraft(opened);
   const autosave = useDraftAutosave(owner, opened, canEdit);
-  const { controller, view } = autosave;
+  const { controller } = autosave;
   const { setHead, setConflict } = viewed;
-  const [closed, setClosed] = useState<FormDraft>();
+  const { isPaused, conflict } = useConflictChoice(viewed, autosave, canEdit);
 
   // Publish saves and then reads the new version before React renders again.
   const latest = useMemo(
@@ -111,7 +146,6 @@ export function useFormDraft({
     [owner, controller, latest, setHead],
   );
 
-  const isPaused = view?.status === "conflict" || view?.status === "recovery";
   const onStale = useCallback(
     (head: FormDraft) => {
       if (controller) controller.publicationConflict(head);
@@ -119,17 +153,6 @@ export function useFormDraft({
     },
     [controller, setConflict],
   );
-  const conflict = {
-    isOpen: canEdit
-      ? isPaused && view.head !== closed
-      : viewed.conflict !== undefined,
-    isUnreplayable: view?.status === "recovery",
-    close: () => (canEdit ? setClosed(view?.head) : viewed.settle(false)),
-    review: () => setClosed(undefined),
-    loadTheirs: () =>
-      canEdit ? void autosave.resolve(false) : viewed.settle(true),
-    keepMine: () => void autosave.resolve(true),
-  };
 
   return {
     ...autosave,
