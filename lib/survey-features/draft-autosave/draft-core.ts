@@ -26,6 +26,11 @@ export class DraftCore {
     readonly ports: DraftPorts,
   ) {}
 
+  /** Why no save can succeed until the author acts. */
+  get refusal() {
+    const isRefused = this.status === "outdated" || this.status === "tooLarge";
+    return isRefused ? this.asked[1] : undefined;
+  }
   get localDocument() {
     return this.queue.edits.at(-1)?.jsonData ?? this.queue.base.jsonData;
   }
@@ -44,7 +49,10 @@ export class DraftCore {
   }
 
   show(status: DraftStatus, message?: string) {
-    if (this.remote && status !== "conflict" && status !== "recovery") return;
+    const isChoice = status === "conflict" || status === "recovery";
+    if (this.remote && !isChoice) return;
+    if (this.status === "outdated" && status !== "outdated" && !isChoice)
+      return;
     this.asked = [status, message];
     [status, message] = this.qualified(status, message);
     this.status = status;

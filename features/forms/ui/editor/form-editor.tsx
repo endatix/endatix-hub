@@ -53,6 +53,7 @@ import { useEndatixCreatorTheme } from "@/lib/themes/use-endatix-themes";
 import { CreateCustomQuestionRequest } from "@/services/api";
 import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-json-tab.hook";
 import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
+import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import { useUnmountCleanup } from "@/lib/utils/hooks";
 import { logJsonEditsNotTracked, logMonacoLoadFailure } from "./json-tab-telemetry";
 import {
@@ -368,8 +369,11 @@ function FormEditor({
   const saveTheme = useCallback(async () => {
     const edits = await saveThemeHandler();
     if (edits === "failed") return;
-    const themed = await saveFormTheme({ formId, creator, themeId }).catch(() =>
-      Result.error("Could not reach the server. The theme is not live yet."),
+    const themed = await saveFormTheme({ formId, creator, themeId }).catch(
+      (error): Result<string | undefined> =>
+        Result.error(
+          `${isHubUpdated(error) ? HUB_UPDATED : "Could not reach the server."} The theme is not live yet.`,
+        ),
     );
     if (Result.isError(themed)) toast.error(themed.message);
     else if (themed.value)

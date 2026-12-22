@@ -3,7 +3,10 @@ import type { SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import type { useJsonEditor } from "@/lib/survey-features/json-editor/use-json-editor.hook";
-import type { DraftAutosaving } from "../../edit-draft/use-draft-autosave";
+import {
+  PAUSED,
+  type DraftAutosaving,
+} from "../../edit-draft/use-draft-autosave";
 
 /** How long text typed in the JSON tab waits before it is saved. */
 const TEXT_SAVE_MS = 1500;
@@ -38,8 +41,8 @@ export function useEditorAutosave(
     const prepared = prepareSave(creator);
     reportText?.(Result.isError(prepared) ? prepared.message : undefined);
     if (Result.isError(prepared)) return prepared;
-    if (record(prepared.value.payload) && prepared.value.acknowledge())
-      setIsJsonModified(false);
+    if (!record(prepared.value.payload)) return Result.error(PAUSED);
+    if (prepared.value.acknowledge()) setIsJsonModified(false);
     return Result.success(undefined);
   }, [
     record,

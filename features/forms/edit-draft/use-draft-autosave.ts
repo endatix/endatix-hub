@@ -28,7 +28,7 @@ const LEFT_BEHIND =
 const CANNOT_MATCH =
   "The last edit does not match the converted definition. Undo it, or reload to go back to the saved draft.";
 const NOT_SAVED = "Your changes are not saved yet.";
-const PAUSED = "Choose which draft to keep first.";
+export const PAUSED = "Choose which draft to keep first.";
 
 type Opened = {
   controller?: DraftAutosave;
@@ -149,7 +149,7 @@ export function useDraftAutosave(
     isLost,
   );
   const { isJsonModified, hasJsonErrors } = useSurveyDesigner();
-  const [textProblem, reportText] = useState<string>();
+  const [textProblem, setTextProblem] = useState<string>();
   const isTextBlocked = isJsonModified && !hasJsonErrors;
 
   /** Queues a survey that is not on the canvas yet, such as the JSON tab's text; `false` while editing is paused. */
@@ -183,7 +183,7 @@ export function useDraftAutosave(
     const isSaved = await controller?.saveSoFar();
     if (controller?.editingPaused) return PAUSED;
     if (blocked.current) return blocked.current;
-    return isSaved === false ? NOT_SAVED : undefined;
+    return isSaved === false ? (controller?.refusal ?? NOT_SAVED) : undefined;
   }, [controller, blocked]);
 
   /** Settles a conflict: this canvas replaces the other draft, or shows it. */
@@ -201,7 +201,7 @@ export function useDraftAutosave(
     /** Why an edit on screen cannot be saved. */
     blockedBy: blockedBy ?? (isTextBlocked ? textProblem : undefined),
     /** Says why the JSON tab's text cannot be saved, or that it can (`undefined`). */
-    reportText,
+    reportText: setTextProblem,
     record,
     recordCanvas,
     load,

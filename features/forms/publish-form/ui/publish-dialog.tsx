@@ -14,6 +14,7 @@ import {
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
+import { reloadPage } from "@/lib/utils/reload-page";
 import {
   liveName,
   type PublishForm,
@@ -134,9 +135,23 @@ function hasNewerEdits({
   );
 }
 
+/** The button that goes on from here: publish, try again, or reload a page that no longer can. */
+function NextStep(props: Readonly<PublishDialogProps>) {
+  const { view, open, publish } = props.publishing;
+  if ("isHubUpdated" in view && view.isHubUpdated)
+    return <Button onClick={reloadPage}>Reload page</Button>;
+  // Newer edits were never confirmed: trying again asks about them first.
+  const asksFirst = view.step !== "confirm" && hasNewerEdits(props);
+  return (
+    <Button onClick={asksFirst ? open : () => void publish()}>
+      {RETRY_LABEL[view.step] ?? "Publish"}
+    </Button>
+  );
+}
+
 function PublishSteps(props: Readonly<PublishDialogProps>) {
   const { publishing, hasUnsavedChanges, isThemeUnsaved } = props;
-  const { view, open, close, publish, publishAnyway } = publishing;
+  const { view, close, publish, publishAnyway } = publishing;
   const isOutdated = hasNewerEdits(props);
   switch (view.step) {
     case "review":
@@ -172,9 +187,7 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
           <Button onClick={close}>Done</Button>
         </DialogFooter>
       );
-    default: {
-      // Newer edits were never confirmed: trying again asks about them first.
-      const asksFirst = view.step !== "confirm" && isOutdated;
+    default:
       return (
         <>
           {view.step === "confirm" && <ThemeNote isUnsaved={isThemeUnsaved} />}
@@ -182,13 +195,10 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
             <Button variant="outline" onClick={close}>
               Cancel
             </Button>
-            <Button onClick={asksFirst ? open : () => void publish()}>
-              {RETRY_LABEL[view.step] ?? "Publish"}
-            </Button>
+            <NextStep {...props} />
           </DialogFooter>
         </>
       );
-    }
   }
 }
 

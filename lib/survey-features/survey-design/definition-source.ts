@@ -50,6 +50,7 @@ export class DefinitionSource {
   private ambiguousBuffer = false;
   private imageEdits = 0;
   private savedImageEdits = 0;
+  private staysWhole = false;
   private readonly settledUnchanged: (() => void)[] = [];
   private readonly onModified = (_: SurveyCreatorModel, event: ModifiedEvent) => {
     this.modifications++;
@@ -79,13 +80,17 @@ export class DefinitionSource {
     return { projection, source: sourceWithEdits(this.source, this.baseline, projection) };
   }
 
-  /** The source with its edits replayed, once the canvas alone would lose values of it; throws when they cannot be matched. */
+  /**
+   * The source with its edits replayed, once the canvas alone would lose values of it; throws when they cannot be matched.
+   * An autosave asks at every edit. From then on it stays whole, also after `acknowledge`: the stored draft keeps those values.
+   */
   wholeSurvey(): object | undefined {
+    this.staysWhole ||= this.isSourced;
     return this.isSourced ? this.projectedSource().source : undefined;
   }
 
   private get isSourced() {
-    return this.generation > 0 || this.imageEdits > this.savedImageEdits;
+    return this.staysWhole || this.generation > 0 || this.imageEdits > this.savedImageEdits;
   }
 
   /** A conversion (or its undo/redo) replaced the source the canvas projects. */

@@ -1,3 +1,4 @@
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { publishDraft, type PublishRequest } from "../publish-draft";
 import {
@@ -104,6 +105,42 @@ describe("publishDraft", () => {
       Array.from({ length: 3 }, () => ["42", { version: "8" }, proofs]),
     );
     expect(Date.now() - from).toBe(7000 + 2000 + 2000);
+  });
+
+  it.each([
+    ["was not published", "failed", []],
+    // The start whose reply was lost may be running.
+    ["is not confirmed", "unconfirmed", [new Error("offline")]],
+  ])(
+    "stops at once when the Hub was updated: the form %s",
+    async (_, kind, lost) => {
+      // Arrange
+      for (const error of lost) start.mockRejectedValueOnce(error);
+      start.mockRejectedValue(new UnrecognizedActionError("not found"));
+
+      // Act
+      const outcome = await outcomeOf();
+
+      // Assert
+      expect(outcome).toMatchObject({ kind, isHubUpdated: true });
+      expect(start).toHaveBeenCalledTimes(lost.length + 1);
+    },
+  );
+
+  it("stops following when the Hub was updated, and does not say that it failed", async () => {
+    // Arrange
+    read.mockRejectedValue(new UnrecognizedActionError("not found"));
+
+    // Act
+    const outcome = await outcomeOf();
+
+    // Assert
+    expect(outcome).toEqual({
+      kind: "unconfirmed",
+      message: expect.stringMatching(/^The Hub was updated.*may still finish/),
+      isHubUpdated: true,
+    });
+    expect(read).toHaveBeenCalledOnce();
   });
 
   it("gives up on a form that stays busy", async () => {

@@ -14,7 +14,10 @@ export type DraftWrite = DraftObservation & {
 export type WriteResult =
   | { kind: "saved"; head: FormDraft }
   | { kind: "stale"; head: FormDraft; acknowledged?: boolean }
-  | { kind: "auth" | "offline" | "error" | "rejected"; message: string };
+  | {
+      kind: "auth" | "offline" | "error" | "rejected" | "outdated";
+      message: string;
+    };
 
 export type DiscardResult =
   | Exclude<WriteResult, { kind: "stale" }>
@@ -45,6 +48,10 @@ export type DraftStatus =
   | "unkept"
   | "offline"
   | "auth"
+  /** The server no longer takes this page's saves, and never will: only a reload helps. */
+  | "outdated"
+  /** The survey does not fit in one request: an edit must make it smaller. */
+  | "tooLarge"
   | "conflict"
   | "recovery"
   | "error";

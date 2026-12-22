@@ -26,15 +26,18 @@ function withoutRequest(queue: DraftQueue): DraftQueue {
 }
 
 /**
- * The most a journal save may send: Next refuses a server action over `bodySizeLimit` (20 MB,
- * next.config.ts), and a refused save would be sent again forever.
+ * The most a save may send. Next refuses a server action over `bodySizeLimit` (20 MB, next.config.ts)
+ * with an error that looks like any other, so a larger save must not be sent at all.
  */
+const MAX_SAVE_BYTES = 20_000_000;
+/** A journal also carries a copy of the survey for every snapshot the API wants on the way. */
 const MAX_JOURNAL_BYTES = 15_000_000;
 
-/** A journal also carries a copy of the survey for every snapshot the API wants on the way. */
-function fitsOneRequest(request: DraftWrite) {
-  const { byteLength } = new TextEncoder().encode(JSON.stringify(request));
-  return byteLength <= MAX_JOURNAL_BYTES;
+const TOO_LARGE =
+  "This form is too large to save. Remove a large image or some questions";
+
+function sizeOf(request: DraftWrite) {
+  return new TextEncoder().encode(JSON.stringify(request)).byteLength;
 }
 
 /** A record that is a whole survey itself would send the survey twice, and makes the records before it moot. */
@@ -122,7 +125,7 @@ export class SaveLoop {
     if (isSavedWhole(edit)) return whole;
     const batch = await journalBatch(this.core.ports.sessionId, edit, base);
     const journal = { ...whole, batch };
-    return fitsOneRequest(journal) ? journal : whole;
+    return sizeOf(journal) <= MAX_JOURNAL_BYTES ? journal : whole;
   }
 
   private async sendFirst(edit: LocalEdit) {
@@ -176,8 +179,18 @@ export class SaveLoop {
   private async sendQueued(request: DraftWrite, retry: boolean) {
     await this.core.keep();
     if (this.core.editingPaused) return false;
+    if (sizeOf(request) > MAX_SAVE_BYTES) return this.refuseLarge();
     const result = await this.core.ports.send(request).catch(unreachable);
     return this.core.remote ? false : this.applyResult(result, retry);
+  }
+
+  /** The next save sends the survey as it is then, not this one again. */
+  private async refuseLarge() {
+    const queue = withoutRequest(this.core.queue);
+    this.core.queue = { ...queue, rejected: true };
+    await this.core.keep();
+    this.core.show("tooLarge", TOO_LARGE);
+    return false;
   }
 
   private failSave(message: string) {

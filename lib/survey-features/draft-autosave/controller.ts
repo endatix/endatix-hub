@@ -87,6 +87,9 @@ export class DraftAutosave {
   get savedHead() {
     return this.core.queue.base;
   }
+  get refusal() {
+    return this.core.refusal;
+  }
   get needsDiscardReload() {
     return this.discards.unreadableWinner;
   }
@@ -153,7 +156,8 @@ export class DraftAutosave {
     core.editRevision++;
     core.queue = queueEdit(core.queue, jsonData, unseen);
     const kept = core.keep();
-    if (!this.paused()) core.show("saving");
+    if (this.paused()) core.reshow();
+    else core.show("saving");
     const offline = () => !core.ports.online() && !this.paused();
     void kept.then(() => offline() && core.show("offline"));
     clearTimeout(this.timer);
@@ -182,6 +186,11 @@ export class DraftAutosave {
 
   reloadAfterDiscard(reload: () => void, options?: { anyway?: boolean }) {
     return this.discards.reloadAfterDiscard(reload, options);
+  }
+
+  /** Something else found out that this page is too old for the server: nothing is sent from now on. */
+  outdate(message: string) {
+    this.core.show("outdated", message);
   }
 
   publicationConflict(head: FormDraft, message?: string) {
@@ -323,7 +332,8 @@ export class DraftAutosave {
     return (
       this.core.editingPaused ||
       this.discards.unreadableWinner ||
-      this.core.status === "auth"
+      this.core.status === "auth" ||
+      this.core.status === "outdated"
     );
   }
 }

@@ -19,7 +19,13 @@ export type PublishView =
   /** Another publication ended; it held a different saved draft. */
   | { step: "overtaken"; run: FormPublication }
   /** `unconfirmed` may be live or still running. `draft` is the one it tried to publish. */
-  | { step: "unconfirmed" | "failed"; message: string; draft?: FormDraft };
+  | {
+      step: "unconfirmed" | "failed";
+      message: string;
+      draft?: FormDraft;
+      /** This page is older than the Hub: trying again needs a reload. */
+      isHubUpdated?: boolean;
+    };
 
 type PublishFormOptions = {
   formId: string;
@@ -30,6 +36,7 @@ type PublishFormOptions = {
   onStale: (head: FormDraft) => void;
   /** `published` is the draft respondents get now; `undefined` when this publish made none live. */
   onEnded: (published: FormDraft | undefined) => Promise<void>;
+  onHubUpdated: () => void;
 };
 
 const FAILED = "Publishing did not finish. Try again.";
@@ -57,9 +64,9 @@ function viewAfter(
   outcome: Exclude<PublishOutcome, { kind: "stale" }>,
   draft: FormDraft,
 ): PublishView {
-  return outcome.kind === "ended"
-    ? endedView(outcome.run, draft)
-    : { step: outcome.kind, message: outcome.message, draft };
+  if (outcome.kind === "ended") return endedView(outcome.run, draft);
+  const { kind: step, ...reason } = outcome;
+  return { step, ...reason, draft };
 }
 
 const proofsOf = (accepted: PublicationFinding[]) =>
@@ -118,6 +125,7 @@ export function usePublishForm({
   save,
   onStale,
   onEnded,
+  onHubUpdated,
 }: PublishFormOptions) {
   const { isOpen, view, setView, isShown, show, open, dismiss } =
     usePublishDialog();
@@ -159,9 +167,10 @@ export function usePublishForm({
       const next = viewAfter(outcome, draft);
       if (outcome.kind === "ended")
         await onEnded(next.step === "live" ? draft : undefined);
+      else if (outcome.isHubUpdated) onHubUpdated();
       report(next);
     },
-    [formId, signal, reportStale, report, onEnded],
+    [formId, signal, reportStale, report, onEnded, onHubUpdated],
   );
 
   const publish = useCallback(

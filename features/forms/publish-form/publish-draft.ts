@@ -4,6 +4,7 @@ import type {
   AcknowledgedFindingProof,
   FormPublication,
 } from "@/lib/endatix-api/forms/publication-types";
+import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import {
   readPublicationAction,
   startPublicationAction,
@@ -28,15 +29,27 @@ export type PublishRequest = {
   signal: AbortSignal;
 };
 
+type Unfinished<TKind> = {
+  kind: TKind;
+  message: string;
+  /** This page is older than the Hub: trying again needs a reload. */
+  isHubUpdated?: boolean;
+};
+type Unconfirmed = Unfinished<"unconfirmed">;
+
 /** `ended` can be another editor's publication: compare the draft it names. */
 export type PublishOutcome =
   | { kind: "ended"; run: FormPublication }
   | { kind: "stale"; head: FormDraft }
   /** It may be running or done: nothing says it failed. */
-  | { kind: "unconfirmed"; message: string }
-  | { kind: "failed"; message: string };
+  | Unconfirmed
+  | Unfinished<"failed">;
 
-type Unconfirmed = Extract<PublishOutcome, { kind: "unconfirmed" }>;
+const MAYBE_RUNNING: Unconfirmed = {
+  kind: "unconfirmed",
+  message: `${HUB_UPDATED} ${MAY_FINISH}`,
+  isHubUpdated: true,
+};
 
 function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
@@ -50,18 +63,31 @@ function pause(ms: number, signal: AbortSignal) {
   });
 }
 
+const LOST: StartReply = { kind: "retry" };
+const NOT_PUBLISHED: Unfinished<"failed"> = {
+  kind: "failed",
+  message: HUB_UPDATED,
+  isHubUpdated: true,
+};
+
 async function start(
   request: PublishRequest,
-): Promise<Exclude<StartReply, { kind: "retry" }> | Unconfirmed> {
+): Promise<
+  Exclude<StartReply, { kind: "retry" }> | Unconfirmed | Unfinished<"failed">
+> {
   const { formId, proofs, signal } = request;
   // Callers pass a whole draft; its survey must not travel with every start.
   const { version, baselineToken } = request.draft;
+  let isReplyLost = false;
   for (let tries = 1; tries <= MAX_STARTS && !signal.aborted; tries++) {
     const reply = await startPublicationAction(
       formId,
       { version, baselineToken },
       proofs,
-    ).catch((): StartReply => ({ kind: "retry" }));
+    ).catch((error) => (isHubUpdated(error) ? NOT_PUBLISHED : LOST));
+    isReplyLost ||= reply === LOST;
+    // A start whose reply was lost may be running.
+    if (reply === NOT_PUBLISHED && isReplyLost) return MAYBE_RUNNING;
     if (reply.kind !== "retry") return reply;
     if (tries < MAX_STARTS)
       await pause((reply.afterSeconds ?? POLL_MS / 1000) * 1000, signal);
@@ -77,9 +103,10 @@ async function follow(
   while (unknown < MAX_UNKNOWN_READS && !signal.aborted) {
     await pause(POLL_MS, signal);
     if (signal.aborted) break;
-    const reply = await readPublicationAction(formId, id).catch(
-      () => ({ kind: "unknown" }) as const,
+    const reply = await readPublicationAction(formId, id).catch((error) =>
+      isHubUpdated(error) ? MAYBE_RUNNING : ({ kind: "unknown" } as const),
     );
+    if (reply.kind === "unconfirmed") return reply;
     if (reply.kind === "failed")
       return { kind: "unconfirmed", message: `${reply.message} ${MAY_FINISH}` };
     if (reply.kind === "run" && reply.run.completedAt)

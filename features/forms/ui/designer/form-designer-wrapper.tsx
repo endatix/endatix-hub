@@ -18,6 +18,7 @@ import {
   useEffect,
   useRef,
   type ComponentProps,
+  type RefObject,
 } from "react";
 import { useFormAssistant } from "@/features/forms/use-cases/design-form/form-assistant.context";
 import { toast } from "@/components/ui/toast";
@@ -60,7 +61,7 @@ export interface FormDesignerWrapperProps {
 type OpenDraftOptions = Pick<
   FormDesignerWrapperProps,
   "formId" | "scope" | "canEdit"
-> & { opened: FormDraft };
+> & { opened: FormDraft; isPublishOpen: RefObject<boolean> };
 
 const FINISHING = "Your last save has not finished yet. Try again in a moment.";
 const NOT_APPLIED =
@@ -87,11 +88,16 @@ function useOpenDraft(options: OpenDraftOptions) {
     editor.current = ready;
   }, []);
   const saveTheme = useCallback(async () => editor.current?.saveTheme(), []);
-  /** Saves every edit now; the reason when some of it is not saved. */
-  const settle = useCallback(async () => {
+  /** Queues what the JSON tab holds; the reason when it cannot. */
+  const commitText = useCallback(() => {
     const text = editor.current?.commitText();
-    return text && Result.isError(text) ? text.message : flush();
-  }, [flush]);
+    return text && Result.isError(text) ? text.message : undefined;
+  }, []);
+  /** Saves every edit now; the reason when some of it is not saved. */
+  const settle = useCallback(
+    async () => commitText() ?? flush(),
+    [commitText, flush],
+  );
   const saveToPublish = useCallback(async () => {
     const problem = isFinishing ? FINISHING : await settle();
     if (!problem) return true;
@@ -125,6 +131,7 @@ function useOpenDraft(options: OpenDraftOptions) {
     ...draft,
     onEditorReady,
     saveTheme,
+    commitText,
     settle,
     saveToPublish,
     isUnsaved,
@@ -190,15 +197,28 @@ function FormDesignerContent({
   const router = useRouter();
   const { hasJsonErrors } = useSurveyDesigner();
   const [isThemeUnsaved, setIsThemeUnsaved] = useState(false);
-  const draft = useOpenDraft({ formId, scope, opened, canEdit });
-  const { isUnsaved, settle, controller } = draft;
+  const isPublishOpen = useRef(false);
+  const draft = useOpenDraft({
+    formId,
+    scope,
+    opened,
+    canEdit,
+    isPublishOpen,
+  });
+  const { isUnsaved, settle, commitText, controller } = draft;
   const { hasUnpublishedChanges } = draft.head;
 
+  const hasThemeEdits = useRef(false);
+  const onThemeChange = useCallback((isUnsaved: boolean) => {
+    hasThemeEdits.current = isUnsaved;
+    setIsThemeUnsaved(isUnsaved);
+  }, []);
   const settleAll = useCallback(async () => {
-    const isSettled = (await settle()) === undefined;
-    // An edit made while the last one was sent also counts.
-    return isSettled && !controller?.hasLocalWork && !isThemeUnsaved;
-  }, [settle, controller, isThemeUnsaved]);
+    const problem = await settle();
+    // What the author did while the last edit was sent also counts.
+    const isLeft = !!(problem ?? commitText()) || hasThemeEdits.current;
+    return !isLeft && !controller?.hasLocalWork;
+  }, [settle, commitText, controller]);
   const { isLeaving, leave } = useLeaveDesigner({
     isUnsaved: isUnsaved || isThemeUnsaved,
     settle: settleAll,
@@ -215,7 +235,11 @@ function FormDesignerContent({
     save: draft.saveToPublish,
     onStale: draft.onStale,
     onEnded: draft.refresh,
+    onHubUpdated: draft.onHubUpdated,
   });
+  useEffect(() => {
+    isPublishOpen.current = publishing.isOpen;
+  }, [publishing.isOpen]);
 
   const shared = {
     ...editorProps,
@@ -227,7 +251,7 @@ function FormDesignerContent({
     autosave: canEdit ? draft : undefined,
     isPaused: draft.isInert,
     onEditorReady: draft.onEditorReady,
-    onThemeModificationChange: setIsThemeUnsaved,
+    onThemeModificationChange: onThemeChange,
   };
 
   return (
@@ -240,7 +264,9 @@ function FormDesignerContent({
         backLabel={`Back to ${back.label}`}
         onBack={() => void leave(() => router.push(back.href))}
         isLeaving={isLeaving}
-        saveStatus={<DraftSaveStatus draft={draft} />}
+        saveStatus={
+          <DraftSaveStatus draft={draft} commitText={draft.commitText} />
+        }
         themeAction={
           canEdit &&
           isThemeUnsaved && <SaveThemeButton onSave={draft.saveTheme} />

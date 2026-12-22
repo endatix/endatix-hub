@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type RefObject } from "react";
 import {
   sameObservation,
   type DraftObservation,
@@ -11,6 +11,7 @@ import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.
 import type { LoadedSurvey } from "@/lib/survey-features/survey-design/ui";
 import { Result } from "@/lib/result";
 import { parseSurveyJson } from "@/lib/survey-js";
+import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "./designer-access.server";
 import { readDraftAction } from "./read-draft.action";
 import { useDraftAutosave, type DraftAutosaving } from "./use-draft-autosave";
@@ -42,6 +43,8 @@ const SHOWN_BY_AUTOSAVE: LoadedSurvey = { json: null };
 type FormDraftOptions = DesignerOwner & {
   opened: FormDraft;
   canEdit: boolean;
+  /** Publish asks about the draft on screen, so no other one may take its place. */
+  isPublishOpen: RefObject<boolean>;
 };
 
 /** The draft of someone who can only look: it changes when they load another one, and is never saved. */
@@ -109,6 +112,7 @@ export function useFormDraft({
   scope,
   opened,
   canEdit,
+  isPublishOpen,
 }: FormDraftOptions) {
   const owner = useMemo(() => ({ formId, scope }), [formId, scope]);
   const { isOnJsonTab } = useSurveyDesigner();
@@ -134,20 +138,31 @@ export function useFormDraft({
     [controller, viewed.head],
   );
 
-  /** Another editor's save shows when the author comes back, unless it would close the JSON tab or replace an edit that is not queued. */
-  useReadOnFocus(
-    controller ? scope : null,
-    () => readDraftAction(owner),
-    (read) => {
-      if (!isOnJsonTab && !autosave.blockedBy && Result.isSuccess(read))
-        void controller?.refreshPublishedHead(read.value);
-    },
+  const onHubUpdated = useCallback(
+    () => controller?.outdate(HUB_UPDATED),
+    [controller],
   );
+  /** Rejects when the draft could not be read; a page older than the Hub never can. */
+  const readDraft = useCallback(
+    () =>
+      readDraftAction(owner).catch((error) => {
+        if (isHubUpdated(error)) onHubUpdated();
+        throw error;
+      }),
+    [owner, onHubUpdated],
+  );
+
+  /** Another editor's save shows when the author comes back, unless it would close the JSON tab or replace an edit that is not queued. */
+  useReadOnFocus(controller ? scope : null, readDraft, (read) => {
+    const isHeld = isOnJsonTab || !!autosave.blockedBy || isPublishOpen.current;
+    if (!isHeld && Result.isSuccess(read))
+      void controller?.refreshPublishedHead(read.value);
+  });
 
   /** Reads what a publication changed. `published` is the draft it made live, if it did. */
   const refresh = useCallback(
     async (published: DraftObservation | undefined) => {
-      const read = await readDraftAction(owner).catch(() => undefined);
+      const read = await readDraft().catch(() => undefined);
       // A save can have ended during the read: only the draft that was published is live.
       const own = latest.current;
       const isLive = !!published && sameObservation(published, own);
@@ -155,7 +170,7 @@ export function useFormDraft({
       if (controller) await controller.refreshPublishedHead(next);
       else setHead(next);
     },
-    [owner, controller, latest, setHead],
+    [readDraft, controller, latest, setHead],
   );
 
   const onStale = useCallback(
@@ -175,6 +190,7 @@ export function useFormDraft({
     isInert: isPaused || (canEdit && cannotEditYet(autosave)),
     conflict,
     onStale,
+    onHubUpdated,
     refresh,
   };
 }

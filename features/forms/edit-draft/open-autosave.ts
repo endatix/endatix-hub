@@ -9,6 +9,7 @@ import {
   type DraftWrite,
   type WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
+import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "./designer-access.server";
 import { rememberDraft } from "./newest-draft";
 import { saveDraftAction } from "./save-draft.action";
@@ -53,6 +54,12 @@ function acknowledgedHead(
   };
 }
 
+/** The one failure that no retry can mend; any other is a lost connection to the caller. */
+function outdated(error: unknown): WriteResult {
+  if (isHubUpdated(error)) return { kind: "outdated", message: HUB_UPDATED };
+  throw error;
+}
+
 /** Tries again, less and less often, while the browser is online but the server is not answering. */
 function retryLater(resume: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -79,7 +86,7 @@ export function openAutosave(
   // A journal save hashes the survey, which a browser only does on a secure page.
   if (!globalThis.crypto?.subtle) throw new SecureConnectionRequiredError();
   const send = async (request: DraftWrite): Promise<WriteResult> => {
-    const reply = await saveDraftAction(owner, request);
+    const reply = await saveDraftAction(owner, request).catch(outdated);
     if (reply.kind !== "acknowledged") return reply;
     const { savedHead } = controller;
     return {
