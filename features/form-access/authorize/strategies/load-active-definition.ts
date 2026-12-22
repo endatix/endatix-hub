@@ -44,3 +44,18 @@ export async function withActiveDefinition(
     ...(await loadActiveDefinition(access.formId, context.hubAccessToken)),
   };
 }
+
+/**
+ * As `withActiveDefinition`, with the questions the submission was started with when the API returned
+ * them: the page shows those, under the form's current theme.
+ */
+export async function withStartedDefinition(
+  context: FormStorageGateRunContext,
+  access: FormStorageAccess,
+  started: Pick<FormDefinition, "jsonData"> | undefined,
+): Promise<FormStorageAccess> {
+  const active = await withActiveDefinition(context, access);
+  return context.withDefinition && started?.jsonData
+    ? { ...active, definitionJson: started.jsonData }
+    : active;
+}

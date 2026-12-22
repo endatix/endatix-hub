@@ -171,6 +171,51 @@ it("only signs images referenced in the active public definition selected for a 
   expect(sign).not.toHaveBeenCalled();
 });
 
+describe("anonymous reader resuming the version they started", () => {
+  const image = (name: string) =>
+    `https://${clientStorageConfig().hostName}/content/f/12/${name}.png`;
+  const showing = (name: string) =>
+    JSON.stringify({ title: `<img src="${image(name)}">` });
+
+  async function read(name: string) {
+    const response = await POST(
+      new Request("https://hub.test", {
+        method: "POST",
+        body: JSON.stringify({ formId, richTextImages: [image(name)] }),
+      }),
+    );
+    const { resolved } = await response.json();
+    return resolved[image(name)];
+  }
+
+  beforeEach(() => {
+    session.mockResolvedValue(null);
+    partial.mockResolvedValue(
+      ApiResult.success({
+        id: "7",
+        formDefinition: { id: "1", jsonData: showing("started"), themeModel: null },
+      }),
+    );
+    definition.mockResolvedValue(
+      ApiResult.success({
+        jsonData: showing("live"),
+        themeModel: JSON.stringify({ backgroundImage: image("theme") }),
+      }),
+    );
+  });
+
+  it.each(["started", "theme"])("signs the %s image", async (name) => {
+    expect(await read(name)).toMatchObject({ url: `${image(name)}?grant` });
+  });
+
+  it("refuses an image only the live version shows", async () => {
+    expect(await read("live")).toEqual({
+      error: "Image is not in the form definition",
+    });
+    expect(sign).not.toHaveBeenCalled();
+  });
+});
+
 it.each(["anonymous"])(
   "requires file-view permission after a missing partial for %s readers",
   async () => {
