@@ -150,14 +150,11 @@ async function loadCookieSubmissionPage(
     return { kind: "notFound" };
   }
 
-  return loadedPage({
-    formId,
-    access,
-    ...resumeStartedVersion(
-      activeDefinitionResult.value,
-      submissionResult.value,
-    ),
-  });
+  const page = resumeStartedVersion(
+    activeDefinitionResult.value,
+    submissionResult.value,
+  );
+  return loadedPage({ formId, access, ...page });
 }
 
 async function loadAccessTokenSurveyPage(

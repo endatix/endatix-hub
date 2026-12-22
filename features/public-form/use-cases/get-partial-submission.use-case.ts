@@ -40,8 +40,7 @@ export const getPartialSubmissionUseCase = async ({
     token = tokenResult.value;
   }
 
-  const session = await auth();
-  const endatixApi = new EndatixApi(session?.accessToken);
+  const endatixApi = new EndatixApi((await auth())?.accessToken);
   const submissionResult = await endatixApi.submissions.public.getByToken(
     formId,
     token,

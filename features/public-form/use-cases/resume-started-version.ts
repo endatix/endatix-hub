@@ -1,5 +1,5 @@
 import type { Submission } from "@/lib/endatix-api";
-import type { ActiveDefinition } from "@/types";
+import type { ActiveDefinition, FormDefinition } from "@/types";
 
 type ResumedPage = {
   activeDefinition: ActiveDefinition;
@@ -20,16 +20,13 @@ export function resumeStartedVersion(
   }
 
   const { formDefinition, ...submission } = resumed;
-  const { id, isDraft, jsonData, createdAt, modifiedAt } = formDefinition;
   return {
-    activeDefinition: {
-      ...activeDefinition,
-      id,
-      isDraft,
-      jsonData,
-      createdAt,
-      modifiedAt,
-    },
+    activeDefinition: { ...activeDefinition, ...versionFields(formDefinition) },
     submission,
   };
+}
+
+function versionFields(definition: FormDefinition) {
+  const { id, isDraft, jsonData, createdAt, modifiedAt } = definition;
+  return { id, isDraft, jsonData, createdAt, modifiedAt };
 }

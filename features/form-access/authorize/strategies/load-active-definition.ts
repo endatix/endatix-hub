@@ -33,29 +33,20 @@ export async function loadActiveDefinition(
   return definitionFields(result.data);
 }
 
-/** Puts the active definition and its theme on an access that grants file view, when the gate runs `withDefinition`. */
+/**
+ * Puts the active definition and its theme on an access that grants file view, when the gate runs
+ * `withDefinition`. A resumed submission's `started` definition replaces the questions, not the theme:
+ * that is what its page shows.
+ */
 export async function withActiveDefinition(
   context: FormStorageGateRunContext,
   access: FormStorageAccess,
+  started?: Pick<FormDefinition, "jsonData">,
 ): Promise<FormStorageAccess> {
   if (!context.withDefinition || !access.canViewFiles) return access;
   return {
     ...access,
     ...(await loadActiveDefinition(access.formId, context.hubAccessToken)),
+    ...(started?.jsonData && { definitionJson: started.jsonData }),
   };
-}
-
-/**
- * As `withActiveDefinition`, with the questions the submission was started with when the API returned
- * them: the page shows those, under the form's current theme.
- */
-export async function withStartedDefinition(
-  context: FormStorageGateRunContext,
-  access: FormStorageAccess,
-  started: Pick<FormDefinition, "jsonData"> | undefined,
-): Promise<FormStorageAccess> {
-  const active = await withActiveDefinition(context, access);
-  return context.withDefinition && started?.jsonData
-    ? { ...active, definitionJson: started.jsonData }
-    : active;
 }
