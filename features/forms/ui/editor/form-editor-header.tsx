@@ -32,6 +32,46 @@ function UnpublishedBadge({
   return <Badge variant="outline">Unpublished changes</Badge>;
 }
 
+type FormNameProps = Pick<
+  FormEditorHeaderState,
+  | "isEditingName"
+  | "name"
+  | "inputRef"
+  | "handleKeyDown"
+  | "setIsEditingName"
+  | "setName"
+>;
+
+function FormName({
+  isEditingName,
+  name,
+  inputRef,
+  handleKeyDown,
+  setIsEditingName,
+  setName,
+}: Readonly<FormNameProps>) {
+  if (isEditingName)
+    return (
+      <input
+        ref={inputRef}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={handleKeyDown}
+        className="rounded border border-border text-lg font-bold"
+        autoFocus
+      />
+    );
+  return (
+    <button
+      type="button"
+      className="cursor-text px-1 text-lg font-bold hover:rounded hover:border hover:border-border"
+      onClick={() => setIsEditingName(true)}
+    >
+      {name}
+    </button>
+  );
+}
+
 export default function FormEditorHeader({
   isEditingName,
   name,
@@ -74,24 +114,14 @@ export default function FormEditorHeader({
           <ArrowLeftIcon />
         </Button>
 
-        {isEditingName ? (
-          <input
-            ref={inputRef}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={handleKeyDown}
-            className="rounded border border-border text-lg font-bold"
-            autoFocus
-          />
-        ) : (
-          <button
-            type="button"
-            className="cursor-text px-1 text-lg font-bold hover:rounded hover:border hover:border-border"
-            onClick={() => setIsEditingName(true)}
-          >
-            {name}
-          </button>
-        )}
+        <FormName
+          isEditingName={isEditingName}
+          name={name}
+          inputRef={inputRef}
+          handleKeyDown={handleKeyDown}
+          setIsEditingName={setIsEditingName}
+          setName={setName}
+        />
         <FormPublicStatus isPublic={isPublic} />
       </div>
       <div className="flex items-center gap-2">

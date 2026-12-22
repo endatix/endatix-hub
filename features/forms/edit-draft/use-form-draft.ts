@@ -45,6 +45,22 @@ async function saveOver(
 }
 
 /**
+ * What a publication left of the draft this designer has. `isLive` is what its result already says.
+ * A draft saved elsewhere meanwhile leaves this canvas on its own version, still unpublished.
+ */
+function afterPublication(
+  own: FormDraft,
+  read: Result<FormDraft> | undefined,
+  isLive: boolean,
+): FormDraft {
+  if (!read || Result.isError(read))
+    return isLive ? { ...own, hasUnpublishedChanges: false } : own;
+  if (read.value.contentHash === own.contentHash) return read.value;
+  const { activeNumber } = read.value;
+  return { ...own, activeNumber, hasUnpublishedChanges: !isLive };
+}
+
+/**
  * The draft an open designer works on: the version its canvas was read from or last saved as.
  * The survey and that version change together, only on a save or when the author loads another
  * draft. A page refresh changes neither, so a save can never overwrite a draft the author has not seen.
@@ -99,25 +115,11 @@ export function useFormDraft(formId: string, opened: FormDraft) {
     [saveNow],
   );
 
-  /**
-   * Reads what a publication changed. `isLive` is what its result already says about this draft.
-   * A draft saved elsewhere meanwhile leaves this canvas on its own version, still unpublished.
-   */
+  /** Reads what a publication changed. */
   const refresh = useCallback(
     async (isLive: boolean) => {
       const read = await readDraftAction(formId).catch(() => undefined);
-      const own = latest.current;
-      if (!read || Result.isError(read)) {
-        if (isLive) adopt({ ...own, hasUnpublishedChanges: false });
-        return;
-      }
-      const isSameDraft = read.value.contentHash === own.contentHash;
-      const { activeNumber } = read.value;
-      adopt(
-        isSameDraft
-          ? read.value
-          : { ...own, activeNumber, hasUnpublishedChanges: !isLive },
-      );
+      adopt(afterPublication(latest.current, read, isLive));
     },
     [formId, adopt],
   );
