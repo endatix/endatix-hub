@@ -944,6 +944,39 @@ describe("leaving", () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["", false],
+    [" after an image conversion", true],
+  ])(
+    "sends JSON typed in the very moment the page closes%s",
+    async (_, isConverted) => {
+      // Arrange
+      const { unmount } = await open();
+      if (isConverted)
+        definitionSource(creator())!.recordConversion(
+          survey("Draft"),
+          creator().JSON,
+        );
+      await openJsonTab();
+      const { model } = creator().getPlugin<TabJsonEditorBasePlugin>(
+        SURVEY_CREATOR_BUILT_IN_TAB.json,
+      );
+
+      // Act
+      await act(async () => {
+        model.text = JSON.stringify(survey("Typed"));
+        // Noticed, as typing is, but not rendered yet.
+        await Promise.resolve();
+        unmount();
+      });
+
+      // Assert
+      await waitFor(() => expect(save).toHaveBeenCalled());
+      expect(savedSurveys().at(-1)).toEqual(survey("Typed"));
+      expect(toast.error).not.toHaveBeenCalled();
+    },
+  );
+
   it("says that invalid JSON is lost when the page closes without asking", async () => {
     // Arrange
     const { unmount } = await open();

@@ -14,8 +14,10 @@ export type EditorAutosave = Pick<
   "connect" | "record" | "recordCanvas" | "reportText"
 >;
 
-type JsonTab = {
-  prepareSave: ReturnType<typeof useJsonEditor>["prepareSave"];
+type JsonTab = Pick<
+  ReturnType<typeof useJsonEditor>,
+  "prepareSave" | "hasEditedText"
+> & {
   /** Text is not saved while the author must first choose a draft. */
   isPaused: boolean;
 };
@@ -27,12 +29,12 @@ type JsonTab = {
 export function useEditorAutosave(
   creator: SurveyCreatorModel | null,
   { connect, record, reportText }: Partial<EditorAutosave>,
-  { prepareSave, isPaused }: JsonTab,
+  { prepareSave, hasEditedText, isPaused }: JsonTab,
 ) {
   const { isJsonModified, hasJsonErrors, setIsJsonModified } =
     useSurveyDesigner();
   const commitText = useCallback((): Result<void> => {
-    if (!record || !isJsonModified) return Result.success(undefined);
+    if (!record || !hasEditedText()) return Result.success(undefined);
     const prepared = prepareSave(creator);
     reportText?.(Result.isError(prepared) ? prepared.message : undefined);
     if (Result.isError(prepared)) return prepared;
@@ -42,7 +44,7 @@ export function useEditorAutosave(
   }, [
     record,
     reportText,
-    isJsonModified,
+    hasEditedText,
     prepareSave,
     creator,
     setIsJsonModified,

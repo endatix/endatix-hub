@@ -125,7 +125,9 @@ function useJsonSaveBuffer() {
     };
   }, []);
   const prepareSave = usePrepareSave(activeBuffer, captureJsonSave);
-  return { activeBuffer, prepareSave };
+  /** Asked while the page closes, when React may not have rendered the last edit yet. */
+  const hasEditedText = useCallback(() => activeBuffer.current?.modified ?? false, []);
+  return { activeBuffer, prepareSave, hasEditedText };
 }
 
 function usePrepareSave(activeBuffer: React.RefObject<JsonBuffer | null>, captureJsonSave: () => () => boolean) {
@@ -158,7 +160,7 @@ function usePrepareSave(activeBuffer: React.RefObject<JsonBuffer | null>, captur
  */
 export function useJsonEditor(options: UseJsonEditorOptions) {
   const { onJsonStateChange, downloadName = "", onEditsNotTracked } = options;
-  const { activeBuffer, prepareSave } = useJsonSaveBuffer();
+  const { activeBuffer, prepareSave, hasEditedText } = useJsonSaveBuffer();
   const downloadNameRef = useRef(downloadName);
   useEffect(() => {
     downloadNameRef.current = downloadName;
@@ -258,5 +260,5 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
     [activeBuffer, onJsonStateChange, onEditsNotTracked],
   );
 
-  return { registerJsonEditor, prepareSave };
+  return { registerJsonEditor, prepareSave, hasEditedText };
 }

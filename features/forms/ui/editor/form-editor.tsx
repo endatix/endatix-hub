@@ -234,7 +234,7 @@ function FormEditor({
     },
     [setHasJsonErrors, setIsOnJsonTab, setIsJsonModified],
   );
-  const { registerJsonEditor, prepareSave } = useJsonEditor({
+  const { registerJsonEditor, prepareSave, hasEditedText } = useJsonEditor({
     onJsonStateChange,
     downloadName: formName,
     onEditsNotTracked: logJsonEditsNotTracked,
@@ -278,6 +278,7 @@ function FormEditor({
   useLoadedSurvey(creator, loaded);
   const commitText = useEditorAutosave(creator, autosave, {
     prepareSave,
+    hasEditedText,
     isPaused,
   });
   // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.
