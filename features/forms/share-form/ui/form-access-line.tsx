@@ -1,5 +1,5 @@
 import type { Route } from "next";
-import Link from "next/link";
+import { TextLink } from "@/components/common/text-link";
 import { describeFormAccess, type FormAccess } from "../form-access";
 
 type FormAccessLineProps = {
@@ -27,13 +27,13 @@ export function FormAccessLine({
       <p>
         {text}{" "}
         {settingsHref ? (
-          <Link
+          <TextLink
             href={settingsHref}
             onClick={onNavigate}
-            className="font-medium text-primary underline underline-offset-4"
+            className="underline"
           >
             Change who can open it
-          </Link>
+          </TextLink>
         ) : null}
       </p>
     </div>

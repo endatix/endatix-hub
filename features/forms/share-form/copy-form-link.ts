@@ -15,7 +15,7 @@ export async function copyFormLink(
   if (!copied) {
     toast.error({
       title: "Couldn't copy the link",
-      description: "Open Share, then select the link and copy it.",
+      description: "In Share, select the link and copy it by hand.",
     });
   }
   return copied;

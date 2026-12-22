@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { MoreHorizontal, Save, Share2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,6 +66,7 @@ export function FormRecordActions({
   form,
 }: Readonly<RecordActionsProps>) {
   const [dialog, setDialog] = useState<Dialog>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
   const close = () => setDialog(null);
   return (
     <div className="flex items-center gap-2">
@@ -76,7 +77,7 @@ export function FormRecordActions({
       />
       <FormDesignButton formId={formId} from={from} variant="default" />
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
+        <DropdownMenuTrigger asChild ref={moreButtonRef}>
           <Button variant="outline" size="icon">
             <MoreHorizontal />
             <span className="sr-only">More options</span>
@@ -111,6 +112,7 @@ export function FormRecordActions({
       <ShareDialog
         formId={formId}
         share={share}
+        menuButtonRef={moreButtonRef}
         open={dialog === "share"}
         onOpenChange={(open) => !open && close()}
       />

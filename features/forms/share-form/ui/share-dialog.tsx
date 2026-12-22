@@ -1,13 +1,13 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type RefObject } from "react";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  ResponsivePanel,
+  ResponsivePanelBody,
+  ResponsivePanelDescription,
+  ResponsivePanelHeader,
+  ResponsivePanelTitle,
+} from "@/components/ui/responsive-panel";
 import type { FormShare } from "../form-access";
 import { SharePanel } from "./share-panel";
 
@@ -16,6 +16,29 @@ interface ShareDialogProps {
   share: FormShare;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Gets the keyboard back when what opened the dialog is gone, such as a menu item. */
+  menuButtonRef?: RefObject<HTMLButtonElement | null>;
+}
+
+/** Opens on Copy link, and gives the keyboard back to what opened it: there is no Radix trigger. */
+function useShareDialogFocus(
+  menuButtonRef?: RefObject<HTMLButtonElement | null>,
+) {
+  const copyButtonRef = useRef<HTMLButtonElement>(null);
+  const openerRef = useRef<Element | null>(null);
+
+  const onOpenAutoFocus = (event: Event) => {
+    event.preventDefault();
+    openerRef.current = document.activeElement;
+    copyButtonRef.current?.focus();
+  };
+  const onCloseAutoFocus = (event: Event) => {
+    event.preventDefault();
+    const opener = openerRef.current;
+    const target = opener?.isConnected ? opener : menuButtonRef?.current;
+    if (target instanceof HTMLElement) target.focus();
+  };
+  return { copyButtonRef, onOpenAutoFocus, onCloseAutoFocus };
 }
 
 export function ShareDialog({
@@ -23,39 +46,31 @@ export function ShareDialog({
   share,
   open,
   onOpenChange,
+  menuButtonRef,
 }: Readonly<ShareDialogProps>) {
-  const copyButtonRef = useRef<HTMLButtonElement>(null);
-  // The dialog has no Radix trigger, so it remembers where the keyboard came from itself.
-  const openerRef = useRef<Element | null>(null);
+  const { copyButtonRef, ...focus } = useShareDialogFocus(menuButtonRef);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          openerRef.current = document.activeElement;
-          copyButtonRef.current?.focus();
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          if (openerRef.current instanceof HTMLElement) {
-            openerRef.current.focus();
-          }
-        }}
-      >
-        <DialogHeader>
-          <DialogTitle>Share form</DialogTitle>
-          <DialogDescription>
-            Send the link, show the QR code, or embed the form on a web page.
-          </DialogDescription>
-        </DialogHeader>
+    <ResponsivePanel
+      open={open}
+      onOpenChange={onOpenChange}
+      desktopType="simple"
+      dialogContentClassName="max-h-[90vh] sm:max-w-2xl"
+      {...focus}
+    >
+      <ResponsivePanelHeader>
+        <ResponsivePanelTitle>Share form</ResponsivePanelTitle>
+        <ResponsivePanelDescription>
+          Send the link, show the QR code, or embed the form on a web page.
+        </ResponsivePanelDescription>
+      </ResponsivePanelHeader>
+      <ResponsivePanelBody className="pt-0">
         <SharePanel
           formId={formId}
           share={share}
           copyButtonRef={copyButtonRef}
           onNavigate={() => onOpenChange(false)}
         />
-      </DialogContent>
-    </Dialog>
+      </ResponsivePanelBody>
+    </ResponsivePanel>
   );
 }

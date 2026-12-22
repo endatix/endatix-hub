@@ -127,7 +127,9 @@ const CopyToClipboard = ({
   };
   const inlineConfirmation =
     confirmation === "inline" && isCopied ? (
-      <output className="text-xs text-muted-foreground">Copied</output>
+      <output className="text-xs text-muted-foreground">
+        Copied
+      </output>
     ) : null;
 
   const tooltipBody = getTooltipContent(tooltipContent, isCopied);

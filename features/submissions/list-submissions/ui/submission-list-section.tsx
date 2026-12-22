@@ -25,18 +25,20 @@ export async function SubmissionListSection({
   formId,
   listState,
 }: Readonly<SubmissionListSectionProps>) {
-  const [session, useReportingExport, exportAccess, share] = await Promise.all([
+  const [session, useReportingExport, exportAccess] = await Promise.all([
     getSession(),
     reportingExportFlag(),
     loadSubmissionExportAccess(),
+  ]);
+  const [outcome, share] = await Promise.all([
+    loadSubmissionListPage({
+      formId,
+      listState,
+      sessionOrToken: session,
+      useReportingExport,
+    }),
     loadFormShare(formId),
   ]);
-  const outcome = await loadSubmissionListPage({
-    formId,
-    listState,
-    sessionOrToken: session,
-    useReportingExport,
-  });
 
   switch (outcome.kind) {
     case "redirect":

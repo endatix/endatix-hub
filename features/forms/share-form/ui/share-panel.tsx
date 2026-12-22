@@ -19,7 +19,10 @@ type SharePanelProps = {
   onNavigate?: () => void;
 };
 
-/** Everything needed to share a form: who can open it, its link, a QR code and the embed code. */
+/**
+ * Everything needed to share a form: who can open it, its link, a QR code and the embed code.
+ * Render it in the browser only, such as in an overlay: the link needs the site's address.
+ */
 export function SharePanel({
   formId,
   share,

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { encode } from "uqr";
+import { renderSVG } from "uqr";
 import { describe, expect, it } from "vitest";
 import { SharePanel } from "../ui/share-panel";
 
@@ -45,7 +45,7 @@ describe("SharePanel", () => {
 
   it("offers the QR code it shows as a file, with the quiet zone scanners need", () => {
     // Arrange
-    const modules = encode(SHARE_URL, { ecc: "M", border: 4 }).size;
+    const expected = renderSVG(SHARE_URL, { ecc: "M", border: 4 });
 
     // Act
     renderPanel();
@@ -54,7 +54,7 @@ describe("SharePanel", () => {
     const image = screen.getByRole("img", { name: /QR code/ });
     const download = screen.getByRole("link", { name: "Download QR code" });
     const svg = decodeURIComponent(image.getAttribute("src") ?? "");
-    expect(svg).toContain(`viewBox="0 0 ${modules * 10} ${modules * 10}"`);
+    expect(svg).toBe(`data:image/svg+xml;charset=utf-8,${expected}`);
     expect(download.getAttribute("href")).toBe(image.getAttribute("src"));
     expect(download.getAttribute("download")).toBe("form-123-qr-code.svg");
   });

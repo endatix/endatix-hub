@@ -16,7 +16,6 @@ const PRIVATE = { isPublic: false, isEnabled: true };
 
 describe("CopyFormLinkButton", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
     vi.stubGlobal("navigator", {
       ...navigator,
       clipboard: { writeText: mocks.writeText },
