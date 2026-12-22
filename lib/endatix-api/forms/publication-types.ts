@@ -3,6 +3,7 @@ import {
   isDecimalDigitString,
   isFormVersion,
 } from "@/lib/utils/type-validators";
+import { openEnum } from "../shared/open-enum";
 import { draftTokenSchema } from "./draft-observation";
 import { formCheckFindingSchema, formCheckReportSchema } from "./draft-types";
 
@@ -21,23 +22,23 @@ export const formPublicationSchema = z.object({
   formId: int64Schema,
   draftVersion: z.string().refine(isFormVersion),
   baselineToken: draftTokenSchema.nullish(),
-  mode: z.enum(["publish", "check"]),
-  status: z.enum([
-    "queued",
-    "checking",
-    "checked",
-    "refused",
-    "committing",
-    "published",
-    "completed",
-    "failed",
-  ]),
+  mode: openEnum<"publish" | "check">(),
+  status: openEnum<
+    | "queued"
+    | "checking"
+    | "checked"
+    | "refused"
+    | "committing"
+    | "published"
+    | "completed"
+    | "failed"
+  >(),
   requestedAt: z.string(),
   committedAt: z.string().nullish(),
   completedAt: z.string().nullish(),
   definitionId: int64Schema.nullish(),
   definitionNumber: int64Schema.nullish(),
-  outcome: z.enum(["published", "unchanged"]).nullish(),
+  outcome: openEnum<"published" | "unchanged">().nullish(),
   findings: formCheckReportSchema
     .extend({ findings: z.array(publicationFindingSchema) })
     .nullish(),

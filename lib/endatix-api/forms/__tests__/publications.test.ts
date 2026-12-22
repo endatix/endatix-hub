@@ -226,9 +226,31 @@ it.each(calls)("refuses a %s reply without an id", async (_, call) => {
 });
 
 it.each([
-  ["a status the API does not document", { status: "paused" }],
-  ["a mode the API does not document", { mode: "preview" }],
-  ["an outcome the API does not document", { outcome: "skipped" }],
+  ["status", { status: "paused" }],
+  ["mode", { mode: "preview" }],
+  ["outcome", { outcome: "skipped" }],
+  [
+    "check outcome",
+    { findings: { ...checkRun.findings, outcome: "inconclusive" } },
+  ],
+])("reads a publication whose %s is newer than the Hub", async (_, newer) => {
+  // Arrange
+  const publication = { ...queued, ...newer };
+  reply(publication);
+
+  // Act
+  const result = await forms.publications.get(formId, publicationId);
+
+  // Assert
+  expect(result).toEqual({ success: true, data: publication });
+});
+
+it.each([
+  ["no status", { status: undefined }],
+  ["a numeric status", { status: 3 }],
+  ["no mode", { mode: undefined }],
+  ["a numeric outcome", { outcome: 1 }],
+  ["a malformed baseline token", { baselineToken: "opaque" }],
   ["a numeric definition number", { definitionNumber: 5 }],
   ["a numeric draft version", { draftVersion: 18 }],
 ])("refuses a publication with %s", async (_, wrong) => {
