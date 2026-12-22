@@ -31,8 +31,8 @@ const PUBLIC: FormAccessDescription = {
 };
 const PRIVATE: FormAccessDescription = {
   icon: Lock,
-  text: "Only people who sign in can open this form.",
-  copiedNote: "Only people who sign in can open it",
+  text: "Only people in your organization can open this form, after they sign in.",
+  copiedNote: "Only people in your organization can open it",
 };
 
 /** Off wins: a public form that is off opens for no one. */

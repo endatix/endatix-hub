@@ -34,7 +34,7 @@ describe("CopyFormLinkButton", () => {
     await waitFor(() =>
       expect(mocks.success).toHaveBeenCalledWith(
         expect.objectContaining({
-          title: "Link copied. Only people who sign in can open it",
+          title: "Link copied. Only people in your organization can open it",
         }),
       ),
     );

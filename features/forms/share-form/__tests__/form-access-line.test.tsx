@@ -35,7 +35,9 @@ describe("FormAccessLine", () => {
 
     // Assert
     expect(
-      screen.getByText("Only people who sign in can open this form."),
+      screen.getByText(
+        "Only people in your organization can open this form, after they sign in.",
+      ),
     ).toBeDefined();
     expect(screen.queryByRole("link")).toBeNull();
   });

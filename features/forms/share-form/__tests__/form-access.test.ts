@@ -12,8 +12,8 @@ describe("form access", () => {
     {
       name: "private",
       access: { isPublic: false, isEnabled: true },
-      who: "Only people who sign in can open this form.",
-      copied: "Link copied. Only people who sign in can open it",
+      who: "Only people in your organization can open this form, after they sign in.",
+      copied: "Link copied. Only people in your organization can open it",
     },
     {
       name: "off",
