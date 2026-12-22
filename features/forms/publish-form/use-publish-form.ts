@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useState, type RefObject } from "react";
-import { toast } from "@/components/ui/toast";
+import { useCallback, useRef, useState, type RefObject } from "react";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type {
   FormPublication,
@@ -54,6 +53,7 @@ export function usePublishForm({
   const [isOpen, setIsOpen] = useState(false);
   const [view, setView] = useState<PublishView>({ step: "confirm" });
   const signal = useUnmountSignal();
+  const isRunning = useRef(false);
 
   const run = useCallback(
     async (draft: FormDraft, accepted: PublicationFinding[]) => {
@@ -85,25 +85,35 @@ export function usePublishForm({
     [formId, signal, onStale, onEnded],
   );
 
-  const publish = useCallback(async () => {
+  /** Runs one publish at a time: a second click before the dialog changes does nothing. */
+  const once = useCallback(async (work: () => Promise<void>) => {
+    if (isRunning.current) return;
+    isRunning.current = true;
     setView({ step: "publishing" });
     try {
-      if (await save()) return await run(latest.current, []);
-      setIsOpen(false);
-      setView({ step: "confirm" });
+      await work();
     } catch {
       setView({ step: "failed", message: FAILED });
-      toast.error(FAILED);
+    } finally {
+      isRunning.current = false;
     }
-  }, [save, run, latest]);
+  }, []);
+
+  const publish = useCallback(
+    () =>
+      once(async () => {
+        if (await save()) return run(latest.current, []);
+        setIsOpen(false);
+        setView({ step: "confirm" });
+      }),
+    [once, save, run, latest],
+  );
 
   /** Publishes the same saved draft again, with the warnings the author accepted. */
   const publishAnyway = useCallback(
-    async (draft: FormDraft, accepted: PublicationFinding[]) => {
-      setView({ step: "publishing" });
-      await run(draft, accepted);
-    },
-    [run],
+    (draft: FormDraft, accepted: PublicationFinding[]) =>
+      once(() => run(draft, accepted)),
+    [once, run],
   );
 
   const open = useCallback(() => {

@@ -42,11 +42,11 @@ function Notice({ children }: Readonly<{ children: ReactNode }>) {
 function SavedLine({ savedAt }: Readonly<{ savedAt: string }>) {
   return (
     <p className="text-sm text-muted-foreground">
-      Saved form, last saved{" "}
+      Live form, last changed{" "}
       <time dateTime={savedAt}>
         <CellDate date={savedAt} />
       </time>
-      . Answers here are not saved.
+      . Publish saved edits to see them here. Answers here are not saved.
     </p>
   );
 }

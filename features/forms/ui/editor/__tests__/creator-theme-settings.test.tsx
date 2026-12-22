@@ -6,12 +6,8 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  DesignSurveyProvider,
-  useSurveyDesigner,
-} from "@/lib/survey-features/designer/design-survey.context";
+import { DesignSurveyProvider } from "@/lib/survey-features/designer/design-survey.context";
 import { Result } from "@/lib/result";
-import { updateFormDefinitionJsonAction } from "@/features/forms/application/actions/update-form-definition-json.action";
 
 const surveyCreator = vi.hoisted(() => vi.fn());
 
@@ -131,6 +127,7 @@ vi.mock("@/lib/survey-features/data-lists", () => ({
 vi.mock("@/lib/survey-features/survey-design/ui", () => ({
   useCreatorTabUrl: vi.fn(),
   useCreatorJson: vi.fn(),
+  useLoadedSurvey: vi.fn(),
   SurveyDesignSaveButton: () => null,
   SurveyDesignStatusBadge: () => null,
 }));
@@ -176,13 +173,6 @@ vi.mock("../../application/actions/create-custom-question.action", () => ({
   createCustomQuestionAction: vi.fn(),
 }));
 
-vi.mock(
-  "@/features/forms/application/actions/update-form-definition-json.action",
-  () => ({
-    updateFormDefinitionJsonAction: vi.fn(),
-  }),
-);
-
 vi.mock("@/features/themes/update-form-theme", () => ({
   updateFormThemeAction: vi.fn(),
 }));
@@ -200,49 +190,7 @@ vi.mock(
 import FormEditor from "../form-editor";
 import FormTemplateEditor from "@/features/form-templates/ui/form-template-editor";
 
-function EditIndicator() {
-  const { isJsonModified, setIsJsonModified } = useSurveyDesigner();
-  return (
-    <button onClick={() => setIsJsonModified(true)}>
-      {isJsonModified ? "Modified" : "Clean"}
-    </button>
-  );
-}
-
-it("preserves a rejected form edit so the same save can be retried", async () => {
-  // Arrange
-  const ready = vi.fn<(save: () => Promise<void>) => void>();
-  vi.mocked(updateFormDefinitionJsonAction)
-    .mockResolvedValueOnce(Result.error("Save unavailable"))
-    .mockResolvedValueOnce(Result.success("1"));
-  render(
-    <DesignSurveyProvider>
-      <FormEditor
-        formJson={{}}
-        formId="1"
-        formName="Form"
-        themeId="default"
-        onSaveHandlerReady={ready}
-      />
-      <EditIndicator />
-    </DesignSurveyProvider>,
-  );
-  await waitFor(() => expect(surveyCreator).toHaveBeenCalled());
-  fireEvent.click(screen.getByRole("button", { name: "Clean" }));
-  const save = () => act(() => ready.mock.lastCall![0]());
-
-  // Act & Assert
-  await save();
-  expect(screen.getByRole("button", { name: "Modified" })).toBeTruthy();
-  await save();
-  expect(screen.getByRole("button", { name: "Clean" })).toBeTruthy();
-  expect(updateFormDefinitionJsonAction).toHaveBeenNthCalledWith(
-    2,
-    "1",
-    false,
-    { title: "Edited" },
-  );
-});
+const LOADED = { json: {} };
 
 describe("creator theme settings", () => {
   beforeEach(() => {
@@ -254,7 +202,8 @@ describe("creator theme settings", () => {
     render(
       <DesignSurveyProvider>
         <FormEditor
-          formJson={{}}
+          loaded={LOADED}
+          onSaveDraft={vi.fn()}
           formId="1"
           formName="Form"
           options={{ showCreatorThemeSettings: true }}

@@ -171,7 +171,6 @@ function folderRules(
 function designerScope(form: Form, canConvertImages: boolean, canCreate: boolean) {
   return {
     formId: form.id,
-    definitionId: form.activeDefinitionId ?? undefined,
     formName: form.name,
     folderId: form.folderId,
     isPublic: form.isPublic,

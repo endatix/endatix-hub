@@ -16,12 +16,17 @@ const { json: JSON_TAB, designer: DESIGNER_TAB } = SURVEY_CREATOR_BUILT_IN_TAB;
 /** A survey to put on the canvas. A new object loads again, also when the survey is the same. */
 export type LoadedSurvey = { json: object | null };
 
-/** On the JSON tab the Creator ignores a new survey, and leaving the tab applies its old text. */
-function leaveJsonTab(creator: SurveyCreatorModel, json: object) {
+/**
+ * On the JSON tab the Creator ignores a new survey, and leaving the tab applies its text, or is
+ * refused when that text has errors. Without its model the tab closes and applies nothing.
+ */
+function discardJsonTab(creator: SurveyCreatorModel) {
   if (creator.activeTab !== JSON_TAB) return;
   const plugin = creator.getPlugin<TabJsonEditorBasePlugin>(JSON_TAB);
-  if (plugin?.model) plugin.model.text = JSON.stringify(json);
+  const { model } = plugin;
+  plugin.model = undefined!;
   creator.activeTab = DESIGNER_TAB;
+  model?.dispose();
 }
 
 /**
@@ -34,7 +39,7 @@ export function useLoadedSurvey(
 ) {
   useEffect(() => {
     if (!creator || !loaded.json) return;
-    leaveJsonTab(creator, loaded.json);
+    discardJsonTab(creator);
     creator.JSON = structuredClone(loaded.json);
     bindDefinitionSource(creator, loaded.json);
     return () => unbindDefinitionSource(creator);

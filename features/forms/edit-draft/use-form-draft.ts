@@ -6,12 +6,23 @@ import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { LoadedSurvey } from "@/lib/survey-features/survey-design/ui";
 import { parseSurveyJson } from "@/lib/survey-js";
 import { readDraftAction } from "./read-draft.action";
+import { sameSurvey } from "./same-survey";
 import { saveDraftAction, type DraftSaveReply } from "./save-draft.action";
 
 const UNREACHABLE: DraftSaveReply = {
   kind: "failed",
   message: "Could not reach the server. Your changes are not saved yet.",
 };
+
+function send(
+  formId: string,
+  { version, baselineToken }: FormDraft,
+  jsonData: string,
+): Promise<DraftSaveReply> {
+  return saveDraftAction(formId, { version, baselineToken }, jsonData).catch(
+    () => UNREACHABLE,
+  );
+}
 
 /**
  * The draft an open designer works on: the version its canvas was read from or last saved as.
@@ -26,6 +37,8 @@ export function useFormDraft(formId: string, opened: FormDraft) {
   const [conflict, setConflict] = useState<FormDraft>();
   // Publish saves and then reads the new version before React renders again.
   const latest = useRef(opened);
+  // The last save that got no clear answer: it can still have reached the draft.
+  const unconfirmed = useRef<string>(undefined);
 
   const adopt = useCallback((next: FormDraft) => {
     latest.current = next;
@@ -35,16 +48,32 @@ export function useFormDraft(formId: string, opened: FormDraft) {
   /** Saves the survey as the draft; `false` when it was not saved, which the author has been told. */
   const save = useCallback(
     async (json: object): Promise<boolean> => {
-      const { version, baselineToken } = latest.current;
-      const reply = await saveDraftAction(
-        formId,
-        { version, baselineToken },
-        JSON.stringify(json),
-      ).catch(() => UNREACHABLE);
-      if (reply.kind === "saved") adopt(reply.head);
-      if (reply.kind === "conflict") setConflict(reply.head);
-      if (reply.kind === "failed") toast.error(reply.message);
-      return reply.kind === "saved";
+      const jsonData = JSON.stringify(json);
+      let reply = await send(formId, latest.current, jsonData);
+      // Our own save, whose reply was lost, is not someone else's draft: save on top of it.
+      const lost = unconfirmed.current;
+      if (
+        reply.kind === "conflict" &&
+        lost &&
+        sameSurvey(reply.head.jsonData, lost)
+      ) {
+        adopt(reply.head);
+        reply = await send(formId, reply.head, jsonData);
+      }
+      unconfirmed.current = reply.kind === "failed" ? jsonData : undefined;
+      if (reply.kind === "failed") {
+        toast.error(reply.message);
+        return false;
+      }
+      if (
+        reply.kind === "conflict" &&
+        !sameSurvey(reply.head.jsonData, jsonData)
+      ) {
+        setConflict(reply.head);
+        return false;
+      }
+      adopt(reply.head);
+      return true;
     },
     [formId, adopt],
   );

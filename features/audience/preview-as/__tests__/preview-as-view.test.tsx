@@ -341,10 +341,10 @@ describe("PreviewAsView", () => {
         customQuestions: [],
       }),
     );
-    screen.getByText(/Saved form, last saved/);
+    screen.getByText(/Publish saved edits to see them here/);
     expect(
       screen
-        .getByText(/Saved form/)
+        .getByText(/Live form, last changed/)
         .querySelector("time")
         ?.getAttribute("dateTime"),
     ).toBe("2026-10-23T14:30:00Z");
