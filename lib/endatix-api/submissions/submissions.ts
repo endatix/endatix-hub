@@ -357,6 +357,24 @@ export class Submissions {
   }
 
   /**
+   * Creates a completed test submission from `data`, without a submitter. Needs
+   * `submissions.create.onbehalf` and `forms.test`.
+   */
+  async createTest(
+    formId: string,
+    data: Record<string, unknown>,
+  ): Promise<ApiResult<Submission>> {
+    const validFormId = validateEndatixId(formId, "formId");
+    if (Result.isError(validFormId)) {
+      return ApiResult.validationError(validFormId.message);
+    }
+    return this.endatix.post<Submission>(
+      `/forms/${validFormId.value}/submissions/onbehalf`,
+      { jsonData: JSON.stringify(data), isComplete: true, isTest: true },
+    );
+  }
+
+  /**
    * Marks a submission as test or as real. Marking as real is a 409
    * `submission_exists` (`existingId`) when the submitter already has a real one.
    */

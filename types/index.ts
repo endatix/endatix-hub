@@ -3,6 +3,8 @@ export type Form = {
   name: string;
   description?: string;
   isEnabled: boolean;
+  /** True until someone publishes the form; an API that does not say so sends nothing. */
+  awaitsFirstPublish?: boolean;
   isPublic: boolean;
   limitOnePerUser?: boolean;
   submissionTokenExpiryHours?: number | null;

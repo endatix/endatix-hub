@@ -10,6 +10,7 @@ import {
   SubmissionGridSection,
   SubmissionGridSkeleton,
 } from "@/features/submissions/browse-submissions";
+import { SampleResponseSlot } from "@/features/submissions/sample-response/ui/sample-response-slot";
 import { FormWorkspaceHeader } from "@/features/forms/form-workspace";
 import { getWorkspaceForm } from "@/features/forms/form-workspace/load-workspace-form.server";
 import { SubmissionsTableSkeleton } from "@/features/submissions/ui/table/submissions-table-skeleton";
@@ -62,7 +63,14 @@ export default async function ResponsesPage({ params, searchParams }: Params) {
 
   return (
     <>
-      <FormWorkspaceHeader title="Submissions" />
+      <FormWorkspaceHeader
+        title="Submissions"
+        actions={
+          <Suspense fallback={null}>
+            <SampleResponseSlot formId={formId} />
+          </Suspense>
+        }
+      />
       {grid}
     </>
   );
