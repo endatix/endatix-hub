@@ -23,18 +23,20 @@ export const isPreviewQuery = (queryValue: string | null) =>
 export const isOnPreviewStep = () =>
   Boolean(globalThis.window.history.state?.[PREVIEW_STEP]);
 
+function urlWithTab(queryValue: string | null): URL {
+  const url = new URL(globalThis.window.location.href);
+  if (queryValue) url.searchParams.set(CREATOR_TAB_QUERY_KEY, queryValue);
+  else url.searchParams.delete(CREATOR_TAB_QUERY_KEY);
+  return url;
+}
+
 /** Writes `?tab=` and keeps the rest of the address. */
 export function writeTabQuery(
   nextQueryValue: string | null,
   { isPreviewStep = false }: TabQueryOptions = {},
 ): void {
   const { location, history } = globalThis.window;
-  const url = new URL(location.href);
-  if (nextQueryValue) {
-    url.searchParams.set(CREATOR_TAB_QUERY_KEY, nextQueryValue);
-  } else {
-    url.searchParams.delete(CREATOR_TAB_QUERY_KEY);
-  }
+  const url = urlWithTab(nextQueryValue);
   if (url.search === location.search) return;
 
   const address = `${url.pathname}${url.search}${url.hash}`;

@@ -19,9 +19,9 @@ export function PreviewButton({
   const isShown = tab === SURVEY_CREATOR_BUILT_IN_TAB.preview;
   return (
     <Button
-      variant={isShown ? "secondary" : "outline"}
+      variant="outline"
       aria-pressed={isShown}
-      className="max-md:w-9 max-md:has-[>svg]:px-0"
+      className="aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-primary dark:aria-pressed:border-primary dark:aria-pressed:bg-accent max-md:w-9 max-md:has-[>svg]:px-0"
       onClick={onToggle}
     >
       <Eye />
