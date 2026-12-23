@@ -398,6 +398,8 @@ configure({ asyncUtilTimeout: 6000 });
 
 beforeEach(() => {
   stubResizeObserver();
+  // The designer opens the tab its address names, and writes the open tab there.
+  window.history.replaceState(null, "", "/");
   mounted.creator = undefined;
   loadQuestionClasses.mockResolvedValue([]);
   theme();
