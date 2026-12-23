@@ -145,4 +145,20 @@ describe("TemplateSelector", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(optionNames()).toHaveLength(4);
   });
+
+  it("says when no starter matches after the stored templates failed to load", async () => {
+    // Arrange
+    vi.mocked(getTemplatesAction).mockResolvedValue(Result.error("Down"));
+    openList();
+    await screen.findByRole("alert");
+
+    // Act
+    fireEvent.change(screen.getByPlaceholderText("Search templates..."), {
+      target: { value: "zzz" },
+    });
+
+    // Assert
+    expect(screen.getByText("No templates found.")).toBeTruthy();
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
 });

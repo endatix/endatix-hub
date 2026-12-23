@@ -149,7 +149,7 @@ function TemplateList({
             {error}
           </p>
         )}
-        {!loading && !error && <CommandEmpty>No templates found.</CommandEmpty>}
+        {!loading && <CommandEmpty>No templates found.</CommandEmpty>}
         <TemplateGroup heading="Your templates" choices={stored} {...props} />
         <TemplateGroup
           heading="Starter templates"
