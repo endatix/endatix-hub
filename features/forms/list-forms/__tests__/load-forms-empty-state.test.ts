@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { authorization, Permissions } from "@/features/auth/authorization";
-import type { FormsHeaderData } from "@/features/folders/types";
+import type { FormsHeaderData } from "@/features/folders";
 import { Result } from "@/lib/result";
 import type { FormsListResult } from "../list-forms.server";
 import { loadFormsEmptyState } from "../load-forms-empty-state.server";
