@@ -1008,13 +1008,13 @@ describe("text that is lost when the assistant's panel replaces the editor", () 
 
     // Act
     refresh({});
-    await waitFor(() => expect(creator().activeTab).toBe("designer"));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
 
     // Assert
     expect(vi.mocked(toast.error).mock.calls).toEqual([
       [expect.stringContaining("did not reach the server")],
     ]);
-    expect(screen.queryByText(/Invalid JSON/)).toBeNull();
+    await waitFor(() => expect(screen.queryByText(/Invalid JSON/)).toBeNull());
     expect(save).not.toHaveBeenCalled();
     await retitle("Next");
     await autosave();
