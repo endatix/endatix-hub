@@ -94,10 +94,15 @@ export class SaveLoop {
   hold() {
     this.heldAfter = this.core.queue.next - 1;
   }
+  /** `true` when an edit was held back, so that it can be sent now. */
   release() {
+    const heldBack = this.core.queue.edits.some(
+      ({ saveNo }) => saveNo > this.heldAfter,
+    );
     this.heldAfter = Infinity;
     this.waiting.forEach((resolve) => resolve());
     this.waiting.clear();
+    return heldBack;
   }
 
   /** Seals every queued edit and drains them, joining a drain already running. */

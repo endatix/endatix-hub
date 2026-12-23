@@ -1796,6 +1796,58 @@ describe("what goes live is what the author confirmed", () => {
     expect(start.mock.lastCall![1].version).toBe("5");
   });
 
+  it.each([
+    ["the canvas is as the assistant saw it", false],
+    ["the author edited since", true],
+  ])(
+    "offers a held answer only once the author chose a draft, when %s",
+    async (_, isEdited) => {
+      // Arrange
+      assistant();
+      const view = await open();
+      if (!isEdited) await retitle("Mine");
+      await ask("Add a page");
+      if (isEdited) await retitle("Mine");
+      await press("Publish");
+      assistant(survey("Answer"));
+      await act(async () => view.refresh({}));
+      save.mockResolvedValueOnce({
+        kind: "stale",
+        head: draftOf("9", "Theirs"),
+      });
+
+      // Act
+      await sendNow();
+      await conflictDialog();
+
+      // Assert
+      const question = {
+        name: "Replace your edits with the assistant's version?",
+      };
+      expect(screen.queryByRole("alertdialog", question)).toBeNull();
+      expect(toast.error).not.toHaveBeenCalled();
+      await press("Load the saved draft");
+      await screen.findByRole("alertdialog", question);
+      expect(creator().survey.title).toBe("Theirs");
+    },
+  );
+
+  it("does not send a refused save again by itself, and keeps its reason", async () => {
+    // Arrange
+    await open();
+    await retitle("Mine");
+    save.mockResolvedValue({ kind: "error", message: "Down." });
+
+    // Act
+    await publish();
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await wait(300);
+
+    // Assert
+    expect(save).toHaveBeenCalledOnce();
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it("saves the later edit when the save before the publish fails", async () => {
     // Arrange
     await open();

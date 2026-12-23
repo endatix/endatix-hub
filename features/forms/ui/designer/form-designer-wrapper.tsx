@@ -258,9 +258,11 @@ function FormDesignerContent({
     onHubUpdated: draft.onHubUpdated,
   });
   const { onPublishClosed } = draft.assistant;
+  // A conflict closes Publish and asks about the draft first.
+  const canAnswer = !publishing.isOpen && !draft.isPaused;
   useEffect(() => {
-    if (!publishing.isOpen) onPublishClosed();
-  }, [publishing.isOpen, onPublishClosed]);
+    if (canAnswer) onPublishClosed();
+  }, [canAnswer, onPublishClosed]);
 
   const shared = {
     ...editorProps,

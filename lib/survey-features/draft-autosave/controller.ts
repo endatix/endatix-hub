@@ -200,9 +200,8 @@ export class DraftAutosave {
   }
 
   release() {
-    if (!this.loop.isHeld) return;
-    this.loop.release();
-    void this.flush();
+    // A refused save is not sent again by itself.
+    if (this.loop.release()) void this.flush();
   }
 
   discard(observed: FormDraft, send: DiscardRequest): Promise<DiscardResult> {
