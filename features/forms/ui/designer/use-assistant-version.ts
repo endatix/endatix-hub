@@ -8,8 +8,8 @@ type AssistantVersionOptions = {
   /** The survey on screen, with the JSON tab's text; an error while that text is invalid. */
   readSurvey: () => Result<object>;
   onUse: (survey: object) => void;
-  /** While Publish asks about the survey on screen, an answer waits for `onPublishClosed`. */
-  isPublishOpen: RefObject<boolean>;
+  /** While Publish or Discard asks about the survey on screen, an answer waits for `onDialogClosed`. */
+  isDialogOpen: RefObject<boolean>;
 };
 
 /**
@@ -19,7 +19,7 @@ type AssistantVersionOptions = {
 export function useAssistantVersion({
   readSurvey,
   onUse,
-  isPublishOpen,
+  isDialogOpen,
 }: AssistantVersionOptions) {
   const sent = useRef<string | undefined>(undefined);
   const held = useRef<object>(undefined);
@@ -35,7 +35,7 @@ export function useAssistantVersion({
 
   const onAnswer = useCallback(
     (answer: object) => {
-      if (isPublishOpen.current) {
+      if (isDialogOpen.current) {
         held.current = answer;
         return;
       }
@@ -48,9 +48,9 @@ export function useAssistantVersion({
       if (isUnchanged) onUse(answer);
       else setWaiting(answer);
     },
-    [readSurvey, onUse, isPublishOpen],
+    [readSurvey, onUse, isDialogOpen],
   );
-  const onPublishClosed = useCallback(() => {
+  const onDialogClosed = useCallback(() => {
     const answer = held.current;
     held.current = undefined;
     if (answer) onAnswer(answer);
@@ -65,7 +65,7 @@ export function useAssistantVersion({
   return {
     readDefinition,
     onAnswer,
-    onPublishClosed,
+    onDialogClosed,
     dialog: {
       isOpen: waiting !== undefined,
       onKeepEdits: keepEdits,

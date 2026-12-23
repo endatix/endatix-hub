@@ -3,12 +3,20 @@ import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { DraftCore } from "./draft-core";
 import type { DraftQueue } from "./draft-queue";
 
+/** The live version by the token that identifies it, and the number that authors see. */
+export const liveVersionOf = ({
+  liveTargetToken,
+  activeNumber,
+}: FormDraft) => ({
+  liveTargetToken,
+  activeNumber,
+});
+
 function isOlderHead(queue: DraftQueue, head: FormDraft) {
   const version = BigInt(head.version);
   return (
     version < BigInt(queue.base.version) ||
-    version < BigInt(queue.observedVersion ?? "0") ||
-    (head.activeNumber ?? 0) < (queue.base.activeNumber ?? 0)
+    version < BigInt(queue.observedVersion ?? "0")
   );
 }
 
@@ -16,6 +24,7 @@ function isOlderHead(queue: DraftQueue, head: FormDraft) {
 function sameHead(left: FormDraft, right: FormDraft) {
   return (
     sameObservation(left, right) &&
+    left.liveTargetToken === right.liveTargetToken &&
     left.activeNumber === right.activeNumber &&
     left.hasUnpublishedChanges === right.hasUnpublishedChanges
   );
@@ -35,8 +44,8 @@ export function acknowledgedBase(
   head: FormDraft,
 ): FormDraft {
   if (BigInt(head.version) >= BigInt(queue.observedVersion ?? "0")) return head;
-  const { activeNumber, hasUnpublishedChanges } = queue.base;
-  return { ...head, activeNumber, hasUnpublishedChanges };
+  const { hasUnpublishedChanges } = queue.base;
+  return { ...head, ...liveVersionOf(queue.base), hasUnpublishedChanges };
 }
 
 // Pending edits keep their base; only the live badge moves.
@@ -49,7 +58,7 @@ function publishedQueue(
   const base = preserve
     ? {
         ...previous.base,
-        activeNumber: head.activeNumber,
+        ...liveVersionOf(head),
         hasUnpublishedChanges: true,
       }
     : head;
