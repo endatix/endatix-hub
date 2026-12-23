@@ -3438,19 +3438,40 @@ describe("the first publish of a form", () => {
     );
   });
 
-  it("is over when the browser's Back shows the page from before it", async () => {
+  it.each([
+    ["someone who may edit", true],
+    ["someone who may only publish", false],
+  ])(
+    "is over when the browser's Back shows %s the page from before it",
+    async (_, canEdit) => {
+      // Arrange
+      const { unmount } = await openNew({ canEdit });
+      await publish();
+      await screen.findByText("Your form is live");
+      await press("Done");
+      unmount();
+
+      // Act
+      await openNew({ canEdit });
+
+      // Assert
+      expect(canPublish()).toBe(false);
+    },
+  );
+
+  it("shows another account its own page, not what this one read since", async () => {
     // Arrange
-    const { unmount } = await openNew();
+    const { unmount } = await openNew({ canEdit: false });
     await publish();
     await screen.findByText("Your form is live");
     await press("Done");
     unmount();
 
     // Act
-    await openNew();
+    await openNew({ canEdit: false, scope: `${scope}-other` });
 
     // Assert
-    expect(canPublish()).toBe(false);
+    expect(canPublish()).toBe(true);
   });
 
   it("is still a first one after an edit", async () => {
