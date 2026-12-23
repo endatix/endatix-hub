@@ -73,7 +73,13 @@ type Bounded = SurveyValidator & {
   maxCount?: number;
 };
 
-type Mask = { pattern: string; min?: number; max?: number };
+type Mask = {
+  pattern?: string;
+  /** A date mask's own pattern, else the one of the form's language. */
+  activePattern?: string;
+  min?: number;
+  max?: number;
+};
 
 /**
  * Answers to try on a question, best first; none for a type that needs a person (files, signatures)
@@ -108,7 +114,7 @@ const ANSWERS_BY_TYPE: Record<string, AnswerPicker> = {
 
 function textAnswers(question: QuestionTextModel, variant: number): unknown[] {
   if (["pattern", "datetime"].includes(question.maskType)) {
-    return [maskedText(question)];
+    return maskedText(question);
   }
   const isNumber =
     question.maskType !== "none" ||
@@ -177,17 +183,22 @@ function longest(question: Question & { maxLength?: number }): number {
   );
 }
 
-/** The mask filled in; the question stores it masked or not, as it is set to. */
-function maskedText(question: QuestionTextModel): unknown {
-  const { pattern } = question.maskSettings as unknown as Mask;
-  question.inputValue =
-    question.maskType === "datetime"
-      ? pattern.replaceAll(/([a-z])\1*/gi, (part) => DATE_PARTS[part] ?? part)
-      : pattern.replaceAll(
-          /\\(.)|[9#a]/g,
-          (part, literal) => literal ?? (part === "a" ? "b" : "5"),
-        );
-  return question.value;
+/**
+ * The mask filled in; the question stores it masked or not, as it is set to. None without a
+ * pattern: such a mask takes no typing.
+ */
+function maskedText(question: QuestionTextModel): unknown[] {
+  const mask = question.maskSettings as unknown as Mask;
+  const isDate = question.maskType === "datetime";
+  const pattern = isDate ? mask.activePattern : mask.pattern;
+  if (!pattern) return [];
+  question.inputValue = isDate
+    ? pattern.replaceAll(/([a-z])\1*/gi, (part) => DATE_PARTS[part] ?? part)
+    : pattern.replaceAll(
+        /\\(.)|[9#a]/g,
+        (part, literal) => literal ?? (part === "a" ? "b" : "5"),
+      );
+  return [question.value];
 }
 
 function booleanAnswers(

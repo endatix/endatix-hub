@@ -253,6 +253,48 @@ describe("buildSampleResponse", () => {
     expect(answers(definition)).toEqual({ q: value });
   });
 
+  it.each([
+    ["date mask", { maskType: "datetime" }, "2026-01-15"],
+    [
+      "time mask",
+      {
+        maskType: "datetime",
+        maskSettings: { patternPreset: "localetime", saveMaskedValue: true },
+      },
+      "10:30 AM",
+    ],
+    // Nothing can be typed into it.
+    ["pattern mask", { maskType: "pattern" }, undefined],
+  ])("copes with a %s without a pattern", (_name, mask, value) => {
+    // Arrange
+    const definition = form(
+      { type: "text", name: "optional", ...mask },
+      required({ type: "text" }),
+    );
+
+    // Act
+    const data = answers(definition);
+
+    // Assert
+    expect(data.optional).toBe(value);
+    expect(data.q).toBe("Sample answer");
+    expect(isValid(definition, data)).toBe(true);
+  });
+
+  it("names a required pattern mask without a pattern as what blocks", () => {
+    // Arrange
+    const definition = form(required({ type: "text", maskType: "pattern" }));
+
+    // Act
+    const sample = buildSampleResponse(definition);
+
+    // Assert
+    expect(sample).toEqual({
+      ok: false,
+      blockedBy: [{ name: "q", title: "q" }],
+    });
+  });
+
   it("completes a matrix that has a default for one row", () => {
     // Arrange
     const definition = form({
