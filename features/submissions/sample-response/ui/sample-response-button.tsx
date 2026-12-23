@@ -5,7 +5,7 @@ import { useEndatixConfig } from "@/components/providers/endatix-config-provider
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { TelemetryLogger } from "@/features/telemetry";
-import { Result } from "@/lib/result";
+import { Result, toActionFailure } from "@/lib/result";
 import { formRoutes } from "@/lib/routes/form-routes";
 import { FlaskConical } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -25,11 +25,12 @@ type SampleResponseButtonProps = Readonly<{
 
 /** Says only what kind of error it was: its message can hold the form's own text. */
 function reportFailure(cause: unknown): Result<string> {
+  const failure = toActionFailure<string>(SAMPLE_FAILED)(cause); // throws a redirect on
   const failureKind = cause instanceof Error ? cause.name : "unknown";
   TelemetryLogger.error("Failed to build a sample response", undefined, {
     failureKind,
   });
-  return Result.error(SAMPLE_FAILED);
+  return failure;
 }
 
 function useSampleResponse(formId: string) {

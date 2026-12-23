@@ -5,6 +5,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { getRedirectError } from "next/dist/client/components/redirect";
+import { Component, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/ui/toast";
 import { TelemetryLogger } from "@/features/telemetry";
@@ -40,6 +42,17 @@ function addSample() {
   button.focus();
   fireEvent.click(button);
   return button;
+}
+
+/** Stands in for the boundary that Next puts around a page. */
+class RedirectBoundary extends Component<{ children: ReactNode }> {
+  state = { digest: "" };
+  static getDerivedStateFromError({ digest }: { digest: string }) {
+    return { digest };
+  }
+  render() {
+    return this.state.digest || this.props.children;
+  }
 }
 
 describe("SampleResponseButton", () => {
@@ -121,6 +134,26 @@ describe("SampleResponseButton", () => {
       undefined,
       { failureKind: "SyntaxError" },
     );
+  });
+
+  it("lets a redirect through when the session has ended", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(loadSampleDefinitionAction).mockRejectedValue(
+      getRedirectError("/signin", "push"),
+    );
+
+    // Act
+    render(
+      <RedirectBoundary>
+        <SampleResponseButton formId="5" isFormOn />
+      </RedirectBoundary>,
+    );
+    fireEvent.click(screen.getByRole("button"));
+
+    // Assert
+    expect(await screen.findByText(/^NEXT_REDIRECT.*signin/)).toBeDefined();
+    expect(TelemetryLogger.error).not.toHaveBeenCalled();
   });
 
   it("adds one response for two clicks, and keeps the focus", async () => {
