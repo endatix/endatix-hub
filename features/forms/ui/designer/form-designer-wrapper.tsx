@@ -87,6 +87,10 @@ function useOpenDraft(options: OpenDraftOptions) {
   const onEditorReady = useCallback((ready: FormEditorHandle) => {
     editor.current = ready;
   }, []);
+  const questionLink = useCallback(
+    (address: string) => editor.current?.questionLink(address),
+    [],
+  );
   const saveTheme = useCallback(async () => editor.current?.saveTheme(), []);
   /** Queues what the JSON tab holds; the reason when it cannot. */
   const commitText = useCallback(() => {
@@ -136,6 +140,7 @@ function useOpenDraft(options: OpenDraftOptions) {
   return {
     ...draft,
     onEditorReady,
+    questionLink,
     saveTheme,
     commitText,
     settle,
@@ -321,6 +326,8 @@ function FormDesignerContent({
         }
       />
       <PublishDialog
+        formId={formId}
+        questionLink={draft.questionLink}
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}
         isThemeUnsaved={isThemeUnsaved}

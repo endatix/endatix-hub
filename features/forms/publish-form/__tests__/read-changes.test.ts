@@ -1,0 +1,116 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { GET } from "@/app/api/hub/v0/forms/[formId]/draft-changes/route";
+import { auth } from "@/auth";
+import {
+  authorization,
+  AuthorizationResult,
+  Permissions,
+} from "@/features/auth/authorization";
+import { ApiResult, EndatixApi } from "@/lib/endatix-api";
+
+vi.mock("@/auth", () => ({ auth: vi.fn() }));
+vi.mock("@/features/auth/authorization", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/auth/authorization")>()),
+  authorization: vi.fn(),
+}));
+vi.mock("@/features/telemetry", () => ({
+  TelemetryLogger: { error: vi.fn(), warn: vi.fn() },
+}));
+vi.mock("@/lib/endatix-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/endatix-api")>()),
+  EndatixApi: vi.fn(),
+}));
+
+const compare = vi.fn();
+const checkAllPermissions = vi.fn();
+const get = async (view: string) => {
+  const url = `http://localhost/api/hub/v0/forms/42/draft-changes?view=${view}`;
+  const params = Promise.resolve({ formId: "42" });
+  return GET(new NextRequest(url), { params });
+};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(auth).mockResolvedValue({ accessToken: "token" } as never);
+  checkAllPermissions.mockResolvedValue(AuthorizationResult.success());
+  vi.mocked(authorization).mockResolvedValue({ checkAllPermissions } as never);
+  vi.mocked(EndatixApi).mockImplementation(function () {
+    return { forms: { drafts: { compare } } } as never;
+  });
+  compare.mockResolvedValue(
+    ApiResult.success({
+      publishedNumber: 4,
+      changes: [{ kind: "changed", path: "/title", before: "A", after: "B" }],
+      publishedJson: '{"title":"A"}',
+      draftJson: '{"title":"B"}',
+      eTag: '"8"',
+    }),
+  );
+});
+
+describe("the changes route", () => {
+  it("answers with the rows and the draft they are of, and never the surveys", async () => {
+    // Act
+    const response = await get("list");
+
+    // Assert
+    const body = await response.json();
+    expect(body.draft).toEqual({ version: "8" });
+    expect(body.changes.pages[0].rows).toEqual([
+      {
+        kind: "changed",
+        subject: "",
+        property: "title",
+        before: "A",
+        after: "B",
+      },
+    ]);
+    expect(JSON.stringify(body)).not.toContain("draftJson");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("answers with the changed lines", async () => {
+    // Act
+    const { changes } = await (await get("json")).json();
+
+    // Assert
+    expect(changes.hunks[0].lines).toContain('+  "title": "B"');
+  });
+
+  it("refuses without the permission to view the form", async () => {
+    // Arrange
+    checkAllPermissions.mockResolvedValue(AuthorizationResult.forbidden("No."));
+
+    // Act
+    const response = await get("list");
+
+    // Assert
+    expect(checkAllPermissions).toHaveBeenCalledWith([
+      Permissions.Access.Hub,
+      Permissions.Forms.View,
+    ]);
+    expect(response.ok).toBe(false);
+    expect(compare).not.toHaveBeenCalled();
+  });
+
+  it("answers instead of redirecting when the session is gone", async () => {
+    // Arrange
+    vi.mocked(auth).mockResolvedValue(null as never);
+
+    // Act
+    const response = await get("list");
+
+    // Assert
+    expect(response.ok).toBe(false);
+    expect((await response.json()).message).toContain("signed out");
+  });
+
+  it("refuses a view it does not have", async () => {
+    // Act
+    const response = await get("all");
+
+    // Assert
+    expect(response.status).toBe(400);
+  });
+});

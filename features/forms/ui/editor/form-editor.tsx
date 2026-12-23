@@ -41,6 +41,7 @@ import {
 } from "@/lib/survey-features/json-editor/use-json-editor.hook";
 import { useQuestionLoops } from "@/lib/survey-features/question-loops";
 import { useRichTextEditing } from "@/lib/survey-features/rich-text";
+import { questionLink } from "@/lib/survey-features/survey-design/question-link";
 import { useLoopAwareSummaryTableEditing } from "@/lib/survey-features/summary-table";
 import {
   useCreatorTabUrl,
@@ -143,6 +144,8 @@ export interface FormEditorHandle {
   saveTheme: () => Promise<void>;
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
   survey: () => Result<object> | undefined;
+  /** Selects and shows the question at this address of the survey; `undefined` when the canvas does not have it. */
+  questionLink: (address: string) => (() => void) | undefined;
 }
 
 interface FormEditorProps {
@@ -392,6 +395,8 @@ function FormEditor({
       commitText,
       saveTheme,
       survey: () => (creator ? getJsonModel(creator) : undefined),
+      questionLink: (address) =>
+        creator ? questionLink(creator, address) : undefined,
     });
   }, [commitText, saveTheme, creator, onEditorReady]);
 

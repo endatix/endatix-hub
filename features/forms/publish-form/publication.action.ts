@@ -74,11 +74,13 @@ export async function startPublicationAction(
   formId: string,
   observed: DraftObservation,
   acknowledgedFindingProofs: AcknowledgedFindingProof[],
+  note?: string,
 ): Promise<StartReply> {
   const access = await designerForms(Permissions.Forms.Publish, NO_GRANT);
   if (!("forms" in access)) return access;
   const started = await access.forms.publications.start(formId, observed, {
     acknowledgedFindingProofs,
+    note,
   });
   if (started.success) return { kind: "run", run: started.data };
   const head = await movedDraft(access.forms, formId, started);

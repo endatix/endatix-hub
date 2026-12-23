@@ -8,9 +8,15 @@ import type { PublishOutcome } from "./publish-draft";
 
 export type PublishView =
   | { step: "confirm" }
-  | { step: "publishing" }
+  | { step: "publishing"; status?: FormPublication["status"] }
   | { step: "review"; draft: FormDraft; findings: PublicationFinding[] }
-  | { step: "live"; run: FormPublication }
+  | {
+      step: "live";
+      run: FormPublication;
+      note?: string;
+      /** The version carries the note; otherwise another start may have made it. */
+      isNoteSaved?: boolean;
+    }
   /** Another publication ended; it held a different saved draft than `draft`. */
   | { step: "overtaken"; run: FormPublication; draft: FormDraft }
   /** `unconfirmed` may be live or still running. `draft` is the one it tried to publish. */
@@ -44,8 +50,14 @@ function endedView(run: FormPublication, draft: FormDraft): PublishView {
 export function viewAfter(
   outcome: Exclude<PublishOutcome, { kind: "stale" }>,
   draft: FormDraft,
+  note?: string,
 ): PublishView {
-  if (outcome.kind === "ended") return endedView(outcome.run, draft);
+  if (outcome.kind === "ended") {
+    const view = endedView(outcome.run, draft);
+    if (view.step !== "live") return view;
+    const isNew = outcome.run.outcome !== "unchanged";
+    return { ...view, note, isNoteSaved: isNew && !!outcome.startedHere };
+  }
   const { kind: step, ...reason } = outcome;
   return { step, ...reason, draft };
 }

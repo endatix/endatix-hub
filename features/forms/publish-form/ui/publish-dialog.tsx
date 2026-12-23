@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Spinner } from "@/components/loaders/spinner";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,9 +17,13 @@ import type { FormPublication } from "@/lib/endatix-api/forms/publication-types"
 import { reloadPage } from "@/lib/utils/reload-page";
 import { liveName, type PublishView } from "../publish-view";
 import type { PublishForm } from "../use-publish-form";
-import { PublishFindings } from "./publish-findings";
+import { PublishFindings, type QuestionLink } from "./publish-findings";
+import { PublishNote } from "./publish-note";
+import { PublishReceipt } from "./publish-receipt";
+import { WhatChanged } from "./what-changed";
 
 type PublishDialogProps = {
+  formId: string;
   publishing: PublishForm;
   hasUnsavedChanges: boolean;
   isThemeUnsaved: boolean;
@@ -27,6 +31,8 @@ type PublishDialogProps = {
   savedDraft: FormDraft;
   /** The saved draft differs from the live form. */
   hasUnpublishedChanges: boolean;
+  /** Shows the question at an address of the survey; `undefined` when the canvas does not have it. */
+  questionLink: QuestionLink;
 };
 
 const RETRY_LABEL: Partial<Record<PublishView["step"], string>> = {
@@ -75,7 +81,7 @@ function descriptionOf(
     case "confirm":
       return `${hasUnsavedChanges ? "Your unsaved changes are saved first. " : ""}Respondents then get this draft. Responses already started finish on the version they started on.`;
     case "publishing":
-      return "Checking the draft and making it live. You can close this and keep working.";
+      return "You can close this and keep working.";
     case "review":
       return "Nothing was published. The live form is unchanged.";
     case "live":
@@ -106,6 +112,19 @@ function ThemeNote({ isUnsaved }: Readonly<{ isUnsaved: boolean }>) {
         : "The theme is not part of publishing: a theme change is live as soon as you save it."}
     </Note>
   );
+}
+
+function progressOf(status: FormPublication["status"] | undefined) {
+  switch (status) {
+    case undefined:
+      return "Starting…";
+    case "committing":
+      return "Publishing…";
+    case "published":
+      return "Live. Finishing up…";
+    default:
+      return "Checking the draft…";
+  }
 }
 
 /** Why a check says nothing about the newer changes, and how to include them. */
@@ -146,8 +165,33 @@ function NextStep({
   );
 }
 
-function PublishSteps(props: Readonly<PublishDialogProps>) {
-  const { publishing, hasUnsavedChanges, isThemeUnsaved } = props;
+/** What the author agrees to: the changes, a note about them, and what publishing leaves out. */
+function Confirmation({
+  formId,
+  savedDraft,
+  hasUnsavedChanges,
+  isThemeUnsaved,
+  publishing: { note, setNote },
+}: Readonly<PublishDialogProps>) {
+  const { version, baselineToken } = savedDraft;
+  return (
+    <>
+      <WhatChanged
+        key={`${version}:${baselineToken}`}
+        formId={formId}
+        draft={savedDraft}
+        hasUnsavedChanges={hasUnsavedChanges}
+      />
+      <PublishNote note={note} onChange={setNote} />
+      <ThemeNote isUnsaved={isThemeUnsaved} />
+    </>
+  );
+}
+
+function PublishSteps(
+  props: Readonly<PublishDialogProps & { onGoTo: (go: () => void) => void }>,
+) {
+  const { publishing, hasUnsavedChanges, questionLink, onGoTo } = props;
   const { view, close, publish, publishAnyway } = publishing;
   const isOutdated = hasNewerEdits(props);
   switch (view.step) {
@@ -158,6 +202,8 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
           <PublishFindings
             findings={view.findings}
             isOutdated={isOutdated}
+            questionLink={questionLink}
+            onGoTo={onGoTo}
             onCancel={close}
             onCheckAgain={publish}
             onPublishAnyway={(accepted) =>
@@ -169,7 +215,10 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
     case "publishing":
       return (
         <DialogFooter className="items-center">
-          <Spinner size={20} className="mr-auto" />
+          <Spinner size={20} />
+          <output className="text-sm sm:mr-auto">
+            {progressOf(view.status)}
+          </output>
           <Button variant="outline" onClick={close}>
             Close
           </Button>
@@ -177,14 +226,18 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
       );
     case "live":
       return (
-        <DialogFooter>
-          <Button onClick={close}>Done</Button>
-        </DialogFooter>
+        <>
+          <PublishReceipt view={view} />
+          {/* The steps after a first publish go here (onboarding D-F4). */}
+          <DialogFooter>
+            <Button onClick={close}>Done</Button>
+          </DialogFooter>
+        </>
       );
     default:
       return (
         <>
-          {view.step === "confirm" && <ThemeNote isUnsaved={isThemeUnsaved} />}
+          {view.step === "confirm" && <Confirmation {...props} />}
           <DialogFooter>
             <Button variant="outline" onClick={close}>
               Cancel
@@ -197,14 +250,17 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
 }
 
 /** It takes the focus when a result turns into the question, so no key pressed for the result answers it. */
-function StepTitle({ isOpen, view }: Readonly<PublishForm>) {
-  const title = useRef<HTMLHeadingElement>(null);
+function StepTitle({
+  isOpen,
+  view,
+  title,
+}: Readonly<PublishForm & { title: RefObject<HTMLHeadingElement | null> }>) {
   const shown = useRef<PublishView["step"]>(undefined);
   useEffect(() => {
     if (isOpen && view.step === "confirm" && shown.current)
       title.current?.focus();
     shown.current = isOpen ? view.step : undefined;
-  }, [isOpen, view.step]);
+  }, [isOpen, view.step, title]);
   return (
     <DialogTitle ref={title} tabIndex={-1} className="outline-none">
       {titleOf(view)}
@@ -214,6 +270,13 @@ function StepTitle({ isOpen, view }: Readonly<PublishForm>) {
 
 export function PublishDialog(props: Readonly<PublishDialogProps>) {
   const { isOpen, view, close } = props.publishing;
+  const title = useRef<HTMLHeadingElement>(null);
+  const goTo = useRef<() => void>(undefined);
+  /** The dialog keeps the focus until it has closed, so the canvas gets it only then. */
+  const closeAndGoTo = (go: () => void) => {
+    goTo.current = go;
+    close();
+  };
   return (
     <Dialog
       open={isOpen}
@@ -221,12 +284,25 @@ export function PublishDialog(props: Readonly<PublishDialogProps>) {
         if (!open) close();
       }}
     >
-      <DialogContent>
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:has-[[data-changes][data-state=open]]:max-w-3xl"
+        onOpenAutoFocus={(event) => {
+          // Not on a button: the Enter that opened this may still be held.
+          event.preventDefault();
+          title.current?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!goTo.current) return;
+          event.preventDefault();
+          goTo.current();
+          goTo.current = undefined;
+        }}
+      >
         <DialogHeader aria-live="polite">
-          <StepTitle {...props.publishing} />
+          <StepTitle {...props.publishing} title={title} />
           <DialogDescription>{descriptionOf(view, props)}</DialogDescription>
         </DialogHeader>
-        <PublishSteps {...props} />
+        <PublishSteps {...props} onGoTo={closeAndGoTo} />
       </DialogContent>
     </Dialog>
   );

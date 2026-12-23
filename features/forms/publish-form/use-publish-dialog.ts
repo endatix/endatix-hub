@@ -8,6 +8,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import { asksAboutSavedDraft, FAILED, type PublishView } from "./publish-view";
 
 /** The dialog's step and whether it is open; `isShown` tells a publish that ends later. */
@@ -41,7 +42,14 @@ export function usePublishDialog(
   useEffect(() => {
     if (isPaused) stopAsking();
   }, [isPaused]);
-  return { isOpen, view, setView, show, open, dismiss };
+  const showStatus = useCallback(
+    (status: FormPublication["status"]) =>
+      setView((shown) =>
+        shown.step === "publishing" ? { ...shown, status } : shown,
+      ),
+    [],
+  );
+  return { isOpen, view, setView, show, showStatus, open, dismiss };
 }
 
 /** Runs one publish at a time: a second click before the dialog changes does nothing. */

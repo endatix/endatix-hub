@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, type RefObject } from "react";
+import { useCallback, useState, type RefObject } from "react";
 import { toast } from "@/components/ui/toast";
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
@@ -92,30 +92,50 @@ function usePublishReport({
   return { report, reportStale };
 }
 
-/** Publishes one draft and reports the end. */
+type PublishTry = {
+  draft: FormDraft;
+  /** The warnings the author accepted. */
+  accepted?: PublicationFinding[];
+  note: string;
+};
+
+/** Publishes one draft and reports the end; `true` when the new version carries the note. */
 function usePublishRun(options: PublishRunOptions) {
   const { formId, onStarted, onEnded, onHubUpdated } = options;
+  const { showStatus } = options.dialog;
   const { report, reportStale } = usePublishReport(options);
   const signal = useUnmountSignal();
   return useCallback(
-    async (draft: FormDraft, accepted: PublicationFinding[]) => {
+    async ({ draft, accepted = [], note }: PublishTry) => {
       const outcome = await publishDraft({
         formId,
         draft,
         proofs: proofsOf(accepted),
+        note: note || undefined,
         signal: signal(),
         onStarted,
+        onStatus: showStatus,
       });
       if (signal().aborted) return;
       if (outcome.kind === "stale")
         return reportStale(outcome.head, draft, !!outcome.mayFinish);
-      const next = viewAfter(outcome, draft);
+      const next = viewAfter(outcome, draft, note);
       if (outcome.kind === "ended")
         await onEnded(next.step === "live" ? draft : undefined);
       else if (outcome.isHubUpdated) onHubUpdated();
       report(next);
+      return next.step === "live" && !!next.isNoteSaved;
     },
-    [formId, signal, onStarted, reportStale, report, onEnded, onHubUpdated],
+    [
+      formId,
+      signal,
+      onStarted,
+      showStatus,
+      reportStale,
+      report,
+      onEnded,
+      onHubUpdated,
+    ],
   );
 }
 
@@ -126,7 +146,17 @@ export function usePublishForm(options: PublishFormOptions) {
   const { isOpen, view, setView, show, open, dismiss } = dialog;
   const once = useOnePublish(setView);
   const { begin, end, ...starting } = useStart(release);
-  const run = usePublishRun({ ...options, dialog, onStarted: end });
+  const publishOne = usePublishRun({ ...options, dialog, onStarted: end });
+  /** Kept through every try, until a version carries it. */
+  const [note, setNote] = useState("");
+  const run = async (draft: FormDraft, accepted?: PublicationFinding[]) => {
+    const isNoteSaved = await publishOne({
+      draft,
+      accepted,
+      note: note.trim(),
+    });
+    if (isNoteSaved) setNote("");
+  };
 
   /** Publishes what the author confirmed. Every button goes through here: a draft they were not asked about is asked first. */
   const publish = () => {
@@ -134,7 +164,7 @@ export function usePublishForm(options: PublishFormOptions) {
     void once(async () => {
       begin();
       try {
-        if (await save()) return await run(latest.current, []);
+        if (await save()) return await run(latest.current);
         dismiss();
       } finally {
         end();
@@ -143,23 +173,30 @@ export function usePublishForm(options: PublishFormOptions) {
   };
 
   /** Publishes the same saved draft again, with the warnings the author accepted. */
-  const publishAnyway = useCallback(
-    (draft: FormDraft, accepted: PublicationFinding[]) =>
-      once(async () => {
-        begin();
-        hold();
-        try {
-          await run(draft, accepted);
-        } finally {
-          end();
-        }
-      }),
-    [once, begin, hold, end, run],
-  );
+  const publishAnyway = (draft: FormDraft, accepted: PublicationFinding[]) =>
+    once(async () => {
+      begin();
+      hold();
+      try {
+        await run(draft, accepted);
+      } finally {
+        end();
+      }
+    });
 
   const close = useCallback(() => show(false), [show]);
 
-  return { isOpen, view, open, close, publish, publishAnyway, ...starting };
+  return {
+    isOpen,
+    view,
+    open,
+    close,
+    publish,
+    publishAnyway,
+    note,
+    setNote,
+    ...starting,
+  };
 }
 
 export type PublishForm = ReturnType<typeof usePublishForm>;
