@@ -300,15 +300,295 @@ describe("a draft after an inline image edit", () => {
     expect(JSON.stringify(survey)).toContain('"hint":"kept"');
   });
 
-  it("is not saved when a setting of the survey would come back", () => {
+  const clearTime: Edit = (creator) =>
+    creator.survey.resetPropertyValue("timeLimit");
+
+  it("is not saved when a setting would come back and unknown properties would go", () => {
     // Arrange
     const creator = openAndEdit({ type: "text" }, { maxTimeToFinish: 60 });
 
     // Act
-    creator.survey.resetPropertyValue("timeLimit");
+    clearTime(creator);
 
     // Assert
     expect(() => saved(creator)).toThrow();
+  });
+
+  describe("without anything unknown", () => {
+    const openKnown = () => {
+      const creator = open({
+        maxTimeToFinish: 60,
+        pages: [
+          {
+            name: "p",
+            elements: [{ type: "text", name: "i", title: image(10) }],
+          },
+        ],
+      });
+      question(creator, "i").title = image(20);
+      return creator;
+    };
+
+    it("is saved as the canvas has it when a setting would come back", () => {
+      // Arrange
+      const creator = openKnown();
+
+      // Act
+      clearTime(creator);
+
+      // Assert
+      expect(saved(creator)).toEqual(creator.JSON);
+    });
+
+    it("is not saved so once an unknown property was typed in the JSON tab", () => {
+      // Arrange
+      const creator = openKnown();
+      const typed = structuredClone(creator.JSON);
+      typed.pages[0].elements[0].hint = "typed";
+      const buffer = {
+        savedText: JSON.stringify(creator.JSON),
+        text: JSON.stringify(typed),
+      };
+      creator.JSON = structuredClone(typed);
+      definitionSource(creator)!.acceptEditorText(buffer);
+      expect(JSON.stringify(saved(creator))).toContain("typed");
+
+      // Act
+      clearTime(creator);
+
+      // Assert
+      expect(() => saved(creator)).toThrow();
+    });
+  });
+});
+
+describe("a draft with questions or pages without a name", () => {
+  const first = { type: "text", title: "First" };
+  const second = { type: "text", title: "Second" };
+
+  it.each<[string, Item, Edit]>([
+    [
+      "a question is moved",
+      { pages: [{ name: "p", elements: [{ ...first, hint: "x" }, second] }] },
+      ({ survey }) => {
+        const [page] = survey.pages;
+        const [question] = page.elements;
+        page.removeElement(question);
+        page.addElement(question);
+      },
+    ],
+    [
+      "a question is deleted",
+      { pages: [{ name: "p", elements: [first, { ...second, hint: "x" }] }] },
+      ({ survey }) => survey.pages[0].elements[0].delete(),
+    ],
+    [
+      "a page is deleted",
+      {
+        pages: [
+          { elements: [{ type: "text", name: "c" }] },
+          { elements: [{ type: "text", name: "a", hint: "x" }] },
+        ],
+      },
+      ({ survey }) => survey.pages[0].delete(),
+    ],
+  ])("opens as it was shown when %s", (_, survey, edit) => {
+    // Arrange
+    const creator = open(survey);
+
+    // Act
+    edit(creator);
+
+    // Assert
+    expect(reopened(saved(creator))).toEqual(reopened(creator.JSON));
+  });
+});
+
+describe("a draft that does not read back as itself", () => {
+  const numbered: Edit = ({ survey }) => {
+    survey.showQuestionNumbers = true;
+  };
+  const text = { type: "text", name: "c", hint: "kept" };
+
+  it.each<[string, Item]>([
+    [
+      "a grid layout",
+      {
+        gridLayoutEnabled: true,
+        pages: [
+          { name: "p", elements: [text] },
+          {
+            name: "q",
+            elements: [
+              {
+                type: "panel",
+                name: "o",
+                elements: [{ type: "text", name: "z" }],
+                gridLayoutColumns: [{ width: 50 }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    [
+      "a rating with values and a maximum",
+      {
+        pages: [
+          {
+            name: "p",
+            elements: [
+              {
+                type: "rating",
+                name: "c",
+                rateValues: [1, 2],
+                rateMax: 4,
+                hint: "kept",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  ])("keeps unknown properties: %s", (_, survey) => {
+    // Arrange
+    const creator = open(survey);
+
+    // Act
+    numbered(creator);
+
+    // Assert
+    expect(JSON.stringify(saved(creator))).toContain('"hint":"kept"');
+  });
+});
+
+describe("a draft with a renamed page", () => {
+  const pages = [
+    {
+      name: "p",
+      meta: "page",
+      elements: [{ type: "text", name: "c", hint: "x" }],
+    },
+    { name: "q", elements: [{ type: "text", name: "d" }] },
+  ];
+  const rename = (creator: SurveyCreatorModel) => {
+    creator.survey.pages[0].name = "renamed";
+  };
+
+  it.each([
+    ["", []],
+    [" beside an unknown question", [{ type: "mysteryWidget", name: "m" }]],
+  ])("keeps the unknown properties on it%s", (_, more) => {
+    // Arrange
+    const [page, ...others] = pages;
+    const elements = [...page.elements, ...more];
+    const creator = open({ pages: [{ ...page, elements }, ...others] });
+
+    // Act
+    rename(creator);
+
+    // Assert
+    const survey = saved(creator);
+    expect(survey).toMatchObject({
+      pages: [{ name: "renamed", meta: "page" }, { name: "q" }],
+    });
+    expect(JSON.stringify(survey)).toContain('"hint":"x"');
+    expect(reopened(survey)).toEqual(reopened(creator.JSON));
+  });
+
+  it("does not give a page's unknown properties to the page that replaces it", () => {
+    // Arrange
+    const creator = open({ pages });
+
+    // Act
+    creator.survey.pages[0].delete();
+    creator.survey.addNewPage("new", 0);
+
+    // Assert
+    expect(JSON.stringify(saved(creator))).not.toContain("meta");
+  });
+});
+
+describe("a draft that is emptied", () => {
+  it("keeps the unknown properties of the survey", () => {
+    // Arrange
+    const text = { type: "text", name: "c" };
+    const calculatedValues = [{ name: "v", meta: "kept" }];
+    const pages = [{ name: "page1", elements: [text] }];
+    const creator = open({ calculatedValues, pages });
+
+    // Act
+    creator.survey.getQuestionByName("c").delete();
+
+    // Assert
+    expect(creator.JSON).not.toHaveProperty("pages");
+    expect(saved(creator)).toMatchObject({ calculatedValues });
+  });
+});
+
+describe("a question taken from the canvas", () => {
+  const own = { name: "c", myPluginProp: "keep-me" };
+
+  it.each<[string, Item, Edit]>([
+    [
+      "with a setting under its old name switched off",
+      { ...own, type: "checkbox", choices, hasOther: true },
+      set("showOtherItem", false),
+    ],
+    [
+      "with edits that cannot be matched",
+      {
+        ...own,
+        type: "text",
+        validators: [{ type: "mysteryRule" }, { type: "numeric", minValue: 1 }],
+      },
+      (creator) => {
+        const { validators } = question(creator) as { validators: Item[] };
+        validators[0].minValue = 2;
+      },
+    ],
+  ])("keeps its own unknown properties, %s", (_, item, edit) => {
+    // Arrange
+    const creator = open({
+      pages: [
+        {
+          name: "p",
+          elements: [item, { type: "text", name: "i", title: image(10) }],
+        },
+      ],
+    });
+    question(creator, "i").title = image(20);
+
+    // Act
+    edit(creator);
+
+    // Assert
+    const survey = saved(creator);
+    expect(JSON.stringify(survey)).toContain("keep-me");
+    expect(JSON.stringify(survey)).not.toContain("hasOther");
+    expect(reopened(survey)).toEqual(reopened(creator.JSON));
+  });
+
+  it("does not keep settings of the type it had before", () => {
+    // Arrange
+    const creator = open({
+      pages: [
+        {
+          name: "p",
+          elements: [
+            { ...own, type: "text", inputType: "date" },
+            { type: "text", name: "i", title: image(10) },
+          ],
+        },
+      ],
+    });
+    question(creator, "i").title = image(20);
+
+    // Act
+    replaceBy("comment")(creator);
+
+    // Assert
+    expect(JSON.stringify(saved(creator))).not.toContain("inputType");
   });
 });
 
