@@ -34,7 +34,9 @@ async function submitPublicFormPostHandler(
     return parsedBody.error;
   }
 
-  const validatedBody = SubmitPublicFormRequestSchema.safeParse(parsedBody.value);
+  const validatedBody = SubmitPublicFormRequestSchema.safeParse(
+    parsedBody.value,
+  );
   if (!validatedBody.success) {
     return apiResponses.badRequest({
       detail:
@@ -43,7 +45,7 @@ async function submitPublicFormPostHandler(
     });
   }
 
-  const { submissionData, urlToken } = validatedBody.data;
+  const { submissionData, urlToken, shown } = validatedBody.data;
 
   const cookieStore = await cookies();
   const tokenStore = new FormTokenCookieStore(cookieStore);
@@ -52,6 +54,7 @@ async function submitPublicFormPostHandler(
     submissionData,
     tokenStore,
     urlToken,
+    shown,
   );
 
   return toApiResponse(result);

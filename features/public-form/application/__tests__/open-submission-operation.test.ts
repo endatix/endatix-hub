@@ -51,6 +51,7 @@ describe("openSubmissionOperation", () => {
     expect(tokenStore.setToken).toHaveBeenCalledWith({
       formId: "1",
       token: SUBMISSION_TOKEN,
+      submissionId: "42",
     });
     expect(ApiResult.isSuccess(result) && result.data.submissionId).toBe("42");
   });
@@ -107,6 +108,7 @@ describe("openSubmissionOperation", () => {
     expect(tokenStore.setToken).toHaveBeenCalledWith({
       formId: "1",
       token: "f00d",
+      submissionId: "43",
     });
     expect(ApiResult.isSuccess(result) && result.data.submissionId).toBe("43");
   });

@@ -12,12 +12,15 @@ import {
 import type { Submission } from "@/lib/endatix-api";
 import { Result } from "@/lib/result";
 import { isAccessToken } from "@/lib/utils";
+import { refuseOtherResponse, type ShownResponse } from "./shown-response";
 
 export type SubmissionOperation = {
   submissionId: string;
   isComplete?: boolean;
   status?: string;
   completedAt?: string;
+  /** The request's cookie already held this response, so a cookie without it later means that it is gone. */
+  isKept?: true;
 };
 
 export type SubmissionOperationResult = ApiResult<SubmissionOperation>;
@@ -71,12 +74,12 @@ function syncSubmissionCookie(
       submission.isComplete === true,
     ) !== "open";
   if (isFinished) {
-    tokenStore.deleteToken(formId);
+    tokenStore.finish(formId, submission.id);
     return;
   }
 
   if (token) {
-    tokenStore.setToken({ formId, token });
+    tokenStore.setToken({ formId, token, submissionId: submission.id });
   }
 }
 
@@ -112,6 +115,7 @@ function finalizeCreateResult(
  * @param submissionData - The submission data.
  * @param tokenStore - The token store.
  * @param urlToken - The URL token.
+ * @param shown - The response the page shows; the save never goes to another one.
  * @returns The submission operation result.
  */
 export async function submitFormOperation(
@@ -119,10 +123,9 @@ export async function submitFormOperation(
   submissionData: SubmissionData,
   tokenStore: FormTokenCookieStore,
   urlToken?: string,
+  shown?: ShownResponse,
 ): Promise<SubmissionOperationResult> {
   const syncCookies = !urlToken;
-
-  const tokenResult = tokenStore.getToken(formId);
 
   if (urlToken) {
     return updateExistingSubmissionViaToken(
@@ -134,6 +137,12 @@ export async function submitFormOperation(
     );
   }
 
+  const refusal = refuseOtherResponse(tokenStore, formId, shown);
+  if (refusal) {
+    return refusal;
+  }
+
+  const tokenResult = tokenStore.getToken(formId);
   if (Result.isSuccess(tokenResult)) {
     return updateExistingSubmissionViaToken(
       formId,
@@ -141,6 +150,7 @@ export async function submitFormOperation(
       submissionData,
       tokenStore,
       syncCookies,
+      shown,
     );
   }
 
@@ -154,6 +164,7 @@ export async function submitFormOperation(
  * @param submissionData - The submission data.
  * @param tokenStore - The token store.
  * @param syncCookies - Whether to sync cookies.
+ * @param shown - The response the page shows.
  * @returns The submission operation result.
  */
 async function updateExistingSubmissionViaToken(
@@ -162,6 +173,7 @@ async function updateExistingSubmissionViaToken(
   submissionData: SubmissionData,
   tokenStore: FormTokenCookieStore,
   syncCookies: boolean,
+  shown?: ShownResponse,
 ): Promise<SubmissionOperationResult> {
   const endatix = new EndatixApi(await getSession());
   const updateResult = isAccessToken(token)
@@ -177,8 +189,10 @@ async function updateExistingSubmissionViaToken(
       );
 
   if (ApiResult.isError(updateResult)) {
+    // The person decides what happens to a response on screen; only a page without one starts another.
     const recoverable =
       syncCookies &&
+      !shown &&
       updateResult.error.errorCode === ERROR_CODE.SUBMISSION_TOKEN_INVALID;
     return recoverable
       ? recoverWithNewSubmission({ formId, submissionData, tokenStore })
@@ -200,7 +214,8 @@ async function updateExistingSubmissionViaToken(
     resumeToken,
   );
 
-  return ApiResult.success(toSubmissionOperation(updateResult.data));
+  const saved = toSubmissionOperation(updateResult.data);
+  return ApiResult.success(syncCookies ? { ...saved, isKept: true } : saved);
 }
 
 /**
@@ -227,7 +242,7 @@ type CookieUpdate = {
   tokenStore: FormTokenCookieStore;
 };
 
-/** An expired cookie submission token starts a new submission. */
+/** A page that shows no response yet starts one when the cookie still holds an expired one. */
 async function recoverWithNewSubmission({
   formId,
   submissionData,

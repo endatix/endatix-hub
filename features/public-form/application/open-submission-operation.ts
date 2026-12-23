@@ -9,6 +9,7 @@ import {
 import type { OpenSubmissionTokens } from "@/lib/endatix-api/submissions/types";
 import { Result } from "@/lib/result";
 import { isAccessToken } from "@/lib/utils";
+import { refuseOtherResponse, type ShownResponse } from "./shown-response";
 import {
   toSubmissionOperation,
   type SubmissionOperationResult,
@@ -23,22 +24,36 @@ import {
  * @param formId - The form the respondent opened.
  * @param tokenStore - The form token cookie store.
  * @param urlToken - The URL token (a share link's); the cookie is then left alone.
+ * @param shown - The response the page shows. When it can't be resumed, the open is refused.
  */
 export async function openSubmissionOperation(
   formId: string,
   tokenStore: FormTokenCookieStore,
   urlToken?: string,
+  shown?: ShownResponse,
 ): Promise<SubmissionOperationResult> {
+  const refusal = urlToken
+    ? undefined
+    : refuseOtherResponse(tokenStore, formId, shown);
+  if (refusal) {
+    return refusal;
+  }
+
   const endatix = new EndatixApi(await getSession());
   const cookieToken = urlToken ? undefined : storedToken(tokenStore, formId);
   const token = urlToken ?? cookieToken;
   const resumed = token
     ? await endatix.submissions.public.open(formId, tokensFor(token))
     : undefined;
-  if (cookieToken && resumed && isStaleSubmissionToken(cookieToken, resumed)) {
+  const startsOver =
+    !shown &&
+    cookieToken &&
+    resumed &&
+    isStaleSubmissionToken(cookieToken, resumed);
+  if (startsOver) {
     tokenStore.deleteToken(formId);
   } else if (resumed) {
-    return toOperationResult(resumed);
+    return toOperationResult(resumed, Boolean(cookieToken));
   }
 
   return createOnOpen(endatix, formId, tokenStore);
@@ -46,10 +61,14 @@ export async function openSubmissionOperation(
 
 function toOperationResult(
   opened: ApiResult<Submission>,
+  isKept: boolean,
 ): SubmissionOperationResult {
-  return ApiResult.isSuccess(opened)
-    ? ApiResult.success(toSubmissionOperation(opened.data))
-    : opened;
+  if (ApiResult.isError(opened)) {
+    return opened;
+  }
+
+  const operation = toSubmissionOperation(opened.data);
+  return ApiResult.success(isKept ? { ...operation, isKept } : operation);
 }
 
 /** The cookie's own submission token, refused because its submission ended or expired. */
@@ -71,10 +90,14 @@ async function createOnOpen(
 ): Promise<SubmissionOperationResult> {
   const created = await endatix.submissions.public.open(formId, {});
   if (ApiResult.isSuccess(created) && created.data.token) {
-    tokenStore.setToken({ formId, token: created.data.token });
+    tokenStore.setToken({
+      formId,
+      token: created.data.token,
+      submissionId: created.data.id,
+    });
   }
 
-  return toOperationResult(created);
+  return toOperationResult(created, false);
 }
 
 function storedToken(

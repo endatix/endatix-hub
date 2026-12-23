@@ -45,6 +45,7 @@ describe("openPublicFormHandlers.POST", () => {
       "1",
       expect.anything(),
       "token-1",
+      undefined,
     );
   });
 
