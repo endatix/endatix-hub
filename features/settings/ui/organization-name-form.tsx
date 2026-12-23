@@ -4,21 +4,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
-import { patchTenantSettingsAction } from "@/features/tenant/application/patch-tenant-settings.action";
+import { patchTenantSettingsAction } from "@/features/tenant";
 import { Result } from "@/lib/result";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 
-export function OrganizationNameForm({
-  initialName,
-}: Readonly<{ initialName: string }>) {
+function useRename(initialName: string) {
   const router = useRouter();
   const [name, setName] = useState(initialName);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const save = (event: FormEvent) => {
-    event.preventDefault();
+  const save = () => {
     const newName = name.trim();
     setError(newName ? null : "Enter a name.");
     if (!newName) return;
@@ -34,18 +31,31 @@ export function OrganizationNameForm({
       router.refresh();
     });
   };
+  const change = (value: string) => {
+    setName(value);
+    setError(null);
+  };
+
+  return { name, error, isPending, save, change };
+}
+
+export function OrganizationNameForm({
+  initialName,
+}: Readonly<{ initialName: string }>) {
+  const { name, error, isPending, save, change } = useRename(initialName);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    save();
+  };
 
   return (
-    <form onSubmit={save} className="space-y-4">
+    <form onSubmit={submit} className="space-y-4">
       <div className="space-y-2 rounded-lg border p-4">
         <Label htmlFor="organization-name">Name</Label>
         <Input
           id="organization-name"
           value={name}
-          onChange={(event) => {
-            setName(event.target.value);
-            setError(null);
-          }}
+          onChange={(event) => change(event.target.value)}
           readOnly={isPending}
           aria-invalid={error ? true : undefined}
           aria-describedby="organization-name-hint organization-name-error"

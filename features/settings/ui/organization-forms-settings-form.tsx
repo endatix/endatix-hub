@@ -9,7 +9,7 @@ import {
   SessionExpiryHoursControl,
   sessionExpiryHoursToInput,
 } from "@/features/forms/manage-session-expiry";
-import { patchTenantSettingsAction } from "@/features/tenant/application/patch-tenant-settings.action";
+import { patchTenantSettingsAction } from "@/features/tenant";
 import { Result } from "@/lib/result";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
