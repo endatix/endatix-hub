@@ -53,7 +53,7 @@ export default async function OrganizationFormsSettingsPage() {
       <div>
         <PageTitle title="Organization settings" className="text-2xl" />
         <p className="mt-2 text-sm text-muted-foreground">
-          Manage organization-wide behavior for forms and templates.
+          Manage your organization&apos;s name, forms and templates.
         </p>
       </div>
 

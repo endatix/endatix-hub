@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { authorization } from "@/features/auth/authorization";
 import { ApiResult } from "@/lib/endatix-api";
-import OrganizationFormsSettingsPage from "../page";
+import OrganizationFormsSettingsPage from "@/app/(main)/settings/organization/forms/page";
 
 const getSettings = vi.hoisted(() => vi.fn());
 vi.mock("@/auth", () => ({ auth: vi.fn(async () => ({ accessToken: "t" })) }));
@@ -26,7 +26,13 @@ vi.mock("@/features/settings/ui/organization-name-form", () => ({
   ),
 }));
 
-async function renderPage({ canManage = true, name }: { canManage?: boolean; name?: string }) {
+async function renderPage({
+  canManage = true,
+  name,
+}: {
+  canManage?: boolean;
+  name?: string;
+}) {
   vi.mocked(authorization).mockResolvedValue({
     requireHubAccess: vi.fn(),
     checkPermission: vi.fn(async () => ({ success: canManage })),
@@ -36,8 +42,6 @@ async function renderPage({ canManage = true, name }: { canManage?: boolean; nam
 }
 
 describe("Organization settings", () => {
-  beforeEach(() => vi.clearAllMocks());
-
   it("starts with the organization's name", async () => {
     // Act
     await renderPage({ name: "Contoso" });
@@ -45,7 +49,10 @@ describe("Organization settings", () => {
     // Assert
     expect(screen.getByText("Name: Contoso")).toBeTruthy();
     const headings = screen.getAllByRole("heading", { level: 2 });
-    expect(headings.map((h) => h.textContent)).toEqual(["General", "Form management"]);
+    expect(headings.map((h) => h.textContent)).toEqual([
+      "General",
+      "Form management",
+    ]);
   });
 
   it("leaves the name out when the API does not return it", async () => {
