@@ -23,7 +23,7 @@ export type JsonChanges = {
 
 // Edits whitespace only, so number literals a JS number cannot hold stay as written.
 function indented(json: string | undefined) {
-  const text = json ?? "";
+  const text = unescaped(json ?? "");
   // `applyEdits` copies the text for every edit: a minute for a survey of 1 MB.
   const parts: string[] = [];
   let at = 0;
@@ -37,6 +37,14 @@ function indented(json: string | undefined) {
   }
   return [...parts, text.slice(at)].join("");
 }
+
+/** Characters the API writes as \uXXXX in valid JSON, as themselves. Quotes, backslashes and control characters stay. */
+const unescaped = (json: string) =>
+  json.replaceAll(/\\(?:u[\dA-F]{4}(?:\\uD[C-F][\dA-F]{2})?|.)/gi, (escape) => {
+    if (!/^\\u/i.test(escape)) return escape;
+    const text: string = JSON.parse(`"${escape}"`);
+    return /[\p{C}"\\]/u.test(text) ? escape : text;
+  });
 
 /** The first hunks that fit, the last one shortened. */
 function cut(hunks: readonly TextHunk[]): JsonChanges {

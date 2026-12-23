@@ -31,6 +31,19 @@ describe("the JSON changes", () => {
     expect(lines).toContain('+  "n": 12345678901234567890.10');
   });
 
+  it("shows the characters that the API escapes, and no control characters", () => {
+    // Act
+    const lines = linesOf(
+      "{}",
+      String.raw`{"a":"\u0413\u0440 \u0027x\u0027 \uD83D\uDE00 \u003Cb\u003E \u0022 \u0000 \\u0041"}`,
+    );
+
+    // Assert
+    expect(lines).toContain(
+      String.raw`+  "a": "Гр 'x' 😀 <b> \u0022 \u0000 \\u0041"`,
+    );
+  });
+
   it("has none when the comparison carries no texts", () => {
     // Act
     const changes = jsonChanges({});

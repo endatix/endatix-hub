@@ -90,7 +90,7 @@ describe("the changes route", () => {
       Permissions.Access.Hub,
       Permissions.Forms.View,
     ]);
-    expect(response.ok).toBe(false);
+    expect(response.status).toBe(403);
     expect(compare).not.toHaveBeenCalled();
   });
 
@@ -102,8 +102,21 @@ describe("the changes route", () => {
     const response = await get("list");
 
     // Assert
-    expect(response.ok).toBe(false);
-    expect((await response.json()).message).toContain("signed out");
+    expect(response.status).toBe(401);
+    expect((await response.json()).detail).toContain("signed out");
+  });
+
+  it("says when the form is not there", async () => {
+    // Arrange
+    compare.mockResolvedValue(
+      ApiResult.notFoundError("No form.", { statusCode: 404 }),
+    );
+
+    // Act
+    const response = await get("list");
+
+    // Assert
+    expect(response.status).toBe(404);
   });
 
   it("refuses a view it does not have", async () => {

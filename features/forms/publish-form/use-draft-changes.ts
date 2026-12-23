@@ -30,7 +30,7 @@ async function readChanges<TView extends ChangesView>(
     const body = await response.json();
     return response.ok
       ? Result.success(body)
-      : Result.error(body.message ?? UNREADABLE);
+      : Result.error(body.detail ?? UNREADABLE);
   } catch {
     return Result.error(UNREADABLE);
   }

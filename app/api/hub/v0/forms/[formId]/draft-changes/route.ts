@@ -3,11 +3,11 @@ import {
   isChangesView,
   readChanges,
 } from "@/features/forms/publish-form/read-changes.server";
-import { Result } from "@/lib/result";
+import { apiResponses } from "@/lib/utils/route-handlers";
 
 type RouteParams = { params: Promise<{ formId: string }> };
 
-const NO_STORE = { headers: { "Cache-Control": "no-store" } };
+const NO_STORE = { "Cache-Control": "no-store" };
 
 /**
  * GET: what publishing the saved draft would change, `?view=list` or `?view=json`. A route and not a server
@@ -16,11 +16,11 @@ const NO_STORE = { headers: { "Cache-Control": "no-store" } };
 export async function GET(request: NextRequest, { params }: RouteParams) {
   const view = request.nextUrl.searchParams.get("view");
   if (!isChangesView(view))
-    return NextResponse.json({ message: "Unknown view." }, { status: 400 });
+    return apiResponses.badRequest({ detail: "Unknown view." });
   const { formId } = await params;
-  const read = await readChanges(formId, view);
-  // The page shows the message; which refusal it was changes nothing there.
-  return Result.isError(read)
-    ? NextResponse.json({ message: read.message }, { status: 502, ...NO_STORE })
-    : NextResponse.json(read.value, NO_STORE);
+  const reply = await readChanges(formId, view);
+  return NextResponse.json(reply, {
+    status: "status" in reply ? reply.status : 200,
+    headers: NO_STORE,
+  });
 }

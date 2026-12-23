@@ -143,7 +143,7 @@ function Host({
         isThemeUnsaved={false}
         savedDraft={saved}
         hasUnpublishedChanges
-        questionLink={questionLink}
+        questionLinks={() => questionLink}
       />
     </>
   );
@@ -196,7 +196,7 @@ describe("what changed", () => {
 
   it.each<[string, () => Promise<Response>]>([
     ["is slow", () => new Promise(() => {})],
-    ["fails", async () => Response.json({ message: "No." }, { status: 502 })],
+    ["fails", async () => Response.json({ detail: "No." }, { status: 502 })],
     ["cannot be reached", () => Promise.reject(new Error("offline"))],
   ])("does not hold up Publish when it %s", async (_, answer) => {
     // Arrange
@@ -213,10 +213,7 @@ describe("what changed", () => {
   it("offers to load it again after a failure", async () => {
     // Arrange
     fetched.mockResolvedValueOnce(
-      Response.json(
-        { message: "Could not load the changes." },
-        { status: 502 },
-      ),
+      Response.json({ detail: "Could not load the changes." }, { status: 502 }),
     );
     await open();
     await screen.findByText("Could not load the changes.");
@@ -242,6 +239,21 @@ describe("what changed", () => {
     // Assert
     await waitFor(() => expect(start).toHaveBeenCalledOnce());
     expect(screen.queryByText(/vnull/)).toBeNull();
+  });
+
+  it("publishes a new form that has no changes", async () => {
+    // Arrange
+    fetched.mockImplementation(async () =>
+      reply({ ...changed, total: 0, shown: 0, pages: [] }),
+    );
+    await open();
+    await screen.findByText(/No changes/);
+
+    // Act
+    await press("Publish");
+
+    // Assert
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
   });
 
   it("does not count changes that cannot be listed", async () => {
@@ -302,6 +314,25 @@ describe("what changed", () => {
     await waitFor(async () =>
       expect((await summary()).textContent).toContain("3 changes"),
     );
+  });
+
+  it("stays open on the JSON when a later save lands", async () => {
+    // Arrange
+    const save = await open();
+    fireEvent.click(await summary());
+    fetched.mockImplementation(async (url) =>
+      url.endsWith("json")
+        ? reply({ hunks: [], isCut: false }, "4")
+        : reply(changed, "4"),
+    );
+    await press("Show JSON");
+
+    // Act
+    save("4");
+
+    // Assert
+    await screen.findByRole("region", { name: "JSON changes" });
+    expect(screen.getByRole("button", { name: "Show the list" })).toBeTruthy();
   });
 
   it("reads once more, then says so, when the list is of another draft than the one asked about", async () => {

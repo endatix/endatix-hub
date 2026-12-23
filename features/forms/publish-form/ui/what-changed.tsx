@@ -8,6 +8,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { DraftChanges } from "../draft-changes";
 import { useDraftChanges } from "../use-draft-changes";
@@ -20,13 +21,23 @@ type WhatChangedProps = {
   /** The saved draft the author is asked about. */
   draft: DraftObservation;
   hasUnsavedChanges: boolean;
+  disclosure: Disclosure;
 };
+
+type Disclosure = ReturnType<typeof useDisclosure>;
+
+/** What the author has open: it outlives a list that is read again after a save. */
+export function useDisclosure() {
+  const [isOpen, setIsOpen] = useState(false);
+  const [isJson, setIsJson] = useState(false);
+  return { isOpen, setIsOpen, isJson, setIsJson };
+}
 
 const count = (total: number) =>
   `${total.toLocaleString("en-US")} ${total === 1 ? "change" : "changes"}`;
 
 const summaryOf = ({ isListed, total }: DraftChanges) =>
-  isListed ? count(total) : "Not listed";
+  isListed ? (total === 0 ? "No changes" : count(total)) : "Not listed";
 
 function ListNotes({
   changes: { isListed, total, shown },
@@ -50,9 +61,9 @@ function ChangesBody({
   formId,
   draft,
   hasUnsavedChanges,
+  disclosure: { isJson, setIsJson },
   changes,
 }: Readonly<WhatChangedProps & { changes: DraftChanges }>) {
-  const [isJson, setIsJson] = useState(false);
   return (
     <>
       <section
@@ -100,9 +111,10 @@ export function WhatChanged(props: Readonly<WhatChangedProps>) {
   );
   if (state.step === "loading")
     return (
-      <output className="text-sm text-muted-foreground">
-        Loading what changed…
-      </output>
+      <div aria-busy>
+        <Skeleton className="h-11 w-full" />
+        <output className="sr-only">Loading what changed</output>
+      </div>
     );
   if (state.step === "failed")
     return (
@@ -118,8 +130,19 @@ export function WhatChanged(props: Readonly<WhatChangedProps>) {
         with.
       </p>
     );
+  if (changes.isListed && changes.total === 0 && !props.hasUnsavedChanges)
+    return (
+      <p className="text-sm text-muted-foreground">
+        No changes: respondents already have this content.
+      </p>
+    );
   return (
-    <Collapsible className="min-w-0 rounded-md border text-sm" data-changes>
+    <Collapsible
+      className="min-w-0 rounded-md border text-sm"
+      data-changes
+      open={props.disclosure.isOpen}
+      onOpenChange={props.disclosure.setIsOpen}
+    >
       <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-md p-3 text-left font-medium outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-focus-ring">
         <ChevronRight
           aria-hidden

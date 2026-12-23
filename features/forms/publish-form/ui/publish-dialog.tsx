@@ -14,13 +14,14 @@ import {
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
+import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { reloadPage } from "@/lib/utils/reload-page";
 import { liveName, type PublishView } from "../publish-view";
 import type { PublishForm } from "../use-publish-form";
-import { PublishFindings, type QuestionLink } from "./publish-findings";
+import { PublishFindings } from "./publish-findings";
 import { PublishNote } from "./publish-note";
 import { PublishReceipt } from "./publish-receipt";
-import { WhatChanged } from "./what-changed";
+import { useDisclosure, WhatChanged } from "./what-changed";
 
 type PublishDialogProps = {
   formId: string;
@@ -31,8 +32,8 @@ type PublishDialogProps = {
   savedDraft: FormDraft;
   /** The saved draft differs from the live form. */
   hasUnpublishedChanges: boolean;
-  /** Shows the question at an address of the survey; `undefined` when the canvas does not have it. */
-  questionLink: QuestionLink;
+  /** The links to the questions on the canvas now. */
+  questionLinks: () => QuestionLinks;
 };
 
 const RETRY_LABEL: Partial<Record<PublishView["step"], string>> = {
@@ -165,6 +166,15 @@ function NextStep({
   );
 }
 
+/** It scrolls when the window is short, and the buttons under it stay in reach. */
+function StepBody({ children }: Readonly<{ children: ReactNode }>) {
+  return (
+    <div className="-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1">
+      {children}
+    </div>
+  );
+}
+
 /** What the author agrees to: the changes, a note about them, and what publishing leaves out. */
 function Confirmation({
   formId,
@@ -174,6 +184,7 @@ function Confirmation({
   publishing: { note, setNote },
 }: Readonly<PublishDialogProps>) {
   const { version, baselineToken } = savedDraft;
+  const disclosure = useDisclosure();
   return (
     <>
       <WhatChanged
@@ -181,6 +192,7 @@ function Confirmation({
         formId={formId}
         draft={savedDraft}
         hasUnsavedChanges={hasUnsavedChanges}
+        disclosure={disclosure}
       />
       <PublishNote note={note} onChange={setNote} />
       <ThemeNote isUnsaved={isThemeUnsaved} />
@@ -191,7 +203,7 @@ function Confirmation({
 function PublishSteps(
   props: Readonly<PublishDialogProps & { onGoTo: (go: () => void) => void }>,
 ) {
-  const { publishing, hasUnsavedChanges, questionLink, onGoTo } = props;
+  const { publishing, hasUnsavedChanges, questionLinks, onGoTo } = props;
   const { view, close, publish, publishAnyway } = publishing;
   const isOutdated = hasNewerEdits(props);
   switch (view.step) {
@@ -202,7 +214,7 @@ function PublishSteps(
           <PublishFindings
             findings={view.findings}
             isOutdated={isOutdated}
-            questionLink={questionLink}
+            questionLinks={questionLinks}
             onGoTo={onGoTo}
             onCancel={close}
             onCheckAgain={publish}
@@ -237,7 +249,11 @@ function PublishSteps(
     default:
       return (
         <>
-          {view.step === "confirm" && <Confirmation {...props} />}
+          {view.step === "confirm" && (
+            <StepBody>
+              <Confirmation {...props} />
+            </StepBody>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={close}>
               Cancel
@@ -285,7 +301,7 @@ export function PublishDialog(props: Readonly<PublishDialogProps>) {
       }}
     >
       <DialogContent
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:has-[[data-changes][data-state=open]]:max-w-3xl"
+        className="flex max-h-[calc(100dvh-2rem)] flex-col sm:has-[[data-changes][data-state=open]]:max-w-3xl"
         onOpenAutoFocus={(event) => {
           // Not on a button: the Enter that opened this may still be held.
           event.preventDefault();

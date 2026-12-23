@@ -2412,6 +2412,23 @@ describe("changes that cannot be saved step by step", () => {
 });
 
 describe("Publish", () => {
+  it.each([
+    ["0", false],
+    ["3", true],
+  ])(
+    "with nothing unpublished on version %s, is disabled: %s",
+    async (version, isDisabled) => {
+      // Arrange
+      const draft = draftOf(version, "Draft", { hasUnpublishedChanges: false });
+
+      // Act
+      await open({ draft });
+
+      // Assert
+      expect(button("Publish").hasAttribute("disabled")).toBe(isDisabled);
+    },
+  );
+
   it("saves unsaved edits, then publishes exactly the version that save returned", async () => {
     // Arrange
     await open();

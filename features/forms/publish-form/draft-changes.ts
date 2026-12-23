@@ -36,41 +36,62 @@ const isItem = (value: unknown): value is Item =>
 
 const TAG = /<\/?[a-z][^<>]*>/gi;
 
-/** A text as a reader sees it, shortened; `undefined` for anything that is not one value. */
-function readable(value: unknown): string | undefined {
+/** `undefined` for anything that is not one value. */
+function textOf(value: unknown): string | undefined {
   const text = isItem(value) ? value.default : value;
   if (text === undefined || text === null || typeof text === "object")
     return undefined;
-  const plain = decodeHTMLStrict(String(text).replaceAll(TAG, " "))
-    .replaceAll(/\s+/g, " ")
-    .trim();
+  return String(text);
+}
+
+/** A text without its markup, as a reader sees it. */
+function readable(value: unknown): string | undefined {
+  const text = textOf(value);
+  return text && shortened(decodeHTMLStrict(text.replaceAll(TAG, " ")));
+}
+
+function shortened(value: unknown): string | undefined {
+  const plain = textOf(value)?.replaceAll(/\s+/g, " ").trim();
+  if (plain === undefined) return undefined;
   return plain.length > MAX_TEXT ? `${plain.slice(0, MAX_TEXT)}…` : plain;
 }
 
+/** Its "<" is a comparison, not a tag. */
+const isExpression = ({ path }: DraftChange) =>
+  /(?:If|expression)$/i.test(path);
+
 /** The old and the new text, unless one of them cannot be shown or they read the same. */
-function textsOf({ before, after }: DraftChange) {
-  const texts = { before: readable(before), after: readable(after) };
+function textsOf(change: DraftChange) {
+  const { before, after } = change;
+  const read = isExpression(change) ? shortened : readable;
+  const texts = { before: read(before), after: read(after) };
   const isUnreadable =
     ((before ?? undefined) !== undefined && texts.before === undefined) ||
     ((after ?? undefined) !== undefined && texts.after === undefined);
   return isUnreadable || texts.before === texts.after ? {} : texts;
 }
 
+const unescaped = (part: string) =>
+  part.replaceAll("~1", "/").replaceAll("~0", "~");
 const isKeyed = (segment: string) => /^(name|value|index):/.test(segment);
 const keyOf = (segment: string) => segment.slice(segment.indexOf(":") + 1);
-const placeOf = (segment: string) =>
-  segment.startsWith("index:")
-    ? String(Number(keyOf(segment)) + 1)
+/** A `value:` key is JSON, escaped in the API's own way. */
+const valueOf = (segment: string): unknown => parsed(keyOf(segment));
+
+function placeOf(segment: string) {
+  if (segment.startsWith("index:")) return String(Number(keyOf(segment)) + 1);
+  return segment.startsWith("value:")
+    ? String(valueOf(segment))
     : keyOf(segment);
+}
 
 function memberOf(list: unknown[], segment: string): unknown {
   const key = keyOf(segment);
   if (segment.startsWith("index:")) return list[Number(key)];
   if (segment.startsWith("name:"))
     return list.find((item) => isItem(item) && item.name === key);
-  return list.find(
-    (item) => JSON.stringify(isItem(item) ? item.value : item) === key,
-  );
+  const value = valueOf(segment);
+  return list.find((item) => (isItem(item) ? item.value : item) === value);
 }
 
 function childOf(node: unknown, segment: string): unknown {
@@ -89,16 +110,20 @@ function labelOf(node: unknown, segment: string): string {
   );
 }
 
+/** Their members need no more than a name. */
+const PLAIN_LISTS = new Set(["pages", "elements", "templateElements"]);
+
 /** The path's pages, questions and choices by their titles, and the setting below them. */
 function locate(survey: unknown, path: string) {
   const labels: string[] = [];
   let property: string[] = [];
   let node = survey;
   for (const part of path.split("/").slice(1)) {
-    const segment = part.replaceAll("~1", "/").replaceAll("~0", "~");
+    const segment = unescaped(part);
     node = childOf(node, segment);
     if (isKeyed(segment)) {
-      labels.push(labelOf(node, segment));
+      const lists = property.filter((name) => !PLAIN_LISTS.has(name));
+      labels.push(...lists, labelOf(node, segment));
       property = [];
     } else property.push(segment);
   }
@@ -131,6 +156,15 @@ function parsed(json: string | undefined): unknown {
   }
 }
 
+/** As the draft has it, or as the live form had a page that is gone. */
+function pageTitle(key: string, ...surveys: unknown[]) {
+  const path = `/pages/${key}`;
+  const survey = surveys.find((survey) =>
+    childOf(childOf(survey, "pages"), unescaped(key)),
+  );
+  return locate(survey, path).labels[0];
+}
+
 /** A comparison as the rows an author reads, by page. A large survey's texts and values stay on the server. */
 export function listChanges(comparison: DraftComparison): DraftChanges {
   const { publishedNumber, changes } = comparison;
@@ -146,7 +180,7 @@ export function listChanges(comparison: DraftComparison): DraftChanges {
     const key = pageKey(change);
     const page = pages.get(key) ?? {
       key,
-      title: key ? locate(survey, change.path).labels[0] : "Form",
+      title: key ? pageTitle(key, draft, live) : "Form",
       rows: [],
     };
     page.rows.push(rowOf(change, survey));

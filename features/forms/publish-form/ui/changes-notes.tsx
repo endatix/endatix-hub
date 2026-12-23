@@ -6,7 +6,7 @@ export function ChangesNotLoaded({
 }: Readonly<{ message: string; onReadAgain: () => void }>) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
-      <p role="alert">{message}</p>
+      <output>{message}</output>
       <Button variant="link" size="sm" onClick={onReadAgain}>
         Load again
       </Button>

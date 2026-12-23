@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import type { PublicationFinding } from "@/lib/endatix-api/forms/publication-types";
+import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { cn } from "@/lib/utils";
 import { groupFindings, type FindingGroup } from "../finding-groups";
 import { findingLocation } from "../finding-location";
@@ -12,10 +13,8 @@ import { findingLocation } from "../finding-location";
 /** More places than an author goes through at once. */
 const FIRST_PLACES = 5;
 
-export type QuestionLink = (address: string) => (() => void) | undefined;
-
 type Going = {
-  questionLink: QuestionLink;
+  questionLink: QuestionLinks;
   /** Leaves the dialog for the canvas. */
   onGoTo: (go: () => void) => void;
 };
@@ -128,19 +127,21 @@ type PublishFindingsProps = {
   onCancel: () => void;
   onCheckAgain: () => void;
   onPublishAnyway: (accepted: PublicationFinding[]) => void;
-} & Going;
+  questionLinks: () => QuestionLinks;
+} & Pick<Going, "onGoTo">;
 
 /** The findings that stopped a publish. Blocking ones need an edit; every kind of warning needs its own yes. */
 export function PublishFindings({
   findings,
   isOutdated,
-  questionLink,
+  questionLinks,
   onGoTo,
   onCancel,
   onCheckAgain,
   onPublishAnyway,
 }: Readonly<PublishFindingsProps>) {
   const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
+  const [questionLink] = useState(questionLinks);
   const groups = groupFindings(findings);
   const blocking = groups.filter(({ isBlocking }) => isBlocking);
   const warnings = groups.filter(({ isBlocking }) => !isBlocking);
@@ -156,7 +157,7 @@ export function PublishFindings({
 
   return (
     <>
-      <div className="flex max-h-[50vh] flex-col gap-4 overflow-y-auto text-sm">
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto text-sm">
         <FindingList
           title="Fix before publishing"
           isBlocking
