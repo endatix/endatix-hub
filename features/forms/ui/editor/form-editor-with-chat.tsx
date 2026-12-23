@@ -70,6 +70,8 @@ type PanelProps = { isMobile: boolean; toggleCollapse: () => void };
 type ConversationProps = {
   /** The survey the prompt is about, read when it is sent. */
   readDefinition: () => Result<string>;
+  /** The panel is open for a moment before it first folds away; its prompt must not take the focus then. */
+  isOpenedByAuthor: boolean;
 };
 
 function CollapsedAssistant({
@@ -118,7 +120,10 @@ function CollapsedAssistant({
   );
 }
 
-function Conversation({ readDefinition }: Readonly<ConversationProps>) {
+function Conversation({
+  readDefinition,
+  isOpenedByAuthor,
+}: Readonly<ConversationProps>) {
   const { chatContext } = useFormAssistant();
   if (chatContext?.error)
     return (
@@ -148,6 +153,7 @@ function Conversation({ readDefinition }: Readonly<ConversationProps>) {
       )}
       <ChatBox
         readDefinition={readDefinition}
+        takesFocus={isOpenedByAuthor}
         className="flex-end flex-none"
         placeholder="Ask for modifications to your form..."
       />
@@ -158,7 +164,7 @@ function Conversation({ readDefinition }: Readonly<ConversationProps>) {
 function OpenAssistant({
   isMobile,
   toggleCollapse,
-  readDefinition,
+  ...conversation
 }: Readonly<PanelProps & ConversationProps>) {
   return (
     <div className="-mt-2 flex w-full flex-col gap-4 p-2">
@@ -189,7 +195,7 @@ function OpenAssistant({
           </Tooltip>
         </TooltipProvider>
       </div>
-      <Conversation readDefinition={readDefinition} />
+      <Conversation {...conversation} />
     </div>
   );
 }
@@ -212,6 +218,7 @@ export default function FormEditorWithChat({
 }: FormEditorWithChatProps) {
   const chatPanelRef = useRef<PanelImperativeHandle>(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isOpenedByAuthor, setIsOpenedByAuthor] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const propertyGridControllerRef = useRef<((visible: boolean) => void) | null>(
     null,
@@ -292,13 +299,17 @@ export default function FormEditorWithChat({
             {isCollapsed ? (
               <CollapsedAssistant
                 isMobile={isMobile}
-                toggleCollapse={toggleCollapse}
+                toggleCollapse={() => {
+                  setIsOpenedByAuthor(true);
+                  toggleCollapse();
+                }}
               />
             ) : (
               <OpenAssistant
                 isMobile={isMobile}
                 toggleCollapse={toggleCollapse}
                 readDefinition={readDefinition}
+                isOpenedByAuthor={isOpenedByAuthor}
               />
             )}
           </div>

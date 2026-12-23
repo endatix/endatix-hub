@@ -3547,6 +3547,22 @@ describe("the theme", () => {
 });
 
 describe("the assistant", () => {
+  it("leaves the focus where it is when the designer opens", async () => {
+    // Arrange
+    assistant();
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    onTestFinished(() => elsewhere.remove());
+    elsewhere.focus();
+
+    // Act
+    await open();
+
+    // Assert
+    expect(promptBox()).toBeTruthy();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   /** The open conversation gets this answer. */
   async function answer(
     { refresh }: Awaited<ReturnType<typeof open>>,
