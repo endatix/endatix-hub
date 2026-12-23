@@ -21,7 +21,7 @@ export function PreviewButton({
     <Button
       variant="outline"
       aria-pressed={isShown}
-      className="aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-primary dark:aria-pressed:border-primary dark:aria-pressed:bg-accent max-md:w-9 max-md:has-[>svg]:px-0"
+      className="aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-primary max-md:w-9 max-md:has-[>svg]:px-0 dark:aria-pressed:border-primary dark:aria-pressed:bg-accent"
       onClick={onToggle}
     >
       <Eye />
