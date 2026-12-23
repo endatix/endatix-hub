@@ -14,14 +14,13 @@ import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "../edit-draft/designer-access.server";
 import { useRunningPublication } from "../publish-form/use-running-publication";
 import { discardDraftAction } from "./discard-draft.action";
+import { PUBLISHING } from "./discard-refused";
 
 const UNREADABLE = "Could not read the draft. Try again.";
 const NO_LIVE = "This form has no live version to go back to.";
 const OFFLINE = "You are offline. Try again once you are back online.";
 const UNSAVED =
   "The draft has a change that is not saved yet. Try again once it is.";
-const PUBLISHING =
-  "This form is being published, so these changes can still go live. Try again once that has ended.";
 
 export type DiscardView =
   | { step: "closed" }
