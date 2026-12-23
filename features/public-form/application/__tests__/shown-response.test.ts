@@ -89,7 +89,7 @@ describe("the response a page shows", () => {
     const results = [await save(shown("1")), await save(shown("1"))];
 
     // Assert
-    expect(results.map(codeOf)).toEqual([
+    expect(results.map((each) => codeOf(each))).toEqual([
       ERROR_CODE.SUBMISSION_TOKEN_INVALID,
       ERROR_CODE.SUBMISSION_TOKEN_INVALID,
     ]);
