@@ -48,8 +48,10 @@ export function HubGuideProvider({
   releases,
   children,
 }: Readonly<HubGuideProviderProps>) {
-  const newest = newestEdition(releases);
-  const { guide, markSeen } = useSeenEdition(guidePromise, newest);
+  const { guide, markSeen } = useSeenEdition(
+    guidePromise,
+    newestEdition(releases),
+  );
   const [popup, setPopup] = useState<"tour" | null>(null);
   const [seenBefore, setSeenBefore] = useState<number | null>(null);
   const { unseen, opensByItself } = describeTour(guide, releases);
@@ -77,45 +79,47 @@ export function HubGuideProvider({
   return <HubGuideContext value={value}>{children}</HubGuideContext>;
 }
 
-/** The person's guide, with the newest edition seen on this page even when it could not be saved. */
+/** The person's guide, and the newest edition seen on this page even when it could not be saved. */
 function useSeenEdition(
   guidePromise: Promise<HubGuide | null>,
   newest: number,
 ) {
-  const [stored, setStored] = useState<HubGuide | null>(null);
+  const stored = useStoredGuide(guidePromise);
   const [seenHere, setSeenHere] = useState<number | null>(null);
-  const guide = useMemo(() => withSeen(stored, seenHere), [stored, seenHere]);
-
-  useEffect(() => {
-    let current = true;
-    const keep = (value: HubGuide | null) => current && setStored(value);
-    guidePromise.then(keep, () => keep(null));
-    return () => {
-      current = false;
-    };
-  }, [guidePromise]);
-
-  const seen = guide ? guide.seenEdition : undefined;
-  const markSeen = useCallback(() => {
-    // Undefined: this session has no guide to write to.
-    if (seen === undefined || (seen !== null && seen >= newest)) return;
-    setSeenHere(newest);
-    // A failed write is only kept for this page; the next load asks again.
-    recordSeenEditionAction(newest).catch(() => {});
-  }, [seen, newest]);
+  const markSeen = useCallback(() => setSeenHere(newest), [newest]);
 
   // A new person starts at the newest edition, so the next release is the first they are told about.
+  const isNew = stored !== null && stored.seenEdition === null;
+  const toRecord = seenHere ?? (isNew ? newest : null);
+  // Also when the tour was opened before the guide arrived.
   useEffect(() => {
-    if (seen === null) markSeen();
-  }, [seen, markSeen]);
+    if (!stored || toRecord === null) return;
+    if (toRecord <= (stored.seenEdition ?? -1)) return;
+    // A failed write is only kept for this page; the next load asks again.
+    recordSeenEditionAction(toRecord).catch(() => {});
+  }, [stored, toRecord]);
 
+  const guide = useMemo(() => withSeen(stored, toRecord), [stored, toRecord]);
   return { guide, markSeen };
+}
+
+function useStoredGuide(guidePromise: Promise<HubGuide | null>) {
+  const [stored, setStored] = useState<HubGuide | null>(null);
+  useEffect(() => {
+    let isCurrent = true;
+    const keep = (value: HubGuide | null) => isCurrent && setStored(value);
+    guidePromise.then(keep, () => keep(null));
+    return () => {
+      isCurrent = false;
+    };
+  }, [guidePromise]);
+  return stored;
 }
 
 function withSeen(
   guide: HubGuide | null,
-  seenHere: number | null,
+  seen: number | null,
 ): HubGuide | null {
-  if (!guide || seenHere === null) return guide;
-  return { ...guide, seenEdition: Math.max(guide.seenEdition ?? 0, seenHere) };
+  if (!guide || seen === null) return guide;
+  return { ...guide, seenEdition: Math.max(guide.seenEdition ?? 0, seen) };
 }

@@ -14,8 +14,10 @@ export async function recordSeenEditionAction(
 ): Promise<ResultType<void>> {
   if (!Number.isInteger(edition) || edition < 0) return Result.error(FAILED);
   const session = await auth();
-  const { requireAllPermissions } = await authorization(session);
-  await requireAllPermissions([Permissions.Access.Hub]);
+  // Runs in the background, so a miss must not send the person to another page.
+  const { checkPermission } = await authorization(session);
+  if (!(await checkPermission(Permissions.Access.Hub)).success)
+    return Result.error(FAILED);
   return toResult(
     await new EndatixApi(session?.accessToken).myAccount.updateHubGuide({
       seenEdition: edition,

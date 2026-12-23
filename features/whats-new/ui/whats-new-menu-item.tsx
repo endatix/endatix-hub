@@ -19,30 +19,31 @@ export function WhatsNewMenuItem() {
       <SidebarMenuButton
         size="sm"
         tooltip="What's new"
+        // The collapsed menu hides the text.
+        aria-label={unseen ? "What's new, unread" : "What's new"}
         onClick={() => {
           // On a phone the menu is itself an overlay, and overlays do not stack.
           setOpenMobile(false);
           openTour();
         }}
       >
-        <Megaphone />
+        <span className="relative shrink-0">
+          <Megaphone className="size-4" />
+          {unseen && <UnreadDot />}
+        </span>
         <span>What&apos;s new</span>
-        {unseen && <UnreadDot />}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
 }
 
-/** Sits on the icon, so it also shows while the menu is collapsed. */
+/** On the icon: the collapsed menu shows nothing else. */
 function UnreadDot() {
   return (
-    <>
-      <span
-        aria-hidden="true"
-        data-slot="whats-new-unread"
-        className="absolute top-1 left-5 size-2 rounded-full bg-primary"
-      />
-      <span className="sr-only">, unread</span>
-    </>
+    <span
+      aria-hidden="true"
+      data-slot="whats-new-unread"
+      className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-sidebar"
+    />
   );
 }

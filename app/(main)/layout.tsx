@@ -12,8 +12,7 @@ import {
   brandLayoutMetadata,
   getBrand,
 } from "@/lib/branding/server";
-import { HubGuideProvider } from "@/features/hub-guide/hub-guide-provider";
-import { readHubGuide } from "@/features/hub-guide/read-hub-guide.server";
+import { HubGuideSlot } from "@/features/hub-guide/hub-guide-slot";
 import { SupportAccessBannerSlot } from "@/features/platform-admin/assume-tenant/ui/support-access-banner-slot";
 import { TermsBannerSlot } from "@/features/legal/show-terms-banner/ui/terms-banner-slot";
 import { RELEASES } from "@/features/whats-new/releases";
@@ -28,12 +27,6 @@ export async function generateMetadata(): Promise<Metadata> {
     keywords: [...brandKeywords(brand), "forms-management", "ai-form-builder"],
   };
 }
-
-/** Only what decides who sees a release: its pages load when someone opens them. */
-const RELEASE_EDITIONS = RELEASES.map(({ edition, major }) => ({
-  edition,
-  major,
-}));
 
 interface RootLayoutProps {
   children: React.ReactNode;
@@ -68,10 +61,7 @@ export default async function RootLayout({
           endatixConfig={endatixConfig}
           brand={brand}
         >
-          <HubGuideProvider
-            guide={readHubGuide(session)}
-            releases={RELEASE_EDITIONS}
-          >
+          <HubGuideSlot session={session} releases={RELEASES}>
             {nav}
             <main data-slot="sidebar-inset">
               <SupportAccessBannerSlot accessToken={session?.accessToken} />
@@ -79,7 +69,7 @@ export default async function RootLayout({
               {header}
               <div data-slot="content-wrapper">{children}</div>
             </main>
-          </HubGuideProvider>
+          </HubGuideSlot>
         </AppProvider>
       </body>
     </html>

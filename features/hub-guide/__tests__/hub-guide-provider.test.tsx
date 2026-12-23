@@ -101,6 +101,28 @@ describe("HubGuideProvider", () => {
     expect(recordSeenEditionAction).not.toHaveBeenCalled();
   });
 
+  it("records an opening from before the guide arrived", async () => {
+    // Arrange
+    let arrive: (guide: HubGuide) => void = () => {};
+    const guide = new Promise<HubGuide>((resolve) => {
+      arrive = resolve;
+    });
+    render(
+      <HubGuideProvider guide={guide} releases={RELEASES}>
+        <Probe />
+      </HubGuideProvider>,
+    );
+    fireEvent.click(screen.getByText("open"));
+    fireEvent.click(screen.getByText("close"));
+
+    // Act
+    await act(async () => arrive(author(0)));
+
+    // Assert
+    expect(recordSeenEditionAction).toHaveBeenCalledExactlyOnceWith(1);
+    expect(shown()).toMatchObject({ popup: null, unseen: false });
+  });
+
   it("stays seen on this page when the write fails and the page reads the old value again", async () => {
     // Arrange
     vi.mocked(recordSeenEditionAction).mockRejectedValue(new Error("offline"));

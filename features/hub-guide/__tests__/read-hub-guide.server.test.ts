@@ -36,6 +36,19 @@ describe("readHubGuide", () => {
     expect(guide).toEqual({ seenEdition: edition, canEditForms: true });
   });
 
+  it("knows someone who cannot edit forms", async () => {
+    // Arrange
+    getHubGuide.mockResolvedValue(ApiResult.success({ seenEdition: 0 }));
+    checkPermission.mockResolvedValue({ success: false });
+
+    // Act
+    const guide = await readHubGuide(SESSION);
+
+    // Assert
+    expect(guide?.canEditForms).toBe(false);
+    expect(checkPermission).toHaveBeenCalledWith("forms.edit");
+  });
+
   it.each([
     ["a session without a record", ApiResult.success(null)],
     ["an older API", ApiResult.notFoundError("Not found")],

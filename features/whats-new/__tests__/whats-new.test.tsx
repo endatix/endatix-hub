@@ -29,32 +29,44 @@ vi.mock("../releases", () => ({
 vi.mock("@/features/hub-guide/record-seen-edition.action", () => ({
   recordSeenEditionAction: vi.fn(async () => Result.success(undefined)),
 }));
+const location = vi.hoisted(() => ({ pathname: "/forms" }));
+vi.mock("next/navigation", () => ({ usePathname: () => location.pathname }));
 vi.mock("@/lib/utils/hooks/use-media-query.hook", () => ({
   useMediaQuery: () => true,
   useIsMobile: () => false,
 }));
 
+function Hub({
+  guide,
+  hasMenu = true,
+}: Readonly<{ guide: Promise<HubGuide | null>; hasMenu?: boolean }>) {
+  return (
+    <BrandProvider brand={BRAND}>
+      <SidebarProvider>
+        <HubGuideProvider guide={guide} releases={content.releases}>
+          {hasMenu && (
+            <>
+              <WhatsNewMenuItem />
+              <WhatsNewTour />
+            </>
+          )}
+        </HubGuideProvider>
+      </SidebarProvider>
+    </BrandProvider>
+  );
+}
+
 async function renderHub(
-  guide: HubGuide | null,
-  { releases = [SAMPLE_MAJOR], inDesigner = false } = {},
+  record: HubGuide | null,
+  releases: Release[] = [SAMPLE_MAJOR],
 ) {
   content.releases = releases;
-  await act(async () =>
-    render(
-      <BrandProvider brand={BRAND}>
-        <SidebarProvider>
-          <HubGuideProvider guide={Promise.resolve(guide)} releases={releases}>
-            {!inDesigner && (
-              <>
-                <WhatsNewMenuItem />
-                <WhatsNewTour />
-              </>
-            )}
-          </HubGuideProvider>
-        </SidebarProvider>
-      </BrandProvider>,
-    ),
-  );
+  const guide = Promise.resolve(record);
+  const view = await act(async () => render(<Hub guide={guide} />));
+  return {
+    rerender: (hasMenu = true) =>
+      act(async () => view.rerender(<Hub guide={guide} hasMenu={hasMenu} />)),
+  };
 }
 
 const AUTHOR = { seenEdition: 0, canEditForms: true };
@@ -64,7 +76,8 @@ const button = (name: string) => screen.getByRole("button", { name });
 
 describe("What's new", () => {
   beforeEach(() => {
-    content.releases = [];
+    location.pathname = "/forms";
+    document.body.innerHTML = "";
     stubResizeObserver();
   });
 
@@ -77,7 +90,38 @@ describe("What's new", () => {
       name: `What's new in ${BRAND.shortName} 0.9.1`,
     });
     expect(dialog.textContent).toContain("1 of 2");
+    expect(document.activeElement?.textContent).toBe("Saving");
     expect(document.querySelector("[data-slot=whats-new-unread]")).toBeNull();
+  });
+
+  it("waits for the next page while something else is open", async () => {
+    // Arrange
+    document.body.innerHTML = '<div role="dialog" id="other"></div>';
+    const { rerender } = await renderHub(AUTHOR);
+    const openedOver = screen.queryByRole("dialog", { name: /^What's new/ });
+
+    // Act
+    document.getElementById("other")?.remove();
+    location.pathname = "/folders";
+    await rerender();
+
+    // Assert
+    expect(openedOver).toBeNull();
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+  });
+
+  it("stays closed after leaving for a page without the menu", async () => {
+    // Arrange
+    const { rerender } = await renderHub(AUTHOR);
+    await screen.findByRole("dialog");
+
+    // Act
+    await rerender(false);
+    await rerender();
+
+    // Assert
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(entry()).toBeTruthy();
   });
 
   it("only marks the entry unread for someone who cannot edit forms", async () => {
@@ -85,7 +129,10 @@ describe("What's new", () => {
     await renderHub(READER);
 
     // Assert
-    expect(entry()?.textContent).toBe("What's new, unread");
+    const dot = document.querySelector("[data-slot=whats-new-unread]");
+    // The collapsed menu shows only the first child, and no text.
+    expect(entry()?.firstElementChild?.contains(dot)).toBe(true);
+    expect(entry()?.getAttribute("aria-label")).toBe("What's new, unread");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -102,7 +149,7 @@ describe("What's new", () => {
 
   it("shows nothing while no release has news", async () => {
     // Act
-    await renderHub(AUTHOR, { releases: [] });
+    await renderHub(AUTHOR, []);
 
     // Assert
     expect(entry()).toBeNull();
@@ -128,7 +175,7 @@ describe("What's new", () => {
 
   it("shows skipped releases in one dialog, newest first", async () => {
     // Arrange
-    await renderHub(AUTHOR, { releases: [SAMPLE_MAJOR, SAMPLE_SMALL] });
+    await renderHub(AUTHOR, [SAMPLE_MAJOR, SAMPLE_SMALL]);
     const dialog = await screen.findByRole("dialog");
     const first = dialog.textContent;
 

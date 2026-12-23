@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import {
   ResponsivePanel,
@@ -29,30 +29,55 @@ export default function WhatsNewDialog({
   onClose,
 }: Readonly<WhatsNewDialogProps>) {
   const openerRef = useRef<Element | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // Opens after the first render, when the panel knows whether it is a dialog or a drawer.
+  const [isMounted, setIsMounted] = useState(false);
+  useEffect(() => setIsMounted(true), []);
   return (
     <ResponsivePanel
-      open={open}
+      open={open && isMounted}
       onOpenChange={(next) => !next && onClose()}
       desktopType="simple"
       dialogContentClassName="sm:max-w-xl"
       drawerContentClassName="h-auto"
-      onOpenAutoFocus={() => {
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
         openerRef.current = document.activeElement;
+        headingRef.current?.focus();
       }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
-        if (openerRef.current instanceof HTMLElement) openerRef.current.focus();
+        returnFocus(openerRef.current);
       }}
     >
-      <WhatsNewPages seenBefore={seenBefore} onClose={onClose} />
+      <WhatsNewPages
+        seenBefore={seenBefore}
+        headingRef={headingRef}
+        onClose={onClose}
+      />
     </ResponsivePanel>
   );
 }
 
+/** On a phone the entry went away with the menu, so the focus goes to the button that opens it. */
+function returnFocus(opener: Element | null) {
+  const target = opener?.isConnected
+    ? opener
+    : document.querySelector("[data-sidebar=trigger]");
+  if (target instanceof HTMLElement) target.focus();
+}
+
+type HeadingRef = RefObject<HTMLHeadingElement | null>;
+
 function WhatsNewPages({
   seenBefore,
+  headingRef,
   onClose,
-}: Readonly<Pick<WhatsNewDialogProps, "seenBefore" | "onClose">>) {
+}: Readonly<
+  Pick<WhatsNewDialogProps, "seenBefore" | "onClose"> & {
+    headingRef: HeadingRef;
+  }
+>) {
   const brand = useBrand();
   const [{ index, isTurned }, setPosition] = useState({
     index: 0,
@@ -75,8 +100,9 @@ function WhatsNewPages({
           {index + 1} of {pages.length}
         </ResponsivePanelDescription>
       </ResponsivePanelHeader>
-      <ResponsivePanelBody>
-        <PageContent key={index} page={page} isTurned={isTurned} />
+      {/* Keyed, so each page starts at its top. */}
+      <ResponsivePanelBody key={index}>
+        <PageContent page={page} isTurned={isTurned} headingRef={headingRef} />
       </ResponsivePanelBody>
       <ResponsivePanelFooter>
         {!isLast && (
@@ -101,11 +127,15 @@ function WhatsNewPages({
 function PageContent({
   page,
   isTurned,
-}: Readonly<{ page: ReleasePage; isTurned: boolean }>) {
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  headingRef,
+}: Readonly<{
+  page: ReleasePage;
+  isTurned: boolean;
+  headingRef: HeadingRef;
+}>) {
   useEffect(() => {
     if (isTurned) headingRef.current?.focus();
-  }, [isTurned]);
+  }, [isTurned, headingRef]);
 
   return (
     <section className="grid gap-3">

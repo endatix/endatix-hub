@@ -4,7 +4,7 @@ import { Result } from "@/lib/result";
 import { recordSeenEditionAction } from "../record-seen-edition.action";
 
 const updateHubGuide = vi.hoisted(() => vi.fn());
-const requireAllPermissions = vi.hoisted(() => vi.fn());
+const checkPermission = vi.hoisted(() => vi.fn());
 
 vi.mock("@/auth", () => ({ auth: async () => ({ accessToken: "token" }) }));
 vi.mock("@/lib/endatix-api", async (original) => ({
@@ -14,14 +14,14 @@ vi.mock("@/lib/endatix-api", async (original) => ({
   },
 }));
 vi.mock("@/features/auth/authorization", () => ({
-  authorization: async () => ({ requireAllPermissions }),
+  authorization: async () => ({ checkPermission }),
   Permissions: { Access: { Hub: "access.apps.hub" } },
 }));
 
 describe("recordSeenEditionAction", () => {
   beforeEach(() => {
     updateHubGuide.mockReset();
-    requireAllPermissions.mockReset();
+    checkPermission.mockReset().mockResolvedValue({ success: true });
   });
 
   it("records 0 like any other edition, for someone with access to the Hub", async () => {
@@ -33,8 +33,20 @@ describe("recordSeenEditionAction", () => {
 
     // Assert
     expect(Result.isSuccess(result)).toBe(true);
-    expect(requireAllPermissions).toHaveBeenCalledWith(["access.apps.hub"]);
+    expect(checkPermission).toHaveBeenCalledWith("access.apps.hub");
     expect(updateHubGuide).toHaveBeenCalledWith({ seenEdition: 0 });
+  });
+
+  it("answers an error without the permission, and does not redirect", async () => {
+    // Arrange
+    checkPermission.mockResolvedValue({ success: false });
+
+    // Act
+    const result = await recordSeenEditionAction(1);
+
+    // Assert
+    expect(Result.isError(result)).toBe(true);
+    expect(updateHubGuide).not.toHaveBeenCalled();
   });
 
   it.each([-1, 1.5, Number.NaN])("refuses %s", async (edition) => {
