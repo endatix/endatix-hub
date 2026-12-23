@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 type TextLinkProps = {
   children: ReactNode;
   className?: string;
-  /** For analytics only; the link still navigates. */
+  /** For analytics, or to close the overlay around the link; the link still navigates. */
   onClick?: MouseEventHandler<HTMLAnchorElement>;
 } & (
   | { href: Route; external?: false }
