@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { truncateId } from "@/components/common/truncated-id";
 import { Result } from "@/lib/result";
 import { FormsListSection } from "../forms-list-section";
 import type { FormsListResult } from "../../list-forms.server";
+import type { FormFolderContext } from "../../utils";
 
 const TRACE_ID = "00-15ceb2d6a7b35125152d10c131b11672-28c1e891c501df6c-00";
 
@@ -18,6 +19,8 @@ function fulfilledPromise<T>(value: T): Promise<T> {
   return promise;
 }
 
+const url = vi.hoisted(() => ({ query: "" }));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
@@ -28,7 +31,7 @@ vi.mock("@/components/table", async (importOriginal) => {
     ...actual,
     usePagedListUrl: () => ({
       updateUrl: vi.fn(),
-      searchParams: new URLSearchParams(),
+      searchParams: new URLSearchParams(url.query),
     }),
   };
 });
@@ -99,5 +102,61 @@ describe("FormsListSection", () => {
     expect(
       screen.queryByRole("heading", { name: "We could not load this page." }),
     ).toBeNull();
+  });
+
+  describe("tells the toolbar that there is no form to filter", () => {
+    const folder = new Map([["1", {} as FormFolderContext]]);
+    const noFolder = new Map<string, FormFolderContext>();
+
+    function saysNoForms(
+      totalRecords: number,
+      folderContextById?: ReadonlyMap<string, FormFolderContext>,
+      scope: "root" | "folder" = "root",
+    ) {
+      const list = Result.success({
+        items: totalRecords > 0 ? [{ id: "1" }] : [],
+        page: 1,
+        pageSize: 25,
+        totalRecords,
+        totalPages: 1,
+        hasNextPage: false,
+      }) as unknown as FormsListResult;
+      const { container } = render(
+        <FormsListSection
+          formsPromise={fulfilledPromise(list)}
+          emptyState="empty"
+          filteredEmptyState="filtered-empty"
+          scope={scope}
+          folderContextById={folderContextById}
+        />,
+      );
+      return container.querySelector("[data-no-forms]") !== null;
+    }
+
+    beforeEach(() => {
+      url.query = "";
+    });
+
+    it("in an organization without forms and folders", () => {
+      // Act & Assert
+      expect(saysNoForms(0, noFolder)).toBe(true);
+    });
+
+    it.each([
+      ["there are forms", 1, noFolder, "root"],
+      ["forms can be in a folder", 0, folder, "root"],
+      ["the list is one folder's", 0, undefined, "folder"],
+    ] as const)("but not when %s", (_, total, folders, scope) => {
+      // Act & Assert
+      expect(saysNoForms(total, folders, scope)).toBe(false);
+    });
+
+    it("but not when a filter is active", () => {
+      // Arrange
+      url.query = "status=disabled";
+
+      // Act & Assert
+      expect(saysNoForms(0, noFolder)).toBe(false);
+    });
   });
 });

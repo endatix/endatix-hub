@@ -26,6 +26,21 @@ interface FormsListSectionProps {
   workspaceFlags?: FormWorkspaceFlags;
 }
 
+/** An empty root list can also mean that every form is in a folder. */
+function hasNoForms(list: {
+  scope: FormsListSectionProps["scope"];
+  filtersActive: boolean;
+  totalRecords: number;
+  folderCount: number | undefined;
+}): boolean {
+  return (
+    list.scope === "root" &&
+    !list.filtersActive &&
+    list.totalRecords === 0 &&
+    list.folderCount === 0
+  );
+}
+
 export function FormsListSection({
   formsPromise,
   emptyState,
@@ -64,7 +79,17 @@ export function FormsListSection({
   const emptyListState = filtersActive ? filteredEmptyState : emptyState;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div
+      className="flex flex-col gap-6"
+      data-no-forms={
+        hasNoForms({
+          scope,
+          filtersActive,
+          totalRecords: pagedForms.totalRecords,
+          folderCount: folderContextById?.size,
+        }) || undefined
+      }
+    >
       {pagedForms.items.length === 0 ? (
         emptyListState
       ) : (

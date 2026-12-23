@@ -80,6 +80,8 @@ export function FormsListToolbar({ variant }: Readonly<FormsListToolbarProps>) {
       className={cn(
         "sticky top-16 z-30 -mx-10 mb-4 border-b bg-background/95 px-10 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80",
         "md:-mx-14 md:px-14 lg:-mx-16 lg:px-16",
+        // The list says so once it has loaded: there is nothing to filter yet.
+        "[body:has([data-no-forms])_&]:hidden",
       )}
     >
       <h2 className="sr-only">

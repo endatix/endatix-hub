@@ -22,6 +22,10 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { getCurrentUserInfo } from "@/features/users/user-utils";
+import {
+  FirstStepsMenuGroup,
+  GetStartedMenuItem,
+} from "@/features/first-steps";
 import { WhatsNewMenuItem, WhatsNewTour } from "@/features/whats-new";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { useSidebarMainNav } from "./use-sidebar-main-nav";
@@ -75,6 +79,7 @@ const SidebarNav = ({
               ))}
             </SidebarMenu>
           </SidebarGroup>
+          <FirstStepsMenuGroup />
           <SidebarGroup className="mt-auto">
             <SidebarGroupContent>
               <SidebarMenu>
@@ -86,6 +91,7 @@ const SidebarNav = ({
                     size="sm"
                   />
                 ))}
+                <GetStartedMenuItem />
                 <WhatsNewMenuItem />
               </SidebarMenu>
             </SidebarGroupContent>
