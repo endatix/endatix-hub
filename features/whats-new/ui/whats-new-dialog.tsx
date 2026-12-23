@@ -50,7 +50,9 @@ export default function WhatsNewDialog({
         returnFocus(openerRef.current);
       }}
     >
+      {/* Keyed, so another list starts at its first page, also while the panel is still closing. */}
       <WhatsNewPages
+        key={seenBefore}
         seenBefore={seenBefore}
         headingRef={headingRef}
         onClose={onClose}

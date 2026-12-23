@@ -14,6 +14,7 @@ import { Result } from "@/lib/result";
 import { packBrand } from "@/test/pack-brand";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 import type { Release } from "../types";
+import WhatsNewDialog from "../ui/whats-new-dialog";
 import { WhatsNewMenuItem } from "../ui/whats-new-menu-item";
 import { WhatsNewTour } from "../ui/whats-new-tour";
 import { SAMPLE_MAJOR, SAMPLE_SMALL } from "./sample-releases";
@@ -217,5 +218,26 @@ describe("What's new", () => {
     // Assert
     await waitFor(() => expect(document.activeElement).toBe(opener));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("starts at the first page when it reopens with fewer pages before it has closed", async () => {
+    // Arrange
+    const next = { ...SAMPLE_MAJOR, edition: SAMPLE_MAJOR.edition + 1, version: "0.9.9" };
+    content.releases = [SAMPLE_MAJOR, next];
+    const dialog = (seenBefore: number) => (
+      <BrandProvider brand={BRAND}>
+        <WhatsNewDialog open seenBefore={seenBefore} onClose={vi.fn()} />
+      </BrandProvider>
+    );
+    const { rerender } = render(dialog(0));
+    for (let page = 1; page < 4; page++) fireEvent.click(button("Next"));
+    const lastPage = screen.getByRole("dialog").textContent;
+
+    // Act
+    rerender(dialog(next.edition));
+
+    // Assert
+    expect(lastPage).toContain("4 of 4");
+    expect(screen.getByRole("dialog").textContent).toContain("1 of 2");
   });
 });
