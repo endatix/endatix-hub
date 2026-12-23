@@ -114,12 +114,12 @@ export default function SurveyComponent({
 }: SurveyComponentProps) {
   const formRuntime = useFormRuntime();
   const { stateRef, updateState } = formRuntime;
+  const runtimeToken = stateRef.current.token ?? testSubmission?.writeToken;
   const { page, ended, isReloading } = useResponsePage({
     formRuntime,
-    writeToken: testSubmission?.writeToken,
+    runtimeToken,
     submission,
   });
-  const runtimeToken = stateRef.current.token ?? testSubmission?.writeToken;
 
   const { error: surveyModelError, surveyModel } = useSurveyModel({
     formId,
@@ -341,7 +341,9 @@ export default function SurveyComponent({
           waitForInFlightPartial,
           getShown: page.getShown,
         });
-        endResponse(page, result, true);
+        if (endResponse(page, result, true)) {
+          return;
+        }
         if (!ApiResult.isSuccess(result)) {
           failSubmission(result.error);
           return;

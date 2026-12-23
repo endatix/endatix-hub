@@ -40,7 +40,11 @@ async function restartFromCookie(
     RESTART_LOG,
   );
   if (Result.isError(restarted)) return restarted;
-  return tokenStore.setToken({ formId, token: restarted.value.token });
+  return tokenStore.setToken({
+    formId,
+    token: restarted.value.token,
+    submissionId: restarted.value.submissionId,
+  });
 }
 
 /**

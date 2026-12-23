@@ -16,6 +16,15 @@ describe("FormTokenCookieStore: which response a token belongs to", () => {
     cookie = undefined;
   });
 
+  it("takes nothing but a text for a token", () => {
+    // Arrange
+    store.setToken({ formId: "42", token: "a1", submissionId: "1" });
+
+    // Act & Assert
+    expect(Result.isError(store.getToken("$"))).toBe(true);
+    expect(store.getToken("42")).toEqual(Result.success("a1"));
+  });
+
   it("forgets the response with its token", () => {
     // Arrange
     store.setToken({ formId: "42", token: "a1", submissionId: "1" });

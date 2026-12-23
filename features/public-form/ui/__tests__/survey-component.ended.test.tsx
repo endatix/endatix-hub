@@ -12,6 +12,7 @@ import { reloadPage } from "@/lib/utils/reload-page";
 import SurveyComponent from "../survey-component";
 
 const shown = vi.hoisted(() => ({ model: undefined as unknown }));
+const trackException = vi.hoisted(() => vi.fn());
 vi.mock("survey-react-ui", async (importOriginal) => ({
   ...(await importOriginal<typeof import("survey-react-ui")>()),
   Survey: ({ model }: { model: unknown }) => {
@@ -24,7 +25,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn() }),
 }));
 vi.mock("@/features/analytics/posthog/client", () => ({
-  useTrackEvent: () => ({ trackException: vi.fn() }),
+  useTrackEvent: () => ({ trackException }),
   captureException: vi.fn(),
 }));
 vi.mock("@/features/asset-storage/client", () => ({
@@ -55,12 +56,21 @@ let replies: { open: Reply; save: Reply; state: Reply };
 let sent: { path: string; body?: { shown?: object } }[];
 const sentTo = (path: string) => sent.filter((call) => call.path === path);
 
-const page = (submission?: object, limitOnePerUser = false) => (
+type PageOptions = {
+  limitOnePerUser?: boolean;
+  token?: string;
+  writeToken?: string;
+};
+const page = (
+  submission?: object,
+  { limitOnePerUser = false, token, writeToken }: PageOptions = {},
+) => (
   <FormRuntimeProvider
     initialState={{
       formId: FORM,
       submissionId: submission ? "1" : undefined,
       isResponseKept: Boolean(submission),
+      token,
     }}
   >
     <SurveyComponent
@@ -68,6 +78,9 @@ const page = (submission?: object, limitOnePerUser = false) => (
       formId={FORM}
       limitOnePerUser={limitOnePerUser}
       submission={submission as never}
+      testSubmission={
+        writeToken ? { renderCorner: () => null, writeToken } : undefined
+      }
     />
   </FormRuntimeProvider>
 );
@@ -95,6 +108,7 @@ describe("SurveyComponent when its response can't be continued", () => {
     sent = [];
     replies = { open: ok(), save: ok(), state: { body: {} } };
     vi.mocked(reloadPage).mockReset();
+    trackException.mockReset();
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
       const name = String(url).match(/submissions(?:\/(\w+))?/)?.[1] ?? "save";
       sent.push({
@@ -272,6 +286,34 @@ describe("SurveyComponent when its response can't be continued", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(
       /has expired/,
     );
+    expect(trackException).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a share link's token", { token: "1.9.rw.s" }, "submission_token_invalid"],
+    ["a share link's token", { token: "1.9.rw.s" }, "submission_ended"],
+    ["a test's token", { writeToken: "a1b2" }, "submission_token_invalid"],
+    ["a test's token", { writeToken: "a1b2" }, "submission_ended"],
+  ])("keeps the old message for %s: %s, %s", async (_case, options, code) => {
+    // Arrange
+    render(page(RESPONSE, options));
+    await screen.findByTestId("survey");
+    replies.save = refused(code);
+
+    // Act
+    act(() => {
+      model().setValue("name", "Ada");
+    });
+    await waitFor(() => expect(sentTo("save")).toHaveLength(1));
+    act(() => {
+      model().completeLastPage();
+    });
+
+    // Assert
+    await waitFor(() => expect(trackException).toHaveBeenCalledTimes(1));
+    expect(model().completedState).toBe("error");
+    expect(screen.getByTestId("survey")).toBeTruthy();
+    expect(sessionStorage).toHaveLength(0);
   });
 
   it("shows the screen for a prefilled link's save", async () => {
@@ -401,7 +443,7 @@ describe("SurveyComponent when its response can't be continued", () => {
 
   it("promises no carried answers when one person may give one response", async () => {
     // Arrange
-    render(page(RESPONSE, true));
+    render(page(RESPONSE, { limitOnePerUser: true }));
     await screen.findByTestId("survey");
     replies.save = refused("submission_token_invalid");
 

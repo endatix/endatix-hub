@@ -59,6 +59,7 @@ describe("restartTestSubmissionAction", () => {
     );
     expect(JSON.parse(cookieJar.set.mock.calls[0][1])).toEqual({
       [FORM_ID]: "new-token",
+      $: { ids: { [FORM_ID]: ["22", "ew-token"] }, finished: [] },
     });
   });
 

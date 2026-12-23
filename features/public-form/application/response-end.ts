@@ -23,7 +23,7 @@ export type ResponsePage = {
   /** Read when the save is sent: an open queued before it may only then have named the response. */
   getShown: () => ShownResponse | undefined;
   onSaved: (saved: SubmissionOperation) => void;
-  /** Absent on a personalized link, which keeps its own message. */
+  /** Absent on a page opened with a link or a test's token, which keeps its own message. */
   onEnded?: (end: ResponseEnd, hasUnsavedAnswers: boolean) => void;
 };
 

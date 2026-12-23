@@ -109,7 +109,7 @@ class FormTokenCookieStore {
     try {
       const tokens = JSON.parse(cookie.value);
       const token = tokens[formId];
-      return token
+      return typeof token === "string" && token
         ? Result.success(token)
         : Result.error("No token found for the current form");
     } catch (error) {

@@ -45,7 +45,8 @@ export function refuseOtherResponse(
     : undefined;
 }
 
-function refusal(errorCode: string): ApiResult<never> {
+/** The refusal that a save or an open for this page's response gets. */
+export function refusal(errorCode: string): ApiResult<never> {
   return ApiResult.validationError(
     getErrorMessageWithFallback(errorCode),
     errorCode,

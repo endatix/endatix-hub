@@ -9,7 +9,11 @@ import {
 import type { OpenSubmissionTokens } from "@/lib/endatix-api/submissions/types";
 import { Result } from "@/lib/result";
 import { isAccessToken } from "@/lib/utils";
-import { refuseOtherResponse, type ShownResponse } from "./shown-response";
+import {
+  refusal as refusalOf,
+  refuseOtherResponse,
+  type ShownResponse,
+} from "./shown-response";
 import {
   toSubmissionOperation,
   type SubmissionOperationResult,
@@ -50,6 +54,15 @@ export async function openSubmissionOperation(
   if (!shown && isStaleSubmissionToken(token, resumed)) {
     tokenStore.deleteToken(formId);
     return createOnOpen(formId, tokenStore);
+  }
+
+  // A cookie that does not say which response its token belongs to: the API does.
+  if (
+    shown &&
+    ApiResult.isSuccess(resumed) &&
+    resumed.data.submissionId !== shown.submissionId
+  ) {
+    return refusalOf(ERROR_CODE.SUBMISSION_REPLACED);
   }
 
   return ApiResult.isSuccess(resumed)
