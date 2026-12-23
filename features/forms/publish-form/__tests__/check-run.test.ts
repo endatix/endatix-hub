@@ -105,6 +105,22 @@ describe("the check run route", () => {
     expect(check).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [403, { accessToken: "token" }],
+    [401, null],
+  ])("shows no run to someone it answers %i", async (status, session) => {
+    // Arrange
+    vi.mocked(auth).mockResolvedValue(session as never);
+    checkAllPermissions.mockResolvedValue(AuthorizationResult.forbidden());
+
+    // Act
+    const response = await GET(new NextRequest(`${URL}?id=70`), { params });
+
+    // Assert
+    expect(response.status).toBe(status);
+    expect(get).not.toHaveBeenCalled();
+  });
+
   it("passes on what the API refuses", async () => {
     // Arrange
     check.mockResolvedValue(

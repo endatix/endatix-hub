@@ -1,10 +1,10 @@
 "use client";
 
+import { useId, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import type { PublicationFinding } from "@/lib/endatix-api/forms/publication-types";
 import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
-import type { ReactNode } from "react";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { useDraftCheck, type DraftCheck } from "../use-draft-check";
 import type { PublishForm } from "../use-publish-form";
@@ -14,8 +14,8 @@ import { useAcceptance } from "./use-acceptance";
 
 const NONE: PublicationFinding[] = [];
 
-function summaryOf(check: DraftCheck, isBlocked: boolean) {
-  if (check.step === "checking") return "Checking the draft…";
+function summaryOf(check: DraftCheck, isChecking: boolean, isBlocked: boolean) {
+  if (isChecking) return "Checking the draft…";
   if (check.step === "unknown") return "The draft is checked when you publish.";
   if (check.findings.length === 0) return "No problems found.";
   return isBlocked
@@ -43,34 +43,43 @@ export function ConfirmStep({
   publishing: { publish, close },
   children,
 }: Readonly<ConfirmStepProps>) {
-  const { check, checkAgain } = useDraftCheck(
+  const { check, isChecking, checkAgain } = useDraftCheck(
     formId,
     savedDraft,
     hasUnsavedChanges,
   );
   const findings = check.step === "checked" ? check.findings : NONE;
   const acceptance = useAcceptance(findings);
-  const hasFindings = findings.length > 0;
+  const isBlocked = acceptance.blocking.length > 0;
+  const canPublish = isChecking || acceptance.isAllAccepted;
+  /** Nothing is accepted while a new check may find something else. */
+  const accepted = isChecking ? NONE : findings;
+  const summary = useId();
   return (
     <>
       <div className="-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1">
         <div className="flex min-h-6 items-center justify-between gap-2 text-sm text-muted-foreground">
-          <output>{summaryOf(check, acceptance.blocking.length > 0)}</output>
-          {hasFindings && (
+          <output id={summary}>
+            {summaryOf(check, isChecking, isBlocked)}
+          </output>
+          {checkAgain && (!isChecking || check.step === "checked") && (
             <Button
               variant="link"
               size="sm"
-              className="h-6 px-0"
-              onClick={checkAgain}
+              className="h-6 px-0 aria-disabled:opacity-50"
+              aria-disabled={isChecking}
+              onClick={() => {
+                if (!isChecking) checkAgain();
+              }}
             >
               Check again
             </Button>
           )}
         </div>
-        {hasFindings && (
+        {findings.length > 0 && (
           <FindingLists
             acceptance={acceptance}
-            canAccept={acceptance.blocking.length === 0}
+            canAccept={!isBlocked && !isChecking}
             questionLinks={questionLinks}
             onGoTo={onGoTo}
           />
@@ -84,12 +93,17 @@ export function ConfirmStep({
         {/* A button of its own, so an Enter held on the step before does not answer the question. */}
         <Button
           key="confirm"
-          disabled={!acceptance.isAllAccepted}
-          onClick={onSingleClick(() =>
-            publish({ draft: savedDraft, findings }),
-          )}
+          // Not `disabled`: a warning that arrives must not take the focus away.
+          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          aria-disabled={!canPublish}
+          aria-describedby={canPublish ? undefined : summary}
+          onClick={onSingleClick(() => {
+            if (canPublish) publish({ draft: savedDraft, findings: accepted });
+          })}
         >
-          {acceptance.warnings.length > 0 ? "Publish anyway" : "Publish"}
+          {!isChecking && acceptance.warnings.length > 0
+            ? "Publish anyway"
+            : "Publish"}
         </Button>
       </DialogFooter>
     </>

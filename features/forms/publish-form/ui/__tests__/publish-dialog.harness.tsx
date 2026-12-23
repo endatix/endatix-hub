@@ -173,7 +173,8 @@ export function answerWell() {
     if (url.endsWith("/running-publication"))
       return Response.json(await findRunning());
     if (!url.includes("/check-run")) return fetched(url);
-    const checked = await checkRun(init);
+    const checked = await checkRun(init).catch((refusal: Response) => refusal);
+    if (checked instanceof Response) return checked;
     return Response.json(checked, { status: checked ? 200 : 503 });
   });
   checkRun.mockResolvedValue(checkedRun());

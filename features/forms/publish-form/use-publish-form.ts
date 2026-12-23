@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type RefObject } from "react";
+import { useCallback, useRef, useState, type RefObject } from "react";
 import { toast } from "@/components/ui/toast";
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
@@ -185,6 +185,8 @@ export function usePublishForm(options: PublishFormOptions) {
   });
   /** Kept through every try, until a version carries it. */
   const [note, setNote] = useState("");
+  /** Kept for "Try again", which publishes the same draft. */
+  const lastYes = useRef<CheckedDraft>(undefined);
   const run = async (draft: FormDraft, accepted?: PublicationFinding[]) => {
     const isNoteSaved = await publishOne({
       draft,
@@ -203,8 +205,9 @@ export function usePublishForm(options: PublishFormOptions) {
   };
 
   /** Publishes what the author confirmed. Every button goes through here: a draft they were not asked about is asked first. */
-  const publish = (checked?: CheckedDraft) => {
+  const publish = (checked = lastYes.current) => {
     if (!isConfirmed(view, latest.current, isUnsaved)) return void open();
+    lastYes.current = checked;
     lookup.forget();
     void once(async () => {
       begin();
@@ -227,6 +230,7 @@ export function usePublishForm(options: PublishFormOptions) {
     accepted: PublicationFinding[],
   ) => {
     if (view.isFollowed) return open();
+    lastYes.current = { draft, findings: accepted };
     await once(async () => {
       begin();
       hold();

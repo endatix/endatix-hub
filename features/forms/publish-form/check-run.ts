@@ -11,13 +11,16 @@ type CheckRequest = {
   signal: AbortSignal;
 };
 
+/** `undefined`: the read failed and says nothing. `null`: the server refused, and will again. */
 async function requestRun(
   url: string,
   init: RequestInit,
-): Promise<FormPublication | undefined> {
+): Promise<FormPublication | null | undefined> {
   try {
     const response = await fetch(url, init);
-    return response.ok ? await response.json() : undefined;
+    if (response.ok) return await response.json();
+    const { status } = response;
+    return status >= 400 && status < 500 && status !== 429 ? null : undefined;
   } catch {
     return undefined;
   }
@@ -44,6 +47,7 @@ export async function checkDraft(
     await pause(POLL_MS, signal);
     if (signal.aborted) return undefined;
     const read = await requestRun(`${url}?id=${run.id}`, { signal });
+    if (read === null) return undefined;
     unknown = read ? 0 : unknown + 1;
     run = read ?? run;
   }

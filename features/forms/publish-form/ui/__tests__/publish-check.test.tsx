@@ -50,7 +50,7 @@ describe("the check when the dialog opens", () => {
     // Assert
     expect(await screen.findByText("No problems found.")).toBeTruthy();
     expect(bodies()).toEqual([{ version: "3" }]);
-    expect(button("Publish").disabled).toBe(false);
+    expect(button("Publish").ariaDisabled).not.toBe("true");
   });
 
   it("shows a warning in place, and publishes with the yes to it", async () => {
@@ -59,7 +59,7 @@ describe("the check when the dialog opens", () => {
     await open();
     await screen.findByText(warning.message);
     expect(screen.getByText("Publish this form?")).toBeTruthy();
-    expect(button("Publish anyway").disabled).toBe(true);
+    expect(button("Publish anyway").ariaDisabled).toBe("true");
 
     // Act
     await tick();
@@ -76,7 +76,7 @@ describe("the check when the dialog opens", () => {
     );
     await open();
     await screen.findByText("Fix before publishing");
-    expect(button("Publish").disabled).toBe(true);
+    expect(button("Publish").ariaDisabled).toBe("true");
 
     // Act
     await press("Check again");
@@ -87,7 +87,7 @@ describe("the check when the dialog opens", () => {
       { version: "3" },
       { version: "3", refresh: true },
     ]);
-    expect(button("Publish").disabled).toBe(false);
+    expect(button("Publish").ariaDisabled).not.toBe("true");
   });
 
   it("does not hold up a publish, and ends with it", async () => {
@@ -135,7 +135,7 @@ describe("the check when the dialog opens", () => {
       { version: "3" },
       { version: "3", refresh: true },
     ]);
-    expect(button("Publish").disabled).toBe(false);
+    expect(button("Publish").ariaDisabled).not.toBe("true");
   });
 
   it.each([
@@ -150,7 +150,7 @@ describe("the check when the dialog opens", () => {
 
     // Assert
     await screen.findByText("The draft is checked when you publish.");
-    expect(button("Publish").disabled).toBe(false);
+    expect(button("Publish").ariaDisabled).not.toBe("true");
   });
 
   it("checks nothing while there are unsaved edits", async () => {
@@ -178,7 +178,7 @@ describe("the check when the dialog opens", () => {
     );
     await screen.findByText(warning.message);
     expect(screen.getByRole("checkbox").ariaChecked).toBe("false");
-    expect(button("Publish anyway").disabled).toBe(true);
+    expect(button("Publish anyway").ariaDisabled).toBe("true");
   });
 
   it("sends no yes for a draft that the save replaced", async () => {
@@ -222,5 +222,119 @@ describe("the check when the dialog opens", () => {
 
     // Assert
     expect(checkRun).toHaveBeenCalledOnce();
+  });
+
+  it("does nothing on Publish while a warning is not accepted", async () => {
+    // Arrange
+    checkRun.mockResolvedValue(checkedRun(warning));
+    await open();
+    await screen.findByText(warning.message);
+
+    // Act
+    await press("Publish anyway");
+
+    // Assert
+    expect(start).not.toHaveBeenCalled();
+    expect(screen.getByText("Publish this form?")).toBeTruthy();
+  });
+
+  it("offers no yes to a warning beside a blocking problem", async () => {
+    // Arrange
+    const blocker = finding("b", "r", { blocking: true, message: "Broken." });
+    checkRun.mockResolvedValue(checkedRun(warning, blocker));
+
+    // Act
+    await open();
+
+    // Assert
+    await screen.findByText("Broken.");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(button("Publish anyway").ariaDisabled).toBe("true");
+  });
+
+  it("keeps the problems and the focus while it checks again", async () => {
+    // Arrange
+    let answer = (_: FormPublication) => {};
+    checkRun.mockResolvedValueOnce(checkedRun(warning));
+    checkRun.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await open();
+    await screen.findByText(warning.message);
+    await tick();
+    button("Check again").focus();
+
+    // Act
+    await press("Check again");
+    await press("Check again");
+
+    // Assert
+    expect(screen.getByText("Checking the draft…")).toBeTruthy();
+    expect(screen.getByText(warning.message)).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(document.activeElement).toBe(button("Check again"));
+    expect(checkRun).toHaveBeenCalledTimes(2);
+    await act(async () => answer(checkedRun()));
+    expect(screen.getByText("No problems found.")).toBeTruthy();
+    expect(document.activeElement).toBe(button("Check again"));
+  });
+
+  it("can check a draft without problems again", async () => {
+    // Arrange
+    checkRun.mockResolvedValueOnce(checkedRun());
+    checkRun.mockResolvedValueOnce(checkedRun(warning));
+    await open();
+    await screen.findByText("No problems found.");
+
+    // Act
+    await press("Check again");
+
+    // Assert
+    expect(await screen.findByText(warning.message)).toBeTruthy();
+  });
+
+  it("does not show an answer about a draft that was saved over", async () => {
+    // Arrange
+    let answer = (_: FormPublication) => {};
+    checkRun.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const save = await open();
+
+    // Act
+    save("4");
+    await screen.findByText("No problems found.");
+    await act(async () => answer(checkedRun(warning)));
+
+    // Assert
+    expect(screen.getByText("No problems found.")).toBeTruthy();
+    expect(screen.queryByText(warning.message)).toBeNull();
+  });
+
+  it("stops reading a check that the server refuses to show", async () => {
+    // Arrange
+    checkRun.mockResolvedValueOnce(checking());
+    checkRun.mockRejectedValue(new Response(null, { status: 403 }));
+
+    // Act
+    await open();
+
+    // Assert
+    await screen.findByText("The draft is checked when you publish.");
+    expect(checkRun).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not ask again about accepted warnings on Try again", async () => {
+    // Arrange
+    checkRun.mockResolvedValue(checkedRun(warning));
+    start.mockResolvedValueOnce({ kind: "failed", message: "Down." });
+    await open();
+    await screen.findByText(warning.message);
+    await tick();
+    await press("Publish anyway");
+    await screen.findByText("The form was not published");
+
+    // Act
+    await press("Try again");
+
+    // Assert
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(startedWith()[2]).toEqual([{ key: "a", reviewToken: "token-a" }]);
   });
 });
