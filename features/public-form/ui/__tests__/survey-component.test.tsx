@@ -256,8 +256,10 @@ describe("SurveyComponent - open", () => {
     onSaved?.({ submissionId: "77" });
 
     // Assert
-    const { getSubmissionId } = mockUseStorageWithSurvey.mock.lastCall?.[0];
-    expect(getSubmissionId()).toBe("77");
+    const storage = mockUseStorageWithSurvey.mock.lastCall?.[0] as {
+      getSubmissionId: () => string | undefined;
+    };
+    expect(storage.getSubmissionId()).toBe("77");
   });
 
   it("records a real respondent's open, though the wrapper passes a test view", () => {
