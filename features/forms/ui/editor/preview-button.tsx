@@ -1,0 +1,31 @@
+"use client";
+
+import { Eye } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import {
+  CREATOR_TAB_QUERY_KEY,
+  parseCreatorTabUrlSlug,
+  SURVEY_CREATOR_BUILT_IN_TAB,
+} from "@/lib/survey-js";
+
+/** Opens Preview, and closes it again. Pressed while the address says that Preview is open. */
+export function PreviewButton({
+  onToggle,
+}: Readonly<{ onToggle: () => void }>) {
+  const tab = parseCreatorTabUrlSlug(
+    useSearchParams().get(CREATOR_TAB_QUERY_KEY),
+  );
+  const isShown = tab === SURVEY_CREATOR_BUILT_IN_TAB.preview;
+  return (
+    <Button
+      variant={isShown ? "secondary" : "outline"}
+      aria-pressed={isShown}
+      className="max-md:w-9 max-md:has-[>svg]:px-0"
+      onClick={onToggle}
+    >
+      <Eye />
+      <span className="max-md:sr-only">Preview</span>
+    </Button>
+  );
+}

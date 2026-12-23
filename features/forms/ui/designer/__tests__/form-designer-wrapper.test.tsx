@@ -11,6 +11,7 @@ import {
 } from "@testing-library/react";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import type {
+  ICreatorPlugin,
   SurveyCreatorModel,
   TabJsonEditorBasePlugin,
 } from "survey-creator-core";
@@ -3782,5 +3783,68 @@ describe("discarding the unpublished changes", () => {
     expect(creator().survey.title).toBe("Draft");
     await press("Cancel");
     expect(creator().survey.title).toBe("Answer");
+  });
+});
+
+describe("Preview", () => {
+  /** Next reads the address again after each history change. */
+  const follow = (refresh: (next: Props) => void) => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab) searchParams.set("tab", tab);
+    else searchParams.delete("tab");
+    refresh({});
+  };
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/forms/42/design");
+    onTestFinished(() => {
+      searchParams.delete("tab");
+      window.history.replaceState(null, "", "/");
+    });
+  });
+
+  it("shows edits that are not saved yet, and goes back with the same button", async () => {
+    // Arrange
+    save.mockReturnValue(new Promise(() => {}));
+    const { refresh } = await open();
+    await retitle("Not saved");
+    const before = button("Preview").getAttribute("aria-pressed");
+
+    // Act
+    await press("Preview");
+    follow(refresh);
+
+    // Assert
+    const { preview, designer } = SURVEY_CREATOR_BUILT_IN_TAB;
+    const shown = creator().getPlugin<
+      ICreatorPlugin & { model: { survey: { title: string } } }
+    >(preview).model.survey.title;
+    expect(before).toBe("false");
+    expect(creator().activeTab).toBe(preview);
+    expect(shown).toBe("Not saved");
+    expect(button("Preview").getAttribute("aria-pressed")).toBe("true");
+
+    // Act
+    const back = new Promise((resolve) =>
+      window.addEventListener("popstate", resolve, { once: true }),
+    );
+    await press("Preview");
+    await back;
+    follow(refresh);
+
+    // Assert
+    expect(creator().activeTab).toBe(designer);
+    expect(button("Preview").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("is there for someone who may only look, and has no tab of its own", async () => {
+    // Act
+    await open({ canEdit: false });
+
+    // Assert
+    const { preview } = SURVEY_CREATOR_BUILT_IN_TAB;
+    expect(button("Preview")).toBeTruthy();
+    expect(creator().tabs.find(({ id }) => id === preview)?.visible).toBe(
+      false,
+    );
   });
 });

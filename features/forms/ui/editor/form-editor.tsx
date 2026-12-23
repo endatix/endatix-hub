@@ -44,6 +44,8 @@ import { useRichTextEditing } from "@/lib/survey-features/rich-text";
 import { questionLinks, type QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { useLoopAwareSummaryTableEditing } from "@/lib/survey-features/summary-table";
 import {
+  hidePreviewTab,
+  togglePreview,
   useCreatorTabUrl,
   useLoadedSurvey,
   type LoadedSurvey,
@@ -144,6 +146,8 @@ export interface FormEditorHandle {
   saveTheme: () => Promise<void>;
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
   survey: () => Result<object> | undefined;
+  /** Shows the survey on screen as a respondent sees it, or goes back to editing it. */
+  togglePreview: () => void;
   /** The links to the questions on the canvas now. */
   questionLinks: () => QuestionLinks;
 }
@@ -293,7 +297,7 @@ function FormEditor({
   // After the autosave's: it closes the JSON tab, whose last text the autosave still reads.
   const keepCreatorCleanup = useUnmountCleanup();
 
-  useCreatorTabUrl(creator);
+  useCreatorTabUrl(creator, { isPreviewStep: true });
 
   const saveCustomQuestion = useCallback(
     async (element: Question, questionName: string, questionTitle: string) => {
@@ -397,6 +401,7 @@ function FormEditor({
       commitText,
       saveTheme,
       survey: () => (creator ? getJsonModel(creator) : undefined),
+      togglePreview: () => creator && togglePreview(creator),
       questionLinks: () =>
         creator ? questionLinks(creator) : () => undefined,
     });
@@ -483,6 +488,7 @@ function FormEditor({
         initQuestionLoopsGlobals();
         initFormDiagnosticsGlobals();
         const newCreator = new SurveyCreator(creatorOptions);
+        hidePreviewTab(newCreator);
         const unbindMonacoTab = bindMonacoTab(newCreator);
         applyEndatixCreatorTheme(
           newCreator,

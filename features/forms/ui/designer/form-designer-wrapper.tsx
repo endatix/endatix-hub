@@ -41,6 +41,7 @@ import { PublishButton } from "../../publish-form/ui/publish-button";
 import { PublishDialog } from "../../publish-form/ui/publish-dialog";
 import { usePublishForm } from "../../publish-form/use-publish-form";
 import type { DesignerAudience, FormEditorHandle } from "../editor/form-editor";
+import { PreviewButton } from "../editor/preview-button";
 import { SaveThemeButton } from "../editor/save-theme-button";
 import { AssistantVersionDialog } from "./assistant-version-dialog";
 import { useAssistantVersion } from "./use-assistant-version";
@@ -97,6 +98,7 @@ function useOpenDraft(options: OpenDraftOptions) {
     [],
   );
   const saveTheme = useCallback(async () => editor.current?.saveTheme(), []);
+  const togglePreview = useCallback(() => editor.current?.togglePreview(), []);
   /** Queues what the JSON tab holds; the reason when it cannot. */
   const commitText = useCallback(() => {
     const text = editor.current?.commitText();
@@ -147,6 +149,7 @@ function useOpenDraft(options: OpenDraftOptions) {
     onEditorReady,
     questionLinks,
     saveTheme,
+    togglePreview,
     commitText,
     settle,
     saveToPublish,
@@ -338,6 +341,7 @@ function FormDesignerContent({
         }
         publishAction={
           <>
+            <PreviewButton onToggle={draft.togglePreview} />
             <PublishButton
               blockedBy={publishBlockedBy({
                 canPublish,

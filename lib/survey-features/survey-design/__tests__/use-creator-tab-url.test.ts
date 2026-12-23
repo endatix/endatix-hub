@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 import { useCreatorTabUrl } from "../ui/use-creator-tab-url";
+import { hidePreviewTab, togglePreview } from "../use-cases/preview-mode";
 
 let searchParams = new URLSearchParams();
 
@@ -97,5 +98,125 @@ describe("useCreatorTabUrl", () => {
 
     // Assert
     expect(window.history.replaceState).not.toHaveBeenCalled();
+  });
+});
+
+describe("Preview as a mode of the designer", () => {
+  const { designer, preview, logic, json } = SURVEY_CREATOR_BUILT_IN_TAB;
+  /** Next reads the address again after each history change. */
+  const follow = (rerender: () => void) => {
+    searchParams = new URLSearchParams(window.location.search);
+    rerender();
+  };
+  const wentBack = () =>
+    new Promise((resolve) =>
+      window.addEventListener("popstate", resolve, { once: true }),
+    );
+  const openDesigner = (creator: SurveyCreatorModel) => {
+    hidePreviewTab(creator);
+    return renderHook(() => useCreatorTabUrl(creator, { isPreviewStep: true }));
+  };
+
+  beforeEach(() => {
+    searchParams = new URLSearchParams();
+    window.history.pushState(null, "", "/forms/1/design");
+  });
+
+  it("hides the tab, and still opens Preview from its address", () => {
+    // Arrange
+    window.history.replaceState(null, "", "/forms/1/design?tab=preview");
+    searchParams = new URLSearchParams("tab=preview");
+    const creator = newCreator();
+
+    // Act
+    openDesigner(creator);
+
+    // Assert
+    expect(creator.activeTab).toBe(preview);
+    expect(creator.tabbedMenu.visibleActions.map(({ id }) => id)).not.toContain(
+      preview,
+    );
+    expect(window.location.search).toBe("?tab=preview");
+  });
+
+  it("goes back to the tab the author came from, by the browser's Back", async () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => {
+      creator.activeTab = logic;
+    });
+    const steps = window.history.length;
+
+    // Act
+    act(() => togglePreview(creator));
+    follow(rerender);
+    const during = [creator.activeTab, window.history.length];
+    const back = wentBack();
+    window.history.back();
+    await back;
+    follow(rerender);
+
+    // Assert
+    expect(during).toEqual([preview, steps + 1]);
+    expect(creator.activeTab).toBe(logic);
+  });
+
+  it("goes back by the same button, and leaves no steps behind", async () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    const steps = window.history.length;
+
+    // Act
+    for (let round = 0; round < 3; round++) {
+      act(() => togglePreview(creator));
+      follow(rerender);
+      const back = wentBack();
+      act(() => togglePreview(creator));
+      await back;
+      follow(rerender);
+    }
+
+    // Assert
+    expect(creator.activeTab).toBe(designer);
+    expect(window.location.search).toBe("");
+    expect(window.history.length).toBe(steps + 1);
+  });
+
+  it("opens Design from a link to the preview, without leaving the page", () => {
+    // Arrange
+    window.history.replaceState(null, "", "/forms/1/design?tab=preview");
+    searchParams = new URLSearchParams("tab=preview");
+    const creator = newCreator();
+    openDesigner(creator);
+    const back = vi.spyOn(window.history, "back");
+
+    // Act
+    act(() => togglePreview(creator));
+
+    // Assert
+    expect(back).not.toHaveBeenCalled();
+    expect(creator.activeTab).toBe(designer);
+    expect(window.location.search).toBe("");
+  });
+
+  it("keeps the address when the JSON tab does not let go", () => {
+    // Arrange
+    const creator = newCreator();
+    openDesigner(creator);
+    act(() => {
+      creator.activeTab = json;
+    });
+    creator.onActiveTabChanging.add((_, options) => {
+      options.allow = false;
+    });
+
+    // Act
+    act(() => togglePreview(creator));
+
+    // Assert
+    expect(creator.activeTab).toBe(json);
+    expect(window.location.search).toBe("?tab=json");
   });
 });
