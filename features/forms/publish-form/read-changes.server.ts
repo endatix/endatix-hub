@@ -2,7 +2,10 @@ import "server-only";
 
 import { Permissions } from "@/features/auth/authorization";
 import type { VersionedDraftComparison } from "@/lib/endatix-api/forms/draft-types";
-import type { ApiError } from "@/lib/endatix-api/shared/api-result";
+import {
+  ApiErrorType,
+  type ApiError,
+} from "@/lib/endatix-api/shared/api-result";
 import { Result, toResult } from "@/lib/result";
 import { designerForms } from "../edit-draft/designer-access.server";
 import type { ChangesReply, ChangesView, ChangesViews } from "./changes-reply";
@@ -23,6 +26,14 @@ const UNREADABLE = "Could not load the changes.";
 export const isChangesView = (view: string | null): view is ChangesView =>
   view === "list" || view === "json";
 
+/** Any other refusal is the API's own failure. */
+const STATUS_OF: Partial<Record<ApiErrorType, number>> = {
+  [ApiErrorType.ValidationError]: 400,
+  [ApiErrorType.AuthError]: 401,
+  [ApiErrorType.ForbiddenError]: 403,
+  [ApiErrorType.NotFoundError]: 404,
+};
+
 /** Why there is nothing to show. */
 export type RefusedRead = { status: number; detail: string };
 
@@ -32,9 +43,8 @@ function refusedRead(error: ApiError): RefusedRead {
     logMessage: "Draft comparison failed.",
     loggerName: "forms.publish",
   });
-  const isMissing = error.error.details?.statusCode === 404;
   return {
-    status: isMissing ? 404 : 502,
+    status: STATUS_OF[error.error.type] ?? 502,
     detail: Result.isError(failure) ? failure.message : UNREADABLE,
   };
 }

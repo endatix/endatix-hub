@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { findRunningPublication } from "../../publish-form/running-publication.server";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import {
@@ -8,7 +9,6 @@ import {
   Permissions,
 } from "@/features/auth/authorization";
 import {
-  findRunningPublicationAction,
   readPublicationAction,
   startPublicationAction,
 } from "@/features/forms/publish-form/publication.action";
@@ -359,23 +359,23 @@ describe("publishing", () => {
 
   it.each([
     ["the running one", ApiResult.success(run), run],
-    ["none", ApiResult.success(null), undefined],
+    ["none", ApiResult.success(null), null],
     [
       "none from an older API",
       ApiResult.notFoundError("Not found.", { statusCode: 404 }),
-      undefined,
+      null,
     ],
     [
       "none from a busy one",
       ApiResult.serverError("Busy.", { statusCode: 503 }),
-      undefined,
+      null,
     ],
   ])("finds %s", async (_, answer, found) => {
     // Arrange
     publications.running.mockResolvedValue(answer);
 
     // Act & Assert
-    expect(await findRunningPublicationAction("42")).toEqual(found);
+    expect(await findRunningPublication("42")).toEqual(found);
   });
 
   it("refreshes the form's pages once the live form changed", async () => {

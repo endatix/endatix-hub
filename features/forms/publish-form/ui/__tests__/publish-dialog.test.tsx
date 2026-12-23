@@ -16,7 +16,6 @@ import type {
 } from "@/lib/endatix-api/forms/publication-types";
 import type { DraftChanges } from "../../draft-changes";
 import {
-  findRunningPublicationAction,
   readPublicationAction,
   startPublicationAction,
   type StartReply,
@@ -27,7 +26,6 @@ import { PublishDialog } from "../publish-dialog";
 vi.mock("../../publication.action", () => ({
   startPublicationAction: vi.fn(),
   readPublicationAction: vi.fn(),
-  findRunningPublicationAction: vi.fn(),
 }));
 vi.mock("@/components/ui/toast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -35,7 +33,8 @@ vi.mock("@/components/ui/toast", () => ({
 
 const start = vi.mocked(startPublicationAction);
 const read = vi.mocked(readPublicationAction);
-const findRunning = vi.mocked(findRunningPublicationAction);
+/** Answers the lookup of a publication that is already running. */
+const findRunning = vi.fn<() => Promise<FormPublication | null>>();
 const fetched = vi.fn<(url: string) => Promise<Response>>();
 const questionLink = vi.fn<(address: string) => (() => void) | undefined>();
 
@@ -169,9 +168,13 @@ const startedWith = () => start.mock.lastCall!;
 configure({ asyncUtilTimeout: 6000 });
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubGlobal("fetch", fetched);
+  vi.stubGlobal("fetch", async (url: string) =>
+    url.endsWith("/running-publication")
+      ? Response.json(await findRunning())
+      : fetched(url),
+  );
   fetched.mockImplementation(async () => reply(changed));
-  findRunning.mockResolvedValue(undefined);
+  findRunning.mockResolvedValue(null);
   start.mockResolvedValue({ kind: "run", run: run() });
   read.mockResolvedValue({ kind: "run", run: live() });
 });
@@ -258,6 +261,23 @@ describe("what changed", () => {
 
     // Assert
     await waitFor(() => expect(start).toHaveBeenCalledOnce());
+  });
+
+  it.each([
+    ["no changes", { ...changed, total: 0, shown: 0, pages: [] }],
+    [
+      "a first version",
+      { ...changed, publishedNumber: null, total: 0, pages: [] },
+    ],
+  ])("says when %s is about another draft", async (_, changes) => {
+    // Arrange
+    fetched.mockImplementation(async () => reply(changes, "9"));
+
+    // Act
+    await open();
+
+    // Assert
+    expect(await screen.findByText(/saved elsewhere/)).toBeTruthy();
   });
 
   it("does not count changes that cannot be listed", async () => {
@@ -543,6 +563,74 @@ describe("a publish that is already running", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("does not take over the result of a publish that has ended", async () => {
+    // Arrange
+    let found = (_: FormPublication) => {};
+    findRunning.mockReturnValueOnce(
+      new Promise((resolve) => (found = resolve)),
+    );
+    await open();
+    await press("Publish");
+    await screen.findByText("v5 is live");
+
+    // Act
+    await act(async () => found(run({ id: "99" })));
+
+    // Assert
+    expect(screen.getByText("v5 is live")).toBeTruthy();
+  });
+
+  it("asks before its warnings can be accepted", async () => {
+    // Arrange
+    findRunning.mockResolvedValueOnce(run());
+    read.mockResolvedValue({ kind: "run", run: refused(finding("a", "q")) });
+    await open();
+    await screen.findByText("Review before publishing");
+
+    // Act
+    expect(screen.queryByRole("button", { name: "Publish anyway" })).toBeNull();
+    await press("Check again");
+
+    // Assert
+    expect(start).not.toHaveBeenCalled();
+    expect(screen.getByText("Publish this form?")).toBeTruthy();
+  });
+
+  it.each([
+    ["failed", run({ status: "failed", completedAt: "2026-12-22T10:00:02Z" })],
+    ["held another draft", live({ draftVersion: "2" })],
+  ])("does not open again after it was closed and %s", async (_, end) => {
+    // Arrange
+    findRunning.mockResolvedValueOnce(run());
+    read.mockResolvedValue({ kind: "run", run: end });
+    await open();
+    await screen.findByText("Publishing the draft");
+    await act(async () =>
+      fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]),
+    );
+
+    // Act
+    await waitFor(() => expect(read).toHaveBeenCalled(), { timeout: 5000 });
+    await act(async () => {});
+
+    // Assert
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await press("Open");
+    expect(screen.getByText("Publish this form?")).toBeTruthy();
+  });
+
+  it("says that unsaved edits are not in it", async () => {
+    // Arrange
+    findRunning.mockResolvedValueOnce(run());
+
+    // Act
+    await open({ isUnsaved: true });
+
+    // Assert
+    await screen.findByText("v5 is live");
+    expect(screen.getByText(/unsaved changes are not in it/)).toBeTruthy();
+  });
+
   it("does not matter when it cannot be read", async () => {
     // Arrange
     findRunning.mockRejectedValue(new Error("offline"));
@@ -557,6 +645,24 @@ describe("a publish that is already running", () => {
 });
 
 describe("the progress", () => {
+  it("does not take the second click of a double click for an answer", async () => {
+    // Arrange
+    findRunning.mockResolvedValueOnce(run());
+    read.mockResolvedValue({ kind: "run", run: live({ draftVersion: "2" }) });
+    await open();
+    await screen.findByText("Your draft is not published yet");
+    await press("Publish");
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: "Publish" }), {
+      detail: 2,
+    });
+
+    // Assert
+    expect(start).not.toHaveBeenCalled();
+    expect(screen.getByText("Publish this form?")).toBeTruthy();
+  });
+
   it("stays open after a double click on Publish", async () => {
     // Arrange
     read.mockResolvedValue({ kind: "unknown" });

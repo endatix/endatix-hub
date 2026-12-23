@@ -40,11 +40,14 @@ function indented(json: string | undefined) {
 
 /** Characters the API writes as \uXXXX in valid JSON, as themselves. Quotes, backslashes and control characters stay. */
 const unescaped = (json: string) =>
-  json.replaceAll(/\\(?:u[\dA-F]{4}(?:\\uD[C-F][\dA-F]{2})?|.)/gi, (escape) => {
-    if (!/^\\u/i.test(escape)) return escape;
-    const text: string = JSON.parse(`"${escape}"`);
-    return /[\p{C}"\\]/u.test(text) ? escape : text;
-  });
+  json.replaceAll(
+    /\\(?:u[\dA-Fa-f]{4}(?:\\u[Dd][C-Fc-f][\dA-Fa-f]{2})?|.)/g,
+    (escape) => {
+      if (escape.length === 2) return escape;
+      const text: string = JSON.parse(`"${escape}"`);
+      return /[\p{C}"\\]/u.test(text) ? escape : text;
+    },
+  );
 
 /** The first hunks that fit, the last one shortened. */
 function cut(hunks: readonly TextHunk[]): JsonChanges {

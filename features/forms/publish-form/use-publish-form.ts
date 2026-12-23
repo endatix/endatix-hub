@@ -8,7 +8,6 @@ import type {
   FormPublication,
   PublicationFinding,
 } from "@/lib/endatix-api/forms/publication-types";
-import { findRunningPublicationAction } from "./publication.action";
 import {
   followPublication,
   publishDraft,
@@ -22,6 +21,7 @@ import {
   type PublishView,
 } from "./publish-view";
 import { useOnePublish, usePublishDialog } from "./use-publish-dialog";
+import { useRunningPublication } from "./use-running-publication";
 import { useStart } from "./use-publish-start";
 import { useUnmountSignal } from "./use-unmount-signal";
 
@@ -71,8 +71,10 @@ function usePublishReport({
       setView(next);
       // Success does not interrupt an author who went back to editing, unless work was left undone.
       const isDone = next.step === "live" && next.run.status !== "failed";
-      if (isDone && !isShown.current)
-        toast.success(`${liveName(next.run)} is live`);
+      const isClosed = !isShown.current;
+      if (isDone && isClosed) toast.success(`${liveName(next.run)} is live`);
+      // Nor does a publish this author did not start.
+      else if (next.isFollowed && isClosed) setView({ step: "confirm" });
       else show(true);
     },
     [setView, isShown, show],
@@ -166,6 +168,7 @@ export function usePublishForm(options: PublishFormOptions) {
   const { isShown, isUnsaved, isPaused } = options;
   const dialog = usePublishDialog(isShown, isPaused);
   const { isOpen, view, setView, show, dismiss } = dialog;
+  const lookup = useRunningPublication(formId);
   const once = useOnePublish(setView);
   const { begin, end, ...starting } = useStart(release);
   const { publishOne, followOne } = usePublishRun({
@@ -188,15 +191,14 @@ export function usePublishForm(options: PublishFormOptions) {
   const open = async () => {
     dialog.open();
     if (view.step === "publishing") return;
-    const running = await findRunningPublicationAction(formId).catch(
-      () => undefined,
-    );
-    if (running && isShown.current) await once(() => followOne(running));
+    const running = await lookup.find();
+    if (running) await once(() => followOne(running));
   };
 
   /** Publishes what the author confirmed. Every button goes through here: a draft they were not asked about is asked first. */
   const publish = () => {
     if (!isConfirmed(view, latest.current, isUnsaved)) return void open();
+    lookup.forget();
     void once(async () => {
       begin();
       try {
@@ -209,8 +211,12 @@ export function usePublishForm(options: PublishFormOptions) {
   };
 
   /** Publishes the same saved draft again, with the warnings the author accepted. */
-  const publishAnyway = (draft: FormDraft, accepted: PublicationFinding[]) =>
-    once(async () => {
+  const publishAnyway = async (
+    draft: FormDraft,
+    accepted: PublicationFinding[],
+  ) => {
+    if (view.isFollowed) return open();
+    await once(async () => {
       begin();
       hold();
       try {
@@ -219,8 +225,13 @@ export function usePublishForm(options: PublishFormOptions) {
         end();
       }
     });
+  };
 
-  const close = useCallback(() => show(false), [show]);
+  const { forget } = lookup;
+  const close = useCallback(() => {
+    forget();
+    show(false);
+  }, [forget, show]);
 
   return {
     isOpen,

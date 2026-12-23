@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -102,6 +102,17 @@ function ChangesBody({
   );
 }
 
+function NoList({
+  isOther,
+  children,
+}: Readonly<{ isOther: boolean; children: ReactNode }>) {
+  return (
+    <div className="text-sm text-muted-foreground">
+      {isOther ? <OtherDraftNote /> : <p>{children}</p>}
+    </div>
+  );
+}
+
 /** What publishing changes for respondents, closed until asked for. Publishing never waits for it. */
 export function WhatChanged(props: Readonly<WhatChangedProps>) {
   const { state, readAgain } = useDraftChanges(
@@ -125,16 +136,16 @@ export function WhatChanged(props: Readonly<WhatChangedProps>) {
   const { changes, isOther } = state;
   if (changes.publishedNumber === null)
     return (
-      <p className="text-sm text-muted-foreground">
+      <NoList isOther={isOther}>
         This is the form&apos;s first version, so there is nothing to compare it
         with.
-      </p>
+      </NoList>
     );
   if (changes.isListed && changes.total === 0 && !props.hasUnsavedChanges)
     return (
-      <p className="text-sm text-muted-foreground">
+      <NoList isOther={isOther}>
         No changes: respondents already have this content.
-      </p>
+      </NoList>
     );
   return (
     <Collapsible

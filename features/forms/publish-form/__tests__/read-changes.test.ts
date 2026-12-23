@@ -119,6 +119,22 @@ describe("the changes route", () => {
     expect(response.status).toBe(404);
   });
 
+  it.each([
+    [400, ApiResult.validationError("Bad id.")],
+    [401, ApiResult.authError("Signed out.")],
+    [403, ApiResult.forbiddenError("No.")],
+    [502, ApiResult.serverError("Down.", { statusCode: 500 })],
+  ])("answers %i for what the API refuses", async (status, refused) => {
+    // Arrange
+    compare.mockResolvedValue(refused);
+
+    // Act
+    const response = await get("list");
+
+    // Assert
+    expect(response.status).toBe(status);
+  });
+
   it("refuses a view it does not have", async () => {
     // Act
     const response = await get("all");

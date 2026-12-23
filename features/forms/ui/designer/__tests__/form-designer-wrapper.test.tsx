@@ -21,7 +21,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { readDraftAction } from "@/features/forms/edit-draft/read-draft.action";
 import { saveDraftAction } from "@/features/forms/edit-draft/save-draft.action";
 import {
-  findRunningPublicationAction,
   readPublicationAction,
   startPublicationAction,
 } from "@/features/forms/publish-form/publication.action";
@@ -165,7 +164,6 @@ vi.mock("@/features/forms/edit-draft/read-draft.action", () => ({
 vi.mock("@/features/forms/publish-form/publication.action", () => ({
   startPublicationAction: vi.fn(),
   readPublicationAction: vi.fn(),
-  findRunningPublicationAction: vi.fn(),
 }));
 
 const survey = (title: string) => ({
@@ -401,7 +399,6 @@ beforeEach(() => {
   }));
   sendPrompt.mockResolvedValue({});
   start.mockResolvedValue({ kind: "run", run: publication({}) });
-  vi.mocked(findRunningPublicationAction).mockResolvedValue(undefined);
   publishEndsWith(live());
   vi.mocked(readDraftAction).mockResolvedValue(
     Result.success(draftOf("3", "Draft", { hasUnpublishedChanges: false })),

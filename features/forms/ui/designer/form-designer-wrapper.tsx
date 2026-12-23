@@ -152,11 +152,11 @@ function useOpenDraft(options: OpenDraftOptions) {
   };
 }
 
-/** Why the author cannot publish now; `undefined` when they can. */
 /** A form that was never edited has nothing unpublished, but its first publish still makes a version. */
 const isPublishable = ({ hasUnpublishedChanges, version }: FormDraft) =>
   hasUnpublishedChanges || version === "0";
 
+/** Why the author cannot publish now; `undefined` when they can. */
 function publishBlockedBy(state: {
   canPublish: boolean;
   hasJsonErrors: boolean;

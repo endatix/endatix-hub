@@ -44,6 +44,13 @@ describe("the JSON changes", () => {
     );
   });
 
+  it("shows a text that is not valid JSON as it is", () => {
+    // Act & Assert
+    expect(linesOf("{}", String.raw`{"a": \U0041 \u00`).join()).toContain(
+      String.raw`\U0041 \u00`,
+    );
+  });
+
   it("has none when the comparison carries no texts", () => {
     // Act
     const changes = jsonChanges({});

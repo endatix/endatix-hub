@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+  type MouseEvent,
+} from "react";
 import { Spinner } from "@/components/loaders/spinner";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,31 +72,44 @@ function titleOf(view: PublishView) {
   }
 }
 
-function liveDescription(run: FormPublication, hasNewerChanges: boolean) {
+function liveDescription(
+  run: FormPublication,
+  { hasUnsavedChanges, hasUnpublishedChanges }: PublishDialogProps,
+) {
   if (run.status === "failed")
     return "Respondents get this version, but some work after publishing did not finish.";
-  return hasNewerChanges
+  if (hasUnsavedChanges)
+    return "Respondents get this version. Your unsaved changes are not in it.";
+  return hasUnpublishedChanges
     ? "Respondents get this version. The saved draft has newer changes that are not published."
     : "Respondents get this version.";
 }
 
+function overtakenDescription({
+  run,
+  isFollowed,
+}: PublishView & { step: "overtaken" }) {
+  if (!run.committedAt)
+    return "Another publish of this form was running. It ended without publishing.";
+  const what = `${liveName(run)} went live from another save of the draft`;
+  return isFollowed ? `${what}.` : `${what} while you were publishing.`;
+}
+
 function descriptionOf(
   view: PublishView,
-  { hasUnsavedChanges, hasUnpublishedChanges }: PublishDialogProps,
+  props: PublishDialogProps,
 ): ReactNode {
   switch (view.step) {
     case "confirm":
-      return `${hasUnsavedChanges ? "Your unsaved changes are saved first. " : ""}Respondents then get this draft. Responses already started finish on the version they started on.`;
+      return `${props.hasUnsavedChanges ? "Your unsaved changes are saved first. " : ""}Respondents then get this draft. Responses already started finish on the version they started on.`;
     case "publishing":
       return "You can close this and keep working.";
     case "review":
       return "Nothing was published. The live form is unchanged.";
     case "live":
-      return liveDescription(view.run, hasUnpublishedChanges);
+      return liveDescription(view.run, props);
     case "overtaken":
-      return view.run.committedAt
-        ? `${liveName(view.run)} went live from another save of the draft while you were publishing.`
-        : "Another publish of this form was running. It ended without publishing.";
+      return overtakenDescription(view);
     case "unconfirmed":
     case "failed":
       return view.message;
@@ -152,6 +171,13 @@ function hasNewerEdits({
   );
 }
 
+/** Steps have buttons in the same place: the second click of a double click must not press the next one. */
+const onSingleClick =
+  (act: () => void) =>
+  ({ detail }: MouseEvent) => {
+    if (detail < 2) act();
+  };
+
 /** The button that goes on from here: publish, try again, or reload a page that no longer can. */
 function NextStep({
   publishing: { view, publish },
@@ -160,7 +186,7 @@ function NextStep({
     return <Button onClick={reloadPage}>Reload page</Button>;
   return (
     // The confirmation gets a button of its own, so a held Enter does not answer it.
-    <Button key={view.step} onClick={publish}>
+    <Button key={view.step} onClick={onSingleClick(publish)}>
       {RETRY_LABEL[view.step] ?? "Publish"}
     </Button>
   );
@@ -213,7 +239,7 @@ function PublishSteps(
           {isOutdated && <OutdatedNote isUnsaved={hasUnsavedChanges} />}
           <PublishFindings
             findings={view.findings}
-            isOutdated={isOutdated}
+            isOutdated={isOutdated || !!view.isFollowed}
             questionLinks={questionLinks}
             onGoTo={onGoTo}
             onCancel={close}
@@ -231,13 +257,7 @@ function PublishSteps(
           <output className="text-sm sm:mr-auto">
             {progressOf(view.status)}
           </output>
-          <Button
-            variant="outline"
-            onClick={({ detail }) => {
-              // It is where Publish was, so a double click on that one ends here.
-              if (detail < 2) close();
-            }}
-          >
+          <Button variant="outline" onClick={onSingleClick(close)}>
             Close
           </Button>
         </DialogFooter>
