@@ -38,16 +38,20 @@ export const FAILED = "Publishing did not finish. Try again.";
 export const liveName = ({ definitionNumber }: FormPublication) =>
   definitionNumber ? `v${definitionNumber}` : "The draft";
 
+/** What stops a publish until the author fixes or accepts it. */
+export const findingsToReview = ({ findings }: FormPublication) =>
+  (findings?.findings ?? []).filter(
+    ({ blocking, requiresAck }) => blocking || requiresAck,
+  );
+
 function endedView(run: FormPublication, draft: FormDraft): PublishView {
   const { draftVersion: version, baselineToken } = run;
   if (!sameObservation({ version, baselineToken }, draft))
     return { step: "overtaken", run, draft };
   if (run.committedAt || run.outcome === "unchanged")
     return { step: "live", run };
-  const findings = run.findings?.findings.filter(
-    ({ blocking, requiresAck }) => blocking || requiresAck,
-  );
-  if (run.status === "refused" && findings?.length)
+  const findings = findingsToReview(run);
+  if (run.status === "refused" && findings.length > 0)
     return { step: "review", draft, findings };
   return { step: "failed", message: run.failureReason ?? FAILED, draft };
 }

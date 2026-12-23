@@ -7,8 +7,9 @@ import { DialogFooter } from "@/components/ui/dialog";
 import type { PublicationFinding } from "@/lib/endatix-api/forms/publication-types";
 import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { cn } from "@/lib/utils";
-import { groupFindings, type FindingGroup } from "../finding-groups";
+import type { FindingGroup } from "../finding-groups";
 import { findingLocation } from "../finding-location";
+import { useAcceptance, type Acceptance } from "./use-acceptance";
 
 /** More places than an author goes through at once. */
 const FIRST_PLACES = 5;
@@ -76,10 +77,7 @@ type FindingListProps = {
   isBlocking?: boolean;
   groups: FindingGroup[];
   /** Without it the author can't accept them. */
-  acceptance?: {
-    accepted: ReadonlySet<string>;
-    accept: (id: string, isAccepted: boolean) => void;
-  };
+  acceptance?: Pick<Acceptance, "accepted" | "accept">;
 } & Going;
 
 function FindingList({
@@ -120,6 +118,39 @@ function FindingList({
   );
 }
 
+/** The findings by what they ask of the author: blocking ones need an edit, every kind of warning its own yes. */
+export function FindingLists({
+  acceptance,
+  canAccept,
+  questionLinks,
+  onGoTo,
+}: Readonly<
+  {
+    acceptance: Acceptance;
+    canAccept: boolean;
+    questionLinks: () => QuestionLinks;
+  } & Pick<Going, "onGoTo">
+>) {
+  const [questionLink] = useState(questionLinks);
+  const going = { questionLink, onGoTo };
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      <FindingList
+        title="Fix before publishing"
+        isBlocking
+        groups={acceptance.blocking}
+        {...going}
+      />
+      <FindingList
+        title="Warnings"
+        groups={acceptance.warnings}
+        acceptance={canAccept ? acceptance : undefined}
+        {...going}
+      />
+    </div>
+  );
+}
+
 type PublishFindingsProps = {
   findings: PublicationFinding[];
   /** The author has changes this check did not see: its warnings can't be accepted. */
@@ -130,44 +161,23 @@ type PublishFindingsProps = {
   questionLinks: () => QuestionLinks;
 } & Pick<Going, "onGoTo">;
 
-/** The findings that stopped a publish. Blocking ones need an edit; every kind of warning needs its own yes. */
+/** The findings that stopped a publish. */
 export function PublishFindings({
   findings,
   isOutdated,
-  questionLinks,
-  onGoTo,
   onCancel,
   onCheckAgain,
   onPublishAnyway,
+  ...going
 }: Readonly<PublishFindingsProps>) {
-  const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
-  const [questionLink] = useState(questionLinks);
-  const groups = groupFindings(findings);
-  const blocking = groups.filter(({ isBlocking }) => isBlocking);
-  const warnings = groups.filter(({ isBlocking }) => !isBlocking);
-  const canAccept = blocking.length === 0 && !isOutdated;
-  const accept = (id: string, isAccepted: boolean) =>
-    setAccepted((ids) => {
-      const next = new Set(ids);
-      if (isAccepted) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-  const going = { questionLink, onGoTo };
-
+  const acceptance = useAcceptance(findings);
+  const canAccept = acceptance.blocking.length === 0 && !isOutdated;
   return (
     <>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto text-sm">
-        <FindingList
-          title="Fix before publishing"
-          isBlocking
-          groups={blocking}
-          {...going}
-        />
-        <FindingList
-          title="Warnings"
-          groups={warnings}
-          acceptance={canAccept ? { accepted, accept } : undefined}
+      <div className="min-h-0 overflow-y-auto">
+        <FindingLists
+          acceptance={acceptance}
+          canAccept={canAccept}
           {...going}
         />
       </div>
@@ -178,7 +188,7 @@ export function PublishFindings({
         {isOutdated && <Button onClick={onCheckAgain}>Check again</Button>}
         {canAccept && (
           <Button
-            disabled={warnings.some(({ id }) => !accepted.has(id))}
+            disabled={!acceptance.isAllAccepted}
             onClick={() => onPublishAnyway(findings)}
           >
             Publish anyway

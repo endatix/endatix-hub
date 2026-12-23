@@ -2,26 +2,32 @@ import {
   act,
   configure,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
-import type {
-  FormPublication,
-  PublicationFinding,
-} from "@/lib/endatix-api/forms/publication-types";
-import type { DraftChanges } from "../../draft-changes";
+import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
+import type { StartReply } from "../../publication.action";
 import {
-  readPublicationAction,
-  startPublicationAction,
-  type StartReply,
-} from "../../publication.action";
-import { usePublishForm } from "../../use-publish-form";
-import { PublishDialog } from "../publish-dialog";
+  start,
+  read,
+  findRunning,
+  fetched,
+  questionLink,
+  run,
+  live,
+  finding,
+  refused,
+  changed,
+  reply,
+  press,
+  open,
+  noteField,
+  typeNote,
+  startedWith,
+  answerWell,
+} from "./publish-dialog.harness";
 
 vi.mock("../../publication.action", () => ({
   startPublicationAction: vi.fn(),
@@ -31,153 +37,8 @@ vi.mock("@/components/ui/toast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
-const start = vi.mocked(startPublicationAction);
-const read = vi.mocked(readPublicationAction);
-/** Answers the lookup of a publication that is already running. */
-const findRunning = vi.fn<() => Promise<FormPublication | null>>();
-const fetched = vi.fn<(url: string) => Promise<Response>>();
-const questionLink = vi.fn<(address: string) => (() => void) | undefined>();
-
-const draftOf = (version: string) =>
-  ({
-    version,
-    contentHash: "h",
-    jsonData: "{}",
-    recordsSinceSnapshot: 0,
-    hasUnpublishedChanges: true,
-  }) satisfies FormDraft;
-const run = (fields: Partial<FormPublication> = {}) =>
-  ({
-    id: "77",
-    formId: "42",
-    mode: "publish",
-    status: "queued",
-    requestedAt: "2026-12-22T10:00:00Z",
-    draftVersion: "3",
-    ...fields,
-  }) as FormPublication;
-const live = (fields: Partial<FormPublication> = {}) =>
-  run({
-    status: "completed",
-    committedAt: "2026-12-22T10:00:01Z",
-    completedAt: "2026-12-22T10:00:02Z",
-    definitionNumber: "5",
-    outcome: "published",
-    ...fields,
-  });
-const finding = (key: string, question: string, fields = {}) =>
-  ({
-    key,
-    code: "logic/unknown-name",
-    severity: "warning",
-    blocking: false,
-    requiresAck: true,
-    message: "The logic names a question that does not exist.",
-    path: { element: `/pages/name:p/elements/name:${question}` },
-    origin: "server",
-    reviewToken: `token-${key}`,
-    ...fields,
-  }) as PublicationFinding;
-const refused = (...findings: PublicationFinding[]) =>
-  run({
-    status: "refused",
-    completedAt: "2026-12-22T10:00:02Z",
-    findings: {
-      draftVersion: "3",
-      contentHash: "h",
-      outcome: "warn",
-      findings,
-    },
-  });
-
-const changed: DraftChanges = {
-  publishedNumber: 4,
-  isListed: true,
-  total: 2,
-  shown: 2,
-  pages: [
-    {
-      key: "name:p",
-      title: "Start",
-      rows: [
-        {
-          kind: "changed",
-          subject: "City",
-          property: "title",
-          before: "City",
-          after: "Town",
-        },
-        { kind: "removed", subject: "Country" },
-      ],
-    },
-  ],
-};
-const reply = (changes: unknown, version = "3") =>
-  Response.json({ draft: { version }, changes });
-
-function Host({
-  version,
-  isUnsaved,
-}: Readonly<{ version: string; isUnsaved: boolean }>) {
-  const saved = draftOf(version);
-  const latest = useRef<FormDraft>(saved);
-  const isShown = useRef(false);
-  const publishing = usePublishForm({
-    formId: "42",
-    latest,
-    save: async () => true,
-    hold: () => {},
-    release: () => {},
-    isUnsaved,
-    isShown,
-    isPaused: false,
-    onStale: () => {},
-    onEnded: async () => {},
-    onHubUpdated: () => {},
-  });
-  return (
-    <>
-      <button onClick={publishing.open}>Open</button>
-      <PublishDialog
-        formId="42"
-        publishing={publishing}
-        hasUnsavedChanges={isUnsaved}
-        isThemeUnsaved={false}
-        savedDraft={saved}
-        hasUnpublishedChanges
-        questionLinks={() => questionLink}
-      />
-    </>
-  );
-}
-const press = (name: string | RegExp) =>
-  act(async () => {
-    fireEvent.click(screen.getByRole("button", { name }));
-  });
-async function open({ version = "3", isUnsaved = false } = {}) {
-  const view = render(<Host version={version} isUnsaved={isUnsaved} />);
-  await press("Open");
-  return (next: string) =>
-    view.rerender(<Host version={next} isUnsaved={isUnsaved} />);
-}
-const noteField = () => screen.getByRole("textbox", { name: /^Note/ });
-const typeNote = (value: string) =>
-  fireEvent.change(noteField(), { target: { value } });
-const startedWith = () => start.mock.lastCall!;
-
 configure({ asyncUtilTimeout: 6000 });
-beforeEach(() => {
-  vi.resetAllMocks();
-  vi.stubGlobal("fetch", async (url: string) =>
-    url.endsWith("/running-publication")
-      ? Response.json(await findRunning())
-      : fetched(url),
-  );
-  fetched.mockImplementation(async () => reply(changed));
-  findRunning.mockResolvedValue(null);
-  start.mockResolvedValue({ kind: "run", run: run() });
-  read.mockResolvedValue({ kind: "run", run: live() });
-});
+beforeEach(answerWell);
 
 describe("what changed", () => {
   const summary = () =>
