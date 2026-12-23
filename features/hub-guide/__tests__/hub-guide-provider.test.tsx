@@ -1,13 +1,15 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SidebarProvider } from "@/components/ui/sidebar";
 import { Result } from "@/lib/result";
 import { HubGuideProvider, useHubGuide } from "../hub-guide-provider";
-import { recordSeenEditionAction } from "../record-seen-edition.action";
+import { changeHubGuideAction } from "../change-hub-guide.action";
 import type { HubGuide, ReleaseEdition } from "../types";
 
-vi.mock("../record-seen-edition.action", () => ({
-  recordSeenEditionAction: vi.fn(),
+vi.mock("../change-hub-guide.action", () => ({
+  changeHubGuideAction: vi.fn(),
 }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/forms" }));
 
 const RELEASES = [{ edition: 1, major: true }];
 
@@ -23,13 +25,17 @@ function Probe() {
 }
 
 const provider = (guide: HubGuide | null, releases: ReleaseEdition[]) => (
-  <HubGuideProvider guide={Promise.resolve(guide)} releases={releases}>
-    <Probe />
-  </HubGuideProvider>
+  <SidebarProvider>
+    <HubGuideProvider guide={Promise.resolve(guide)} releases={releases}>
+      <Probe />
+    </HubGuideProvider>
+  </SidebarProvider>
 );
 const author = (seenEdition: number | null): HubGuide => ({
   seenEdition,
   canEditForms: true,
+  checklist: null,
+  canGetStarted: true,
 });
 const shown = () => JSON.parse(screen.getByRole("status").textContent ?? "");
 
@@ -43,8 +49,8 @@ async function renderGuide(
 
 describe("HubGuideProvider", () => {
   beforeEach(() => {
-    vi.mocked(recordSeenEditionAction).mockReset();
-    vi.mocked(recordSeenEditionAction).mockResolvedValue(
+    vi.mocked(changeHubGuideAction).mockReset();
+    vi.mocked(changeHubGuideAction).mockResolvedValue(
       Result.success(undefined),
     );
   });
@@ -57,7 +63,9 @@ describe("HubGuideProvider", () => {
     await renderGuide(author(null), list);
 
     // Assert
-    expect(recordSeenEditionAction).toHaveBeenCalledExactlyOnceWith(n);
+    expect(changeHubGuideAction).toHaveBeenCalledExactlyOnceWith({
+      seenEdition: n,
+    });
     expect(shown()).toMatchObject({ popup: null, unseen: false });
   });
 
@@ -69,7 +77,9 @@ describe("HubGuideProvider", () => {
     fireEvent.click(screen.getByText("open"));
 
     // Assert
-    expect(recordSeenEditionAction).toHaveBeenCalledExactlyOnceWith(1);
+    expect(changeHubGuideAction).toHaveBeenCalledExactlyOnceWith({
+      seenEdition: 1,
+    });
     expect(shown()).toEqual({ popup: "tour", unseen: false, seenBefore: 0 });
   });
 
@@ -86,7 +96,7 @@ describe("HubGuideProvider", () => {
     // Assert
     expect(closed.popup).toBeNull();
     expect(shown()).toMatchObject({ popup: "tour", seenBefore: 1 });
-    expect(recordSeenEditionAction).toHaveBeenCalledTimes(1);
+    expect(changeHubGuideAction).toHaveBeenCalledTimes(1);
   });
 
   it("opens the tour without a record, and writes nothing", async () => {
@@ -98,7 +108,7 @@ describe("HubGuideProvider", () => {
 
     // Assert
     expect(shown()).toEqual({ popup: "tour", unseen: false, seenBefore: null });
-    expect(recordSeenEditionAction).not.toHaveBeenCalled();
+    expect(changeHubGuideAction).not.toHaveBeenCalled();
   });
 
   it("records an opening from before the guide arrived", async () => {
@@ -108,9 +118,11 @@ describe("HubGuideProvider", () => {
       arrive = resolve;
     });
     render(
-      <HubGuideProvider guide={guide} releases={RELEASES}>
-        <Probe />
-      </HubGuideProvider>,
+      <SidebarProvider>
+        <HubGuideProvider guide={guide} releases={RELEASES}>
+          <Probe />
+        </HubGuideProvider>
+      </SidebarProvider>,
     );
     fireEvent.click(screen.getByText("open"));
     fireEvent.click(screen.getByText("close"));
@@ -119,13 +131,15 @@ describe("HubGuideProvider", () => {
     await act(async () => arrive(author(0)));
 
     // Assert
-    expect(recordSeenEditionAction).toHaveBeenCalledExactlyOnceWith(1);
+    expect(changeHubGuideAction).toHaveBeenCalledExactlyOnceWith({
+      seenEdition: 1,
+    });
     expect(shown()).toMatchObject({ popup: null, unseen: false });
   });
 
   it("stays seen on this page when the write fails and the page reads the old value again", async () => {
     // Arrange
-    vi.mocked(recordSeenEditionAction).mockRejectedValue(new Error("offline"));
+    vi.mocked(changeHubGuideAction).mockRejectedValue(new Error("offline"));
     const view = await renderGuide(author(0));
     await act(async () => fireEvent.click(screen.getByText("open")));
 

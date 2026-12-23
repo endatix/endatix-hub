@@ -27,8 +27,8 @@ vi.mock("../releases", () => ({
     return content.releases;
   },
 }));
-vi.mock("@/features/hub-guide/record-seen-edition.action", () => ({
-  recordSeenEditionAction: vi.fn(async () => Result.success(undefined)),
+vi.mock("@/features/hub-guide/change-hub-guide.action", () => ({
+  changeHubGuideAction: vi.fn(async () => Result.success(undefined)),
 }));
 const location = vi.hoisted(() => ({ pathname: "/forms" }));
 vi.mock("next/navigation", () => ({ usePathname: () => location.pathname }));
@@ -70,8 +70,13 @@ async function renderHub(
   };
 }
 
-const AUTHOR = { seenEdition: 0, canEditForms: true };
-const READER = { seenEdition: 0, canEditForms: false };
+const AUTHOR = {
+  seenEdition: 0,
+  canEditForms: true,
+  checklist: null,
+  canGetStarted: true,
+};
+const READER = { ...AUTHOR, canEditForms: false };
 const entry = () => screen.queryByRole("button", { name: /^What's new/ });
 const button = (name: string) => screen.getByRole("button", { name });
 
@@ -222,7 +227,11 @@ describe("What's new", () => {
 
   it("starts at the first page when it reopens with fewer pages before it has closed", async () => {
     // Arrange
-    const next = { ...SAMPLE_MAJOR, edition: SAMPLE_MAJOR.edition + 1, version: "0.9.9" };
+    const next = {
+      ...SAMPLE_MAJOR,
+      edition: SAMPLE_MAJOR.edition + 1,
+      version: "0.9.9",
+    };
     content.releases = [SAMPLE_MAJOR, next];
     const dialog = (seenBefore: number) => (
       <BrandProvider brand={BRAND}>

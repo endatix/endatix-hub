@@ -3,6 +3,25 @@ export interface HubGuide {
   /** The newest edition seen. 0: had an account before the first one. Null: a new person. */
   seenEdition: number | null;
   canEditForms: boolean;
+  /** The first steps the person may do. Null when they put them away, or the API has none. */
+  checklist: FirstStep[] | null;
+  /** The checklist can be brought back: the API has it, and the person may do a step. */
+  canGetStarted: boolean;
+}
+
+/** In the order a person does them. */
+export const FIRST_STEPS = [
+  "CreateForm",
+  "PublishForm",
+  "AddResponse",
+  "InviteTeammate",
+] as const;
+
+export interface FirstStep {
+  step: (typeof FIRST_STEPS)[number];
+  done: boolean;
+  /** Where to add a sample response. Missing when no published form is on. */
+  formId?: string;
 }
 
 /** The part of a release that decides who sees it. Its pages stay out of every page load. */
