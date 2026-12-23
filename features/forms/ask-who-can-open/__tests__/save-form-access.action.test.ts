@@ -128,6 +128,18 @@ describe("saving who can open a form", () => {
     expect(reply).toEqual({ kind: "unreachable" });
   });
 
+  it("may be tried again when the permission could not be checked", async () => {
+    // Arrange
+    checkAllPermissions.mockResolvedValue(AuthorizationResult.error());
+
+    // Act
+    const reply = await saveFormAccessAction("42", { isPublic: true });
+
+    // Assert
+    expect(reply).toEqual({ kind: "unreachable" });
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("sends nothing without the permission to edit", async () => {
     // Arrange
     checkAllPermissions.mockResolvedValue(AuthorizationResult.forbidden());

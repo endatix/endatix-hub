@@ -3396,13 +3396,18 @@ describe("the first publish of a form", () => {
 
   it("shows in the header who can open the form once the author chose", async () => {
     // Arrange
-    vi.stubGlobal("fetch", async () =>
-      Response.json({
-        access: { isEnabled: true, isPublic: false, limitOnePerUser: false },
-        settingsHref: "/forms/42/settings",
-      }),
+    let isPublic = false;
+    const whoCanOpen = () => ({
+      access: { isEnabled: true, isPublic, limitOnePerUser: false },
+      settingsHref: "/forms/42/settings",
+    });
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(url.endsWith("/who-can-open") ? whoCanOpen() : null),
     );
-    vi.mocked(saveFormAccessAction).mockResolvedValue({ kind: "saved" });
+    vi.mocked(saveFormAccessAction).mockImplementation(async (_, choice) => {
+      isPublic = choice.isPublic;
+      return { kind: "saved" };
+    });
     await openNew({ isPublic: false });
     await publish();
     fireEvent.click(

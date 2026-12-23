@@ -5,6 +5,7 @@ import {
   authorization,
   isAuthenticationRequired,
   isInvalidTokenError,
+  isServerError,
   Permissions,
   type Permission,
 } from "@/features/auth/authorization";
@@ -16,7 +17,13 @@ import { isPreconditionFailed } from "@/lib/endatix-api/shared/api-result";
 type Access = Awaited<ReturnType<typeof authorization>>;
 
 /** `needsSignIn`: the same request can succeed once the author has signed in again. */
-export type Refused = { kind: "failed"; message: string; needsSignIn?: true };
+export type Refused = {
+  kind: "failed";
+  message: string;
+  needsSignIn?: true;
+  /** The permission could not be checked, so the same request can succeed later. */
+  isOutage?: true;
+};
 
 const SIGNED_OUT: Refused = {
   kind: "failed",
@@ -80,6 +87,7 @@ export async function designerForms(
     permission,
   ]);
   if (!granted.success) {
+    if (isServerError(granted)) return { ...UNKNOWN_ACCOUNT, isOutage: true };
     return isAuthenticationRequired(granted) || isInvalidTokenError(granted)
       ? SIGNED_OUT
       : { kind: "failed", message: refusal };

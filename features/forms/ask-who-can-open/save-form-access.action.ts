@@ -33,7 +33,10 @@ export async function saveFormAccessAction(
     Permissions.Forms.Edit,
     "You don't have permission to edit this form.",
   );
-  if (!("forms" in access)) return { kind: "refused", message: access.message };
+  if (!("forms" in access))
+    return access.isOutage
+      ? { kind: "unreachable" }
+      : { kind: "refused", message: access.message };
   const saved = await access.forms.update(
     formId,
     choice.isPublic

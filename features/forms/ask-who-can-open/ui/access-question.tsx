@@ -117,7 +117,7 @@ export function AccessAnswerButtons({
       </Button>
       <PendingButton
         pending={isSaving}
-        disabled={!choice}
+        disabled={!choice && problem?.kind !== "unreachable"}
         label={problem?.kind === "unreachable" ? "Try again" : "Continue"}
         pendingLabel="Saving…"
         onClick={answer}

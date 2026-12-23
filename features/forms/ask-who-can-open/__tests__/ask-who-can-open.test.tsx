@@ -63,7 +63,14 @@ async function publishFirst() {
 
 beforeEach(() => {
   answerWell();
-  save.mockResolvedValue({ kind: "saved" });
+  // As the API does: the form then reads as it was saved.
+  save.mockImplementation(async (_, choice) => {
+    const limitOnePerUser = !choice.isPublic && !!choice.limitOnePerUser;
+    whoCanOpen.mockResolvedValue(
+      openTo({ isPublic: choice.isPublic, limitOnePerUser }),
+    );
+    return { kind: "saved" };
+  });
 });
 
 describe("asking who can open a form after its first publish", () => {
@@ -187,12 +194,68 @@ describe("asking who can open a form after its first publish", () => {
     await screen.findByText("Share link");
   });
 
+  it("shows a choice that arrived although its answer was lost", async () => {
+    // Arrange
+    save.mockResolvedValueOnce({ kind: "unreachable" });
+    await publishFirst();
+    whoCanOpen.mockResolvedValue(openTo({ isPublic: true }));
+    choose(ANYONE);
+
+    // Act
+    await press("Continue");
+
+    // Assert
+    await screen.findByText(/^Anyone with the link can open this form/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("does not claim that the form is private on Not now after a lost answer", async () => {
+    // Arrange
+    save.mockResolvedValueOnce({ kind: "unreachable" });
+    await publishFirst();
+    whoCanOpen.mockRejectedValue(new Error("offline"));
+    choose(ANYONE);
+    await press("Continue");
+
+    // Act
+    await press("Not now");
+
+    // Assert
+    await screen.findByText(/could not check who can open/i);
+    expect(screen.queryByText(/^Only people in your organization/)).toBeNull();
+  });
+
+  it("shows a limit that an earlier, lost answer turned on", async () => {
+    // Arrange
+    save.mockResolvedValueOnce({ kind: "unreachable" });
+    await publishFirst();
+    whoCanOpen.mockRejectedValueOnce(new Error("offline"));
+    choose(ORGANIZATION);
+    limit();
+    await press("Continue");
+    await press("Enable permanently");
+    // The API keeps a limit that is on.
+    whoCanOpen.mockResolvedValue(openTo({ limitOnePerUser: true }));
+    save.mockResolvedValueOnce({ kind: "saved" });
+    limit();
+
+    // Act
+    await press("Continue");
+
+    // Assert
+    expect(save).toHaveBeenLastCalledWith("42", { isPublic: false });
+    await screen.findByText(/One response per person is on/);
+  });
+
   it("does not repeat a choice that was changed after a lost connection", async () => {
     // Arrange
     save.mockResolvedValueOnce({ kind: "unreachable" });
     await publishFirst();
+    whoCanOpen.mockRejectedValueOnce(new Error("offline"));
     choose(ORGANIZATION);
     await press("Continue");
+    await screen.findByRole("alert");
 
     // Act
     choose(ANYONE);
@@ -265,6 +328,90 @@ describe("asking who can open a form after its first publish", () => {
     // Assert
     expect(save).toHaveBeenLastCalledWith("42", { isPublic: false });
     await screen.findByText("Share link");
+  });
+
+  it("sends the choice without the limit again when it did not arrive", async () => {
+    // Arrange
+    save
+      .mockResolvedValueOnce({
+        kind: "refused",
+        message: "No.",
+        peopleWithSeveral: 1,
+      })
+      .mockResolvedValueOnce({ kind: "unreachable" });
+    await publishFirst();
+    choose(ORGANIZATION);
+    limit();
+    await press("Continue");
+    await press("Enable permanently");
+    whoCanOpen.mockRejectedValueOnce(new Error("offline"));
+    await press("Continue without the limit");
+
+    // Act
+    await press("Try again");
+
+    // Assert
+    expect(save).toHaveBeenCalledTimes(3);
+    expect(save).toHaveBeenLastCalledWith("42", { isPublic: false });
+    await screen.findByText("Share link");
+  });
+
+  it("saves a confirmed limit once on a double click", async () => {
+    // Arrange
+    await publishFirst();
+    choose(ORGANIZATION);
+    limit();
+    await press("Continue");
+    const yes = button("Enable permanently");
+
+    // Act
+    await act(async () => {
+      yes.click();
+      yes.click();
+    });
+
+    // Assert
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("gives the focus to the title when the answer replaces the question", async () => {
+    // Arrange
+    await publishFirst();
+    choose(ANYONE);
+
+    // Act
+    await press("Continue");
+
+    // Assert
+    await screen.findByText("Share link");
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Your form is live" }),
+    );
+  });
+
+  it("says why a choice was refused when the dialog was closed during the check after it", async () => {
+    // Arrange
+    save.mockResolvedValueOnce({ kind: "refused", message: "No." });
+    await publishFirst();
+    let answer = () => {};
+    whoCanOpen.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = () => resolve(openTo({}));
+      }),
+    );
+    choose(ANYONE);
+    await press("Continue");
+    await closeDialog();
+
+    // Act
+    await act(async () => answer());
+
+    // Assert
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ description: "No." }),
+      ),
+    );
   });
 
   it("says that a page older than the Hub needs a reload", async () => {
@@ -374,6 +521,29 @@ describe("other publishes", () => {
     // Assert
     await screen.findByText("Share link");
     screen.getByText(/^This form is off/);
+  });
+
+  it("asks when work after the first publish did not finish", async () => {
+    // Arrange
+    read.mockResolvedValue({ kind: "run", run: live({ status: "failed" }) });
+
+    // Act
+    await publish();
+
+    // Assert
+    await screen.findByRole("dialog", { name: QUESTION });
+  });
+
+  it("never ask after one that is not confirmed", async () => {
+    // Arrange
+    read.mockRejectedValue(new UnrecognizedActionError("gone"));
+
+    // Act
+    await publish();
+
+    // Assert
+    await screen.findByText("Publishing is not confirmed");
+    expect(whoCanOpen).not.toHaveBeenCalled();
   });
 
   it.each([

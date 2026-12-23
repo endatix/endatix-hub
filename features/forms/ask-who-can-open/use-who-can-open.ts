@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@/components/ui/toast";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import { useUnmountSignal } from "../publish-form/use-unmount-signal";
@@ -19,7 +19,7 @@ export type AccessProblem =
   | { kind: "unreachable"; choice: AccessChoice };
 
 const NOT_REACHED =
-  "The server could not be reached, so your choice may not be saved.";
+  "The server could not be reached, so your choice may or may not be saved.";
 
 /** What the author has picked so far; nothing is preselected. */
 export type AccessDraft = { isPublic?: boolean; limitOnePerUser: boolean };
@@ -39,19 +39,46 @@ const sendChoice = (
       : { kind: "unreachable" },
   );
 
-/** The form's access, read once the form is live. */
+const limitOf = (choice: AccessChoice) =>
+  !choice.isPublic && !!choice.limitOnePerUser;
+
+const isAsChosen = ({ access }: WhoCanOpen, choice: AccessChoice) =>
+  access.isPublic === choice.isPublic &&
+  access.limitOnePerUser === limitOf(choice);
+
+/** What a saved choice made of the access when that cannot be read. A limit is never turned off. */
+const withChoice = (before: WhoCanOpen, choice: AccessChoice): WhoCanOpen => ({
+  ...before,
+  access: {
+    ...before.access,
+    isPublic: choice.isPublic,
+    limitOnePerUser: before.access.limitOnePerUser || limitOf(choice),
+  },
+});
+
+/** Who can open the form, read once it is live. */
 function useAccessRead(formId: string, isLive: boolean) {
   const signal = useUnmountSignal();
   /** `null`: it could not be read. */
   const [known, setKnown] = useState<WhoCanOpen | null>();
+  /** Only the latest read counts: an earlier one can be from before a save. */
+  const reads = useRef(0);
   const readAgain = useCallback(async () => {
+    const mine = ++reads.current;
     const now = await fetchWhoCanOpen(formId);
-    if (!signal().aborted) setKnown((before) => now ?? before ?? null);
+    if (signal().aborted || mine !== reads.current) return null;
+    setKnown((before) => now ?? before ?? null);
+    return now;
   }, [formId, signal]);
   useEffect(() => {
     if (isLive) void readAgain();
   }, [isLive, readAgain]);
-  return { known, setKnown, readAgain, signal };
+  /** Forgets what was read, which may be wrong, and reads it. */
+  const readAnew = useCallback(() => {
+    setKnown(undefined);
+    void readAgain();
+  }, [readAgain]);
+  return { known, setKnown, readAgain, readAnew, signal };
 }
 
 type WhoCanOpenOptions = {
@@ -62,6 +89,16 @@ type WhoCanOpenOptions = {
   onSaved: (isPublic: boolean) => void;
 };
 
+function tellClosed(reply: Exclude<SaveAccessReply, { kind: "saved" }>) {
+  const isLost = reply.kind === "unreachable";
+  toast.error({
+    title: isLost
+      ? "We could not confirm who can open the form"
+      : "Who can open the form was not saved",
+    description: isLost ? NOT_REACHED : reply.message,
+  });
+}
+
 /** Says who can open a form that is live, and asks its author after the first publish. */
 export function useWhoCanOpen({
   formId,
@@ -69,11 +106,13 @@ export function useWhoCanOpen({
   isFirst,
   onSaved,
 }: WhoCanOpenOptions) {
-  const { known, setKnown, readAgain, signal } = useAccessRead(formId, isLive);
+  const read = useAccessRead(formId, isLive);
+  const { known, setKnown, readAgain, readAnew, signal } = read;
   const [isAnswered, setIsAnswered] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [problem, setProblem] = useState<AccessProblem>();
   const [draft, setDraft] = useState(NOTHING);
+  const isSending = useRef(false);
 
   const isUndecided =
     !!known?.settingsHref &&
@@ -86,58 +125,52 @@ export function useWhoCanOpen({
     setProblem(undefined);
   };
 
-  const settleReply = async (reply: SaveAccessReply, choice: AccessChoice) => {
-    if (reply.kind === "saved") {
-      onSaved(choice.isPublic);
-      const limitOnePerUser = !choice.isPublic && !!choice.limitOnePerUser;
-      const { isPublic } = choice;
-      setKnown(
-        (before) =>
-          before && {
-            ...before,
-            access: { ...before.access, isPublic, limitOnePerUser },
-          },
-      );
+  /** Sends the choice, then reads the form: an answer can be lost, and a colleague may have changed it. */
+  const send = async (choice: AccessChoice) => {
+    const reply = await sendChoice(formId, choice);
+    if (reply.kind === "saved") onSaved(choice.isPublic);
+    const now = signal().aborted ? null : await readAgain();
+    if (now) onSaved(now.access.isPublic);
+    const hasArrived =
+      reply.kind === "unreachable" && !!now && isAsChosen(now, choice);
+    if (reply.kind === "saved" || hasArrived) {
+      if (!now) setKnown((before) => before && withChoice(before, choice));
       setIsAnswered(true);
-      setProblem(undefined);
-      return;
+      return setProblem(undefined);
     }
+    if (signal().aborted) return tellClosed(reply);
     if (reply.kind === "unreachable")
       return setProblem({ kind: "unreachable", choice });
-    // The form may have changed since it was read.
-    await readAgain();
     setDraft(NOTHING);
     setProblem(reply);
   };
 
   const save = async (choice: AccessChoice) => {
+    if (isSending.current) return;
+    isSending.current = true;
     setIsSaving(true);
-    const reply = await sendChoice(formId, choice);
-    if (!signal().aborted) {
-      await settleReply(reply, choice);
-      return setIsSaving(false);
-    }
-    // The dialog was closed meanwhile.
-    if (reply.kind === "saved") return onSaved(choice.isPublic);
-    toast.error({
-      title: "Who can open the form was not saved",
-      description: reply.kind === "unreachable" ? NOT_REACHED : reply.message,
-    });
+    await send(choice);
+    isSending.current = false;
+    setIsSaving(false);
+  };
+
+  const skip = () => {
+    setIsAnswered(true);
+    setProblem(undefined);
+    // The choice may have arrived after all.
+    if (problem?.kind === "unreachable") readAnew();
   };
 
   return {
     known,
-    readAgain,
+    readAnew,
     isAsking: isLive && isFirst && isUndecided && !isAnswered,
     isSaving,
     problem,
     draft,
     pick,
     save,
-    skip: () => {
-      setIsAnswered(true);
-      setProblem(undefined);
-    },
+    skip,
   };
 }
 

@@ -71,7 +71,11 @@ function Problem({
     problem.kind === "refused" ? problem.peopleWithSeveral : undefined;
   return (
     <Alert variant="destructive">
-      <AlertTitle>Your choice was not saved</AlertTitle>
+      <AlertTitle>
+        {problem.kind === "unreachable"
+          ? "We could not confirm your choice"
+          : "Your choice was not saved"}
+      </AlertTitle>
       <AlertDescription>
         {people ? respondedMoreThanOnce(people) : problemText(problem)}
       </AlertDescription>
@@ -102,7 +106,7 @@ function LimitLine() {
 function Access({
   formId,
   isFirst,
-  question: { known, readAgain },
+  question: { known, readAnew },
   onNavigate,
 }: Readonly<Omit<AfterPublishProps, "labelledBy">>) {
   if (known === undefined)
@@ -117,11 +121,7 @@ function Access({
       {!known && (
         <p className="text-sm">
           We could not check who can open this form.{" "}
-          <Button
-            variant="link"
-            className="h-auto p-0"
-            onClick={() => void readAgain()}
-          >
+          <Button variant="link" className="h-auto p-0" onClick={readAnew}>
             Check again
           </Button>
         </p>
