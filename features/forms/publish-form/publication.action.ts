@@ -110,3 +110,13 @@ export async function readPublicationAction(
   }
   return { kind: "run", run: read.data };
 }
+
+/** The form's unfinished publication, if one is known: publishing works without it, so a failed read says nothing. */
+export async function findRunningPublicationAction(
+  formId: string,
+): Promise<FormPublication | undefined> {
+  const access = await designerForms(Permissions.Forms.Publish, NO_GRANT);
+  if (!("forms" in access)) return undefined;
+  const running = await access.forms.publications.running(formId);
+  return running.success ? (running.data ?? undefined) : undefined;
+}

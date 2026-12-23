@@ -112,8 +112,11 @@ async function start(
   return { kind: "unconfirmed", message: NOT_STARTED };
 }
 
-async function follow(
-  { formId, signal, onStatus }: PublishRequest,
+type Following = Pick<PublishRequest, "formId" | "signal" | "onStatus">;
+
+/** Follows a publication until it has ended; one that this page did not start, too. */
+export async function followPublication(
+  { formId, signal, onStatus }: Following,
   id: string,
 ): Promise<PublishOutcome> {
   let unknown = 0;
@@ -142,13 +145,13 @@ export async function publishDraft(
   switch (reply.kind) {
     case "run": {
       request.onStatus?.(reply.run.status);
-      const outcome = await follow(request, reply.run.id);
+      const outcome = await followPublication(request, reply.run.id);
       return outcome.kind === "ended"
         ? { ...outcome, startedHere: !reply.isRepeat }
         : outcome;
     }
     case "running":
-      return follow(request, reply.id);
+      return followPublication(request, reply.id);
     default:
       return reply;
   }

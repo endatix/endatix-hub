@@ -8,6 +8,7 @@ import {
   Permissions,
 } from "@/features/auth/authorization";
 import {
+  findRunningPublicationAction,
   readPublicationAction,
   startPublicationAction,
 } from "@/features/forms/publish-form/publication.action";
@@ -31,7 +32,7 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => ({
 }));
 
 const drafts = { get: vi.fn(), replace: vi.fn(), append: vi.fn() };
-const publications = { start: vi.fn(), get: vi.fn() };
+const publications = { start: vi.fn(), get: vi.fn(), running: vi.fn() };
 const checkAllPermissions = vi.fn();
 const getAuthorizationData = vi.fn();
 const actor = (tenantId: string, userId: string) =>
@@ -354,6 +355,27 @@ describe("publishing", () => {
 
     // Act & Assert
     expect((await readPublicationAction("42", "77")).kind).toBe(kind);
+  });
+
+  it.each([
+    ["the running one", ApiResult.success(run), run],
+    ["none", ApiResult.success(null), undefined],
+    [
+      "none from an older API",
+      ApiResult.notFoundError("Not found.", { statusCode: 404 }),
+      undefined,
+    ],
+    [
+      "none from a busy one",
+      ApiResult.serverError("Busy.", { statusCode: 503 }),
+      undefined,
+    ],
+  ])("finds %s", async (_, answer, found) => {
+    // Arrange
+    publications.running.mockResolvedValue(answer);
+
+    // Act & Assert
+    expect(await findRunningPublicationAction("42")).toEqual(found);
   });
 
   it("refreshes the form's pages once the live form changed", async () => {

@@ -16,6 +16,7 @@ import type {
 } from "@/lib/endatix-api/forms/publication-types";
 import type { DraftChanges } from "../../draft-changes";
 import {
+  findRunningPublicationAction,
   readPublicationAction,
   startPublicationAction,
   type StartReply,
@@ -26,6 +27,7 @@ import { PublishDialog } from "../publish-dialog";
 vi.mock("../../publication.action", () => ({
   startPublicationAction: vi.fn(),
   readPublicationAction: vi.fn(),
+  findRunningPublicationAction: vi.fn(),
 }));
 vi.mock("@/components/ui/toast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -33,6 +35,7 @@ vi.mock("@/components/ui/toast", () => ({
 
 const start = vi.mocked(startPublicationAction);
 const read = vi.mocked(readPublicationAction);
+const findRunning = vi.mocked(findRunningPublicationAction);
 const fetched = vi.fn<(url: string) => Promise<Response>>();
 const questionLink = vi.fn<(address: string) => (() => void) | undefined>();
 
@@ -168,6 +171,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("fetch", fetched);
   fetched.mockImplementation(async () => reply(changed));
+  findRunning.mockResolvedValue(undefined);
   start.mockResolvedValue({ kind: "run", run: run() });
   read.mockResolvedValue({ kind: "run", run: live() });
 });
@@ -479,7 +483,99 @@ describe("the findings", () => {
   });
 });
 
+describe("a publish that is already running", () => {
+  it("is followed when the dialog opens", async () => {
+    // Arrange
+    findRunning.mockResolvedValue(run({ status: "committing" }));
+
+    // Act
+    await open();
+
+    // Assert
+    expect((await screen.findByRole("status")).textContent).toBe("Publishing…");
+    await screen.findByText("v5 is live");
+    expect(read).toHaveBeenCalledWith("42", "77");
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("asks again when it held another draft", async () => {
+    // Arrange
+    findRunning.mockResolvedValueOnce(run({ draftVersion: "2" }));
+    read.mockResolvedValue({ kind: "run", run: live({ draftVersion: "2" }) });
+    await open();
+    await screen.findByText(/from another save of the draft/);
+
+    // Act
+    await press("Publish");
+
+    // Assert
+    expect(start).not.toHaveBeenCalled();
+    expect(screen.getByText("Publish this form?")).toBeTruthy();
+  });
+
+  it("does not take over a publish that was confirmed meanwhile", async () => {
+    // Arrange
+    let found = (_: FormPublication) => {};
+    findRunning.mockReturnValue(new Promise((resolve) => (found = resolve)));
+    await open();
+    await press("Publish");
+
+    // Act
+    await act(async () => found(run({ id: "99" })));
+
+    // Assert
+    await screen.findByText("v5 is live");
+    expect(read).toHaveBeenCalledExactlyOnceWith("42", "77");
+  });
+
+  it("does not open a dialog that was closed meanwhile", async () => {
+    // Arrange
+    let found = (_: FormPublication) => {};
+    findRunning.mockReturnValue(new Promise((resolve) => (found = resolve)));
+    await open();
+    await press("Cancel");
+
+    // Act
+    await act(async () => found(run()));
+
+    // Assert
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("does not matter when it cannot be read", async () => {
+    // Arrange
+    findRunning.mockRejectedValue(new Error("offline"));
+    await open();
+
+    // Act
+    await press("Publish");
+
+    // Assert
+    await screen.findByText("v5 is live");
+  });
+});
+
 describe("the progress", () => {
+  it("stays open after a double click on Publish", async () => {
+    // Arrange
+    read.mockResolvedValue({ kind: "unknown" });
+    await open();
+    await press("Publish");
+
+    // Act
+    await act(async () => {
+      fireEvent.pointerDown(document.body, { button: 0, pointerType: "mouse" });
+      fireEvent.click(document.body);
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0], {
+      detail: 2,
+    });
+
+    // Assert
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
   it.each<[FormPublication["status"], string]>([
     ["checking", "Checking the draft…"],
     ["committing", "Publishing…"],

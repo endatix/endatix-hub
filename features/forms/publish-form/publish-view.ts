@@ -6,7 +6,7 @@ import type {
 } from "@/lib/endatix-api/forms/publication-types";
 import type { PublishOutcome } from "./publish-draft";
 
-export type PublishView =
+type PublishStep =
   | { step: "confirm" }
   | { step: "publishing"; status?: FormPublication["status"] }
   | { step: "review"; draft: FormDraft; findings: PublicationFinding[] }
@@ -27,6 +27,11 @@ export type PublishView =
       /** This page is older than the Hub: trying again needs a reload. */
       isHubUpdated?: boolean;
     };
+
+export type PublishView = PublishStep & {
+  /** The end of a publication that was running when the dialog opened: the author was not asked about `draft`. */
+  isFollowed?: boolean;
+};
 
 export const FAILED = "Publishing did not finish. Try again.";
 
@@ -75,6 +80,7 @@ export function isConfirmed(
   isUnsaved: boolean,
 ) {
   if (view.step === "confirm") return true;
+  if (view.isFollowed) return false;
   const tried = "draft" in view ? view.draft : undefined;
   return !isUnsaved && !!tried && sameObservation(tried, saved);
 }

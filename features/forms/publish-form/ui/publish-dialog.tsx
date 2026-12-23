@@ -231,7 +231,13 @@ function PublishSteps(
           <output className="text-sm sm:mr-auto">
             {progressOf(view.status)}
           </output>
-          <Button variant="outline" onClick={close}>
+          <Button
+            variant="outline"
+            onClick={({ detail }) => {
+              // It is where Publish was, so a double click on that one ends here.
+              if (detail < 2) close();
+            }}
+          >
             Close
           </Button>
         </DialogFooter>
@@ -306,6 +312,10 @@ export function PublishDialog(props: Readonly<PublishDialogProps>) {
           // Not on a button: the Enter that opened this may still be held.
           event.preventDefault();
           title.current?.focus();
+        }}
+        onPointerDownOutside={(event) => {
+          // The dialog shrinks as publishing starts, so a double click on Publish ends outside it.
+          if (view.step === "publishing") event.preventDefault();
         }}
         onCloseAutoFocus={(event) => {
           if (!goTo.current) return;
