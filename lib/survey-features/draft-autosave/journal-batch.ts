@@ -33,6 +33,11 @@ async function loadReplay(): Promise<Replay> {
   }
 }
 
+/** Loads it early: a Hub update removes the chunks of the build before it. A failure shows with the save. */
+export function preloadReplay() {
+  loadReplay().catch(() => {});
+}
+
 type Scheduler = { yield(): Promise<void> };
 
 /** Lets pending input run before the replay takes the main thread. */

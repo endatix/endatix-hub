@@ -36,7 +36,7 @@ function discardJsonTab(creator: SurveyCreatorModel) {
 export function showSurvey(creator: SurveyCreatorModel, json: object) {
   discardJsonTab(creator);
   creator.JSON = structuredClone(json);
-  bindDefinitionSource(creator, json);
+  bindDefinitionSource(creator, json, { keepUnknown: true });
 }
 
 /**

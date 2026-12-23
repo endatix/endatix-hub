@@ -14,6 +14,7 @@ import { parseSurveyJson } from "@/lib/survey-js";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "./designer-access.server";
 import { readDraftAction } from "./read-draft.action";
+import { fieldInUse } from "./typing-on-canvas";
 import { useDraftAutosave, type DraftAutosaving } from "./use-draft-autosave";
 
 /**
@@ -153,11 +154,19 @@ export function useFormDraft({
   );
 
   /** Another editor's save shows when the author comes back, unless it would close the JSON tab or replace an edit that is not queued. */
-  useReadOnFocus(controller ? scope : null, readDraft, (read) => {
-    const isHeld = isOnJsonTab || !!autosave.blockedBy || isPublishOpen.current;
-    if (!isHeld && Result.isSuccess(read))
-      void controller?.refreshPublishedHead(read.value);
-  });
+  const readAgain = useReadOnFocus(
+    controller ? scope : null,
+    readDraft,
+    (read) => {
+      const field = fieldInUse();
+      const isHeld =
+        isOnJsonTab || !!autosave.blockedBy || isPublishOpen.current;
+      if (isHeld || Result.isError(read)) return;
+      if (!field) return void controller?.refreshPublishedHead(read.value);
+      // The same listener is only added once, however often the author comes back.
+      field.addEventListener("blur", readAgain, { once: true });
+    },
+  );
 
   /** Reads what a publication changed. `published` is the draft it made live, if it did. */
   const refresh = useCallback(

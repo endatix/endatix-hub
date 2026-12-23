@@ -235,11 +235,12 @@ function FormEditor({
     },
     [setHasJsonErrors, setIsOnJsonTab, setIsJsonModified],
   );
-  const { registerJsonEditor, prepareSave, hasEditedText } = useJsonEditor({
-    onJsonStateChange,
-    downloadName: formName,
-    onEditsNotTracked: logJsonEditsNotTracked,
-  });
+  const { registerJsonEditor, prepareSave, hasEditedText, onTextEdit } =
+    useJsonEditor({
+      onJsonStateChange,
+      downloadName: formName,
+      onEditsNotTracked: logJsonEditsNotTracked,
+    });
   const { bindMonacoTab, jsonTabLoading } = useMonacoJsonTab(creator, {
     onLoadFailed: logMonacoLoadFailure,
   });
@@ -280,6 +281,7 @@ function FormEditor({
   const commitText = useEditorAutosave(creator, autosave, {
     prepareSave,
     hasEditedText,
+    onTextEdit,
     isPaused,
   });
   // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.

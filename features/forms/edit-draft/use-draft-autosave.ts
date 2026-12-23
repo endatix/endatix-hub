@@ -176,15 +176,23 @@ export function useDraftAutosave(
   /** Saves a change that Creator does not announce. */
   const recordCanvas = useCallback(() => journal.current?.sync(), [journal]);
 
-  /** Sends the edits made until now; the reason when some of it did not reach the server. */
-  const flush = useCallback(async (): Promise<string | undefined> => {
-    // The canvas delivers an edit at the end of the current step.
-    await Promise.resolve();
-    const isSaved = await controller?.saveSoFar();
-    if (controller?.editingPaused) return PAUSED;
-    if (blocked.current) return blocked.current;
-    return isSaved === false ? (controller?.refusal ?? NOT_SAVED) : undefined;
-  }, [controller, blocked]);
+  /**
+   * Sends the edits made until now; the reason when some of it did not reach the server. With `hold`,
+   * the edits made after that wait for the controller's `release`.
+   */
+  const flush = useCallback(
+    async ({ hold = false } = {}): Promise<string | undefined> => {
+      // The canvas delivers an edit at the end of the current step.
+      await Promise.resolve();
+      if (!controller) return blocked.current;
+      const save = hold ? controller.saveAndHold() : controller.saveSoFar();
+      const isSaved = await save;
+      if (controller.editingPaused) return PAUSED;
+      if (blocked.current) return blocked.current;
+      return isSaved ? undefined : (controller.refusal ?? NOT_SAVED);
+    },
+    [controller, blocked],
+  );
 
   /** Settles a conflict: this canvas replaces the other draft, or shows it. */
   const resolve = useCallback(

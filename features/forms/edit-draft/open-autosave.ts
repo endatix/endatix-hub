@@ -9,6 +9,7 @@ import {
   type DraftWrite,
   type WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
+import { preloadReplay } from "@/lib/survey-features/draft-autosave/journal-batch";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "./designer-access.server";
 import { rememberDraft } from "./newest-draft";
@@ -116,10 +117,13 @@ export function openAutosave(
   for (const event of ["online", "offline", "focus"])
     window.addEventListener(event, resume, { signal: returns.signal });
   controller.open(head);
+  preloadReplay();
   const finish = async () => {
     returns.abort();
     // The canvas detaches in the same unmount and hands over its last edit first.
     await Promise.resolve();
+    // Nothing is published any more once the page is gone.
+    controller.release();
     await controller.flush();
     retry.cancel();
     const isLeft = controller.hasLocalWork;

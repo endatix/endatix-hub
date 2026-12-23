@@ -51,6 +51,8 @@ export class DefinitionSource {
   private imageEdits = 0;
   private savedImageEdits = 0;
   private staysWhole = false;
+  /** The Creator dropped properties or elements of the source that it does not know. */
+  private readonly dropsUnknown: boolean;
   private readonly settledUnchanged: (() => void)[] = [];
   private readonly onModified = (_: SurveyCreatorModel, event: ModifiedEvent) => {
     this.modifications++;
@@ -61,7 +63,9 @@ export class DefinitionSource {
     readonly creator: SurveyCreatorModel,
     private source: object,
     private baseline: object,
+    { keepUnknown = false } = {},
   ) {
+    this.dropsUnknown = keepUnknown && !!creator.survey.jsonErrors?.length;
     creator.onModified?.add(this.onModified);
   }
 
@@ -86,7 +90,18 @@ export class DefinitionSource {
    */
   wholeSurvey(): object | undefined {
     this.staysWhole ||= this.isSourced;
-    return this.isSourced ? this.projectedSource().source : undefined;
+    if (this.isSourced) return this.projectedSource().source;
+    return this.withUnknown(() => this.projectedSource().source);
+  }
+
+  /** What `merge` makes, to keep what the Creator dropped; `undefined` when that cannot be matched, which must not hold the edit back. */
+  private withUnknown(merge: () => object) {
+    if (!this.dropsUnknown) return undefined;
+    try {
+      return merge();
+    } catch {
+      return undefined;
+    }
   }
 
   private get isSourced() {
@@ -141,7 +156,8 @@ export class DefinitionSource {
   /** Records every Save, so its revalidated echo never reloads the Creator. */
   prepare(projection: object, buffer?: EditorText) {
     const sourced = this.isSourced;
-    const payload = sourced ? this.sourcedPayload(projection, buffer) : projection;
+    const merge = () => this.sourcedPayload(projection, buffer);
+    const payload = sourced ? merge() : (this.withUnknown(merge) ?? projection);
     const request: SaveEcho = {
       payload, projection, generation: this.generation, sourced, imageEdits: this.imageEdits, echoed: false,
     };
@@ -172,9 +188,11 @@ export class DefinitionSource {
 export function bindDefinitionSource(
   creator: SurveyCreatorModel,
   source: object,
+  /** `keepUnknown`: saves keep what the Creator does not know of the source, when an edit can be matched to it. */
+  options?: { keepUnknown?: boolean },
 ) {
   sources.get(creator)?.dispose();
-  sources.set(creator, new DefinitionSource(creator, source, creator.JSON));
+  sources.set(creator, new DefinitionSource(creator, source, creator.JSON, options));
 }
 
 export function unbindDefinitionSource(creator: SurveyCreatorModel) {

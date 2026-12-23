@@ -76,25 +76,36 @@ describe("who may call", () => {
   it.each([
     ["save", save, Permissions.Forms.Edit, "edit", "error"],
     ["publish", start, Permissions.Forms.Publish, "publish", "failed"],
-    ["follow a publication", read, Permissions.Forms.Publish, "publish", "failed"],
-  ])("refuses to %s without the permission", async (_, act, grant, verb, kind) => {
-    // Arrange
-    checkAllPermissions.mockResolvedValue(AuthorizationResult.forbidden("No."));
+    [
+      "follow a publication",
+      read,
+      Permissions.Forms.Publish,
+      "publish",
+      "failed",
+    ],
+  ])(
+    "refuses to %s without the permission",
+    async (_, act, grant, verb, kind) => {
+      // Arrange
+      checkAllPermissions.mockResolvedValue(
+        AuthorizationResult.forbidden("No."),
+      );
 
-    // Act
-    const reply = await act();
+      // Act
+      const reply = await act();
 
-    // Assert
-    expect(checkAllPermissions).toHaveBeenCalledWith([
-      Permissions.Access.Hub,
-      grant,
-    ]);
-    expect(reply).toEqual({
-      kind,
-      message: `You don't have permission to ${verb} this form.`,
-    });
-    expect(EndatixApi).not.toHaveBeenCalled();
-  });
+      // Assert
+      expect(checkAllPermissions).toHaveBeenCalledWith([
+        Permissions.Access.Hub,
+        grant,
+      ]);
+      expect(reply).toEqual({
+        kind,
+        message: `You don't have permission to ${verb} this form.`,
+      });
+      expect(EndatixApi).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     ["the session is gone", null],
@@ -233,7 +244,11 @@ describe("saving", () => {
   });
 
   it.each([
-    ["a bad request", ApiResult.validationError("No.", undefined, { statusCode: 400 }), "rejected"],
+    [
+      "a bad request",
+      ApiResult.validationError("No.", undefined, { statusCode: 400 }),
+      "rejected",
+    ],
     ["a conflict", ApiResult.validationError("No."), "error"],
     ["a missing permission", ApiResult.forbiddenError("No."), "error"],
     ["an expired session", ApiResult.authError("No."), "auth"],
@@ -278,7 +293,7 @@ describe("publishing", () => {
     [
       "a server error",
       ApiResult.serverError("Down.", { statusCode: 502 }),
-      { kind: "retry" },
+      { kind: "retry", mayHaveStarted: true },
     ],
     [
       "a publication that is running",
@@ -297,9 +312,13 @@ describe("publishing", () => {
     [
       "an unconfirmed start",
       unavailable("publication_unconfirmed"),
-      { kind: "retry" },
+      { kind: "retry", mayHaveStarted: true },
     ],
-    ["a lost reply", ApiResult.networkError("Timeout."), { kind: "retry" }],
+    [
+      "a lost reply",
+      ApiResult.networkError("Timeout."),
+      { kind: "retry", mayHaveStarted: true },
+    ],
     [
       "any other refusal",
       ApiResult.validationError("Broken."),

@@ -1,3 +1,4 @@
+import { verifiedCheckpoints } from "@endatix/survey-journal/replay";
 import {
   act,
   configure,
@@ -59,6 +60,14 @@ vi.mock("@/lib/monaco/load-monaco", () => ({
   preloadMonaco: () => undefined,
   warmMonaco: () => undefined,
 }));
+vi.mock("@endatix/survey-journal/replay", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@endatix/survey-journal/replay")>();
+  return {
+    ...actual,
+    verifiedCheckpoints: vi.fn(actual.verifiedCheckpoints),
+  };
+});
 vi.mock("@/lib/utils/reload-page", () => ({ reloadPage: vi.fn() }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
@@ -330,6 +339,32 @@ async function autosave() {
   await sendNow();
   await isSaved();
 }
+/** Longer than the pause after which an edit saves itself. */
+const PAST_THE_DELAY = 1700;
+const wait = (ms: number) =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+/** The next save is answered only by the returned call. */
+function holdNextSave() {
+  let answer = () => {};
+  save.mockImplementationOnce(
+    (_, { version, jsonData }) =>
+      new Promise((resolve) => {
+        const { title } = JSON.parse(jsonData);
+        const next = `${Number(version) + 1}`;
+        answer = () =>
+          resolve({ kind: "saved", head: draftOf(next, title, { jsonData }) });
+      }),
+  );
+  return () => act(async () => answer());
+}
+const closePublish = () =>
+  act(async () => {
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getAllByText("Close")[0],
+    );
+  });
 const conflictDialog = () =>
   screen.findByRole("alertdialog", { name: "The draft changed elsewhere" });
 /** Whether closing the tab now would ask first. */
@@ -457,6 +492,30 @@ describe("saving", () => {
     await autosave();
     expect(save.mock.lastCall![1].version).toBe("4");
     expect(savedSurveys()).toEqual([survey("First"), survey("Second")]);
+  });
+
+  it("does not replace a text the author is typing on the canvas, and reads again after it", async () => {
+    // Arrange
+    await open();
+    const field = document.createElement("span");
+    field.setAttribute("contenteditable", "true");
+    field.tabIndex = 0;
+    document.getElementById("creator")!.append(field);
+    act(() => field.focus());
+    expect(document.activeElement).toBe(field);
+    vi.mocked(readDraftAction).mockResolvedValue(
+      Result.success(draftOf("9", "Theirs")),
+    );
+
+    // Act
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    // Assert
+    expect(creator().survey.title).toBe("Draft");
+    await act(async () => field.blur());
+    await waitFor(() => expect(creator().survey.title).toBe("Theirs"));
   });
 
   it("publishes the version that a save still running returns", async () => {
@@ -863,6 +922,77 @@ describe("the size of a save", () => {
   });
 });
 
+describe("properties SurveyJS does not know", () => {
+  const known = { type: "text", name: "q" };
+  const whole = (title: string) => ({
+    title,
+    pages: [{ name: "p", elements: [{ ...known, hint: "unknown" }] }],
+  });
+  const stored = (version: string, title: string) =>
+    draftOf(version, title, { jsonData: JSON.stringify(whole(title)) });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["the opened draft", async () => {}],
+    [
+      "a draft read when the author came back",
+      async () => {
+        vi.mocked(readDraftAction).mockResolvedValue(
+          Result.success(stored("9", "Theirs")),
+        );
+        await act(async () => {
+          window.dispatchEvent(new Event("focus"));
+        });
+        await waitFor(() => expect(creator().survey.title).toBe("Theirs"));
+      },
+    ],
+  ])("are kept by an edit on %s", async (_, arrive) => {
+    // Arrange
+    await open({ draft: stored("3", "Draft") });
+    await arrive();
+
+    // Act
+    await retitle("Edited");
+    await autosave();
+
+    // Assert
+    expect(savedSurveys()).toEqual([whole("Edited")]);
+  });
+
+  it("are kept by text saved from the JSON tab", async () => {
+    // Arrange
+    await open({ draft: stored("3", "Draft") });
+
+    // Act
+    await openJsonTab();
+    await typeJson(
+      JSON.stringify({ ...JSON.parse(jsonText()), title: "Typed" }),
+    );
+
+    // Assert
+    await waitFor(() => expect(savedSurveys()).toEqual([whole("Typed")]));
+  });
+
+  it("do not hold back an edit that cannot be matched to them", async () => {
+    // Arrange
+    const unknown = { type: "mysteryWidget", name: "m" };
+    const jsonData = JSON.stringify({
+      pages: [{ name: "p", elements: [known, unknown] }],
+    });
+    await open({ draft: { ...opened, jsonData } });
+
+    // Act
+    await act(async () => {
+      creator().survey.getQuestionByName("q").title = "Edited";
+    });
+    await autosave();
+
+    // Assert
+    expect(savedSurveys()[0].pages[0].elements).toEqual([
+      { ...known, title: "Edited" },
+    ]);
+  });
+});
+
 describe("an edit that cannot be saved", () => {
   /** The next edits cannot be matched to the source that an image conversion left. */
   const blockEdits = () =>
@@ -923,6 +1053,44 @@ describe("an edit that cannot be saved", () => {
     // Assert
     await screen.findByText(/Not saved\. Cannot safely match this edit/);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("does not try the same JSON text again, only newer text", async () => {
+    // Arrange
+    await open();
+    const prepare = vi
+      .spyOn(definitionSource(creator())!, "prepare")
+      .mockImplementation(() => {
+        throw new Error("ambiguous");
+      });
+    await typeJson(JSON.stringify(survey("Typed")));
+    await waitFor(() => expect(prepare).toHaveBeenCalledOnce());
+
+    // Act
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(prepare).toHaveBeenCalledOnce();
+    prepare.mockRestore();
+    await typeJson(JSON.stringify(survey("Typed again")));
+    await waitFor(() =>
+      expect(savedSurveys()).toEqual([survey("Typed again")]),
+    );
+  });
+
+  it("waits for a pause before it saves JSON text", async () => {
+    // Arrange
+    await open();
+
+    // Act
+    for (const title of ["T", "Ty", "Typ"]) {
+      await typeJson(JSON.stringify(survey(title)));
+      await wait(900);
+    }
+
+    // Assert
+    expect(save).not.toHaveBeenCalled();
+    await waitFor(() => expect(savedSurveys()).toEqual([survey("Typ")]));
   });
 });
 
@@ -1561,6 +1729,256 @@ describe("a draft saved elsewhere", () => {
   });
 });
 
+describe("what goes live is what the author confirmed", () => {
+  const confirmation = () =>
+    screen.queryByRole("dialog", { name: "Publish this form?" });
+
+  /** Confirms "Confirmed", closes the dialog while it saves, and edits on until after the autosave's pause. */
+  async function editWhilePublishSaves() {
+    const view = await open();
+    const answer = holdNextSave();
+    await retitle("Confirmed");
+    await publish();
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    await closePublish();
+    await retitle("Later");
+    await wait(PAST_THE_DELAY);
+    return { ...view, answer };
+  }
+
+  it("holds a later edit back until the publication has started, then saves it", async () => {
+    // Arrange
+    const { answer } = await editWhilePublishSaves();
+    let started = () => {};
+    start.mockReturnValueOnce(
+      new Promise((resolve) => {
+        started = () => resolve({ kind: "run", run: publication({}) });
+      }),
+    );
+
+    // Act
+    await answer();
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(start.mock.lastCall![1].version).toBe("4");
+    expect(savedSurveys()).toEqual([survey("Confirmed")]);
+    await act(async () => started());
+    await waitFor(() =>
+      expect(savedSurveys()).toEqual([survey("Confirmed"), survey("Later")]),
+    );
+    expect(start).toHaveBeenCalledOnce();
+  });
+
+  it("does not take a draft that someone else saved while the confirmed one is being saved", async () => {
+    // Arrange
+    await open();
+    await retitle("Confirmed");
+    await autosave();
+    vi.mocked(readDraftAction).mockResolvedValue(
+      Result.success(draftOf("9", "Theirs")),
+    );
+    const answer = holdNextSave();
+    await retitle("Confirmed again");
+    await publish();
+    await closePublish();
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+
+    // Act
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await answer();
+
+    // Assert
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(start.mock.lastCall![1].version).toBe("5");
+  });
+
+  it("saves the later edit when the save before the publish fails", async () => {
+    // Arrange
+    await open();
+    await retitle("Confirmed");
+    save.mockResolvedValueOnce({ kind: "error", message: "Down." });
+
+    // Act
+    await publish();
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await retitle("Later");
+
+    // Assert
+    await waitFor(() => expect(savedSurveys().at(-1)).toEqual(survey("Later")));
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("holds an edit back while the accepted warnings are published", async () => {
+    // Arrange
+    await open();
+    publishEndsWith(refused(finding("a")));
+    await publish();
+    await screen.findByText("Review before publishing");
+    fireEvent.click(screen.getByRole("checkbox"));
+    let started = () => {};
+    start.mockReturnValueOnce(
+      new Promise((resolve) => {
+        started = () => resolve({ kind: "run", run: publication({}) });
+      }),
+    );
+    await press("Publish anyway");
+    await closePublish();
+
+    // Act
+    await retitle("Later");
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => started());
+    await waitFor(() => expect(savedSurveys()).toEqual([survey("Later")]));
+  });
+
+  it("lets Back wait for the publication to start, save the later edit and leave without asking", async () => {
+    // Arrange
+    const { answer } = await editWhilePublishSaves();
+
+    // Act
+    await press("Back to Overview");
+    expect(push).not.toHaveBeenCalled();
+    await answer();
+
+    // Assert
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/forms/42"));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(start.mock.lastCall![1].version).toBe("4");
+    expect(savedSurveys()).toEqual([survey("Confirmed"), survey("Later")]);
+  });
+
+  it("keeps saying that the form was not published when the draft changed elsewhere", async () => {
+    // Arrange
+    await open();
+    start.mockResolvedValue({ kind: "failed", message: "Broken." });
+    await publish();
+    await screen.findByText("The form was not published");
+    save.mockResolvedValueOnce({ kind: "stale", head: draftOf("9", "Theirs") });
+    await retitle("Mine");
+
+    // Act
+    await sendNow();
+    await conflictDialog();
+    await press("Load the saved draft");
+
+    // Assert
+    await waitFor(() => expect(creator().survey.title).toBe("Theirs"));
+    screen.getByText("The form was not published");
+    await press("Try again");
+    expect(confirmation()).toBeTruthy();
+    expect(start).toHaveBeenCalledOnce();
+  });
+
+  it("still saves the later edit when the page closes, and publishes nothing", async () => {
+    // Arrange
+    const { answer, unmount } = await editWhilePublishSaves();
+
+    // Act
+    unmount();
+    await answer();
+
+    // Assert
+    await waitFor(() =>
+      expect(savedSurveys()).toEqual([survey("Confirmed"), survey("Later")]),
+    );
+    expect(start).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("closes the confirmation when the draft turns out to have changed elsewhere", async () => {
+    // Arrange
+    await open();
+    await retitle("Mine");
+    await press("Publish");
+    expect(confirmation()).toBeTruthy();
+    save.mockResolvedValueOnce({ kind: "stale", head: draftOf("9", "Theirs") });
+
+    // Act
+    await sendNow();
+    await conflictDialog();
+    await press("Load the saved draft");
+
+    // Assert
+    await waitFor(() => expect(creator().survey.title).toBe("Theirs"));
+    expect(confirmation()).toBeNull();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("holds an answer of the assistant until Publish is closed", async () => {
+    // Arrange
+    assistant();
+    const view = await open();
+    await ask("Add a page");
+    await press("Publish");
+
+    // Act
+    assistant(survey("Answer"));
+    await act(async () => view.refresh({}));
+
+    // Assert
+    expect(creator().survey.title).toBe("Draft");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Publish",
+        }),
+      );
+    });
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(start.mock.lastCall![1].version).toBe("3");
+    expect(save).not.toHaveBeenCalled();
+    await screen.findByText("v5 is live", {}, { timeout: 5000 });
+    expect(creator().survey.title).toBe("Draft");
+    await press("Done");
+    expect(creator().survey.title).toBe("Answer");
+    await autosave();
+    expect(savedSurveys()).toEqual([survey("Answer")]);
+    expect(start).toHaveBeenCalledOnce();
+  });
+});
+
+describe("changes that cannot be saved step by step", () => {
+  it.each([
+    ["valid", JSON.stringify(survey("Typed"))],
+    ["invalid", '{ "title": '],
+  ])(
+    "keep %s text of the JSON tab with the author's version",
+    async (_, text) => {
+      // Arrange
+      await open();
+      vi.mocked(verifiedCheckpoints).mockImplementationOnce(() => {
+        throw new Error("does not replay");
+      });
+      await retitle("Mine");
+      await typeJson(text);
+      await sendNow();
+      await screen.findByRole("alertdialog", {
+        name: "Your last changes could not be saved step by step",
+      });
+
+      // Act
+      await press("Save my version");
+
+      // Assert
+      await waitFor(() => expect(savedSurveys()[0]).toEqual(survey("Mine")));
+      expect(jsonText()).toBe(text);
+      if (text.endsWith("}"))
+        await waitFor(() =>
+          expect(savedSurveys().at(-1)).toEqual(survey("Typed")),
+        );
+      else await screen.findByText("Invalid JSON. Not saved");
+    },
+  );
+});
+
 describe("Publish", () => {
   it("saves unsaved edits, then publishes exactly the version that save returned", async () => {
     // Arrange
@@ -1748,17 +2166,24 @@ describe("Publish", () => {
     },
   );
 
-  it("does not call the author's own later save someone else's draft", async () => {
-    // Arrange: the author saves version 4 while the start with version 3 is on its way.
+  it("does not call the author's own save someone else's draft", async () => {
+    // Arrange: an edit made just before Publish anyway saves as version 4 while version 3 starts.
     await open();
+    publishEndsWith(refused(finding("a")));
+    await publish();
+    await screen.findByText("Review before publishing");
+    fireEvent.click(screen.getByRole("checkbox"));
     let answer!: () => void;
     start.mockReturnValueOnce(
       new Promise((resolve) => {
         answer = () => resolve({ kind: "stale", head: draftOf("4", "Later") });
       }),
     );
-    await publish();
-    await retitle("Later");
+    await act(async () => {
+      creator().survey.title = "Later";
+      await Promise.resolve();
+      fireEvent.click(button("Publish anyway"));
+    });
     await autosave();
 
     // Act

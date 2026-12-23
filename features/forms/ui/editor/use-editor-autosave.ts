@@ -19,7 +19,7 @@ export type EditorAutosave = Pick<
 
 type JsonTab = Pick<
   ReturnType<typeof useJsonEditor>,
-  "prepareSave" | "hasEditedText"
+  "prepareSave" | "hasEditedText" | "onTextEdit"
 > & {
   /** Text is not saved while the author must first choose a draft. */
   isPaused: boolean;
@@ -32,7 +32,7 @@ type JsonTab = Pick<
 export function useEditorAutosave(
   creator: SurveyCreatorModel | null,
   { connect, record, reportText }: Partial<EditorAutosave>,
-  { prepareSave, hasEditedText, isPaused }: JsonTab,
+  { prepareSave, hasEditedText, onTextEdit, isPaused }: JsonTab,
 ) {
   const { isJsonModified, hasJsonErrors, setIsJsonModified } =
     useSurveyDesigner();
@@ -64,8 +64,15 @@ export function useEditorAutosave(
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;
   useEffect(() => {
     if (!isTextWaiting) return;
-    const timer = setInterval(commitText, TEXT_SAVE_MS);
-    return () => clearInterval(timer);
-  }, [isTextWaiting, commitText]);
+    let timer = setTimeout(commitText, TEXT_SAVE_MS);
+    const stop = onTextEdit(() => {
+      clearTimeout(timer);
+      timer = setTimeout(commitText, TEXT_SAVE_MS);
+    });
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [isTextWaiting, commitText, onTextEdit]);
   return commitText;
 }

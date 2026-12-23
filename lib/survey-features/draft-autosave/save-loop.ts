@@ -36,14 +36,25 @@ const MAX_JOURNAL_BYTES = 15_000_000;
 const TOO_LARGE =
   "This form is too large to save. Remove a large image or some questions";
 
-function sizeOf(request: DraftWrite) {
-  return new TextEncoder().encode(JSON.stringify(request)).byteLength;
+/** Whether the request stays within the bytes. A survey is large text: it is only encoded when that can matter. */
+function fits(request: DraftWrite, bytes: number) {
+  const { records = [], snapshots = [] } = request.batch ?? {};
+  const surveys = [request, ...snapshots].map(({ jsonData }) => jsonData);
+  const text = [JSON.stringify(records), ...surveys].join("").length;
+  // In the request a character of these takes three bytes at most, and the rest is a few short fields.
+  if (3 * text + 1000 <= bytes) return true;
+  const encoded = new TextEncoder().encode(JSON.stringify(request));
+  return encoded.byteLength <= bytes;
 }
+
+/** The API refuses a journal with more records (`MAX_RECORDS` of its append endpoint). */
+const MAX_RECORDS = 1000;
 
 /** A record that is a whole survey itself would send the survey twice, and makes the records before it moot. */
 function isSavedWhole({ records }: LocalEdit) {
   return (
     !records.length ||
+    records.length > MAX_RECORDS ||
     records.some((record) => record.op === JournalOp.FullSnapshot)
   );
 }
@@ -53,6 +64,9 @@ export class SaveLoop {
   private sending?: Promise<void>;
   /** An equal-hash 412 moves the base once per drain; a second one is a conflict. */
   private rebased = false;
+  /** The last edit that may be sent; later ones wait for `release`. */
+  private heldAfter = Infinity;
+  private readonly waiting = new Set<() => void>();
 
   constructor(
     private readonly core: DraftCore,
@@ -66,10 +80,31 @@ export class SaveLoop {
     return this.sending ?? Promise.resolve();
   }
 
+  get isHeld() {
+    return this.heldAfter !== Infinity;
+  }
+
+  /** Resolves at once when nothing is held. */
+  whenReleased() {
+    if (!this.isHeld) return Promise.resolve();
+    return new Promise<void>((resolve) => this.waiting.add(resolve));
+  }
+
+  /** Sends no edit made from now on until `release`. */
+  hold() {
+    this.heldAfter = this.core.queue.next - 1;
+  }
+  release() {
+    this.heldAfter = Infinity;
+    this.waiting.forEach((resolve) => resolve());
+    this.waiting.clear();
+  }
+
   /** Seals every queued edit and drains them, joining a drain already running. */
   start(): Promise<void> {
     const { core } = this;
-    core.queue = { ...core.queue, sealed: core.queue.next - 1 };
+    const sealed = Math.min(core.queue.next - 1, this.heldAfter);
+    core.queue = { ...core.queue, sealed };
     if (this.sending) return this.sending;
     this.rebased = false;
     this.sending = this.drain()
@@ -125,7 +160,7 @@ export class SaveLoop {
     if (isSavedWhole(edit)) return whole;
     const batch = await journalBatch(this.core.ports.sessionId, edit, base);
     const journal = { ...whole, batch };
-    return sizeOf(journal) <= MAX_JOURNAL_BYTES ? journal : whole;
+    return fits(journal, MAX_JOURNAL_BYTES) ? journal : whole;
   }
 
   private async sendFirst(edit: LocalEdit) {
@@ -158,7 +193,9 @@ export class SaveLoop {
 
   private async correctRejected() {
     const { queue } = this.core;
-    const last = queue.edits.at(-1)!;
+    const last = queue.edits.findLast(
+      ({ saveNo }) => saveNo <= this.heldAfter,
+    )!;
     if (last.jsonData === queue.request?.jsonData) {
       this.core.show("error", "Correct the rejected document before retrying.");
       return false;
@@ -179,7 +216,9 @@ export class SaveLoop {
   private async sendQueued(request: DraftWrite, retry: boolean) {
     await this.core.keep();
     if (this.core.editingPaused) return false;
-    if (sizeOf(request) > MAX_SAVE_BYTES) return this.refuseLarge();
+    // A journal was measured when it was made, against a lower limit.
+    if (!request.batch && !fits(request, MAX_SAVE_BYTES))
+      return this.refuseLarge();
     const result = await this.core.ports.send(request).catch(unreachable);
     return this.core.remote ? false : this.applyResult(result, retry);
   }

@@ -95,11 +95,13 @@ function useOpenDraft(options: OpenDraftOptions) {
   }, []);
   /** Saves every edit now; the reason when some of it is not saved. */
   const settle = useCallback(
-    async () => commitText() ?? flush(),
+    async (options?: { hold: boolean }) => commitText() ?? flush(options),
     [commitText, flush],
   );
+  const hold = useCallback(() => controller?.hold(), [controller]);
+  const release = useCallback(() => controller?.release(), [controller]);
   const saveToPublish = useCallback(async () => {
-    const problem = isFinishing ? FINISHING : await settle();
+    const problem = isFinishing ? FINISHING : await settle({ hold: true });
     if (!problem) return true;
     if (controller?.editingPaused) conflict.review();
     else toast.error(problem);
@@ -125,7 +127,11 @@ function useOpenDraft(options: OpenDraftOptions) {
     },
     [load],
   );
-  const assistant = useAssistantVersion({ readSurvey, onUse: loadAnswer });
+  const assistant = useAssistantVersion({
+    readSurvey,
+    onUse: loadAnswer,
+    isPublishOpen: options.isPublishOpen,
+  });
 
   return {
     ...draft,
@@ -134,6 +140,8 @@ function useOpenDraft(options: OpenDraftOptions) {
     commitText,
     settle,
     saveToPublish,
+    hold,
+    release,
     isUnsaved,
     assistant,
   };
@@ -241,13 +249,18 @@ function FormDesignerContent({
     formId,
     latest: draft.latest,
     save: draft.saveToPublish,
+    hold: draft.hold,
+    release: draft.release,
+    isShown: isPublishOpen,
+    isPaused: draft.isPaused,
     onStale: draft.onStale,
     onEnded: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
   });
+  const { onPublishClosed } = draft.assistant;
   useEffect(() => {
-    isPublishOpen.current = publishing.isOpen;
-  }, [publishing.isOpen]);
+    if (!publishing.isOpen) onPublishClosed();
+  }, [publishing.isOpen, onPublishClosed]);
 
   const shared = {
     ...editorProps,

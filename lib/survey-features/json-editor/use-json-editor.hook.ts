@@ -92,13 +92,17 @@ function listenForJsonEdits(
   buffer: JsonBuffer,
   onEdit: (listener: () => void) => () => void,
   onModified: () => void,
+  onText: () => void,
 ) {
   const { model } = buffer;
   let listening = true;
   const checkEdit = () => {
-    if (!listening || !model.isJSONChanged || buffer.modified || model.text === buffer.savedText) return;
-    buffer.modified = true;
-    onModified();
+    if (!listening || !model.isJSONChanged) return;
+    if (!buffer.modified && model.text !== buffer.savedText) {
+      buffer.modified = true;
+      onModified();
+    }
+    onText();
   };
   const stop = onEdit(() =>
     model.isProcessingImmediately ? queueMicrotask(checkEdit) : checkEdit(),
@@ -161,6 +165,13 @@ function usePrepareSave(activeBuffer: React.RefObject<JsonBuffer | null>, captur
 export function useJsonEditor(options: UseJsonEditorOptions) {
   const { onJsonStateChange, downloadName = "", onEditsNotTracked } = options;
   const { activeBuffer, prepareSave, hasEditedText } = useJsonSaveBuffer();
+  const textListeners = useRef(new Set<() => void>());
+  /** Calls back after each change of the text; returns the unsubscribe. */
+  const onTextEdit = useCallback((listener: () => void) => {
+    const listeners = textListeners.current;
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  }, []);
   const downloadNameRef = useRef(downloadName);
   useEffect(() => {
     downloadNameRef.current = downloadName;
@@ -200,7 +211,12 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         const onEdit = onJsonModelEdit(model);
         if (!onEdit) onEditsNotTracked?.();
         const stopEdits = onEdit
-          ? listenForJsonEdits(buffer, onEdit, () => notify({ hasErrors: jsonTabBlocks(model) }))
+          ? listenForJsonEdits(
+              buffer,
+              onEdit,
+              () => notify({ hasErrors: jsonTabBlocks(model) }),
+              () => textListeners.current.forEach((listener) => listener()),
+            )
           : () => {};
 
         const onPropertyChanged = (
@@ -260,5 +276,5 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
     [activeBuffer, onJsonStateChange, onEditsNotTracked],
   );
 
-  return { registerJsonEditor, prepareSave, hasEditedText };
+  return { registerJsonEditor, prepareSave, hasEditedText, onTextEdit };
 }

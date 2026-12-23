@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 type Retry = () => Promise<void>;
 type Latest<T> = { read: () => Promise<T>; receive: (value: T) => void };
@@ -67,5 +67,5 @@ export function useReadOnFocus<T>(
     latest.current = { read, receive };
   });
   useEffect(() => (key ? watch(latest, retry) : undefined), [key]);
-  return () => retry.current();
+  return useCallback(() => retry.current(), []);
 }

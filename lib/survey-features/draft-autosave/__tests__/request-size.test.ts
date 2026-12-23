@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import fixture from "@/packages/survey-journal/__tests__/fixtures/title-and-rename.json";
 import { DraftAutosave, type DraftWrite } from "../controller";
 import { base, editor } from "./draft-editor-fixture";
@@ -73,6 +73,42 @@ it("journals the next edit of that survey again", async () => {
   expect(request.batch?.records).toEqual([record]);
   expect(request.batch?.snapshots ?? []).toEqual([]);
   expect(bytesOf(request)).toBeLessThan(ACTION_LIMIT);
+});
+
+it("saves a journal whole when it has more records than the API takes", async () => {
+  // Arrange
+  const { controller, ports, large } = beforeTheMark("");
+  const records = Array.from({ length: 1001 }, (_, index) => ({
+    v: 1,
+    seq: index + 1,
+    timestamp: index + 1,
+    op: 0,
+    payload: { target: "/title", value: `${index}` },
+  }));
+  const last = { ...fixture.base, title: "1000" };
+
+  // Act
+  controller.edit(large(last), records);
+  await controller.flush();
+
+  // Assert
+  const [request] = ports.send.mock.lastCall!;
+  expect(request.batch).toBeUndefined();
+  expect(request.jsonData).toBe(large(last));
+});
+
+it("encodes a small survey only to hash it", async () => {
+  // Arrange
+  const { controller, large } = beforeTheMark("");
+  const encode = vi.spyOn(TextEncoder.prototype, "encode");
+
+  // Act
+  controller.edit(large(fixture.terminal), fixture.records);
+  await controller.flush();
+
+  // Assert
+  expect(encode).toHaveBeenCalledOnce();
+  encode.mockRestore();
 });
 
 it("keeps the journal, with its snapshot, of a survey that fits", async () => {

@@ -127,6 +127,35 @@ describe("publishDraft", () => {
     },
   );
 
+  it.each([
+    ["the Hub was updated", undefined],
+    ["the session ended", { kind: "failed", message: "Sign in." } as const],
+  ])(
+    "does not say it failed when a start may have been taken before %s",
+    async (_, reply) => {
+      // Arrange
+      start.mockResolvedValueOnce({ kind: "retry", mayHaveStarted: true });
+      if (reply) start.mockResolvedValue(reply);
+      else start.mockRejectedValue(new UnrecognizedActionError("not found"));
+
+      // Act & Assert
+      expect(await outcomeOf()).toMatchObject({
+        kind: "unconfirmed",
+        message: expect.stringMatching(/may still finish/),
+      });
+    },
+  );
+
+  it("says it failed when every start before the refusal was turned away", async () => {
+    // Arrange
+    start
+      .mockResolvedValueOnce({ kind: "retry", afterSeconds: 1 })
+      .mockResolvedValue({ kind: "failed", message: "Sign in." });
+
+    // Act & Assert
+    expect(await outcomeOf()).toEqual({ kind: "failed", message: "Sign in." });
+  });
+
   it("stops following when the Hub was updated, and does not say that it failed", async () => {
     // Arrange
     read.mockRejectedValue(new UnrecognizedActionError("not found"));
