@@ -65,8 +65,8 @@ function useOpenedAutosave(
     isFinishing: canEdit && !!earlierSave(owner.scope),
   }));
   const journal = useRef<CreatorJournal>(undefined);
-  /** Something on screen could not even be queued when the canvas closed. */
-  const isLost = useRef(false);
+  /** The canvas that closed last already said that something on it is lost. */
+  const isLossTold = useRef(false);
   // A page refresh can bring another draft; the open canvas meets that through its next save.
   const [first] = useState({ owner, page });
   useEffect(() => {
@@ -79,11 +79,10 @@ function useOpenedAutosave(
           load: (json) => journal.current?.show(json),
         });
         const { controller } = autosave;
-        isLost.current = false;
         setOpened((last) => ({ ...last, controller, isFinishing: false }));
         return () => {
           void autosave.stop().then((isLeft) => {
-            if (isLeft || isLost.current) toast.error(LEFT_BEHIND);
+            if (isLeft && !isLossTold.current) toast.error(LEFT_BEHIND);
           });
         };
       } catch (error) {
@@ -91,14 +90,14 @@ function useOpenedAutosave(
       }
     });
   }, [first, canEdit]);
-  return { ...opened, journal, isLost };
+  return { ...opened, journal, isLossTold };
 }
 
 /** Connects a canvas to the autosave: shows the draft on it and records each edit. */
 function useCanvasConnection(
   controller: DraftAutosave | undefined,
   journal: React.RefObject<CreatorJournal | undefined>,
-  isLost: React.RefObject<boolean>,
+  isLossTold: React.RefObject<boolean>,
 ) {
   const [blockedBy, setBlockedBy] = useState<string>();
   // Leaving and publishing ask before React renders the reason.
@@ -116,6 +115,7 @@ function useCanvasConnection(
           showSurvey(creator, parseSurveyJson(json) ?? {});
           block(undefined);
         };
+        isLossTold.current = false;
         show(controller.localDocument);
         const attached = attachCreatorJournal(creator, controller, {
           show,
@@ -126,11 +126,13 @@ function useCanvasConnection(
         return (isTextLost: boolean) => {
           journal.current = undefined;
           attached.detach();
-          isLost.current = isTextLost || !!blocked.current;
+          // Said now: another canvas may take long to open, or never do.
+          isLossTold.current = isTextLost || !!blocked.current;
+          if (isLossTold.current) toast.error(LEFT_BEHIND);
           unbindDefinitionSource(creator);
         };
       }),
-    [controller, journal, isLost, block],
+    [controller, journal, isLossTold, block],
   );
   return { connect, blockedBy, blocked };
 }
@@ -141,12 +143,12 @@ export function useDraftAutosave(
   page: FormDraft,
   canEdit: boolean,
 ) {
-  const { controller, view, error, isFinishing, journal, isLost } =
+  const { controller, view, error, isFinishing, journal, isLossTold } =
     useOpenedAutosave(owner, page, canEdit);
   const { connect, blockedBy, blocked } = useCanvasConnection(
     controller,
     journal,
-    isLost,
+    isLossTold,
   );
   const { isJsonModified, hasJsonErrors } = useSurveyDesigner();
   const [textProblem, setTextProblem] = useState<string>();
