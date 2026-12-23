@@ -76,13 +76,16 @@ function withPages(survey: object): Item {
 
 const LISTS = ["pages", "elements"] as const;
 
-/** Both lists of one container, when their items stand in the same places. */
-function listsOf(saved: Item, canvas: Item) {
+/** The items of one container in pairs, when both lists have as many. */
+function pairsOf({ saved, canvas }: SavedAndShown) {
   for (const key of LISTS) {
     const [left, right] = [saved[key], canvas[key]];
     if (!Array.isArray(left) || !Array.isArray(right)) continue;
-    if (left.length === right.length)
-      return { key, saved: left as Item[], canvas: right as Item[] };
+    if (left.length !== right.length) continue;
+    const pairs = left.map(
+      (item, i): SavedAndShown => ({ saved: item, canvas: right[i] }),
+    );
+    return { key, pairs };
   }
   return undefined;
 }
@@ -95,16 +98,14 @@ function onlyUnread(
   edited: SavedAndShown,
   before: SavedAndShown,
 ): SavedAndShown {
-  const lists = listsOf(edited.saved, edited.canvas);
-  const known = listsOf(before.saved, before.canvas);
+  const lists = pairsOf(edited);
+  const known = pairsOf(before);
   if (!lists || known?.key !== lists.key) return edited;
-  const places = new Map(known.canvas.map(({ name }, i) => [name, i]));
-  const unread = lists.saved.flatMap((saved, i) => {
-    const pair = { saved, canvas: lists.canvas[i] };
+  const byName = new Map(known.pairs.map((pair) => [pair.canvas.name, pair]));
+  const unread = lists.pairs.flatMap((pair) => {
     if (equalDefinition(pair.saved, pair.canvas)) return [];
-    const place = places.get(pair.canvas.name);
-    if (place === undefined) return [pair];
-    const last = { saved: known.saved[place], canvas: known.canvas[place] };
+    const last = byName.get(pair.canvas.name);
+    if (!last) return [pair];
     return isSamePair(pair, last) ? [] : [onlyUnread(pair, last)];
   });
   const listOf = (side: keyof SavedAndShown) => ({
@@ -123,15 +124,14 @@ function unproved(edited: SavedAndShown, before?: SavedAndShown) {
   return hasSameSettings ? onlyUnread(edited, before) : edited;
 }
 
-/** The questions of both surveys that differ, outermost pages and panels left out. */
-function differentQuestions(saved: Item, canvas: Item): [Item, Item][] {
-  const lists = listsOf(saved, canvas);
+/** The questions that differ, outermost pages and panels left out. */
+function differentQuestions(edited: SavedAndShown): SavedAndShown[] {
+  const lists = pairsOf(edited);
   if (!lists) return [];
-  return lists.saved.flatMap((item, i): [Item, Item][] => {
-    const shown = lists.canvas[i];
-    if (lists.key === "pages" || isPanel(shown))
-      return differentQuestions(item, shown);
-    return equalDefinition(item, shown) ? [] : [[item, shown]];
+  return lists.pairs.flatMap((pair) => {
+    if (lists.key === "pages" || isPanel(pair.canvas))
+      return differentQuestions(pair);
+    return equalDefinition(pair.saved, pair.canvas) ? [] : [pair];
   });
 }
 
@@ -145,15 +145,19 @@ function wrongAmong<T>(pairs: T[], areShown: (pairs: T[]) => boolean): T[] {
   );
 }
 
-/** The container with some of its questions, at any depth, replaced. */
-function replaced(container: Item, by: Map<Item, Item>): Item {
-  const key = LISTS.find((list) => Array.isArray(container[list]));
-  if (!key) return container;
-  const items = container[key] as Item[];
-  return {
-    ...container,
-    [key]: items.map((item) => by.get(item) ?? replaced(item, by)),
+/** The survey with the canvas's version of some of its questions, at any depth. */
+function withShown(container: Item, questions: SavedAndShown[]): Item {
+  const shown = new Map(questions.map((pair) => [pair.saved, pair.canvas]));
+  const replaced = (container: Item): Item => {
+    const key = LISTS.find((list) => Array.isArray(container[list]));
+    if (!key) return container;
+    const items = container[key] as Item[];
+    return {
+      ...container,
+      [key]: items.map((item) => shown.get(item) ?? replaced(item)),
+    };
   };
+  return replaced(container);
 }
 
 /**
@@ -164,7 +168,7 @@ export class CanvasProof {
   /** Reading a large survey takes about a second, so what this pair proved is not read again. */
   private proved?: SavedAndShown;
   /** Questions that would not open as shown, by name: they come back with each merge until a save. */
-  private readonly wrong = new Map<unknown, [Item, Item]>();
+  private readonly wrong = new Map<unknown, SavedAndShown>();
 
   /** `loaded` is a survey and the canvas that was opened from it. */
   constructor(loaded?: { saved: object; canvas: object }) {
@@ -190,27 +194,27 @@ export class CanvasProof {
 
   private withoutKnownWrong(merged: SavedAndShown): SavedAndShown {
     if (this.wrong.size === 0) return merged;
-    const { saved, canvas } = merged;
-    const known = differentQuestions(saved, canvas).filter((pair) =>
-      equalDefinition(this.wrong.get(pair[1].name), pair),
-    );
-    return { canvas, saved: replaced(saved, new Map(known)) };
+    const known = differentQuestions(merged).filter((pair) => {
+      const last = this.wrong.get(pair.canvas.name);
+      return !!last && isSamePair(pair, last);
+    });
+    return { ...merged, saved: withShown(merged.saved, known) };
   }
 
   private withShownQuestions(edited: SavedAndShown) {
-    const { saved, canvas } = unproved(edited, this.proved);
     const settings = settingsOf(edited.canvas);
     const survey = (elements: Item[]) => ({
       ...settings,
       pages: [{ name: "p", elements }],
     });
-    const areShown = (pairs: [Item, Item][]) =>
+    const areShown = (pairs: SavedAndShown[]) =>
       readsTheSame({
-        saved: survey(pairs.map(([question]) => question)),
-        canvas: survey(pairs.map(([, shown]) => shown)),
+        saved: survey(pairs.map(({ saved }) => saved)),
+        canvas: survey(pairs.map(({ canvas }) => canvas)),
       });
-    const wrong = wrongAmong(differentQuestions(saved, canvas), areShown);
-    for (const pair of wrong) this.wrong.set(pair[1].name, pair);
-    return replaced(edited.saved, new Map(wrong));
+    const candidates = differentQuestions(unproved(edited, this.proved));
+    const wrong = wrongAmong(candidates, areShown);
+    for (const pair of wrong) this.wrong.set(pair.canvas.name, pair);
+    return withShown(edited.saved, wrong);
   }
 }
