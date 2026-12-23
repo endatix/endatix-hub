@@ -136,7 +136,8 @@ vi.mock("@/features/asset-storage/client", () => ({
     isStorageReady: true,
   }),
 }));
-vi.mock("@/lib/designer-runtime", () => ({
+vi.mock("@/lib/designer-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/designer-runtime")>()),
   useDesignerRuntime: () => ({ stateRef: { current: {} } }),
 }));
 vi.mock("@/lib/survey-extensions/ui/use-survey-extensions", () => ({
