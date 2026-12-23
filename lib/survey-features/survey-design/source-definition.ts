@@ -30,6 +30,10 @@ function identity(item: unknown) {
   return record(item) ? (item.name ?? item.value) : item;
 }
 
+function typeOf(item: unknown) {
+  return record(item) ? item.type : undefined;
+}
+
 function mergeList(
   source: unknown[],
   baseline: unknown[],
@@ -44,8 +48,22 @@ function mergeList(
     const index = matchingItem(open, baseline, item);
     if (index < 0) return item;
     used.add(index);
-    return mergeValue(source[index], baseline[index], item);
+    return mergeItem(source[index], baseline[index], item);
   });
+}
+
+function isQuestion(item: unknown) {
+  return record(item) && typeof item.type === "string" && typeof item.name === "string" && !("elements" in item);
+}
+
+/** A question whose edits cannot be matched is taken as the canvas has it; a panel can hold items the canvas does not show. */
+function mergeItem(source: unknown, baseline: unknown, edited: unknown) {
+  if (!isQuestion(edited)) return mergeValue(source, baseline, edited);
+  try {
+    return mergeValue(source, baseline, edited);
+  } catch {
+    return edited;
+  }
 }
 
 function indexByKey(items: unknown[]) {
@@ -145,14 +163,16 @@ export function sourceWithKnownEdits(source: object, baseline: object, edited: o
 
 /** The survey as a source with only `elements` holds it. */
 function withoutPages(survey: object) {
-  const { pages, ...rest } = survey as { pages?: RecordValue[] };
-  return { ...rest, elements: (pages ?? []).flatMap(({ elements }) => elements ?? []) };
+  const { pages = [], ...rest } = survey as { pages?: RecordValue[] };
+  const elements = pages.flatMap(({ elements }) => elements ?? []);
+  // Pages that were added change the list, also when its questions stayed the same.
+  return { ...rest, elements: pages.length > 1 ? [...elements, undefined] : elements };
 }
 
 function withoutDropped(source: unknown, baseline: unknown, edited: unknown): unknown {
   if (equalDefinition(baseline, edited)) return source;
   if (Array.isArray(source) && Array.isArray(baseline)) {
-    const same = (list: unknown[], item: unknown) => list.find(other => identity(other) === identity(item));
+    const same = (list: unknown[], item: unknown) => list.find(other => identity(other) === identity(item) && typeOf(other) === typeOf(item));
     const known = source.length === baseline.length ? source : source.filter(item => same(baseline, item));
     const items = Array.isArray(edited) ? edited : [];
     return known.map((item, i) => withoutDropped(item, baseline[i], same(items, item)));

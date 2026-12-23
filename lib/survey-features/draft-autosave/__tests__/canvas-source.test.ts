@@ -105,6 +105,8 @@ describe("values that Creator does not know", () => {
       hint: "unknown",
       title: { de: "Karte" },
     });
+    creator.survey.title = "Converted";
+    creator.survey.getQuestionByName("q").locTitle.setJson({ de: "Karte" });
     definitionSource(creator)!.recordConversion(converted, creator.JSON);
 
     // Act

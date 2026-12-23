@@ -157,7 +157,7 @@ describe("sourceWithKnownEdits", () => {
     // Act & Assert
     expect(() =>
       sourceWithKnownEdits(
-        validators({ type: "a", x: 1 }, { type: "b" }),
+        validators({ type: "a", x: 1 }, { type: "a", x: 2 }),
         validators({ type: "a" }),
         validators({ type: "a", text: "New" }),
       ),

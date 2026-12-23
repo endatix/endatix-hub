@@ -1,0 +1,197 @@
+import { SurveyModel } from "survey-core";
+import { equalDefinition } from "./source-definition";
+
+type Item = Record<string, unknown>;
+
+/** A survey to save, and the canvas it must show when it is opened again. */
+interface SavedAndShown {
+  saved: Item;
+  canvas: Item;
+}
+
+/**
+ * A text in several languages without those that repeat the default. An edit in SurveyJS drops them
+ * and a load keeps them, and respondents see the same. A regional one can hide its own language.
+ */
+function withoutRepeats(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutRepeats);
+  if (value === null || typeof value !== "object") return value;
+  const { default: text } = value as Item;
+  const entries = Object.entries(value).filter(
+    ([key, other]) =>
+      typeof text !== "string" ||
+      key === "default" ||
+      key.includes("-") ||
+      other !== text,
+  );
+  if (typeof text === "string" && entries.length === 1) return text;
+  return Object.fromEntries(
+    entries.map(([key, other]) => [key, withoutRepeats(other)]),
+  );
+}
+
+/** What SurveyJS makes of a definition. In design mode it loads no choices from the web. */
+function read(definition: object) {
+  const survey = new SurveyModel();
+  survey.setDesignMode(true);
+  survey.fromJSON(structuredClone(definition));
+  const json: object = survey.toJSON();
+  survey.dispose();
+  return withoutRepeats(json);
+}
+
+const readsTheSame = ({ saved, canvas }: SavedAndShown) =>
+  equalDefinition(saved, canvas) || equalDefinition(read(saved), read(canvas));
+
+/** What a question never reads: its pages, and the survey's own texts and logic. */
+const NOT_FOR_QUESTIONS = new Set([
+  "pages",
+  "elements",
+  "title",
+  "description",
+  "completedHtml",
+  "triggers",
+  "calculatedValues",
+]);
+
+/** The settings that can change how a question is read. */
+const settingsOf = (survey: Item): Item =>
+  Object.fromEntries(
+    Object.entries(survey).filter(([key]) => !NOT_FOR_QUESTIONS.has(key)),
+  );
+
+/** A survey with only `elements` has them on one page. */
+function withPages(survey: object): Item {
+  const { elements, ...rest } = survey as Item;
+  if (!Array.isArray(elements) || "pages" in rest) return survey as Item;
+  return { ...rest, pages: [{ name: "page1", elements }] };
+}
+
+const LISTS = ["pages", "elements"] as const;
+
+/** Both lists of one container, when their items stand in the same places. */
+function listsOf(saved: Item, canvas: Item) {
+  for (const key of LISTS) {
+    const [left, right] = [saved[key], canvas[key]];
+    if (!Array.isArray(left) || !Array.isArray(right)) continue;
+    if (left.length === right.length)
+      return { key, saved: left as Item[], canvas: right as Item[] };
+  }
+  return undefined;
+}
+
+/** The two containers without the items that were read before, the same on both sides. */
+function onlyUnread(
+  saved: Item,
+  canvas: Item,
+  before: SavedAndShown,
+): SavedAndShown {
+  const lists = listsOf(saved, canvas);
+  const known = listsOf(before.saved, before.canvas);
+  if (!lists || known?.key !== lists.key) return { saved, canvas };
+  const places = new Map(known.canvas.map(({ name }, i) => [name, i]));
+  const unread = lists.saved.flatMap((item, i) => {
+    const shown = lists.canvas[i];
+    if (equalDefinition(item, shown)) return [];
+    const place = places.get(shown.name);
+    if (place === undefined) return [{ saved: item, canvas: shown }];
+    const last = { saved: known.saved[place], canvas: known.canvas[place] };
+    const isRead =
+      equalDefinition(item, last.saved) && equalDefinition(shown, last.canvas);
+    return isRead ? [] : [onlyUnread(item, shown, last)];
+  });
+  return {
+    saved: { ...saved, [lists.key]: unread.map((pair) => pair.saved) },
+    canvas: { ...canvas, [lists.key]: unread.map((pair) => pair.canvas) },
+  };
+}
+
+/** `edited` without what `before` already proved; all of it when a setting changed that questions read. */
+function unproved(edited: SavedAndShown, before?: SavedAndShown) {
+  const hasSameSettings =
+    !!before &&
+    equalDefinition(settingsOf(edited.saved), settingsOf(before.saved)) &&
+    equalDefinition(settingsOf(edited.canvas), settingsOf(before.canvas));
+  return hasSameSettings
+    ? onlyUnread(edited.saved, edited.canvas, before)
+    : edited;
+}
+
+/** The questions of both surveys that differ, outermost pages and panels left out. */
+function differentQuestions(saved: Item, canvas: Item): [Item, Item][] {
+  const lists = listsOf(saved, canvas);
+  if (!lists) return [];
+  return lists.saved.flatMap((item, i): [Item, Item][] => {
+    const shown = lists.canvas[i];
+    if (lists.key === "pages" || "elements" in shown)
+      return differentQuestions(item, shown);
+    return equalDefinition(item, shown) ? [] : [[item, shown]];
+  });
+}
+
+/** The pairs that are not shown, found by halves: reading them one by one takes too long on a large survey. */
+function wrongAmong<T>(pairs: T[], areShown: (pairs: T[]) => boolean): T[] {
+  if (pairs.length === 0 || areShown(pairs)) return [];
+  if (pairs.length === 1) return pairs;
+  const half = Math.ceil(pairs.length / 2);
+  return [pairs.slice(0, half), pairs.slice(half)].flatMap((part) =>
+    wrongAmong(part, areShown),
+  );
+}
+
+/** The container with some of its questions, at any depth, replaced. */
+function replaced(container: Item, by: Map<Item, Item>): Item {
+  const key = LISTS.find((list) => Array.isArray(container[list]));
+  if (!key) return container;
+  const items = container[key] as Item[];
+  return {
+    ...container,
+    [key]: items.map((item) => by.get(item) ?? replaced(item, by)),
+  };
+}
+
+/**
+ * Only a survey that SurveyJS reads exactly as it reads the canvas may be saved: a stored value the
+ * canvas does not show, such as a setting under its old name, would come back when the survey opens.
+ */
+export class CanvasProof {
+  /** Reading a large survey takes about a second, so what this pair proved is not read again. */
+  private proved?: SavedAndShown;
+
+  /** `loaded` is a survey and the canvas that was opened from it. */
+  constructor(loaded?: { saved: object; canvas: object }) {
+    if (!loaded) return;
+    const { saved, canvas } = loaded;
+    this.proved = { saved: withPages(saved), canvas: withPages(canvas) };
+  }
+
+  /** `saved`, or it with the canvas's version of the questions that differ; `undefined` when it still differs. */
+  asShown(saved: object, canvas: object): object | undefined {
+    const edited = { saved: withPages(saved), canvas: withPages(canvas) };
+    if (this.proves(edited)) return saved;
+    const repaired = this.withShownQuestions(edited);
+    return this.proves({ ...edited, saved: repaired }) ? repaired : undefined;
+  }
+
+  private proves(edited: SavedAndShown) {
+    if (!readsTheSame(unproved(edited, this.proved))) return false;
+    this.proved = edited;
+    return true;
+  }
+
+  private withShownQuestions(edited: SavedAndShown) {
+    const { saved, canvas } = unproved(edited, this.proved);
+    const settings = settingsOf(edited.canvas);
+    const survey = (elements: Item[]) => ({
+      ...settings,
+      pages: [{ name: "p", elements }],
+    });
+    const areShown = (pairs: [Item, Item][]) =>
+      readsTheSame({
+        saved: survey(pairs.map(([question]) => question)),
+        canvas: survey(pairs.map(([, shown]) => shown)),
+      });
+    const wrong = wrongAmong(differentQuestions(saved, canvas), areShown);
+    return replaced(edited.saved, new Map(wrong));
+  }
+}

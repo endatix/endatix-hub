@@ -1,6 +1,7 @@
 import type { ModifiedEvent, SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { JSON_EDITOR_PLUGIN_NAME } from "../json-editor/json-editor-state";
+import { CanvasProof } from "./reads-as-canvas";
 import { equalDefinition, sourceWithEdits, sourceWithKnownEdits } from "./source-definition";
 
 const REVIEW_AGAIN = "The definition changed. Review images again.";
@@ -47,6 +48,7 @@ export class DefinitionSource {
   private lastSaved?: SaveEcho;
   /** The source as the Creator reads it. */
   private baseline: object;
+  private proof: CanvasProof;
   private generation = 0;
   private modifications = 0;
   private ambiguousBuffer = false;
@@ -67,6 +69,7 @@ export class DefinitionSource {
     { keepUnknown = false } = {},
   ) {
     this.baseline = creator.JSON;
+    this.proof = new CanvasProof({ saved: source, canvas: this.baseline });
     this.dropsUnknown = keepUnknown && !!creator.survey.jsonErrors?.length;
     creator.onModified?.add(this.onModified);
   }
@@ -109,7 +112,9 @@ export class DefinitionSource {
   private withEdits(source: object, baseline: object, edited: object) {
     // A converted draft whose items cannot all be matched needs a review instead.
     const replay = this.dropsUnknown && !this.isSourced ? sourceWithKnownEdits : sourceWithEdits;
-    return replay(source, baseline, edited);
+    const shown = this.proof.asShown(replay(source, baseline, edited), edited);
+    if (!shown) throw new Error(REVIEW_AGAIN);
+    return shown;
   }
 
   private get isSourced() {
@@ -120,6 +125,8 @@ export class DefinitionSource {
   recordConversion(source: object, baseline: object) {
     this.source = source;
     this.baseline = baseline;
+    // The canvas was edited, not opened from this source.
+    this.proof = new CanvasProof();
     this.generation++;
   }
 
