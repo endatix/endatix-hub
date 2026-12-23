@@ -203,6 +203,17 @@ function DesignerEditor({
   );
 }
 
+/** Tells the owner of the ref whether a publication is open, starting or running. */
+function usePublishingRef(
+  ref: RefObject<boolean | null> | undefined,
+  { isOpen, isStarting, view }: ReturnType<typeof usePublishForm>,
+) {
+  useImperativeHandle(
+    ref,
+    () => isOpen || isStarting || view.step === "publishing",
+  );
+}
+
 function FormDesignerContent({
   formId,
   scope,
@@ -278,9 +289,7 @@ function FormDesignerContent({
     settle: settleAll,
     risk,
   });
-  const isPublishing =
-    publishing.isOpen || isStarting || publishing.view.step === "publishing";
-  useImperativeHandle(publishingRef, () => isPublishing);
+  usePublishingRef(publishingRef, publishing);
   const { onPublishClosed } = draft.assistant;
   // A conflict closes Publish and asks about the draft first.
   const canAnswer = !publishing.isOpen && !draft.isPaused;
