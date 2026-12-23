@@ -279,7 +279,7 @@ jobs:
       contents: read # release writes use the App token inside the shared workflow
       packages: write # GHCR image push + Helm chart push
       id-token: write # OIDC for Infisical inside the shared workflow
-    uses: endatix/release-workflows/.github/workflows/canary.yml@d0f1bfc9325d6ad5588e91f49885b02eadaae6d7 # v1
+    uses: endatix/release-workflows/.github/workflows/canary.yml@b5ea1385c4a0331028b889fc486907726062ebf1 # v1
     with:
       docker-image: ghcr.io/endatix/endatix-hub
       # No dotnet-version/java-version: the image builds inside Docker and the
