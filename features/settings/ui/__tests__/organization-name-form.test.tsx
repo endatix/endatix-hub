@@ -1,4 +1,12 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { getRedirectError } from "next/dist/client/components/redirect";
+import { Component, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/ui/toast";
 import { patchTenantSettingsAction } from "@/features/tenant/application/patch-tenant-settings.action";
@@ -19,6 +27,17 @@ function saveAs(name: string) {
   render(<OrganizationNameForm initialName="Contoso" />);
   fireEvent.change(field(), { target: { value: name } });
   fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+}
+
+/** Stands in for the boundary that Next puts around a page. */
+class RedirectBoundary extends Component<{ children: ReactNode }> {
+  state = { digest: "" };
+  static getDerivedStateFromError({ digest }: { digest: string }) {
+    return { digest };
+  }
+  render() {
+    return this.state.digest || this.props.children;
+  }
 }
 
 describe("OrganizationNameForm", () => {
@@ -67,6 +86,8 @@ describe("OrganizationNameForm", () => {
     expect(patchTenantSettingsAction).toHaveBeenCalledOnce();
     expect(field().readOnly).toBe(true);
     expect(document.activeElement).toBe(button);
+    // React waits for every running save before it settles the next test's.
+    await act(async () => saving.resolve(Result.success(undefined)));
   });
 
   it("refuses an empty name without asking the API", () => {
@@ -125,6 +146,25 @@ describe("OrganizationNameForm", () => {
       "The name could not be saved. Try again.",
     );
     expect(field().value).toBe("Contoso Global");
+  });
+
+  it("lets a redirect through when the session has ended", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(patchTenantSettingsAction).mockRejectedValue(
+      getRedirectError("/signin", "push"),
+    );
+
+    // Act
+    render(
+      <RedirectBoundary>
+        <OrganizationNameForm initialName="Contoso" />
+      </RedirectBoundary>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+
+    // Assert
+    expect(await screen.findByText(/^NEXT_REDIRECT.*signin/)).toBeDefined();
   });
 
   it.each([

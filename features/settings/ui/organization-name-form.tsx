@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/components/ui/toast";
 import { patchTenantSettingsAction } from "@/features/tenant";
-import { Result } from "@/lib/result";
+import { Result, toActionFailure } from "@/lib/result";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 
@@ -54,8 +54,8 @@ function useRename(savedName: string) {
 
 /** A lost connection rejects the action; said beside the field, it keeps what was typed. */
 function rename(name: string) {
-  return patchTenantSettingsAction({ name }).catch(() =>
-    Result.error<void>("The name could not be saved. Try again."),
+  return patchTenantSettingsAction({ name }).catch(
+    toActionFailure<void>("The name could not be saved. Try again."),
   );
 }
 
