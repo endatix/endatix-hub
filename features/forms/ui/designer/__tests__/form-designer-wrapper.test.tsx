@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { verifiedCheckpoints } from "@endatix/survey-journal/replay";
 import {
   act,
@@ -42,6 +43,7 @@ import { BuiltInBrand } from "@/test/render-with-brand";
 import { reloadPage } from "@/lib/utils/reload-page";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 // The designer imports the editor on demand; loading it here keeps that out of the first test.
+import { questionLoaderModule } from "@/lib/questions/question-loader-module";
 import "@/features/forms/ui/editor/form-editor";
 import FormDesignerWrapper from "../form-designer-wrapper";
 
@@ -49,6 +51,8 @@ const mounted = vi.hoisted(() => ({ creator: undefined as unknown }));
 const push = vi.hoisted(() => vi.fn());
 const sendPrompt = vi.hoisted(() => vi.fn());
 const searchParams = vi.hoisted(() => new URLSearchParams());
+const loadQuestionClasses = vi.hoisted(() => vi.fn());
+const customQuestions = vi.hoisted((): string[] => []);
 
 vi.mock("@/components/ui/toast", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
@@ -118,11 +122,11 @@ vi.mock("@/features/forms/ui/chat/chat-thread", () => ({
   default: () => null,
 }));
 vi.mock("@/features/forms/ui/editor/survey-creator-custom-questions", () => ({
-  loadBuiltInCustomQuestionClasses: async () => [],
+  loadBuiltInCustomQuestionClasses: loadQuestionClasses,
   customizeQuestionClassesOnCreator: vi.fn(),
 }));
 vi.mock("@/customizations/questions/question-registry", () => ({
-  customQuestions: [],
+  customQuestions,
 }));
 vi.mock("@/features/config/survey-license-provider", () => ({
   useSurveyLicenseKey: () => null,
@@ -380,6 +384,7 @@ configure({ asyncUtilTimeout: 6000 });
 beforeEach(() => {
   stubResizeObserver();
   mounted.creator = undefined;
+  loadQuestionClasses.mockResolvedValue([]);
   theme();
   vi.mocked(useFormAssistant).mockReturnValue({
     isAssistantEnabled: false,
@@ -995,6 +1000,32 @@ describe("properties SurveyJS does not know", () => {
   });
 });
 
+describe("text that is lost when the assistant's panel replaces the editor", () => {
+  it("is reported at once, and not again after later edits were saved", async () => {
+    // Arrange
+    const { refresh, unmount } = await open();
+    await typeJson('{ "title": ');
+    await screen.findByText(/Invalid JSON/);
+    assistant();
+
+    // Act
+    refresh({});
+    await waitFor(() => expect(creator().activeTab).toBe("designer"));
+
+    // Assert
+    expect(vi.mocked(toast.error).mock.calls).toEqual([
+      [expect.stringContaining("did not reach the server")],
+    ]);
+    expect(screen.queryByText(/Invalid JSON/)).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    await retitle("Next");
+    await autosave();
+    unmount();
+    await wait(100);
+    expect(toast.error).toHaveBeenCalledOnce();
+  });
+});
+
 describe("an edit that cannot be saved", () => {
   /** The next edits cannot be matched to the source that an image conversion left. */
   const blockEdits = () =>
@@ -1224,6 +1255,168 @@ describe("opening the designer again from the browser's history", () => {
 
     // Assert
     expect(creator().survey.title).toBe("Theirs");
+  });
+});
+
+describe("an editor that is still being built when its build starts again", () => {
+  /** Question types arrive one load at a time, in the order they were asked for. */
+  function holdLoads() {
+    const waiting: (() => void)[] = [];
+    loadQuestionClasses.mockImplementation(
+      () => new Promise((resolve) => waiting.push(() => resolve([]))),
+    );
+    const next = async () => {
+      await act(async () => waiting.shift()!());
+      await wait(50);
+    };
+    return { waiting, next };
+  }
+  /** Opens the JSON tab from the address, and types as soon as there is an editor. */
+  async function typeWhileBuilding(text: string) {
+    searchParams.set("tab", "json");
+    onTestFinished(() => searchParams.delete("tab"));
+    const { waiting, next } = holdLoads();
+    // React's own second run of each effect, as a changed option of the editor causes too.
+    const view = render(<StrictMode>{designer({})}</StrictMode>);
+    await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+    while (!mounted.creator) await next();
+    const first = creator();
+    await typeJson(text);
+    while (waiting.length > 0) await next();
+    return { first, unmount: view.unmount };
+  }
+
+  it("keeps the one editor the author types in", async () => {
+    // Arrange & Act
+    const { first } = await typeWhileBuilding('{ "title": ');
+
+    // Assert
+    expect(creator()).toBe(first);
+    expect(jsonText()).toBe('{ "title": ');
+    await wait(PAST_THE_DELAY);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("says that invalid JSON is lost when the page closes, and leaves the draft as it was", async () => {
+    // Arrange
+    const { unmount } = await typeWhileBuilding('{ "title": ');
+
+    // Act
+    unmount();
+
+    // Assert
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        expect.stringContaining("did not reach the server"),
+      ),
+    );
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("saves valid JSON when the page closes", async () => {
+    // Arrange
+    const { unmount } = await typeWhileBuilding(
+      JSON.stringify(survey("Typed")),
+    );
+
+    // Act
+    unmount();
+
+    // Assert
+    await waitFor(() => expect(savedSurveys()).toEqual([survey("Typed")]));
+  });
+
+  it("saves a survey the author empties on purpose", async () => {
+    // Arrange
+    const { unmount } = await typeWhileBuilding("{}");
+
+    // Act
+    unmount();
+
+    // Assert
+    await waitFor(() => expect(savedSurveys()).toEqual([{}]));
+  });
+});
+
+describe("an editor whose question types load slowly", () => {
+  it.each([
+    ["fails", () => Promise.reject(new Error("offline"))],
+    ["is refused", () => Promise.resolve(null)],
+  ])(
+    "opens after a load that %s, once its build runs again",
+    async (_, load) => {
+      // Arrange
+      loadQuestionClasses.mockImplementationOnce(load);
+      const { rerender } = render(designer({}));
+      await wait(200);
+
+      // Act
+      rerender(designer({ options: { showLogicTab: false } }));
+
+      // Assert
+      await screen.findByText("Canvas");
+    },
+  );
+
+  it("is built once when its build starts again during the load", async () => {
+    // Arrange
+    const loads: (() => void)[] = [];
+    vi.spyOn(questionLoaderModule, "loadQuestion").mockImplementation(
+      () => new Promise((resolve) => loads.push(() => resolve(undefined!))),
+    );
+    customQuestions.push("slow");
+    onTestFinished(() => void customQuestions.pop());
+    const ui = (hasLogicTab: boolean) => (
+      <StrictMode>
+        {designer({ options: { showLogicTab: hasLogicTab } })}
+      </StrictMode>
+    );
+    const view = render(ui(true));
+    await waitFor(() => expect(loads.length).toBeGreaterThan(0));
+    view.rerender(ui(false));
+    await waitFor(() => expect(loads.length).toBeGreaterThan(1));
+
+    // Act
+    const [first, ...later] = loads;
+    await act(async () => first());
+    await wait(50);
+    const isEarly = !!mounted.creator;
+    await act(async () => later.forEach((load) => load()));
+    await screen.findByText("Canvas");
+
+    // Assert
+    expect(isEarly).toBe(false);
+    expect(loadQuestionClasses).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Error loading form editor")).toBeNull();
+  });
+});
+
+describe("the JSON tab opened from the address before the draft arrives", () => {
+  it("shows the draft and saves nothing by itself", async () => {
+    // Arrange
+    const answer = holdNextSave();
+    const { unmount } = await open();
+    await retitle("Edited");
+    unmount();
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    searchParams.set("tab", "json");
+    onTestFinished(() => searchParams.delete("tab"));
+    const second = render(designer({}));
+    await screen.findByText("Finishing your last save…");
+    await wait(100);
+
+    // Act
+    await answer();
+    await screen.findByText("Canvas");
+    await wait(PAST_THE_DELAY);
+    const { title } = creator().survey;
+    second.unmount();
+    await wait(100);
+
+    // Assert
+    expect(title).toBe("Edited");
+    expect(save).toHaveBeenCalledOnce();
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });
 
