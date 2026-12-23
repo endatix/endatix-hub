@@ -75,6 +75,32 @@ describe("SignupRequestReviewPanel", () => {
     expect(screen.queryByText("PostHog")).toBeNull();
   });
 
+  it("approves with the name the administrator types over the suggestion", async () => {
+    // Arrange
+    vi.mocked(approveSignupRequestAction).mockResolvedValue(
+      Result.success(request({ status: "approved" })),
+    );
+    renderPanel(request({ companyName: null, suggestedTenantName: "Example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve…" }));
+    const name = screen.getByLabelText<HTMLInputElement>("Workspace name");
+    const suggested = name.value;
+
+    // Act
+    fireEvent.change(name, { target: { value: "Example Labs" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Approve and create workspace" }),
+    );
+
+    // Assert
+    expect(suggested).toBe("Example");
+    await waitFor(() =>
+      expect(approveSignupRequestAction).toHaveBeenCalledWith(
+        "1",
+        "Example Labs",
+      ),
+    );
+  });
+
   it("keeps review actions usable while PostHog loads", async () => {
     // Arrange
     let resolveLookup: (lookup: {

@@ -16,6 +16,8 @@ export interface SignupRequestListItem {
   id: string;
   email: string;
   companyName: string | null;
+  /** The name approval uses when none is sent. Older APIs leave it out. */
+  suggestedTenantName?: string | null;
   status: string;
   provisioningStatus: string;
   rejectionComment: string | null;

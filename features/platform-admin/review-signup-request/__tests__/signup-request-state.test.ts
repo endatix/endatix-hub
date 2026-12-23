@@ -70,6 +70,21 @@ describe("describeSignupRequest", () => {
 });
 
 describe("suggestWorkspaceName", () => {
+  it("starts from the name the API suggests", () => {
+    // Arrange
+    const request = {
+      companyName: null,
+      email: "maria@acme.com",
+      suggestedTenantName: "Acme",
+    };
+
+    // Act
+    const name = suggestWorkspaceName(request);
+
+    // Assert
+    expect(name).toBe("Acme");
+  });
+
   it("prefers the company and falls back to the email's local part", () => {
     expect(
       suggestWorkspaceName({ companyName: " Acme ", email: "a@b.com" }),
