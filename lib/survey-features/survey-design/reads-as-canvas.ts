@@ -1,4 +1,5 @@
 import { Serializer, SurveyModel } from "survey-core";
+import { withOwnUnknown } from "./own-unknown";
 import { equalDefinition, isPanel } from "./source-definition";
 
 type Item = Record<string, unknown>;
@@ -30,18 +31,33 @@ function withoutRepeats(value: unknown): unknown {
   );
 }
 
-/** What SurveyJS makes of a definition. In design mode it loads no choices from the web. */
-function read(definition: object) {
+/** A definition opened in design mode, which loads no choices from the web. */
+function opened<T>(definition: object, look: (survey: SurveyModel) => T): T {
   const survey = new SurveyModel();
   survey.setDesignMode(true);
   survey.fromJSON(structuredClone(definition));
-  const json: object = survey.toJSON();
+  const seen = look(survey);
   survey.dispose();
-  return withoutRepeats(json);
+  return seen;
 }
 
-const readsTheSame = ({ saved, canvas }: SavedAndShown) =>
-  equalDefinition(saved, canvas) || equalDefinition(read(saved), read(canvas));
+/** What SurveyJS makes of a definition. */
+const read = (definition: object) =>
+  withoutRepeats(opened(definition, (survey) => survey.toJSON()));
+
+/** Whether the definition has a property or an element that SurveyJS does not know, so a canvas is without it. */
+export const hasUnknown = (definition: object) =>
+  opened(definition, (survey) => !!survey.jsonErrors?.length);
+
+function readsTheSame({ saved, canvas }: SavedAndShown) {
+  if (equalDefinition(saved, canvas)) return true;
+  const shown = read(saved);
+  // SurveyJS does not read every canvas back as it is, so one that is shown as it is also counts.
+  return (
+    equalDefinition(shown, withoutRepeats(canvas)) ||
+    equalDefinition(shown, read(canvas))
+  );
+}
 
 const NOT_SETTINGS = new Set([
   "pages",
@@ -115,13 +131,25 @@ function onlyUnread(
   return { saved: listOf("saved"), canvas: listOf("canvas") };
 }
 
+/** SurveyJS names an item without a name by its place, so it cannot be read apart from the others. */
+const isNamed = (container: Item): boolean =>
+  LISTS.every((key) => {
+    const items = container[key];
+    return (
+      !Array.isArray(items) ||
+      items.every((item: Item) => !!item?.name && isNamed(item))
+    );
+  });
+
 /** `edited` without what `before` already proved; all of it when a setting changed that questions read. */
 function unproved(edited: SavedAndShown, before?: SavedAndShown) {
   const hasSameSettings =
     !!before &&
     equalDefinition(settingsOf(edited.saved), settingsOf(before.saved)) &&
     equalDefinition(settingsOf(edited.canvas), settingsOf(before.canvas));
-  return hasSameSettings ? onlyUnread(edited, before) : edited;
+  return hasSameSettings && isNamed(edited.saved)
+    ? onlyUnread(edited, before)
+    : edited;
 }
 
 /** The questions that differ, outermost pages and panels left out. */
@@ -145,9 +173,8 @@ function wrongAmong<T>(pairs: T[], areShown: (pairs: T[]) => boolean): T[] {
   );
 }
 
-/** The survey with the canvas's version of some of its questions, at any depth. */
-function withShown(container: Item, questions: SavedAndShown[]): Item {
-  const shown = new Map(questions.map((pair) => [pair.saved, pair.canvas]));
+/** The survey with other versions of some of its questions, at any depth. */
+function withShown(container: Item, shown: ReadonlyMap<Item, Item>): Item {
   const replaced = (container: Item): Item => {
     const key = LISTS.find((list) => Array.isArray(container[list]));
     if (!key) return container;
@@ -160,6 +187,36 @@ function withShown(container: Item, questions: SavedAndShown[]): Item {
   return replaced(container);
 }
 
+type Repaired = SavedAndShown & { shown: Item };
+
+/** Whether questions open as shown in a survey with these settings. */
+const shownIn = (settings: Item) => (pairs: SavedAndShown[]) => {
+  const survey = (elements: Item[]) => ({
+    ...settings,
+    pages: [{ name: "p", elements }],
+  });
+  return readsTheSame({
+    saved: survey(pairs.map(({ saved }) => saved)),
+    canvas: survey(pairs.map(({ canvas }) => canvas)),
+  });
+};
+
+/** What to save for each: the canvas's version, with the question's own unknown properties if it still opens as shown. */
+function repairs(
+  wrong: SavedAndShown[],
+  areShown: (pairs: SavedAndShown[]) => boolean,
+): Repaired[] {
+  const kept = wrong.map(({ saved, canvas }) => ({
+    saved: withOwnUnknown(canvas, saved),
+    canvas,
+  }));
+  const lost = new Set(wrongAmong(kept, areShown));
+  return wrong.map((pair, i) => ({
+    ...pair,
+    shown: lost.has(kept[i]) ? pair.canvas : kept[i].saved,
+  }));
+}
+
 /**
  * Only a survey that SurveyJS reads exactly as it reads the canvas may be saved: a stored value the
  * canvas does not show, such as a setting under its old name, would come back when the survey opens.
@@ -167,8 +224,8 @@ function withShown(container: Item, questions: SavedAndShown[]): Item {
 export class CanvasProof {
   /** Reading a large survey takes about a second, so what this pair proved is not read again. */
   private proved?: SavedAndShown;
-  /** Questions that would not open as shown, by name: they come back with each merge until a save. */
-  private readonly wrong = new Map<unknown, SavedAndShown>();
+  /** Questions that would not open as shown, by name, with what to save: they come back with each merge until a save. */
+  private readonly wrong = new Map<unknown, Repaired>();
 
   /** `loaded` is a survey and the canvas that was opened from it. */
   constructor(loaded?: { saved: object; canvas: object }) {
@@ -194,27 +251,23 @@ export class CanvasProof {
 
   private withoutKnownWrong(merged: SavedAndShown): SavedAndShown {
     if (this.wrong.size === 0) return merged;
-    const known = differentQuestions(merged).filter((pair) => {
-      const last = this.wrong.get(pair.canvas.name);
-      return !!last && isSamePair(pair, last);
-    });
+    const known = new Map(
+      differentQuestions(merged).flatMap((pair): [Item, Item][] => {
+        const last = this.wrong.get(pair.canvas.name);
+        return last && isSamePair(pair, last) ? [[pair.saved, last.shown]] : [];
+      }),
+    );
     return { ...merged, saved: withShown(merged.saved, known) };
   }
 
   private withShownQuestions(edited: SavedAndShown) {
-    const settings = settingsOf(edited.canvas);
-    const survey = (elements: Item[]) => ({
-      ...settings,
-      pages: [{ name: "p", elements }],
-    });
-    const areShown = (pairs: SavedAndShown[]) =>
-      readsTheSame({
-        saved: survey(pairs.map(({ saved }) => saved)),
-        canvas: survey(pairs.map(({ canvas }) => canvas)),
-      });
+    const areShown = shownIn(settingsOf(edited.canvas));
     const candidates = differentQuestions(unproved(edited, this.proved));
-    const wrong = wrongAmong(candidates, areShown);
-    for (const pair of wrong) this.wrong.set(pair.canvas.name, pair);
-    return withShown(edited.saved, wrong);
+    const shown = new Map<Item, Item>();
+    for (const pair of repairs(wrongAmong(candidates, areShown), areShown)) {
+      this.wrong.set(pair.canvas.name, pair);
+      shown.set(pair.saved, pair.shown);
+    }
+    return withShown(edited.saved, shown);
   }
 }

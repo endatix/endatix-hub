@@ -1,3 +1,5 @@
+import { withOwnUnknown } from "./own-unknown";
+
 type RecordValue = Record<string, unknown>;
 
 function record(value: unknown): value is RecordValue {
@@ -57,17 +59,17 @@ export function isPanel(item: Record<string, unknown>) {
   return item.type === "panel" || "elements" in item;
 }
 
-function isQuestion(item: unknown) {
+function isQuestion(item: unknown): item is RecordValue {
   return record(item) && typeof item.type === "string" && typeof item.name === "string" && !isPanel(item);
 }
 
-/** A question whose edits cannot be matched is taken as the canvas has it; a panel can hold items the canvas does not show. */
+/** A question whose edits cannot be matched is taken as the canvas has it, with its own unknown properties; a panel can hold items the canvas does not show. */
 function mergeItem(source: unknown, baseline: unknown, edited: unknown) {
   if (!isQuestion(edited)) return mergeValue(source, baseline, edited);
   try {
     return mergeValue(source, baseline, edited);
   } catch {
-    return edited;
+    return withOwnUnknown(edited, source);
   }
 }
 
@@ -143,6 +145,30 @@ function mergeValue(
     return mergeList(source, baseline, edited);
   return ambiguous();
 }
+/** The two before the edit with the names that pages have now, so a renamed page is still the same page. */
+function withRenamedPages(source: object, baseline: object, edited: object) {
+  const [pages, before, after] = [source, baseline, edited].map(survey => {
+    const list = (survey as RecordValue).pages;
+    return Array.isArray(list) ? (list as RecordValue[]) : [];
+  });
+  if (pages.length !== before.length || after.length !== before.length) return { source, baseline };
+  const isRenamed = (page: RecordValue, i: number) =>
+    !after.some(({ name }) => name === page.name) &&
+    !before.some(({ name }) => name === after[i].name) &&
+    shareQuestion(page, after[i]);
+  const names = before.map((page, i) => (isRenamed(page, i) ? { name: after[i].name } : undefined));
+  if (!names.some(Boolean)) return { source, baseline };
+  const renamed = (list: RecordValue[]) => ({ pages: list.map((page, i) => ({ ...page, ...names[i] })) });
+  return { source: { ...source, ...renamed(pages) }, baseline: { ...baseline, ...renamed(before) } };
+}
+
+/** A page that replaced another one has none of its questions. */
+function shareQuestion(before: RecordValue, after: RecordValue) {
+  const namesOf = ({ elements }: RecordValue) => (Array.isArray(elements) ? elements.map(item => identity(item)) : []);
+  const names = new Set(namesOf(before));
+  return namesOf(after).some(name => names.has(name));
+}
+
 /** Replay only editor changes; values hidden or simplified by SurveyJS stay in the source. */
 export function sourceWithEdits(
   source: object,
@@ -152,7 +178,8 @@ export function sourceWithEdits(
   if (equalDefinition(baseline, edited)) return source;
   if (shorthand(source) && record(baseline) && Array.isArray(baseline.pages) && record(edited))
     return shorthandWithEdits(source, baseline, edited);
-  const result = mergeValue(source, baseline, edited);
+  const renamed = withRenamedPages(source, baseline, edited);
+  const result = mergeValue(renamed.source, renamed.baseline, edited);
   return record(result) ? result : ambiguous();
 }
 
@@ -161,9 +188,13 @@ export function sourceWithEdits(
  * items, since nothing says where they belong now; every other value stays.
  */
 export function sourceWithKnownEdits(source: object, baseline: object, edited: object): object {
-  const read = shorthand(source) ? withoutPages : (survey: object) => survey;
-  const known = withoutDropped(source, read(baseline), read(edited)) as object;
-  return sourceWithEdits(known, baseline, edited);
+  if (shorthand(source)) {
+    const known = withoutDropped(source, withoutPages(baseline), withoutPages(edited)) as object;
+    return sourceWithEdits(known, baseline, edited);
+  }
+  const renamed = withRenamedPages(source, baseline, edited);
+  const known = withoutDropped(renamed.source, renamed.baseline, edited) as object;
+  return sourceWithEdits(known, renamed.baseline, edited);
 }
 
 /** The survey as a source with only `elements` holds it. */

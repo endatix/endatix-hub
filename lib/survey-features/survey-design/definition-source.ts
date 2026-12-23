@@ -1,7 +1,7 @@
 import type { ModifiedEvent, SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { JSON_EDITOR_PLUGIN_NAME } from "../json-editor/json-editor-state";
-import { CanvasProof } from "./reads-as-canvas";
+import { CanvasProof, hasUnknown } from "./reads-as-canvas";
 import { equalDefinition, sourceWithEdits, sourceWithKnownEdits } from "./source-definition";
 
 const REVIEW_AGAIN = "The definition changed. Review images again.";
@@ -23,6 +23,15 @@ function inlineImages(value: unknown) {
 function editsInlineImage(event: ModifiedEvent) {
   return event.type === "PROPERTY_CHANGED" && richTextProperties.has(event.name ?? "") &&
     inlineImages(event.newValue) !== inlineImages(event.oldValue);
+}
+
+/** `undefined` when the edits cannot be matched. */
+function orUndefined<T>(merge: () => T): T | undefined {
+  try {
+    return merge();
+  } catch {
+    return undefined;
+  }
 }
 
 export interface EditorText {
@@ -101,20 +110,17 @@ export class DefinitionSource {
 
   /** What `merge` makes, to keep what the Creator dropped; `undefined` when that cannot be matched, which must not hold the edit back. */
   private withUnknown(merge: () => object) {
-    if (!this.dropsUnknown) return undefined;
-    try {
-      return merge();
-    } catch {
-      return undefined;
-    }
+    return this.dropsUnknown ? orUndefined(merge) : undefined;
   }
 
   private withEdits(source: object, baseline: object, edited: object) {
     // A converted draft whose items cannot all be matched needs a review instead.
     const replay = this.dropsUnknown && !this.isSourced ? sourceWithKnownEdits : sourceWithEdits;
-    const shown = this.proof.asShown(replay(source, baseline, edited), edited);
-    if (!shown) throw new Error(REVIEW_AGAIN);
-    return shown;
+    const shown = orUndefined(() => this.proof.asShown(replay(source, baseline, edited), edited));
+    if (shown) return shown;
+    // The canvas shows all of a source without unknown values, so saving the canvas loses nothing.
+    if (this.generation > 0 || hasUnknown(source)) throw new Error(REVIEW_AGAIN);
+    return edited;
   }
 
   private get isSourced() {
