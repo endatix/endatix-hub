@@ -121,7 +121,7 @@ function Access({
   const share = known ?? { access: null };
   return (
     <>
-      {!known && <AccessNotKnown onCheckAgain={readAnew} />}
+      {!known && <AccessNotKnown onCheckAgain={() => void readAnew()} />}
       {known?.access.limitOnePerUser && <LimitLine />}
       {isFirst || known?.access.isEnabled === false ? (
         <div data-share>

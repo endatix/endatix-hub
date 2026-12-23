@@ -23,7 +23,7 @@ export function AfterPublishFallback({
       {known ? (
         <FormAccessLine {...known} onNavigate={onNavigate} />
       ) : (
-        <AccessNotKnown onCheckAgain={readAnew} />
+        <AccessNotKnown onCheckAgain={() => void readAnew()} />
       )}
       {(isFirst || known?.access.isEnabled === false) && (
         <div className="text-sm">

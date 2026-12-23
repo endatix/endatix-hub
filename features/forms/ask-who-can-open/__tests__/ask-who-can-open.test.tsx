@@ -10,6 +10,7 @@ import { UnrecognizedActionError } from "next/dist/client/components/unrecognize
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/ui/toast";
 import {
+  accessSaved,
   answerWell,
   live,
   open,
@@ -243,6 +244,7 @@ describe("asking who can open a form after its first publish", () => {
     // Assert
     await screen.findByText(/^Anyone with the link can open this form/);
     expect(screen.queryByText(/^Only people in your organization/)).toBeNull();
+    expect(accessSaved).toHaveBeenLastCalledWith(true);
   });
 
   it("does not guess the limit when a lost answer may have turned it on", async () => {
@@ -263,9 +265,13 @@ describe("asking who can open a form after its first publish", () => {
 
     // Assert
     await screen.findByText(/could not check who can open/i);
-    whoCanOpen.mockResolvedValue(openTo({ limitOnePerUser: true }));
+    // A colleague made it public meanwhile.
+    whoCanOpen.mockResolvedValue(
+      openTo({ isPublic: true, limitOnePerUser: true }),
+    );
     await press("Check again");
     await screen.findByText(/One response per person is on/);
+    expect(accessSaved).toHaveBeenLastCalledWith(true);
   });
 
   it("shows a limit that an earlier, lost answer turned on", async () => {

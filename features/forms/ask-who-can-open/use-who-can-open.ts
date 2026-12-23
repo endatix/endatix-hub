@@ -76,12 +76,7 @@ function useAccessRead(formId: string, isLive: boolean) {
   useEffect(() => {
     if (isLive) void readAgain();
   }, [isLive, readAgain]);
-  /** Forgets what was read, which may be wrong, and reads it. */
-  const readAnew = useCallback(() => {
-    setKnown(undefined);
-    void readAgain();
-  }, [readAgain]);
-  return { known, setKnown, isUnconfirmed, readAgain, readAnew, signal };
+  return { known, setKnown, isUnconfirmed, readAgain, signal };
 }
 
 type WhoCanOpenOptions = {
@@ -113,7 +108,7 @@ export function useWhoCanOpen({
   onSaved,
 }: WhoCanOpenOptions) {
   const read = useAccessRead(formId, isLive);
-  const { known, setKnown, isUnconfirmed, readAgain, readAnew, signal } = read;
+  const { known, setKnown, isUnconfirmed, readAgain, signal } = read;
   const [isAnswered, setIsAnswered] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [problem, setProblem] = useState<AccessProblem>();
@@ -125,6 +120,13 @@ export function useWhoCanOpen({
     known.access.isEnabled &&
     !known.access.isPublic &&
     !known.access.limitOnePerUser;
+
+  /** Forgets what was read, which may be wrong, reads it and tells the page. */
+  const readAnew = async () => {
+    setKnown(undefined);
+    const now = await readAgain();
+    if (now) onSaved(now.access.isPublic);
+  };
 
   const pick = (next: AccessDraft) => {
     setDraft(next);
@@ -141,9 +143,10 @@ export function useWhoCanOpen({
       reply.kind === "unreachable" && !!now && isAsChosen(now, choice);
     if (reply.kind === "saved" || hasArrived) {
       // After a lost answer the limit may be on, so it is not guessed.
+      const isLimitKnown = !isUnconfirmed.current;
       if (!now)
         setKnown((before) =>
-          before && !isUnconfirmed.current ? withChoice(before, choice) : null,
+          before && isLimitKnown ? withChoice(before, choice) : null,
         );
       setIsAnswered(true);
       return setProblem(undefined);
@@ -170,7 +173,8 @@ export function useWhoCanOpen({
     setIsAnswered(true);
     setProblem(undefined);
     // The choice may have arrived after all.
-    if (isUnconfirmed.current || problem?.kind === "unreachable") readAnew();
+    if (isUnconfirmed.current || problem?.kind === "unreachable")
+      void readAnew();
   };
 
   return {

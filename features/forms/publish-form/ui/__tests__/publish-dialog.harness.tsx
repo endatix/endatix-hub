@@ -127,6 +127,9 @@ export const changed: DraftChanges = {
 export const reply = (changes: unknown, version = "3") =>
   Response.json({ draft: { version }, changes });
 
+/** Tells the page, such as its header, who can open the form. */
+export const accessSaved = vi.fn<(isPublic: boolean) => void>();
+
 export function Host({
   version,
   isUnsaved,
@@ -164,7 +167,7 @@ export function Host({
         savedDraft={saved}
         hasUnpublishedChanges
         questionLinks={() => questionLink}
-        onAccessSaved={() => {}}
+        onAccessSaved={accessSaved}
       />
     </>
   );
