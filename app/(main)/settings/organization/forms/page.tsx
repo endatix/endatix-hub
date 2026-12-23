@@ -2,6 +2,7 @@ import PageTitle from "@/components/headings/page-title";
 import { auth } from "@/auth";
 import { authorization, Permissions } from "@/features/auth/authorization";
 import { OrganizationFormsSettingsForm } from "@/features/settings/ui/organization-forms-settings-form";
+import { OrganizationNameForm } from "@/features/settings/ui/organization-name-form";
 import { HubPageLoadError } from "@/components/error-handling/error-page";
 import { ApiErrorType, EndatixApi } from "@/lib/endatix-api";
 import { Result, toResult } from "@/lib/result";
@@ -42,6 +43,7 @@ export default async function OrganizationFormsSettingsPage() {
     return <HubPageLoadError result={settingsResult} />;
   }
 
+  const { name } = settingsResult.value;
   const requireFolder = settingsResult.value.requireFolderAssignment ?? false;
   const submissionTokenExpiryHours =
     settingsResult.value.submissionTokenExpiryHours ?? null;
@@ -54,6 +56,13 @@ export default async function OrganizationFormsSettingsPage() {
           Manage organization-wide behavior for forms and templates.
         </p>
       </div>
+
+      {name && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-medium">General</h2>
+          <OrganizationNameForm initialName={name} />
+        </section>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-lg font-medium">Form management</h2>
