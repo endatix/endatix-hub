@@ -15,7 +15,7 @@ import {
 } from "./publish-draft";
 import {
   isConfirmed,
-  liveName,
+  liveTitle,
   proofsOf,
   viewAfter,
   type PublishView,
@@ -36,6 +36,8 @@ type PublishFormOptions = {
   release: () => void;
   /** The author has edits that are not saved. */
   isUnsaved: boolean;
+  /** The page read the form before anyone had published it. */
+  awaitsFirstPublish: boolean;
   /** Whether the dialog is open, also before React renders it. */
   isShown: RefObject<boolean>;
   /** The author must first choose a draft, so the one the dialog asks about may not be it. */
@@ -55,6 +57,9 @@ type PublishRunOptions = Pick<
   "formId" | "latest" | "isShown" | "onStale" | "onEnded" | "onHubUpdated"
 > & {
   dialog: ReturnType<typeof usePublishDialog>;
+  isFirstPublish: boolean;
+  /** Some version of the form went live, this draft or another. */
+  onFormPublished: () => void;
   /** The start was answered. */
   onStarted: () => void;
 };
@@ -70,9 +75,9 @@ function usePublishReport({
     (next: PublishView) => {
       setView(next);
       // Success does not interrupt an author who went back to editing, unless work was left undone.
-      const isDone = next.step === "live" && next.run.status !== "failed";
       const isClosed = !isShown.current;
-      if (isDone && isClosed) toast.success(`${liveName(next.run)} is live`);
+      if (next.step === "live" && next.run.status !== "failed" && isClosed)
+        toast.success(liveTitle(next));
       // Nor does a publish this author did not start.
       else if (next.isFollowed && isClosed) setView({ step: "confirm" });
       else show(true);
@@ -118,7 +123,7 @@ type PublishTry = {
 
 /** Takes in how a publication ended; `true` when the new version carries the note. */
 function useSettle(options: PublishRunOptions) {
-  const { onEnded, onHubUpdated } = options;
+  const { onEnded, onHubUpdated, isFirstPublish, onFormPublished } = options;
   const { report, reportStale } = usePublishReport(options);
   return useCallback(
     async (
@@ -128,14 +133,23 @@ function useSettle(options: PublishRunOptions) {
     ) => {
       if (outcome.kind === "stale")
         return reportStale(outcome.head, draft, !!outcome.mayFinish);
-      const next = viewAfter(outcome, draft, note);
+      const next = viewAfter(outcome, draft, note, isFirstPublish);
+      if ("run" in next && (next.step === "live" || next.run.committedAt))
+        onFormPublished();
       if (outcome.kind === "ended")
         await onEnded(next.step === "live" ? draft : undefined);
       else if (outcome.isHubUpdated) onHubUpdated();
       report({ ...next, isFollowed });
       return next.step === "live" && !!next.isNoteSaved;
     },
-    [reportStale, report, onEnded, onHubUpdated],
+    [
+      reportStale,
+      report,
+      onEnded,
+      onHubUpdated,
+      isFirstPublish,
+      onFormPublished,
+    ],
   );
 }
 
@@ -178,9 +192,14 @@ export function usePublishForm(options: PublishFormOptions) {
   const lookup = useRunningPublication(formId);
   const once = useOnePublish(setView);
   const { begin, end, ...starting } = useStart(release);
+  // The page does not read the form again after a publish.
+  const [isPublished, setIsPublished] = useState(false);
+  const isFirstPublish = options.awaitsFirstPublish && !isPublished;
   const { publishOne, followOne } = usePublishRun({
     ...options,
     dialog,
+    isFirstPublish,
+    onFormPublished: () => setIsPublished(true),
     onStarted: end,
   });
   /** Kept through every try, until a version carries it. */
@@ -251,6 +270,7 @@ export function usePublishForm(options: PublishFormOptions) {
   return {
     isOpen,
     view,
+    isFirstPublish,
     open,
     close,
     publish,

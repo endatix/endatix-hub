@@ -16,6 +16,8 @@ type PublishStep =
       note?: string;
       /** The version carries the note; otherwise another start may have made it. */
       isNoteSaved?: boolean;
+      /** Nobody had published the form before. */
+      isFirst?: boolean;
     }
   /** Another publication ended; it held a different saved draft than `draft`. */
   | { step: "overtaken"; run: FormPublication; draft: FormDraft }
@@ -37,6 +39,10 @@ export const FAILED = "Publishing did not finish. Try again.";
 
 export const liveName = ({ definitionNumber }: FormPublication) =>
   definitionNumber ? `v${definitionNumber}` : "The draft";
+
+/** A new form's first publish makes v2, which would say nothing to its author. */
+export const liveTitle = ({ run, isFirst }: PublishView & { step: "live" }) =>
+  isFirst ? "Your form is live" : `${liveName(run)} is live`;
 
 /** What stops a publish until the author fixes or accepts it. */
 export const findingsToReview = ({ findings }: FormPublication) =>
@@ -60,12 +66,14 @@ export function viewAfter(
   outcome: Exclude<PublishOutcome, { kind: "stale" }>,
   draft: FormDraft,
   note?: string,
+  isFirst = false,
 ): PublishView {
   if (outcome.kind === "ended") {
     const view = endedView(outcome.run, draft);
     if (view.step !== "live") return view;
     const isNew = outcome.run.outcome !== "unchanged";
-    return { ...view, note, isNoteSaved: isNew && !!outcome.startedHere };
+    const isNoteSaved = isNew && !!outcome.startedHere;
+    return { ...view, note, isNoteSaved, isFirst };
   }
   const { kind: step, ...reason } = outcome;
   return { step, ...reason, draft };

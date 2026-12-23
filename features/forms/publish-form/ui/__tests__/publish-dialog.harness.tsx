@@ -130,6 +130,7 @@ export function Host({
     hold: () => {},
     release: () => {},
     isUnsaved,
+    awaitsFirstPublish: false,
     isShown,
     isPaused: false,
     onStale: () => {},

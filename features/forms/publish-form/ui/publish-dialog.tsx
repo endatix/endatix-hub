@@ -16,7 +16,7 @@ import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { reloadPage } from "@/lib/utils/reload-page";
-import { liveName, type PublishView } from "../publish-view";
+import { liveName, liveTitle, type PublishView } from "../publish-view";
 import type { PublishForm } from "../use-publish-form";
 import { ConfirmStep } from "./confirm-step";
 import { onSingleClick } from "./on-single-click";
@@ -58,7 +58,7 @@ function titleOf(view: PublishView) {
     case "review":
       return reviewTitle(view);
     case "live":
-      return `${liveName(view.run)} is live`;
+      return liveTitle(view);
     case "overtaken":
       return "Your draft is not published yet";
     case "unconfirmed":
@@ -97,7 +97,7 @@ function descriptionOf(
 ): ReactNode {
   switch (view.step) {
     case "confirm":
-      return `${props.hasUnsavedChanges ? "Your unsaved changes are saved first. " : ""}Respondents then get this draft. Responses already started finish on the version they started on.`;
+      return `${props.publishing.isFirstPublish ? "This form is published for the first time. " : ""}${props.hasUnsavedChanges ? "Your unsaved changes are saved first. " : ""}Respondents then get this draft. Responses already started finish on the version they started on.`;
     case "publishing":
       return "You can close this and keep working.";
     case "review":
@@ -186,19 +186,21 @@ function Confirmation({
   savedDraft,
   hasUnsavedChanges,
   isThemeUnsaved,
-  publishing: { note, setNote },
+  publishing: { note, setNote, isFirstPublish },
 }: Readonly<PublishDialogProps>) {
   const { version, baselineToken } = savedDraft;
   const disclosure = useDisclosure();
   return (
     <>
-      <WhatChanged
-        key={`${version}:${baselineToken}`}
-        formId={formId}
-        draft={savedDraft}
-        hasUnsavedChanges={hasUnsavedChanges}
-        disclosure={disclosure}
-      />
+      {!isFirstPublish && (
+        <WhatChanged
+          key={`${version}:${baselineToken}`}
+          formId={formId}
+          draft={savedDraft}
+          hasUnsavedChanges={hasUnsavedChanges}
+          disclosure={disclosure}
+        />
+      )}
       <PublishNote note={note} onChange={setNote} />
       <ThemeNote isUnsaved={isThemeUnsaved} />
     </>

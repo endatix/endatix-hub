@@ -58,6 +58,8 @@ export interface FormDesignerWrapperProps {
   themeId?: string;
   isPublic?: boolean;
   formIsEnabled?: boolean;
+  /** Nobody had published the form when the page was opened. */
+  awaitsFirstPublish?: boolean;
   /** The workspace page the designer was opened from; Back returns there. */
   designReturn?: FormDesignReturn;
   audience?: DesignerAudience | null;
@@ -157,10 +159,6 @@ function useOpenDraft(options: OpenDraftOptions) {
   };
 }
 
-/** A form that was never edited has nothing unpublished, but its first publish still makes a version. */
-const isPublishable = ({ hasUnpublishedChanges, version }: FormDraft) =>
-  hasUnpublishedChanges || version === "0";
-
 /** Why the author cannot publish now; `undefined` when they can. */
 function publishBlockedBy(state: {
   canPublish: boolean;
@@ -221,6 +219,7 @@ function FormDesignerContent({
   formName,
   themeId,
   isPublic,
+  awaitsFirstPublish = false,
   designReturn,
   ...editorProps
 }: Readonly<FormDesignerWrapperProps>) {
@@ -265,6 +264,9 @@ function FormDesignerContent({
     hold: draft.hold,
     release: draft.release,
     isUnsaved,
+    // A colleague's publish shows in the draft that is read again.
+    awaitsFirstPublish:
+      awaitsFirstPublish && draft.head.activeNumber === opened.activeNumber,
     isShown: isPublishOpen,
     isPaused: draft.isPaused,
     onStale: draft.onStale,
@@ -342,7 +344,10 @@ function FormDesignerContent({
               blockedBy={publishBlockedBy({
                 canPublish,
                 hasJsonErrors: canEdit && hasJsonErrors,
-                hasChanges: isPublishable(draft.head) || isUnsaved,
+                hasChanges:
+                  hasUnpublishedChanges ||
+                  publishing.isFirstPublish ||
+                  isUnsaved,
               })}
               isPublishing={isPublishing}
               onClick={publishing.open}

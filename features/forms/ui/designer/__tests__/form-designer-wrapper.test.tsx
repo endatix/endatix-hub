@@ -2680,12 +2680,9 @@ describe("changes that cannot be saved step by step", () => {
 });
 
 describe("Publish", () => {
-  it.each([
-    ["0", false],
-    ["3", true],
-  ])(
-    "with nothing unpublished on version %s, is disabled: %s",
-    async (version, isDisabled) => {
+  it.each(["0", "3"])(
+    "is off with nothing unpublished on version %s of a form that was published",
+    async (version) => {
       // Arrange
       const draft = draftOf(version, "Draft", { hasUnpublishedChanges: false });
 
@@ -2693,7 +2690,7 @@ describe("Publish", () => {
       await open({ draft });
 
       // Assert
-      expect(button("Publish").hasAttribute("disabled")).toBe(isDisabled);
+      expect(button("Publish").hasAttribute("disabled")).toBe(true);
     },
   );
 
@@ -3318,6 +3315,121 @@ describe("Publish", () => {
 
     // Assert
     expect(save.mock.lastCall![1].version).toBe("3");
+  });
+});
+
+describe("the first publish of a form", () => {
+  const baselineToken = "a".repeat(64);
+  /** A new form as its author finds it: live since it was made, never edited, never published. */
+  const fresh = draftOf("0", "Draft", {
+    baselineToken,
+    activeNumber: 1,
+    hasUnpublishedChanges: false,
+  });
+  const openNew = (props: Props = {}) =>
+    open({ draft: fresh, awaitsFirstPublish: true, ...props });
+  const firstLive = () =>
+    publishEndsWith(
+      live({ draftVersion: "0", baselineToken, definitionNumber: "2" }),
+    );
+  const canPublish = () => !button("Publish").hasAttribute("disabled");
+
+  beforeEach(() => {
+    firstLive();
+    vi.mocked(readDraftAction).mockResolvedValue(
+      Result.success({ ...fresh, activeNumber: 2 }),
+    );
+  });
+
+  it("goes ahead without an edit, and says so without a list of changes", async () => {
+    // Arrange
+    await openNew();
+
+    // Act
+    await press("Publish");
+
+    // Assert
+    const dialog = within(screen.getByRole("dialog"));
+    dialog.getByText(/^This form is published for the first time\./);
+    expect(dialog.queryByText(/what changed|no changes/i)).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Publish" }));
+    await screen.findByRole("dialog", { name: "Your form is live" });
+    expect(start).toHaveBeenCalledOnce();
+    expect(start.mock.lastCall![1]).toEqual({ version: "0", baselineToken });
+  });
+
+  it.each([
+    ["the draft is read again", () => {}],
+    [
+      "the draft cannot be read again",
+      () => vi.mocked(readDraftAction).mockRejectedValue(new Error("offline")),
+    ],
+  ])("turns Publish off until something changes, when %s", async (_, given) => {
+    // Arrange
+    given();
+    await openNew();
+    await publish();
+    await screen.findByText("Your form is live");
+
+    // Act
+    await press("Done");
+
+    // Assert
+    expect(canPublish()).toBe(false);
+    await retitle("Edited");
+    await autosave();
+    publishEndsWith(live({ draftVersion: "1", definitionNumber: "3" }));
+    await press("Publish");
+    expect(screen.queryByText(/for the first time/)).toBeNull();
+    await press("Close");
+    await publish();
+    await screen.findByText("v3 is live");
+  });
+
+  it("is said in the message when the dialog was closed meanwhile", async () => {
+    // Arrange
+    await openNew();
+    await publish();
+
+    // Act
+    await closePublish();
+
+    // Assert
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Your form is live"),
+    );
+  });
+
+  it("is still to come after a publish that failed", async () => {
+    // Arrange
+    await openNew();
+    vi.mocked(readDraftAction).mockResolvedValueOnce(Result.success(fresh));
+    publishEndsWith(
+      publication({ status: "failed", draftVersion: "0", baselineToken }),
+    );
+    await publish();
+    await screen.findByText("The form was not published");
+
+    // Act
+    firstLive();
+    await press("Try again");
+
+    // Assert
+    await screen.findByText("Your form is live");
+  });
+
+  it("is over when a colleague published the form", async () => {
+    // Arrange
+    await openNew();
+    expect(canPublish()).toBe(true);
+
+    // Act
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    // Assert
+    await waitFor(() => expect(canPublish()).toBe(false));
   });
 });
 

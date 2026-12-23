@@ -14,6 +14,8 @@ export type Form = {
   webHookSettingsJson?: string;
   activeDefinitionId?: string;
   folderId: string | null;
+  /** Nobody has published the form yet. An API that does not say so means that someone has. */
+  awaitsFirstPublish?: boolean;
 };
 
 export type FormDefinition = {
