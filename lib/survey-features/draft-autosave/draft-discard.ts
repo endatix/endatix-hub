@@ -1,5 +1,6 @@
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import {
+  isDraftToken,
   sameObservation,
   type DraftObservation,
 } from "@/lib/endatix-api/forms/draft-observation";
@@ -111,13 +112,12 @@ export class DraftDiscard {
     return idle && this.sameUnpublishedHead(observed);
   }
 
+  /** Whether the live version is still the one the author saw is for the server to say, by its token. */
   private sameUnpublishedHead(observed: FormDraft) {
-    const saved = this.core.queue.base;
     return (
-      observed.activeNumber != null &&
+      isDraftToken(observed.liveTargetToken) &&
       observed.hasUnpublishedChanges &&
-      observed.activeNumber === saved.activeNumber &&
-      sameObservation(observed, saved)
+      sameObservation(observed, this.core.queue.base)
     );
   }
 

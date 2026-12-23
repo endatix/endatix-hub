@@ -25,6 +25,10 @@ import { toast } from "@/components/ui/toast";
 import { Result } from "@/lib/result";
 import { parseSurveyJson } from "@/lib/survey-js";
 import type { FormDesignReturn } from "../../form-workspace";
+import { DiscardDialog } from "../../discard-draft/ui/discard-dialog";
+import { DraftMenu } from "../../discard-draft/ui/draft-menu";
+import { discardBlockedBy } from "../../discard-draft/discard-blocked-by";
+import { useDiscardDraft } from "../../discard-draft/use-discard-draft";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
 import { DraftSaveStatus } from "../../edit-draft/draft-save-status";
 import {
@@ -257,6 +261,8 @@ function FormDesignerContent({
     onEnded: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
   });
+  const discarding = useDiscardDraft(draft);
+  const draftMenu = useRef<HTMLButtonElement>(null);
   const { isStarting, isUnanswered, whenAnswered } = publishing;
   const settleAll = useCallback(async () => {
     await whenAnswered();
@@ -287,6 +293,7 @@ function FormDesignerContent({
     if (canAnswer) onPublishClosed();
   }, [canAnswer, onPublishClosed]);
 
+  const isPublishing = publishing.view.step === "publishing";
   const shared = {
     ...editorProps,
     formId,
@@ -319,15 +326,31 @@ function FormDesignerContent({
           isThemeUnsaved && <SaveThemeButton onSave={draft.saveTheme} />
         }
         publishAction={
-          <PublishButton
-            blockedBy={publishBlockedBy({
-              canPublish,
-              hasJsonErrors: canEdit && hasJsonErrors,
-              hasChanges: isPublishable(draft.head) || isUnsaved,
-            })}
-            isPublishing={publishing.view.step === "publishing"}
-            onClick={publishing.open}
-          />
+          <>
+            <PublishButton
+              blockedBy={publishBlockedBy({
+                canPublish,
+                hasJsonErrors: canEdit && hasJsonErrors,
+                hasChanges: isPublishable(draft.head) || isUnsaved,
+              })}
+              isPublishing={isPublishing}
+              onClick={publishing.open}
+            />
+            {controller && (
+              <DraftMenu
+                trigger={draftMenu}
+                blockedBy={() =>
+                  discardBlockedBy({
+                    head: draft.head,
+                    isOnline: navigator.onLine,
+                    isUnsaved: isUnsaved || !controller.isSaved,
+                    isPublishing,
+                  })
+                }
+                onDiscard={() => void discarding.open()}
+              />
+            )}
+          </>
         }
       />
       <PublishDialog
@@ -339,6 +362,7 @@ function FormDesignerContent({
         savedDraft={draft.head}
         hasUnpublishedChanges={hasUnpublishedChanges}
       />
+      <DiscardDialog discarding={discarding} trigger={draftMenu} />
       <DraftConflictDialog conflict={draft.conflict} />
       <AssistantVersionDialog {...draft.assistant.dialog} />
       <DesignerEditor

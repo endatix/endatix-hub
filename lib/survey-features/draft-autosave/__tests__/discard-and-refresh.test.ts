@@ -3,8 +3,15 @@ import { expect, it, vi } from "vitest";
 import { DraftAutosave, type WriteResult } from "../controller";
 import { base, editor } from "./draft-editor-fixture";
 
+const liveTargetToken = "c".repeat(64);
+
 it("resets only the confirmed draft and reopens the live document without recovery", async () => {
-  const changed = { ...base, activeNumber: 2, hasUnpublishedChanges: true };
+  const changed = {
+    ...base,
+    activeNumber: 2,
+    hasUnpublishedChanges: true,
+    liveTargetToken,
+  };
   const live = {
     ...changed,
     version: "9007199254740994",
@@ -29,7 +36,12 @@ it("resets only the confirmed draft and reopens the live document without recove
 });
 
 it("preserves edits arriving during discard without sending them over the reset", async () => {
-  const changed = { ...base, activeNumber: 1, hasUnpublishedChanges: true };
+  const changed = {
+    ...base,
+    activeNumber: 1,
+    hasUnpublishedChanges: true,
+    liveTargetToken,
+  };
   const { controller, ports, stored, status } = editor(
     DraftAutosave.empty(changed),
     changed,
@@ -59,7 +71,12 @@ it("preserves edits arriving during discard without sending them over the reset"
 });
 
 it("continues the tab's save numbers after discard so an earlier journal batch cannot be replayed", async () => {
-  const changed = { ...base, activeNumber: 1, hasUnpublishedChanges: true };
+  const changed = {
+    ...base,
+    activeNumber: 1,
+    hasUnpublishedChanges: true,
+    liveTargetToken,
+  };
   const { controller, ports, stored } = editor(
     DraftAutosave.empty(changed),
     changed,
@@ -87,7 +104,12 @@ it("continues the tab's save numbers after discard so an earlier journal batch c
 });
 
 it("keeps the acknowledged reset head when local cleanup fails and retry later succeeds", async () => {
-  const changed = { ...base, activeNumber: 1, hasUnpublishedChanges: true };
+  const changed = {
+    ...base,
+    activeNumber: 1,
+    hasUnpublishedChanges: true,
+    liveTargetToken,
+  };
   const { controller, ports, status } = editor(
     DraftAutosave.empty(changed),
     changed,
@@ -122,6 +144,7 @@ it("keeps the exact zero-baseline observation and does not load a 412 winner aut
     baselineToken: "a".repeat(64),
     activeNumber: 2,
     hasUnpublishedChanges: true,
+    liveTargetToken,
   };
   const { controller, ports } = editor(DraftAutosave.empty(seen), seen);
   const winner = { ...seen, baselineToken: "b".repeat(64) };
@@ -139,7 +162,12 @@ it("keeps the exact zero-baseline observation and does not load a 412 winner aut
 });
 
 it("keeps local work for explicit recovery when a 412 winner cannot be read", async () => {
-  const changed = { ...base, activeNumber: 2, hasUnpublishedChanges: true };
+  const changed = {
+    ...base,
+    activeNumber: 2,
+    hasUnpublishedChanges: true,
+    liveTargetToken,
+  };
   const { controller, ports, stored } = editor(
     DraftAutosave.empty(changed),
     changed,
@@ -157,7 +185,12 @@ it("keeps local work for explicit recovery when a 412 winner cannot be read", as
 });
 
 it("does not navigate when a newer edit arrives while preparing recovery for reload", async () => {
-  const changed = { ...base, activeNumber: 2, hasUnpublishedChanges: true };
+  const changed = {
+    ...base,
+    activeNumber: 2,
+    hasUnpublishedChanges: true,
+    liveTargetToken,
+  };
   const { controller, ports } = editor(DraftAutosave.empty(changed), changed);
   await controller.discard(changed, async () => ({ kind: "stale" }));
   controller.edit('{"old":1}');
@@ -175,7 +208,12 @@ it("does not navigate when a newer edit arrives while preparing recovery for rel
 });
 
 it("resumes a deferred local save after the server rejects discard", async () => {
-  const changed = { ...base, activeNumber: 1, hasUnpublishedChanges: true };
+  const changed = {
+    ...base,
+    activeNumber: 1,
+    hasUnpublishedChanges: true,
+    liveTargetToken,
+  };
   const { controller, ports } = editor(DraftAutosave.empty(changed), changed);
   const response = Promise.withResolvers<WriteResult>();
   const send = vi.fn(() => response.promise);
@@ -194,7 +232,12 @@ it("resumes a deferred local save after the server rejects discard", async () =>
 });
 
 it("shows offline after a connectivity change during discard without clearing local work", async () => {
-  const changed = { ...base, activeNumber: 1, hasUnpublishedChanges: true };
+  const changed = {
+    ...base,
+    activeNumber: 1,
+    hasUnpublishedChanges: true,
+    liveTargetToken,
+  };
   const { controller, ports, status } = editor(
     DraftAutosave.empty(changed),
     changed,
@@ -303,7 +346,12 @@ it("retains typing during a refresh write while updating the live badge in memor
 });
 
 async function unreadableWinnerWithWork() {
-  const changed = { ...base, activeNumber: 2, hasUnpublishedChanges: true };
+  const changed = {
+    ...base,
+    activeNumber: 2,
+    hasUnpublishedChanges: true,
+    liveTargetToken,
+  };
   const session = editor(DraftAutosave.empty(changed), changed);
   await session.controller.discard(changed, async () => ({ kind: "stale" }));
   session.controller.edit('{"title":"new work"}');
@@ -360,7 +408,12 @@ it("keeps the edits in memory when the author keeps editing after recovery could
 });
 
 it("waits for a device write queued by a discard callback that throws, then rethrows", async () => {
-  const changed = { ...base, activeNumber: 1, hasUnpublishedChanges: true };
+  const changed = {
+    ...base,
+    activeNumber: 1,
+    hasUnpublishedChanges: true,
+    liveTargetToken,
+  };
   const { controller, ports } = editor(DraftAutosave.empty(changed), changed);
   const held = Promise.withResolvers<void>();
   let closing!: Promise<void>;
@@ -377,4 +430,59 @@ it("waits for a device write queued by a discard callback that throws, then reth
   expect(settled).toBe(false);
   held.resolve();
   await expect(closing).rejects.toThrow("boom");
+});
+
+it("discards a draft it saved itself, which names an older live version than the draft read again", async () => {
+  // Arrange
+  const saved = { ...base, activeNumber: 9, hasUnpublishedChanges: true };
+  const { controller } = editor(DraftAutosave.empty(saved), saved);
+  const read = { ...saved, activeNumber: 5, liveTargetToken };
+  const send = vi.fn(async () => ({ kind: "saved" as const, head: read }));
+
+  // Act
+  const result = await controller.discard(read, send);
+
+  // Assert
+  expect(result.kind).toBe("saved");
+});
+
+it("does not discard without a live version that the server can compare", async () => {
+  // Arrange
+  const saved = { ...base, activeNumber: 9, hasUnpublishedChanges: true };
+  const { controller } = editor(DraftAutosave.empty(saved), saved);
+  const send = vi.fn();
+
+  // Act
+  const result = await controller.discard(saved, send);
+
+  // Assert
+  expect(result.kind).toBe("error");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("takes over a lower live number of the same draft, as after an earlier canary", async () => {
+  // Arrange
+  const saved = { ...base, activeNumber: 9, liveTargetToken };
+  const { controller, ports } = editor(DraftAutosave.empty(saved), saved);
+  const read = { ...saved, activeNumber: 5, liveTargetToken: "d".repeat(64) };
+
+  // Act
+  await controller.refreshPublishedHead(read);
+
+  // Assert
+  expect(controller.savedHead).toEqual(read);
+  expect(ports.load).not.toHaveBeenCalled();
+});
+
+it("sees another live version by its token when its number is the same", async () => {
+  // Arrange
+  const saved = { ...base, activeNumber: 5, liveTargetToken };
+  const { controller } = editor(DraftAutosave.empty(saved), saved);
+  const read = { ...saved, liveTargetToken: "d".repeat(64) };
+
+  // Act
+  await controller.refreshPublishedHead(read);
+
+  // Assert
+  expect(controller.savedHead.liveTargetToken).toBe(read.liveTargetToken);
 });

@@ -6,6 +6,7 @@ import {
   type DraftObservation,
 } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import { liveVersionOf } from "@/lib/survey-features/draft-autosave/published-head";
 import { useReadOnFocus } from "@/lib/survey-features/draft-autosave/use-read-on-focus";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import type { LoadedSurvey } from "@/lib/survey-features/survey-design/ui";
@@ -29,8 +30,11 @@ function afterPublication(
   if (!read || Result.isError(read))
     return isLive ? { ...own, hasUnpublishedChanges: false } : own;
   if (read.value.contentHash === own.contentHash) return read.value;
-  const { activeNumber } = read.value;
-  return { ...own, activeNumber, hasUnpublishedChanges: !isLive };
+  return {
+    ...own,
+    ...liveVersionOf(read.value),
+    hasUnpublishedChanges: !isLive,
+  };
 }
 
 /** The canvas of someone who may edit takes no edits: this browser cannot save, or still saves the last ones. */
@@ -253,7 +257,9 @@ export function useFormDraft({
     },
     onStale,
     onHubUpdated,
+    readDraft,
     refresh,
+    owner,
   };
 }
 
