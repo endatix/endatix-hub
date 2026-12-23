@@ -138,7 +138,15 @@ export function sourceWithEdits(
  * items, since nothing says where they belong now; every other value stays.
  */
 export function sourceWithKnownEdits(source: object, baseline: object, edited: object): object {
-  return sourceWithEdits(withoutDropped(source, baseline, edited) as object, baseline, edited);
+  const read = shorthand(source) ? withoutPages : (survey: object) => survey;
+  const known = withoutDropped(source, read(baseline), read(edited)) as object;
+  return sourceWithEdits(known, baseline, edited);
+}
+
+/** The survey as a source with only `elements` holds it. */
+function withoutPages(survey: object) {
+  const { pages, ...rest } = survey as { pages?: RecordValue[] };
+  return { ...rest, elements: (pages ?? []).flatMap(({ elements }) => elements ?? []) };
 }
 
 function withoutDropped(source: unknown, baseline: unknown, edited: unknown): unknown {

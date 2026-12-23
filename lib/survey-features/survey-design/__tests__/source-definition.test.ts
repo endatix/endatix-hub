@@ -134,6 +134,22 @@ describe("sourceWithKnownEdits", () => {
     );
   });
 
+  it.each([
+    ["one page", (...elements: object[]) => ({ pages: [{ name: "page1", elements }] })],
+    ["a new page too", (...elements: object[]) => ({ pages: [{ name: "page1", elements }, { name: "page2", elements: [text("n")] }] })],
+  ])("does the same for a survey without pages, edited to %s", (_, edited) => {
+    // Arrange
+    const source = { elements: [text("a", { hint: "kept" }), unknown] };
+    const baseline = { pages: [{ name: "page1", elements: [text("a")] }] };
+
+    // Act
+    const result = sourceWithKnownEdits(source, baseline, edited(text("a", { title: "New" })));
+
+    // Assert
+    expect(JSON.stringify(result)).toContain('"hint":"kept","title":"New"');
+    expect(JSON.stringify(result)).not.toContain("mysteryWidget");
+  });
+
   it("still refuses items it cannot tell apart", () => {
     // Arrange
     const validators = (...items: object[]) => ({ validators: items });

@@ -1354,6 +1354,29 @@ describe("leaving", () => {
       expect(confirm).not.toHaveBeenCalled();
     });
 
+    it("names an edit that cannot be saved too", async () => {
+      // Arrange
+      await publishUnanswered();
+      vi.spyOn(definitionSource(creator())!, "wholeSurvey").mockImplementation(
+        () => {
+          throw new Error("ambiguous");
+        },
+      );
+      await retitle("Mine");
+
+      // Act
+      await back();
+
+      // Assert
+      await waitFor(
+        () =>
+          expect(confirm).toHaveBeenCalledExactlyOnceWith(
+            expect.stringMatching(/still starting.*There are unsaved changes/),
+          ),
+        { timeout: 7000 },
+      );
+    });
+
     it("names both when an edit is held too", async () => {
       // Arrange
       const answer = await publishUnanswered();
