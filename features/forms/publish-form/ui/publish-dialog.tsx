@@ -15,11 +15,8 @@ import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import { reloadPage } from "@/lib/utils/reload-page";
-import {
-  liveName,
-  type PublishForm,
-  type PublishView,
-} from "../use-publish-form";
+import { liveName, type PublishView } from "../publish-view";
+import type { PublishForm } from "../use-publish-form";
 import { PublishFindings } from "./publish-findings";
 
 type PublishDialogProps = {
