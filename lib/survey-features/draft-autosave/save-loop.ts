@@ -64,9 +64,6 @@ export class SaveLoop {
   private sending?: Promise<void>;
   /** An equal-hash 412 moves the base once per drain; a second one is a conflict. */
   private rebased = false;
-  /** The last edit that may be sent; later ones wait for `release`. */
-  private heldAfter = Infinity;
-  private readonly waiting = new Set<() => void>();
 
   constructor(
     private readonly core: DraftCore,
@@ -80,35 +77,10 @@ export class SaveLoop {
     return this.sending ?? Promise.resolve();
   }
 
-  get isHeld() {
-    return this.heldAfter !== Infinity;
-  }
-
-  /** Resolves at once when nothing is held. */
-  whenReleased() {
-    if (!this.isHeld) return Promise.resolve();
-    return new Promise<void>((resolve) => this.waiting.add(resolve));
-  }
-
-  /** Sends no edit made from now on until `release`. */
-  hold() {
-    this.heldAfter = this.core.queue.next - 1;
-  }
-  /** `true` when an edit was held back, so that it can be sent now. */
-  release() {
-    const heldBack = this.core.queue.edits.some(
-      ({ saveNo }) => saveNo > this.heldAfter,
-    );
-    this.heldAfter = Infinity;
-    this.waiting.forEach((resolve) => resolve());
-    this.waiting.clear();
-    return heldBack;
-  }
-
   /** Seals every queued edit and drains them, joining a drain already running. */
   start(): Promise<void> {
     const { core } = this;
-    const sealed = Math.min(core.queue.next - 1, this.heldAfter);
+    const sealed = Math.min(core.queue.next - 1, core.heldAfter);
     core.queue = { ...core.queue, sealed };
     if (this.sending) return this.sending;
     this.rebased = false;
@@ -197,8 +169,8 @@ export class SaveLoop {
   }
 
   private async correctRejected() {
-    const { queue } = this.core;
-    const last = queue.edits.findLast((e) => e.saveNo <= this.heldAfter)!;
+    const { queue, heldAfter } = this.core;
+    const last = queue.edits.findLast((e) => e.saveNo <= heldAfter)!;
     if (last.jsonData === queue.request?.jsonData) {
       this.core.show("error", "Correct the rejected document before retrying.");
       return false;

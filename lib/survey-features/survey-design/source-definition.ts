@@ -133,6 +133,28 @@ export function sourceWithEdits(
   return record(result) ? result : ambiguous();
 }
 
+/**
+ * As `sourceWithEdits`, for a source with items the Creator dropped. A list that was edited loses those
+ * items, since nothing says where they belong now; every other value stays.
+ */
+export function sourceWithKnownEdits(source: object, baseline: object, edited: object): object {
+  return sourceWithEdits(withoutDropped(source, baseline, edited) as object, baseline, edited);
+}
+
+function withoutDropped(source: unknown, baseline: unknown, edited: unknown): unknown {
+  if (equalDefinition(baseline, edited)) return source;
+  if (Array.isArray(source) && Array.isArray(baseline)) {
+    const same = (list: unknown[], item: unknown) => list.find(other => identity(other) === identity(item));
+    const known = source.length === baseline.length ? source : source.filter(item => same(baseline, item));
+    const items = Array.isArray(edited) ? edited : [];
+    return known.map((item, i) => withoutDropped(item, baseline[i], same(items, item)));
+  }
+  if (!record(source) || !record(baseline) || !record(edited)) return source;
+  return Object.fromEntries(
+    Object.entries(source).map(([key, value]) => [key, withoutDropped(value, baseline[key], edited[key])]),
+  );
+}
+
 function shorthand(source: object): source is RecordValue {
   return record(source) && Array.isArray(source.elements) && !Object.hasOwn(source, "pages");
 }

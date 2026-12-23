@@ -171,23 +171,9 @@ export class DraftAutosave {
     return this.loop.start();
   }
 
-  /**
-   * Saves every edit made until now; `false` when one of them was not saved. Later edits do not count.
-   * Waits for `release` when edits are held.
-   */
+  /** Saves every edit made until now; `false` when one of them was not saved. Later edits do not count. */
   async saveSoFar(): Promise<boolean> {
     const through = this.core.queue.next - 1;
-    await this.loop.whenReleased();
-    return this.saveThrough(through);
-  }
-
-  /** As `saveSoFar`, but edits made from now on wait for `release`. */
-  saveAndHold(): Promise<boolean> {
-    this.hold();
-    return this.saveThrough(this.core.queue.next - 1);
-  }
-
-  private async saveThrough(through: number) {
     await this.flush();
     const { editingPaused, queue } = this.core;
     if (editingPaused || queue.rawText !== undefined) return false;
@@ -196,12 +182,17 @@ export class DraftAutosave {
 
   /** Edits made from now on are not sent before `release`: what Publish saves is what the author confirmed. */
   hold() {
-    this.loop.hold();
+    this.core.heldAfter = this.core.queue.next - 1;
   }
 
   release() {
+    const { core } = this;
+    const hadHeldEdits = core.hasHeldEdits;
+    core.heldAfter = Infinity;
     // A refused save is not sent again by itself.
-    if (this.loop.release()) void this.flush();
+    if (!hadHeldEdits) return;
+    core.reshow();
+    void this.flush();
   }
 
   discard(observed: FormDraft, send: DiscardRequest): Promise<DiscardResult> {
@@ -224,7 +215,7 @@ export class DraftAutosave {
   refreshPublishedHead(head: FormDraft): Promise<void> {
     const blocked = () =>
       this.core.editingPaused ||
-      this.loop.isHeld ||
+      this.core.heldAfter !== Infinity ||
       !!this.discards.running ||
       this.discards.unreadableWinner;
     return refreshPublishedHead(this.core, blocked, head);

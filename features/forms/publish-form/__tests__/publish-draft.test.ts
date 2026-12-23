@@ -146,6 +146,17 @@ describe("publishDraft", () => {
     },
   );
 
+  it("says that an earlier start may finish when the draft has moved since", async () => {
+    // Arrange
+    const head = { version: "9" } as never;
+    start
+      .mockResolvedValueOnce({ kind: "retry", mayHaveStarted: true })
+      .mockResolvedValue({ kind: "stale", head });
+
+    // Act & Assert
+    expect(await outcomeOf()).toEqual({ kind: "stale", head, mayFinish: true });
+  });
+
   it("says it failed when every start before the refusal was turned away", async () => {
     // Arrange
     start

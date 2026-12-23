@@ -60,6 +60,8 @@ export interface DraftView {
   status: DraftStatus;
   head: FormDraft;
   count: number;
+  /** An edit waits for the publication to start. */
+  isHeld: boolean;
   message?: string;
 }
 

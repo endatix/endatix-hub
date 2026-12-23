@@ -116,8 +116,8 @@ function OutdatedNote({ isUnsaved }: Readonly<{ isUnsaved: boolean }>) {
   return (
     <Note>
       {isUnsaved
-        ? "Your unsaved changes are not part of this check. Save and check again to include them: the draft goes live if nothing needs review."
-        : "You saved newer changes after this check. Check again to include them: the draft goes live if nothing needs review."}
+        ? "Your unsaved changes are not part of this check. Check again to include them. You are asked before anything goes live."
+        : "The draft has changed since this check. Check again to include the changes. You are asked before anything goes live."}
     </Note>
   );
 }
@@ -136,16 +136,13 @@ function hasNewerEdits({
 }
 
 /** The button that goes on from here: publish, try again, or reload a page that no longer can. */
-function NextStep(props: Readonly<PublishDialogProps>) {
-  const { view, open, publish } = props.publishing;
+function NextStep({
+  publishing: { view, publish },
+}: Readonly<Pick<PublishDialogProps, "publishing">>) {
   if ("isHubUpdated" in view && view.isHubUpdated)
     return <Button onClick={reloadPage}>Reload page</Button>;
-  // Newer edits were never confirmed: trying again asks about them first.
-  const asksFirst = view.step !== "confirm" && hasNewerEdits(props);
   return (
-    <Button onClick={asksFirst ? open : () => void publish()}>
-      {RETRY_LABEL[view.step] ?? "Publish"}
-    </Button>
+    <Button onClick={publish}>{RETRY_LABEL[view.step] ?? "Publish"}</Button>
   );
 }
 
@@ -161,11 +158,8 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
           <PublishFindings
             findings={view.findings}
             isOutdated={isOutdated}
-            checkAgainLabel={
-              hasUnsavedChanges ? "Save and check again" : "Check again"
-            }
             onCancel={close}
-            onCheckAgain={() => void publish()}
+            onCheckAgain={publish}
             onPublishAnyway={(accepted) =>
               void publishAnyway(view.draft, accepted)
             }
@@ -195,7 +189,7 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
             <Button variant="outline" onClick={close}>
               Cancel
             </Button>
-            <NextStep {...props} />
+            <NextStep publishing={publishing} />
           </DialogFooter>
         </>
       );

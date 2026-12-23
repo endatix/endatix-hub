@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sourceWithEdits } from "../source-definition";
+import { sourceWithEdits, sourceWithKnownEdits } from "../source-definition";
 
 const page = (elements: object[]) => ({ pages: [{ name: "p", elements }] });
 const text = (name: string, extra: object = {}) => ({ type: "text", name, ...extra });
@@ -98,5 +98,53 @@ describe("sourceWithEdits", () => {
 
     // Assert
     expect(result).toEqual(validated(expected));
+  });
+});
+
+describe("sourceWithKnownEdits", () => {
+  const unknown = { type: "mysteryWidget", name: "m" };
+  const survey = (first: object, second: object[], third: object[]) => ({
+    pages: [
+      { name: "1", elements: [first] },
+      { name: "2", elements: second },
+      { name: "3", elements: third },
+    ],
+  });
+  const source = survey(
+    text("a", { hint: "kept" }),
+    [text("q", { hint: "kept" }), unknown],
+    [text("z"), unknown],
+  );
+  const baseline = survey(text("a"), [text("q")], [text("z")]);
+
+  it("drops only the unknown items beside the edit, and keeps every other value", () => {
+    // Arrange
+    const edited = survey(text("a"), [text("q", { title: "New" })], [text("z")]);
+
+    // Act
+    const result = sourceWithKnownEdits(source, baseline, edited);
+
+    // Assert
+    expect(result).toEqual(
+      survey(
+        text("a", { hint: "kept" }),
+        [text("q", { hint: "kept", title: "New" })],
+        [text("z"), unknown],
+      ),
+    );
+  });
+
+  it("still refuses items it cannot tell apart", () => {
+    // Arrange
+    const validators = (...items: object[]) => ({ validators: items });
+
+    // Act & Assert
+    expect(() =>
+      sourceWithKnownEdits(
+        validators({ type: "a", x: 1 }, { type: "b" }),
+        validators({ type: "a" }),
+        validators({ type: "a", text: "New" }),
+      ),
+    ).toThrow();
   });
 });

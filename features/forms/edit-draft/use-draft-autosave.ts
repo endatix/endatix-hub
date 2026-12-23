@@ -185,8 +185,8 @@ export function useDraftAutosave(
       // The canvas delivers an edit at the end of the current step.
       await Promise.resolve();
       if (!controller) return blocked.current;
-      const save = hold ? controller.saveAndHold() : controller.saveSoFar();
-      const isSaved = await save;
+      if (hold) controller.hold();
+      const isSaved = await controller.saveSoFar();
       if (controller.editingPaused) return PAUSED;
       if (blocked.current) return blocked.current;
       return isSaved ? undefined : (controller.refusal ?? NOT_SAVED);

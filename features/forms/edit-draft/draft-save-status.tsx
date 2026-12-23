@@ -123,7 +123,7 @@ function StatusActions({
     case "outdated":
       return <ReloadActions {...copy} view={view} />;
     default:
-      return null;
+      return view.isHeld ? <DownloadCopy {...copy} /> : null;
   }
 }
 
@@ -141,7 +141,7 @@ function useStatusText(view: DraftView, blockedBy: string | undefined) {
   if (!isSettled) return unsettledText(view);
   if (blockedBy) return `Not saved. ${blockedBy}`;
   if (isJsonModified) return hasJsonErrors ? LABELS.invalid : LABELS.saving;
-  return LABELS[view.status];
+  return view.isHeld ? "Waiting for Publish to start" : LABELS[view.status];
 }
 
 function StatusLine({

@@ -17,14 +17,18 @@ type DraftConflictDialogProps = {
   conflict: OpenFormDraft["conflict"];
 };
 
+const MAY_FINISH = "Your earlier publish may still finish.";
 const MOVED = "The draft changed elsewhere";
 
-function copyFor(isUnreplayable: boolean, canKeep: boolean) {
-  if (!canKeep)
+function copyFor({
+  isUnreplayable,
+  mayFinish,
+  keepMine,
+}: DraftConflictDialogProps["conflict"]) {
+  if (!keepMine)
     return {
       title: MOVED,
-      description:
-        "Someone saved this form's draft after you opened it. Nothing was published. Load the saved draft to see what you would publish.",
+      description: `Someone saved this form's draft after you opened it. ${mayFinish ? MAY_FINISH : "Nothing was published."} Load the saved draft to see what you would publish.`,
     };
   if (isUnreplayable)
     return {
@@ -34,8 +38,7 @@ function copyFor(isUnreplayable: boolean, canKeep: boolean) {
     };
   return {
     title: MOVED,
-    description:
-      "Someone saved this form's draft after you opened it, or you saved it in another tab. Your version is still on screen and nothing was overwritten. Choose which one to keep; the other one is lost.",
+    description: `Someone saved this form's draft after you opened it, or you saved it in another tab. Your version is still on screen and nothing was overwritten. ${mayFinish ? `${MAY_FINISH} ` : ""}Choose which one to keep; the other one is lost.`,
   };
 }
 
@@ -44,7 +47,7 @@ export function DraftConflictDialog({
   conflict,
 }: Readonly<DraftConflictDialogProps>) {
   const canKeep = !!conflict.keepMine;
-  const { title, description } = copyFor(conflict.isUnreplayable, canKeep);
+  const { title, description } = copyFor(conflict);
   return (
     <AlertDialog
       open={conflict.isOpen}

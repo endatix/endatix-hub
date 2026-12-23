@@ -1,7 +1,7 @@
 import type { ModifiedEvent, SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { JSON_EDITOR_PLUGIN_NAME } from "../json-editor/json-editor-state";
-import { equalDefinition, sourceWithEdits } from "./source-definition";
+import { equalDefinition, sourceWithEdits, sourceWithKnownEdits } from "./source-definition";
 
 const REVIEW_AGAIN = "The definition changed. Review images again.";
 const sources = new WeakMap<SurveyCreatorModel, DefinitionSource>();
@@ -83,7 +83,7 @@ export class DefinitionSource {
   projectedSource() {
     if (this.ambiguousBuffer) throw new Error(REVIEW_AGAIN);
     const projection: object = this.creator.JSON;
-    return { projection, source: sourceWithEdits(this.source, this.baseline, projection) };
+    return { projection, source: this.withEdits(this.source, this.baseline, projection) };
   }
 
   /**
@@ -106,6 +106,12 @@ export class DefinitionSource {
     }
   }
 
+  private withEdits(source: object, baseline: object, edited: object) {
+    // A converted draft whose items cannot all be matched needs a review instead.
+    const replay = this.dropsUnknown && !this.isSourced ? sourceWithKnownEdits : sourceWithEdits;
+    return replay(source, baseline, edited);
+  }
+
   private get isSourced() {
     return this.staysWhole || this.generation > 0 || this.imageEdits > this.savedImageEdits;
   }
@@ -124,8 +130,8 @@ export class DefinitionSource {
 
   private sourceWithBuffer(buffer: EditorText) {
     const before = JSON.parse(buffer.savedText);
-    const source = sourceWithEdits(this.source, this.baseline, before);
-    return sourceWithEdits(source, before, JSON.parse(buffer.text));
+    const source = this.withEdits(this.source, this.baseline, before);
+    return this.withEdits(source, before, JSON.parse(buffer.text));
   }
 
   acceptEditorText(buffer: EditorText) {
@@ -170,7 +176,7 @@ export class DefinitionSource {
   private sourcedPayload(projection: object, buffer?: EditorText) {
     if (this.ambiguousBuffer || (!buffer && this.creator.activeTab === JSON_EDITOR_PLUGIN_NAME))
       throw new Error(REVIEW_AGAIN);
-    return buffer ? this.sourceWithBuffer(buffer) : sourceWithEdits(this.source, this.baseline, projection);
+    return buffer ? this.sourceWithBuffer(buffer) : this.withEdits(this.source, this.baseline, projection);
   }
 
   private acknowledge(request: SaveEcho) {

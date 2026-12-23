@@ -229,16 +229,6 @@ function FormDesignerContent({
     hasThemeEdits.current = isUnsaved;
     setIsThemeUnsaved(isUnsaved);
   }, []);
-  const settleAll = useCallback(async () => {
-    const problem = await settle();
-    // What the author did while the last edit was sent also counts.
-    const isLeft = !!(problem ?? commitText()) || hasThemeEdits.current;
-    return !isLeft && !controller?.hasLocalWork;
-  }, [settle, commitText, controller]);
-  const { isLeaving, leave } = useLeaveDesigner({
-    isUnsaved: isUnsaved || isThemeUnsaved,
-    settle: settleAll,
-  });
   const back = backTo(designReturn, formId);
   const headerState = useFormEditorHeader({
     formId,
@@ -251,11 +241,33 @@ function FormDesignerContent({
     save: draft.saveToPublish,
     hold: draft.hold,
     release: draft.release,
+    isUnsaved,
     isShown: isPublishOpen,
     isPaused: draft.isPaused,
     onStale: draft.onStale,
     onEnded: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
+  });
+  const { isStarting, isUnanswered, whenAnswered } = publishing;
+  const settleAll = useCallback(async () => {
+    await whenAnswered();
+    const problem = await settle();
+    // What the author did while the last edit was sent also counts.
+    const isLeft = !!(problem ?? commitText()) || hasThemeEdits.current;
+    return !isLeft && !controller?.hasLocalWork;
+  }, [whenAnswered, settle, commitText, controller]);
+  const risk = useCallback(() => {
+    const isStarting = isUnanswered();
+    const isTextLeft = !!commitText();
+    const isLeft =
+      isTextLeft || hasThemeEdits.current || !!controller?.hasLocalWork;
+    return { isStarting, isUnsaved: isLeft || !isStarting };
+  }, [isUnanswered, commitText, controller]);
+  const { isLeaving, leave } = useLeaveDesigner({
+    isUnsaved: isUnsaved || isThemeUnsaved,
+    isStarting,
+    settle: settleAll,
+    risk,
   });
   const { onPublishClosed } = draft.assistant;
   // A conflict closes Publish and asks about the draft first.

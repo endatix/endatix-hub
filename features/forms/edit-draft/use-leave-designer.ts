@@ -4,7 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useUnmountSignal } from "../publish-form/use-unmount-signal";
 
 const LEAVE_WAIT_MS = 5_000;
-const QUESTION = "There are unsaved changes. Are you sure you want to leave?";
+const STARTING =
+  "Publishing is still starting. If you leave now, the form may not go live.";
+const UNSAVED = "There are unsaved changes.";
+
+/** What leaving now would cost. */
+function questionOf({ isStarting, isUnsaved }: LeaveRisk) {
+  const reasons = [isStarting && STARTING, isUnsaved && UNSAVED];
+  return [...reasons, "Are you sure you want to leave?"]
+    .filter(Boolean)
+    .join(" ");
+}
 
 /** What `settled` answers, or `false` when that takes longer than leaving should. */
 function inTime(settled: Promise<boolean>): Promise<boolean> {
@@ -39,18 +49,32 @@ function opensHere(link: HTMLAnchorElement): boolean {
   );
 }
 
+type LeaveRisk = {
+  /** Publish waits for the answer to its start. */
+  isStarting: boolean;
+  isUnsaved: boolean;
+};
+
 type LeaveOptions = {
+  isStarting: boolean;
   /** Something has not reached the server, or never will without the author. */
   isUnsaved: boolean;
-  /** Sends what is left; `false` when something stays unsaved. */
+  /** Sends what is left and waits for a publish to start; `false` when something stays unsaved. */
   settle: () => Promise<boolean>;
+  /** What is at risk now, also before React renders it. */
+  risk: () => LeaveRisk;
 };
 
 /**
  * Leaves the designer only once its edits are saved, or the author agrees to lose them: by Back,
  * by any link in the Hub, and by closing or reloading the tab, where a browser can only ask.
  */
-export function useLeaveDesigner({ isUnsaved, settle }: LeaveOptions) {
+export function useLeaveDesigner({
+  isUnsaved,
+  isStarting,
+  settle,
+  risk,
+}: LeaveOptions) {
   const [isLeaving, setIsLeaving] = useState(false);
   const isRunning = useRef(false);
   const signal = useUnmountSignal();
@@ -64,9 +88,9 @@ export function useLeaveDesigner({ isUnsaved, settle }: LeaveOptions) {
       isRunning.current = false;
       if (signal().aborted) return;
       setIsLeaving(false);
-      if (isSaved || globalThis.window.confirm(QUESTION)) go();
+      if (isSaved || globalThis.window.confirm(questionOf(risk()))) go();
     },
-    [settle, signal],
+    [settle, risk, signal],
   );
 
   useEffect(() => {
@@ -75,6 +99,13 @@ export function useLeaveDesigner({ isUnsaved, settle }: LeaveOptions) {
       event.preventDefault();
       event.returnValue = ""; // Required for Chrome
     };
+    globalThis.window.addEventListener("beforeunload", ask);
+    return () => globalThis.window.removeEventListener("beforeunload", ask);
+  }, [isUnsaved]);
+
+  const isAtRisk = isUnsaved || isStarting;
+  useEffect(() => {
+    if (!isAtRisk) return;
     let isFollowing = false;
     const follow = (event: MouseEvent) => {
       const link = isFollowing ? undefined : linkOf(event);
@@ -87,13 +118,9 @@ export function useLeaveDesigner({ isUnsaved, settle }: LeaveOptions) {
         isFollowing = false;
       });
     };
-    globalThis.window.addEventListener("beforeunload", ask);
     document.addEventListener("click", follow, true);
-    return () => {
-      globalThis.window.removeEventListener("beforeunload", ask);
-      document.removeEventListener("click", follow, true);
-    };
-  }, [isUnsaved, leave]);
+    return () => document.removeEventListener("click", follow, true);
+  }, [isAtRisk, leave]);
 
   return { isLeaving, leave };
 }

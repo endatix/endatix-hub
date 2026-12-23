@@ -15,7 +15,7 @@ import type {
 } from "survey-creator-core";
 import { webcrypto } from "node:crypto";
 import { performance as nodePerformance } from "node:perf_hooks";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import { toast } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { readDraftAction } from "@/features/forms/edit-draft/read-draft.action";
@@ -1281,6 +1281,100 @@ describe("leaving", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
+  describe("while Publish waits for its start", () => {
+    const starting =
+      "Publishing is still starting. If you leave now, the form may not go live. Are you sure you want to leave?";
+    /** Everything is saved, and the API does not answer the start. */
+    async function publishUnanswered(props: Props = {}) {
+      await open(props);
+      let answer = () => {};
+      start.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = () => resolve({ kind: "run", run: publication({}) });
+        }),
+      );
+      await publish();
+      await closePublish();
+      return () => act(async () => answer());
+    }
+    const linkTo = (href: string) => {
+      const link = document.body.appendChild(document.createElement("a"));
+      link.href = href;
+      const followed = vi.fn((event: Event) => event.preventDefault());
+      link.addEventListener("click", followed);
+      onTestFinished(() => link.remove());
+      return { link, followed };
+    };
+
+    it.each<[string, Props]>([
+      ["an editor", {}],
+      ["someone who may only publish", { canEdit: false }],
+    ])("asks %s about that and not about unsaved changes", async (_, props) => {
+      // Arrange
+      await publishUnanswered(props);
+
+      // Act
+      await back();
+
+      // Assert
+      await waitFor(
+        () => expect(confirm).toHaveBeenCalledExactlyOnceWith(starting),
+        { timeout: 7000 },
+      );
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("asks the same for a link", async () => {
+      // Arrange
+      await publishUnanswered();
+      const { link, followed } = linkTo("/data-lists");
+
+      // Act
+      act(() => link.click());
+
+      // Assert
+      await waitFor(
+        () => expect(confirm).toHaveBeenCalledExactlyOnceWith(starting),
+        { timeout: 7000 },
+      );
+      expect(followed).not.toHaveBeenCalled();
+    });
+
+    it("follows the link without asking once it has started", async () => {
+      // Arrange
+      const answer = await publishUnanswered();
+      const { link, followed } = linkTo("/data-lists");
+
+      // Act
+      act(() => link.click());
+      await answer();
+
+      // Assert
+      await waitFor(() => expect(followed).toHaveBeenCalledOnce());
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it("names both when an edit is held too", async () => {
+      // Arrange
+      const answer = await publishUnanswered();
+      await retitle("Later");
+
+      // Act
+      await back();
+
+      // Assert
+      await waitFor(
+        () =>
+          expect(confirm).toHaveBeenCalledExactlyOnceWith(
+            "Publishing is still starting. If you leave now, the form may not go live. There are unsaved changes. Are you sure you want to leave?",
+          ),
+        { timeout: 7000 },
+      );
+      await answer();
+      await waitFor(() => expect(savedSurveys()).toEqual([survey("Later")]));
+    });
+  });
+
   it("saves the last edit before a link in the Hub is followed", async () => {
     // Arrange
     await open();
@@ -1864,6 +1958,143 @@ describe("what goes live is what the author confirmed", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  /** The next publication ends with `run` only when `end` is called. */
+  async function publishedRun(run: FormPublication) {
+    const view = await open();
+    let end = () => {};
+    vi.mocked(readPublicationAction).mockReturnValueOnce(
+      new Promise((resolve) => {
+        end = () => resolve({ kind: "run", run });
+      }),
+    );
+    return { ...view, end: () => act(async () => end()) };
+  }
+  const isFollowed = () =>
+    waitFor(() => expect(readPublicationAction).toHaveBeenCalled(), {
+      timeout: 6000,
+    });
+  /** The button asks, and only the answer publishes `version`. */
+  async function asksBeforePublishing(name: string, version: string) {
+    await press(name);
+    expect(confirmation()).toBeTruthy();
+    expect(start).toHaveBeenCalledOnce();
+    await press("Publish");
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start.mock.lastCall![1].version).toBe(version);
+  }
+
+  it("asks before Check again publishes a draft that someone else saved", async () => {
+    // Arrange
+    const { end } = await publishedRun(refused(finding("a")));
+    await publish();
+    await closePublish();
+    await isFollowed();
+    vi.mocked(readDraftAction).mockResolvedValue(
+      Result.success(draftOf("9", "Theirs")),
+    );
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(creator().survey.title).toBe("Theirs"));
+
+    // Act
+    await end();
+
+    // Assert
+    await screen.findByText("Review before publishing");
+    screen.getByText(/^The draft has changed since this check\./);
+    expect(screen.queryByText(/goes live if nothing/)).toBeNull();
+    await asksBeforePublishing("Check again", "9");
+  });
+
+  it("asks before Check again publishes a held answer of the assistant", async () => {
+    // Arrange
+    assistant();
+    const { end, refresh } = await publishedRun(refused(finding("a")));
+    await ask("Add a page");
+    await publish();
+    assistant(survey("Answer"));
+    await act(async () => refresh({}));
+    await closePublish();
+    expect(creator().survey.title).toBe("Answer");
+    await isFollowed();
+    await waitFor(() => expect(savedSurveys()).toEqual([survey("Answer")]));
+
+    // Act
+    await end();
+
+    // Assert
+    await screen.findByText("Review before publishing");
+    await asksBeforePublishing("Check again", "4");
+  });
+
+  it("asks before Publish makes a later edit live after another publication", async () => {
+    // Arrange
+    const { end } = await publishedRun(live({ draftVersion: "2" }));
+    start.mockResolvedValueOnce({ kind: "running", id: "76" });
+    await publish();
+    await closePublish();
+    await isFollowed();
+    await retitle("Later");
+    await autosave();
+
+    // Act
+    await end();
+
+    // Assert
+    await screen.findByText("Your draft is not published yet");
+    await asksBeforePublishing("Publish", "4");
+  });
+
+  it("publishes the same draft after another publication without asking again", async () => {
+    // Arrange
+    const { end } = await publishedRun(live({ draftVersion: "2" }));
+    start.mockResolvedValueOnce({ kind: "running", id: "76" });
+    await publish();
+    await isFollowed();
+    await end();
+    await screen.findByText("Your draft is not published yet");
+
+    // Act
+    await press("Publish");
+
+    // Assert
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start.mock.lastCall![1].version).toBe("3");
+  });
+
+  it("asks again after a publish that stopped for an unknown reason", async () => {
+    // Arrange
+    await open();
+    start.mockResolvedValueOnce(undefined as never);
+    await publish();
+    await screen.findByText(
+      /^Publishing did not finish/,
+      {},
+      { timeout: 5000 },
+    );
+
+    // Act
+    await press("Try again");
+
+    // Assert
+    expect(confirmation()).toBeTruthy();
+    expect(start).toHaveBeenCalledOnce();
+  });
+
+  it("says that a held edit waits for Publish, and offers a copy", async () => {
+    // Arrange
+    const { answer } = await editWhilePublishSaves();
+
+    // Assert
+    screen.getByText("Waiting for Publish to start");
+    button("Download my copy");
+    expect(screen.queryByText("Saving…")).toBeNull();
+    await answer();
+    await isSaved();
+    expect(screen.queryByText("Waiting for Publish to start")).toBeNull();
+  });
+
   it("holds an edit back while the accepted warnings are published", async () => {
     // Arrange
     await open();
@@ -2246,6 +2477,32 @@ describe("Publish", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
+  it.each<[string, Props]>([
+    ["an editor", {}],
+    ["someone who may only publish", { canEdit: false }],
+  ])(
+    "tells %s that an earlier publish may finish when the draft moved after a lost start",
+    async (_, props) => {
+      // Arrange
+      await open(props);
+      start
+        .mockResolvedValueOnce({ kind: "retry", mayHaveStarted: true })
+        .mockResolvedValueOnce({ kind: "stale", head: draftOf("9", "Theirs") });
+
+      // Act
+      await publish();
+
+      // Assert
+      const dialog = await screen.findByRole(
+        "alertdialog",
+        {},
+        { timeout: 5000 },
+      );
+      within(dialog).getByText(/Your earlier publish may still finish\./);
+      expect(within(dialog).queryByText(/Nothing was published/)).toBeNull();
+    },
+  );
+
   it("does not say the form was not published when contact is lost", async () => {
     // Arrange
     await open();
@@ -2366,8 +2623,9 @@ describe("Publish", () => {
         screen.queryByRole("button", { name: "Publish anyway" }),
       ).toBeNull();
       publishEndsWith({ ...refused(finding("a")), draftVersion: "4" });
-      await press("Save and check again");
-      await screen.findByRole("checkbox");
+      await press("Check again");
+      await press("Publish");
+      await screen.findByRole("checkbox", {}, { timeout: 5000 });
       expect(savedSurveys()).toEqual([survey("Newer")]);
       expect(start).toHaveBeenCalledTimes(2);
       expect(start.mock.lastCall!.slice(1)).toEqual([{ version: "4" }, []]);
@@ -2388,13 +2646,14 @@ describe("Publish", () => {
     await autosave();
 
     // Assert
-    await screen.findByText(/^You saved newer changes after this check\./);
+    await screen.findByText(/^The draft has changed since this check\./);
     expect(screen.queryByText(/Your unsaved changes/)).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Publish anyway" })).toBeNull();
     publishEndsWith({ ...refused(finding("a")), draftVersion: "4" });
     await press("Check again");
-    await screen.findByRole("checkbox");
+    await press("Publish");
+    await screen.findByRole("checkbox", {}, { timeout: 5000 });
     expect(save).toHaveBeenCalledOnce();
     expect(start.mock.lastCall!.slice(1)).toEqual([{ version: "4" }, []]);
   });

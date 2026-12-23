@@ -42,7 +42,8 @@ type Unconfirmed = Unfinished<"unconfirmed">;
 /** `ended` can be another editor's publication: compare the draft it names. */
 export type PublishOutcome =
   | { kind: "ended"; run: FormPublication }
-  | { kind: "stale"; head: FormDraft }
+  /** `mayFinish`: an earlier start may be running. */
+  | { kind: "stale"; head: FormDraft; mayFinish?: boolean }
   /** It may be running or done: nothing says it failed. */
   | Unconfirmed
   | Unfinished<"failed">;
@@ -66,7 +67,14 @@ const OUTDATED: Unfinished<"failed"> = {
   isHubUpdated: true,
 };
 
-/** A refusal after a start that may be running says nothing about that one. */
+type Started = Exclude<StartReply, { kind: "retry" }>;
+
+/** An answer after a start that may be running says nothing about that one. */
+function afterLostStart(reply: Started) {
+  if (reply.kind === "failed") return unconfirmed(reply);
+  return reply.kind === "stale" ? { ...reply, mayFinish: true } : reply;
+}
+
 function unconfirmed(refusal: Unfinished<"failed">): Unconfirmed {
   const message = `${refusal.message} ${MAY_FINISH}`;
   return { ...refusal, kind: "unconfirmed", message };
@@ -74,9 +82,7 @@ function unconfirmed(refusal: Unfinished<"failed">): Unconfirmed {
 
 async function start(
   request: PublishRequest,
-): Promise<
-  Exclude<StartReply, { kind: "retry" }> | Unconfirmed | Unfinished<"failed">
-> {
+): Promise<Started | Unconfirmed | Unfinished<"failed">> {
   const { formId, proofs, signal } = request;
   // Callers pass a whole draft; its survey must not travel with every start.
   const { version, baselineToken } = request.draft;
@@ -87,8 +93,8 @@ async function start(
       { version, baselineToken },
       proofs,
     ).catch((error) => (isHubUpdated(error) ? OUTDATED : LOST));
-    if (reply.kind === "failed" && mayHaveStarted) return unconfirmed(reply);
-    if (reply.kind !== "retry") return reply;
+    if (reply.kind !== "retry")
+      return mayHaveStarted ? afterLostStart(reply) : reply;
     mayHaveStarted ||= !!reply.mayHaveStarted;
     if (tries < MAX_STARTS)
       await pause((reply.afterSeconds ?? POLL_MS / 1000) * 1000, signal);

@@ -182,8 +182,11 @@ export function useFormDraft({
     [readDraft, controller, latest, setHead],
   );
 
+  const [movedAfterStart, setMovedAfterStart] = useState<FormDraft>();
+  /** A publish found the draft moved. `mayFinish`: an earlier start of it may be running. */
   const onStale = useCallback(
-    (head: FormDraft) => {
+    (head: FormDraft, mayFinish: boolean) => {
+      setMovedAfterStart(mayFinish ? head : undefined);
       if (controller) controller.publicationConflict(head);
       else setConflict(head);
     },
@@ -197,7 +200,15 @@ export function useFormDraft({
     loaded: isAutosaved ? SHOWN_BY_AUTOSAVE : viewed.loaded,
     isPaused,
     isInert: isPaused || (canEdit && cannotEditYet(autosave)),
-    conflict,
+    conflict: {
+      ...conflict,
+      mayFinish:
+        !!movedAfterStart &&
+        sameObservation(
+          movedAfterStart,
+          viewed.conflict ?? autosave.view?.head ?? opened,
+        ),
+    },
     onStale,
     onHubUpdated,
     refresh,
