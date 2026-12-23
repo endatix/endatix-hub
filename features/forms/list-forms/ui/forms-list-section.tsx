@@ -62,9 +62,18 @@ export function FormsListSection({
     );
 
   const emptyListState = filtersActive ? filteredEmptyState : emptyState;
+  // An empty root list can also mean that every form is in a folder.
+  const hasNoForms =
+    scope === "root" &&
+    !filtersActive &&
+    pagedForms.totalRecords === 0 &&
+    folderContextById?.size === 0;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div
+      className="flex flex-col gap-6"
+      data-no-forms={hasNoForms || undefined}
+    >
       {pagedForms.items.length === 0 ? (
         emptyListState
       ) : (
