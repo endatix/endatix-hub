@@ -52,8 +52,13 @@ function mergeList(
   });
 }
 
+/** SurveyJS leaves `elements` out of a panel that has none it knows. */
+export function isPanel(item: Record<string, unknown>) {
+  return item.type === "panel" || "elements" in item;
+}
+
 function isQuestion(item: unknown) {
-  return record(item) && typeof item.type === "string" && typeof item.name === "string" && !("elements" in item);
+  return record(item) && typeof item.type === "string" && typeof item.name === "string" && !isPanel(item);
 }
 
 /** A question whose edits cannot be matched is taken as the canvas has it; a panel can hold items the canvas does not show. */

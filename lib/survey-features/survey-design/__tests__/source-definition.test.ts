@@ -164,3 +164,35 @@ describe("sourceWithKnownEdits", () => {
     ).toThrow();
   });
 });
+
+describe("an item whose edit cannot be matched to the source", () => {
+  const list = (item: object) => ({ elements: [item] });
+  const edit = (item: object, more?: object) =>
+    sourceWithEdits(
+      list({ ...item, ...more, state: "old name" }),
+      list({ ...item, state: "as read" }),
+      list({ ...item, state: "edited" }),
+    );
+
+  it("is taken from the canvas when it is a question", () => {
+    // Arrange
+    const question = { type: "text", name: "q" };
+
+    // Act
+    const merged = edit(question);
+
+    // Assert
+    expect(merged).toEqual(list({ ...question, state: "edited" }));
+  });
+
+  it("is refused when it is a panel, whose unknown questions the canvas does not show", () => {
+    // Arrange
+    const panel = { type: "panel", name: "o" };
+
+    // Act
+    const merge = () => edit(panel, { elements: [{ type: "mystery" }] });
+
+    // Assert
+    expect(merge).toThrow();
+  });
+});

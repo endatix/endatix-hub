@@ -13,6 +13,9 @@ import { registerDataListGlobals } from "@/lib/survey-features/data-lists/infras
 import { registerMatrixCarouselSchema } from "@/lib/survey-features/matrix-carousel/infrastructure/registry";
 import { registerQuestionLoopsGlobals } from "@/lib/survey-features/question-loops/infrastructure/registry";
 import { registerScreenOutTrigger } from "@/lib/survey-features/screen-out/infrastructure/registry";
+import { registerLocalDateTime } from "@/lib/survey-features/local-date-time/infrastructure/registry";
+import { registerRegexMatchGlobals } from "@/lib/survey-features/regex-match/infrastructure/registry";
+import { registerStorageOnlyFileModeGlobals } from "@/lib/survey-features/storage-only-file-mode/infrastructure/registry";
 import { definitionSource } from "../definition-source";
 import { showSurvey } from "../ui";
 
@@ -35,6 +38,9 @@ beforeAll(() => {
   registerMatrixCarouselSchema();
   registerQuestionLoopsGlobals();
   registerScreenOutTrigger();
+  registerLocalDateTime();
+  registerRegexMatchGlobals();
+  registerStorageOnlyFileModeGlobals();
   initializeCustomQuestions([
     JSON.stringify({
       name: "tenantcity",
@@ -126,6 +132,16 @@ const cases: [string, Item, Edit][] = [
     "a data list on a question of ours",
     { type: "dropdown", choices, edxDataListId: "1" },
     set("title", "New"),
+  ],
+  [
+    "a data list taken off a question",
+    { type: "dropdown", choices, edxDataListId: "1", hint: "x" },
+    reset("edxDataListId"),
+  ],
+  [
+    "a data list on a question that got another type",
+    { type: "text", edxDataListId: "1" },
+    replaceBy("dropdown"),
   ],
   [
     "a drag categorize question",

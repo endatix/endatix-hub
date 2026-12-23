@@ -1,5 +1,5 @@
-import { SurveyModel } from "survey-core";
-import { equalDefinition } from "./source-definition";
+import { Serializer, SurveyModel } from "survey-core";
+import { equalDefinition, isPanel } from "./source-definition";
 
 type Item = Record<string, unknown>;
 
@@ -43,22 +43,29 @@ function read(definition: object) {
 const readsTheSame = ({ saved, canvas }: SavedAndShown) =>
   equalDefinition(saved, canvas) || equalDefinition(read(saved), read(canvas));
 
-/** What a question never reads: its pages, and the survey's own texts and logic. */
-const NOT_FOR_QUESTIONS = new Set([
+const NOT_SETTINGS = new Set([
   "pages",
   "elements",
-  "title",
-  "description",
-  "completedHtml",
   "triggers",
   "calculatedValues",
 ]);
 
+/** Free text, such as a title or an address, and not one of a list, such as the language. */
+function isFreeText(key: string) {
+  const property = Serializer.findProperty("survey", key);
+  if (!property) return false;
+  return (
+    property.isLocalizable ||
+    (property.type === "string" && !property.hasChoices)
+  );
+}
+
+/** A question never reads the survey's own texts and logic. */
+const isSetting = (key: string) => !NOT_SETTINGS.has(key) && !isFreeText(key);
+
 /** The settings that can change how a question is read. */
 const settingsOf = (survey: Item): Item =>
-  Object.fromEntries(
-    Object.entries(survey).filter(([key]) => !NOT_FOR_QUESTIONS.has(key)),
-  );
+  Object.fromEntries(Object.entries(survey).filter(([key]) => isSetting(key)));
 
 /** A survey with only `elements` has them on one page. */
 function withPages(survey: object): Item {
@@ -123,7 +130,7 @@ function differentQuestions(saved: Item, canvas: Item): [Item, Item][] {
   if (!lists) return [];
   return lists.saved.flatMap((item, i): [Item, Item][] => {
     const shown = lists.canvas[i];
-    if (lists.key === "pages" || "elements" in shown)
+    if (lists.key === "pages" || isPanel(shown))
       return differentQuestions(item, shown);
     return equalDefinition(item, shown) ? [] : [[item, shown]];
   });
@@ -157,6 +164,8 @@ function replaced(container: Item, by: Map<Item, Item>): Item {
 export class CanvasProof {
   /** Reading a large survey takes about a second, so what this pair proved is not read again. */
   private proved?: SavedAndShown;
+  /** Questions that would not open as shown, by name: they come back with each merge until a save. */
+  private readonly wrong = new Map<unknown, [Item, Item]>();
 
   /** `loaded` is a survey and the canvas that was opened from it. */
   constructor(loaded?: { saved: object; canvas: object }) {
@@ -167,8 +176,9 @@ export class CanvasProof {
 
   /** `saved`, or it with the canvas's version of the questions that differ; `undefined` when it still differs. */
   asShown(saved: object, canvas: object): object | undefined {
-    const edited = { saved: withPages(saved), canvas: withPages(canvas) };
-    if (this.proves(edited)) return saved;
+    const merged = { saved: withPages(saved), canvas: withPages(canvas) };
+    const edited = this.withoutKnownWrong(merged);
+    if (this.proves(edited)) return edited === merged ? saved : edited.saved;
     const repaired = this.withShownQuestions(edited);
     return this.proves({ ...edited, saved: repaired }) ? repaired : undefined;
   }
@@ -177,6 +187,15 @@ export class CanvasProof {
     if (!readsTheSame(unproved(edited, this.proved))) return false;
     this.proved = edited;
     return true;
+  }
+
+  private withoutKnownWrong(merged: SavedAndShown): SavedAndShown {
+    if (this.wrong.size === 0) return merged;
+    const { saved, canvas } = merged;
+    const known = differentQuestions(saved, canvas).filter((pair) =>
+      equalDefinition(this.wrong.get(pair[1].name), pair),
+    );
+    return { canvas, saved: replaced(saved, new Map(known)) };
   }
 
   private withShownQuestions(edited: SavedAndShown) {
@@ -192,6 +211,7 @@ export class CanvasProof {
         canvas: survey(pairs.map(([, shown]) => shown)),
       });
     const wrong = wrongAmong(differentQuestions(saved, canvas), areShown);
+    for (const pair of wrong) this.wrong.set(pair[1].name, pair);
     return replaced(edited.saved, new Map(wrong));
   }
 }
