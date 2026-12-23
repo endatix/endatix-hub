@@ -91,8 +91,7 @@ function editorText(buffer: JsonBuffer) {
 function listenForJsonEdits(
   buffer: JsonBuffer,
   onEdit: (listener: () => void) => () => void,
-  onModified: () => void,
-  onText: () => void,
+  { onModified, onText }: { onModified: () => void; onText: () => void },
 ) {
   const { model } = buffer;
   let listening = true;
@@ -211,12 +210,10 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         const onEdit = onJsonModelEdit(model);
         if (!onEdit) onEditsNotTracked?.();
         const stopEdits = onEdit
-          ? listenForJsonEdits(
-              buffer,
-              onEdit,
-              () => notify({ hasErrors: jsonTabBlocks(model) }),
-              () => textListeners.current.forEach((listener) => listener()),
-            )
+          ? listenForJsonEdits(buffer, onEdit, {
+              onModified: () => notify({ hasErrors: jsonTabBlocks(model) }),
+              onText: () => textListeners.current.forEach((listener) => listener()),
+            })
           : () => {};
 
         const onPropertyChanged = (

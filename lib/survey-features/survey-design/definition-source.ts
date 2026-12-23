@@ -45,6 +45,8 @@ interface SaveEcho {
 export class DefinitionSource {
   private submitted?: SaveEcho;
   private lastSaved?: SaveEcho;
+  /** The source as the Creator reads it. */
+  private baseline: object;
   private generation = 0;
   private modifications = 0;
   private ambiguousBuffer = false;
@@ -62,9 +64,9 @@ export class DefinitionSource {
   constructor(
     readonly creator: SurveyCreatorModel,
     private source: object,
-    private baseline: object,
     { keepUnknown = false } = {},
   ) {
+    this.baseline = creator.JSON;
     this.dropsUnknown = keepUnknown && !!creator.survey.jsonErrors?.length;
     creator.onModified?.add(this.onModified);
   }
@@ -192,7 +194,7 @@ export function bindDefinitionSource(
   options?: { keepUnknown?: boolean },
 ) {
   sources.get(creator)?.dispose();
-  sources.set(creator, new DefinitionSource(creator, source, creator.JSON, options));
+  sources.set(creator, new DefinitionSource(creator, source, options));
 }
 
 export function unbindDefinitionSource(creator: SurveyCreatorModel) {

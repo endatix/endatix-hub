@@ -198,9 +198,7 @@ export class SaveLoop {
 
   private async correctRejected() {
     const { queue } = this.core;
-    const last = queue.edits.findLast(
-      ({ saveNo }) => saveNo <= this.heldAfter,
-    )!;
+    const last = queue.edits.findLast((e) => e.saveNo <= this.heldAfter)!;
     if (last.jsonData === queue.request?.jsonData) {
       this.core.show("error", "Correct the rejected document before retrying.");
       return false;
