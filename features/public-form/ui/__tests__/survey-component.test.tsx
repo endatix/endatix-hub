@@ -250,10 +250,10 @@ describe("SurveyComponent - open", () => {
   it("tells the runtime which response a partial save wrote to", () => {
     // Arrange
     renderSurveyComponent();
-    const onSaved = vi.mocked(useSubmissionQueue).mock.lastCall?.[2];
+    const page = vi.mocked(useSubmissionQueue).mock.lastCall?.[2];
 
     // Act
-    onSaved?.({ submissionId: "77" });
+    page?.onSaved({ submissionId: "77" } as never);
 
     // Assert
     const storage = mockUseStorageWithSurvey.mock.lastCall?.[0] as {
@@ -998,6 +998,7 @@ describe("SurveyComponent - reCAPTCHA on submit", () => {
       defaultProps.formId,
       expect.objectContaining({ reCaptchaToken: "fresh-token" }),
       undefined,
+      undefined,
     );
   });
 
@@ -1072,6 +1073,7 @@ describe("SurveyComponent - reCAPTCHA on submit", () => {
         reCaptchaToken: "second-token",
         jsonData: expect.stringContaining('"question1": "test"'),
       }),
+      undefined,
       undefined,
     );
     expect(retried.showSaveSuccess).toHaveBeenCalled();

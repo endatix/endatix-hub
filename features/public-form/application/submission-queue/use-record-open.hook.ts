@@ -6,7 +6,7 @@ import {
   TokenPermission,
 } from "@/lib/utils";
 
-import type { SubmissionOperation } from "../submit-form-operation";
+import type { ResponsePage } from "../response-end";
 import { submissionQueue } from "./submission-queue";
 
 export type RecordOpen = {
@@ -14,7 +14,7 @@ export type RecordOpen = {
   urlToken: string | undefined;
   /** The survey shows: its model loaded without error. */
   isReady: boolean;
-  onOpened: (opened: SubmissionOperation) => void;
+  page: ResponsePage;
 };
 
 /**
@@ -28,7 +28,7 @@ export function useRecordOpen({
   formId,
   urlToken,
   isReady,
-  onOpened,
+  page,
 }: RecordOpen): void {
   const recordedRef = useRef(false);
   useEffect(() => {
@@ -37,8 +37,8 @@ export function useRecordOpen({
     }
 
     recordedRef.current = true;
-    submissionQueue.enqueueOpen({ formId, urlToken, onOpened });
-  }, [formId, urlToken, isReady, onOpened]);
+    submissionQueue.enqueueOpen({ formId, urlToken, page });
+  }, [formId, urlToken, isReady, page]);
 }
 
 /** No token (the cookie's) or a submission token can open; an access token needs `submit`. */

@@ -20,6 +20,8 @@ export interface FormRuntimeState {
   token?: string;
   tokenType?: string;
   submissionId?: string;
+  /** This browser's cookie held the response, so a missing cookie means that it is gone. */
+  isResponseKept?: boolean;
   surveyModel?: Model;
   formAccessJwt?: string;
   formAccessJwtExpiresAtUtc?: string;

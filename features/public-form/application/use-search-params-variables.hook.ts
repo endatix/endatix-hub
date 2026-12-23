@@ -3,6 +3,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { useCallback, useRef } from "react";
 import { EMBED_RESERVED_QUERY_PARAMS } from "@/features/embed-form/embed-query-params";
 import { DynamicVariable } from "../types";
+import type { ResponsePage } from "./response-end";
 import { useSubmissionQueue } from "./submission-queue";
 import { SubmissionData } from "@/features/submissions/types";
 import { SurveyModel } from "survey-react-ui";
@@ -12,6 +13,7 @@ interface UseSearchParamsVarsOptions {
   debugMode?: boolean;
   /** The link's token (share or test link): the save goes to that submission, not a new one. */
   urlToken?: string;
+  page?: ResponsePage;
 }
 
 const IGNORED_PARAMS = new Set([
@@ -68,10 +70,11 @@ export const useSearchParamsVariables = (
     removeAfterProcessing = false,
     debugMode = false,
     urlToken,
+    page,
   } = options ?? {};
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { enqueueSubmission } = useSubmissionQueue(formId, urlToken);
+  const { enqueueSubmission } = useSubmissionQueue(formId, urlToken, page);
   const hasCleanedUpRef = useRef(false);
 
   const processSearchParams = useCallback(

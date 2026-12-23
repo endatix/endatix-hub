@@ -12,14 +12,14 @@ it("reports the response a save created after the open failed", async () => {
   open.mockResolvedValue(ApiResult.rateLimitError("Too many requests"));
   save.mockResolvedValue(ApiResult.success({ submissionId: "7" }));
   const queue = new SubmissionQueue();
-  const onOpened = vi.fn();
-  const onSaved = vi.fn();
+  const page = { getShown: () => undefined, onSaved: vi.fn() };
 
   // Act
-  queue.enqueueOpen({ formId: "1", onOpened });
-  queue.enqueue({ formId: "1", data: { jsonData: "{}" }, onSaved });
+  queue.enqueueOpen({ formId: "1", page });
+  queue.enqueue({ formId: "1", data: { jsonData: "{}" }, page });
 
   // Assert
-  await vi.waitFor(() => expect(onSaved).toHaveBeenCalledWith({ submissionId: "7" }));
-  expect(onOpened).not.toHaveBeenCalled();
+  await vi.waitFor(() =>
+    expect(page.onSaved).toHaveBeenCalledExactlyOnceWith({ submissionId: "7" }),
+  );
 });

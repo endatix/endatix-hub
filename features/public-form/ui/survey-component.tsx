@@ -47,6 +47,13 @@ import {
   useRecordOpen,
   useSubmissionQueue,
 } from "../application/submission-queue";
+import {
+  endOfFailure,
+  stateAfterSave,
+} from "../application/response-end";
+import { useCheckOnReturn } from "../application/use-check-on-return.hook";
+import { ResponseEnded } from "./response-ended";
+import { useResponsePage } from "./use-response-page.hook";
 import { LanguageSelector } from "./language-selector";
 import { initializeRespondentLanguage } from "../application/use-language-selection.hook";
 import styles from "./survey-component.module.css";
@@ -105,6 +112,11 @@ export default function SurveyComponent({
 }: SurveyComponentProps) {
   const formRuntime = useFormRuntime();
   const { stateRef, updateState } = formRuntime;
+  const { page, ended } = useResponsePage({
+    formRuntime,
+    writeToken: testSubmission?.writeToken,
+    isPersonalized: Boolean(submission?.personalization),
+  });
   const runtimeToken = stateRef.current.token ?? testSubmission?.writeToken;
 
   const { error: surveyModelError, surveyModel } = useSurveyModel({
@@ -116,6 +128,7 @@ export default function SurveyComponent({
     onModelCreated,
     formRuntime,
     urlToken: runtimeToken,
+    page,
   });
   const [, startSubmitting] = useTransition();
   const { theme: appliedTheme } = useSurveyTheme(theme, surveyModel);
@@ -145,17 +158,19 @@ export default function SurveyComponent({
     return stateRef.current.submissionId;
   }, [stateRef]);
   const handleSubmissionIdChange = useCallback(
-    (id: string) => {
-      updateState({ submissionId: id });
-    },
-    [updateState],
-  );
-  const handleSaved = useCallback(
-    (saved: SubmissionOperation) => handleSubmissionIdChange(saved.submissionId),
-    [handleSubmissionIdChange],
+    (submissionId: string) =>
+      updateState(stateAfterSave(stateRef.current, { submissionId })),
+    [stateRef, updateState],
   );
   const { enqueueSubmission, clearQueue, waitForInFlightPartial } =
-    useSubmissionQueue(formId, runtimeToken, handleSaved);
+    useSubmissionQueue(formId, runtimeToken, page);
+  useCheckOnReturn({
+    formId,
+    getShown: page.getShown,
+    isCompletingRef: submissionUpdateGuard,
+    waitForInFlightPartial,
+    onEnded: ended ? undefined : page.onEnded,
+  });
 
   const { registerStorageHandlers, isStorageReady } = useStorageWithSurvey({
     model: surveyModel,
@@ -245,7 +260,7 @@ export default function SurveyComponent({
     formId,
     urlToken: runtimeToken,
     isReady: Boolean(isModelReady),
-    onOpened: handleSaved,
+    page,
   });
 
   const surveyLocales = useMemo(() => surveyModel?.getUsedLocales() ?? [], [surveyModel]);
@@ -322,7 +337,12 @@ export default function SurveyComponent({
             "hubSecurityCheckFailed",
           ),
           waitForInFlightPartial,
+          getShown: page.getShown,
         });
+        const end = endOfFailure(result);
+        if (end && page.onEnded) {
+          page.onEnded(end, true);
+        }
         if (!ApiResult.isSuccess(result)) {
           failSubmission(result.error);
           return;
@@ -354,6 +374,7 @@ export default function SurveyComponent({
       onSubmitSuccess,
       surveyLocales.length,
       runtimeToken,
+      page,
     ],
   );
 
@@ -403,6 +424,19 @@ export default function SurveyComponent({
 
   if (!isModelReady) {
     return <div>Loading...</div>;
+  }
+
+  if (ended) {
+    return (
+      <ResponseEnded
+        ended={ended}
+        formId={formId}
+        isEmbed={isEmbed}
+        model={surveyModel}
+        onSeen={() => sendEmbedMessage("scroll", { behavior: "instant" })}
+        submissionId={getSubmissionId()}
+      />
+    );
   }
 
   const shellClassName = isEmbed

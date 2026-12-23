@@ -2,6 +2,7 @@ import type { SubmissionData } from "@/features/submissions/types";
 import { ApiResult } from "@/lib/endatix-api";
 import { mapResponseToApiError } from "@/lib/endatix-api/shared/http-error-mapper";
 import { withBasePath } from "@/lib/hosting";
+import type { ShownResponse } from "./shown-response";
 import type {
   SubmissionOperation,
   SubmissionOperationResult,
@@ -15,16 +16,18 @@ export type SubmissionCallMessages = { network: string; parse: string };
  * @param formId - The ID of the form.
  * @param submissionData - The submission data.
  * @param urlToken - The URL token.
+ * @param shown - The response the page shows, when it has one.
  * @returns The submission operation result.
  */
 export async function submitPublicForm(
   formId: string,
   submissionData: SubmissionData,
   urlToken?: string,
+  shown?: ShownResponse,
 ): Promise<SubmissionOperationResult> {
   return postSubmissionOperation(
     `/api/public/v0/forms/${encodeURIComponent(formId)}/submissions`,
-    { submissionData, urlToken },
+    { submissionData, urlToken, shown },
     {
       network: "Network error while submitting form.",
       parse: "Failed to parse submission response.",

@@ -131,6 +131,7 @@ const SurveyJsWrapper = (props: SurveyJsWrapperProps) => {
       initialState={{
         formId: survey.formId,
         submissionId: survey.submission?.id,
+        isResponseKept: Boolean(survey.submission) && !survey.urlToken,
         token: survey.urlToken,
         tokenType: survey.urlToken ? "AccessToken" : undefined,
       }}

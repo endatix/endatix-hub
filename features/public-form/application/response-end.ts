@@ -1,0 +1,94 @@
+import type { FormRuntimeState } from "@/lib/form-runtime/form-runtime.context";
+import { ApiResult } from "@/lib/endatix-api";
+import { ERROR_CODE } from "@/lib/endatix-api/shared/error-codes";
+import { withBasePath } from "@/lib/hosting";
+import type { ShownResponse } from "./shown-response";
+import type { SubmissionOperation } from "./submit-form-operation";
+
+/** Why the response on screen can't be continued. */
+export type ResponseEnd = "expired" | "finished" | "replaced";
+
+const ENDS: Readonly<Record<string, ResponseEnd>> = {
+  [ERROR_CODE.SUBMISSION_TOKEN_INVALID]: "expired",
+  [ERROR_CODE.SUBMISSION_ENDED]: "finished",
+  [ERROR_CODE.SUBMISSION_REPLACED]: "replaced",
+};
+
+export function responseEndOf(errorCode?: string): ResponseEnd | undefined {
+  return errorCode ? ENDS[errorCode] : undefined;
+}
+
+/** How the page takes part in a save: which response it shows, and what came of the save. */
+export type ResponsePage = {
+  /** Read when the save is sent: an open queued before it may only then have named the response. */
+  getShown: () => ShownResponse | undefined;
+  onSaved: (saved: SubmissionOperation) => void;
+  /** Absent on a personalized link, which keeps its own message. */
+  onEnded?: (end: ResponseEnd, hasUnsavedAnswers: boolean) => void;
+};
+
+/** A page opened with a link's token names its response by that token. */
+export function shownResponseOf(
+  state: FormRuntimeState,
+  writeToken?: string,
+): ShownResponse | undefined {
+  if (state.token || writeToken || !state.submissionId) {
+    return undefined;
+  }
+
+  return {
+    submissionId: state.submissionId,
+    isKept: state.isResponseKept === true,
+  };
+}
+
+/** The runtime state after a save: once the cookie held a response, it stays known as kept. */
+export function stateAfterSave(
+  state: FormRuntimeState,
+  saved: Pick<SubmissionOperation, "submissionId" | "isKept">,
+): Partial<FormRuntimeState> {
+  const wasKept =
+    state.submissionId === saved.submissionId && state.isResponseKept === true;
+  return {
+    submissionId: saved.submissionId,
+    isResponseKept: saved.isKept === true || wasKept || isCookieReliable(),
+  };
+}
+
+/** Browsers may drop the cookie in a frame of another site, never on a page of its own. */
+function isCookieReliable(): boolean {
+  return window.self === window.top && navigator.cookieEnabled;
+}
+
+/** `unreachable` is worth asking again as soon as the connection is back. */
+export type ResponseCheck = { end?: ResponseEnd; isUnreachable?: boolean };
+
+/** Asks the Hub whether the response can still be continued. A failed check says nothing. */
+export async function checkResponse(
+  formId: string,
+  shown: ShownResponse,
+): Promise<ResponseCheck> {
+  const query = new URLSearchParams({
+    submissionId: shown.submissionId,
+    isKept: String(shown.isKept),
+  });
+  try {
+    const response = await fetch(
+      withBasePath(
+        `/api/public/v0/forms/${encodeURIComponent(formId)}/submissions/state?${query}`,
+      ),
+      { cache: "no-store" },
+    );
+    if (!response.ok) return {};
+    const { code } = (await response.json()) as { code?: string };
+    return { end: responseEndOf(code) };
+  } catch {
+    return { isUnreachable: true };
+  }
+}
+
+export function endOfFailure(result: ApiResult<unknown>) {
+  return ApiResult.isError(result)
+    ? responseEndOf(result.error.errorCode)
+    : undefined;
+}

@@ -3,31 +3,29 @@ import { SubmissionData } from "@/features/submissions/types";
 import { ApiResult } from "@/lib/endatix-api";
 import { openPublicForm } from "../open-public-form";
 import { submitPublicForm } from "../submit-public-form";
-import type {
-  SubmissionOperation,
-  SubmissionOperationResult,
-} from "../submit-form-operation";
+import { endOfFailure, type ResponsePage } from "../response-end";
+import type { SubmissionOperationResult } from "../submit-form-operation";
 
 interface QueueItem {
   formId: string;
   data: SubmissionData;
   urlToken?: string;
-  /** The save may have created the response, or replaced an expired one. */
-  onSaved?: (saved: SubmissionOperation) => void;
+  page?: ResponsePage;
 }
 
 /** The respondent's open: it runs before any save queued after it, so they don't both create. */
 interface OpenItem {
   formId: string;
   urlToken?: string;
-  onOpened: (opened: SubmissionOperation) => void;
+  page: ResponsePage;
 }
 
 interface QueueJob {
   formId: string;
   failure: string;
+  holdsAnswers: boolean;
+  page?: ResponsePage;
   run: () => Promise<SubmissionOperationResult>;
-  onSuccess?: (result: SubmissionOperation) => void;
 }
 
 export class SubmissionQueue {
@@ -57,6 +55,10 @@ export class SubmissionQueue {
       }
 
       const result = await job.run();
+      if (this.endResponse(job, result)) {
+        return;
+      }
+
       if (ApiResult.isError(result)) {
         captureException(job.failure, {
           form_id: job.formId,
@@ -64,7 +66,7 @@ export class SubmissionQueue {
           error_code: result.error.errorCode ?? "unknown",
         });
       } else {
-        job.onSuccess?.(result.data);
+        job.page?.onSaved(result.data);
       }
     } catch {
       captureException("Error processing partial submission", {
@@ -81,6 +83,20 @@ export class SubmissionQueue {
     }
   }
 
+  /** The page takes over: the saves still waiting are for the same response. */
+  private endResponse(job: QueueJob, result: SubmissionOperationResult) {
+    const end = endOfFailure(result);
+    if (!end || !job.page?.onEnded) {
+      return false;
+    }
+
+    const hasUnsavedAnswers =
+      job.holdsAnswers || this.queue.some((waiting) => waiting.holdsAnswers);
+    this.clear();
+    job.page.onEnded(end, hasUnsavedAnswers);
+    return true;
+  }
+
   public enqueue(item: QueueItem): void {
     if (!item.formId || !item.data) {
       captureException("Submission queue invalid item error", {
@@ -94,8 +110,15 @@ export class SubmissionQueue {
     this.queue.push({
       formId: item.formId,
       failure: "Partial submission failed",
-      run: () => submitPublicForm(item.formId, item.data, item.urlToken),
-      onSuccess: item.onSaved,
+      holdsAnswers: true,
+      page: item.page,
+      run: () =>
+        submitPublicForm(
+          item.formId,
+          item.data,
+          item.urlToken,
+          item.page?.getShown(),
+        ),
     });
     void this.processQueue();
   }
@@ -104,8 +127,10 @@ export class SubmissionQueue {
     this.queue.push({
       formId: item.formId,
       failure: "Open submission failed",
-      run: () => openPublicForm(item.formId, item.urlToken),
-      onSuccess: item.onOpened,
+      holdsAnswers: false,
+      page: item.page,
+      run: () =>
+        openPublicForm(item.formId, item.urlToken, item.page.getShown()),
     });
     void this.processQueue();
   }

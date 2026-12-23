@@ -11,6 +11,11 @@ vi.mock("@/features/analytics/posthog/client", () => ({
   captureException: vi.fn(),
 }));
 
+const pageOf = (onSaved: () => void) => ({
+  getShown: () => undefined,
+  onSaved,
+});
+
 describe("SubmissionQueue open", () => {
   let queue: SubmissionQueue;
   const submit = submitPublicForm as Mock;
@@ -36,21 +41,21 @@ describe("SubmissionQueue open", () => {
       return ApiResult.success({ submissionId: "42" });
     });
 
-    queue.enqueueOpen({ formId: "1", urlToken: "t", onOpened: vi.fn() });
+    queue.enqueueOpen({ formId: "1", urlToken: "t", page: pageOf(vi.fn()) });
     queue.enqueue({ formId: "1", data: { jsonData: "{}", isComplete: false } });
     expect(calls).toEqual(["open"]);
     finishOpen(undefined);
     await queue.waitWhileProcessing();
     await vi.waitFor(() => expect(calls).toEqual(["open", "save"]));
 
-    expect(open).toHaveBeenCalledWith("1", "t");
+    expect(open).toHaveBeenCalledWith("1", "t", undefined);
   });
 
   it("hands the opened submission to the caller", async () => {
     open.mockResolvedValue(ApiResult.success({ submissionId: "42" }));
     const onOpened = vi.fn();
 
-    queue.enqueueOpen({ formId: "1", onOpened });
+    queue.enqueueOpen({ formId: "1", page: pageOf(onOpened) });
     await vi.waitFor(() =>
       expect(onOpened).toHaveBeenCalledWith({ submissionId: "42" }),
     );
@@ -63,7 +68,7 @@ describe("SubmissionQueue open", () => {
     submit.mockResolvedValue(ApiResult.success({ submissionId: "42" }));
     const onOpened = vi.fn();
 
-    queue.enqueueOpen({ formId: "1", onOpened });
+    queue.enqueueOpen({ formId: "1", page: pageOf(onOpened) });
     queue.enqueue({ formId: "1", data: { jsonData: "{}", isComplete: false } });
 
     await vi.waitFor(() => expect(submit).toHaveBeenCalled());
