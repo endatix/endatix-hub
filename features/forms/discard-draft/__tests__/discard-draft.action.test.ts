@@ -23,6 +23,7 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => ({
 
 const drafts = { get: vi.fn(), discard: vi.fn() };
 const checkAllPermissions = vi.fn();
+const checkPermission = vi.fn();
 const getAuthorizationData = vi.fn();
 const actor = (userId: string) =>
   AuthorizationResult.success({ tenantId: "1", userId });
@@ -44,6 +45,7 @@ describe("discarding the draft", () => {
     vi.mocked(auth).mockResolvedValue({ accessToken: "token" } as never);
     vi.mocked(authorization).mockResolvedValue({
       checkAllPermissions,
+      checkPermission,
       getAuthorizationData,
     } as never);
     vi.mocked(EndatixApi).mockImplementation(function () {
@@ -96,6 +98,75 @@ describe("discarding the draft", () => {
     // Assert
     expect(result.kind).toBe("error");
   });
+
+  it.each([
+    [
+      "someone who may publish",
+      AuthorizationResult.success(true),
+      "This form is being published, so these changes can still go live. Try again once that has ended.",
+    ],
+    [
+      "someone who may not, and cannot see it end",
+      AuthorizationResult.forbidden(),
+      "This form is being published, so nothing was discarded. Try again later.",
+    ],
+  ])(
+    "says to %s that the form is being published",
+    async (_, mayPublish, message) => {
+      // Arrange
+      checkPermission.mockResolvedValue(mayPublish);
+      drafts.discard.mockResolvedValue(
+        ApiResult.conflictError(
+          "In progress.",
+          { statusCode: 409, existingId: "77" },
+          "publication_in_progress",
+        ),
+      );
+
+      // Act
+      const result = await discardDraftAction(owner, reviewed);
+
+      // Assert
+      expect(result).toEqual({ kind: "error", message });
+      expect(checkPermission).toHaveBeenCalledWith(Permissions.Forms.Publish);
+    },
+  );
+
+  it("says to try again when the draft is busy: the API then discarded nothing", async () => {
+    // Arrange
+    drafts.discard.mockResolvedValue(
+      ApiResult.serverError(
+        "Busy.",
+        { statusCode: 503, retryAfter: 1 },
+        "draft_busy",
+      ),
+    );
+
+    // Act
+    const result = await discardDraftAction(owner, reviewed);
+
+    // Assert
+    expect(result).toEqual({
+      kind: "error",
+      message: "The draft is busy, so nothing was discarded. Try again.",
+    });
+  });
+
+  it.each([undefined, "publication_unconfirmed"])(
+    "does not say that nothing was discarded after a 503 with the code %s",
+    async (code) => {
+      // Arrange
+      drafts.discard.mockResolvedValue(
+        ApiResult.serverError("Down.", { statusCode: 503 }, code),
+      );
+
+      // Act
+      const result = await discardDraftAction(owner, reviewed);
+
+      // Assert
+      expect(result.kind).toBe("offline");
+    },
+  );
 
   it("does nothing for another account", async () => {
     // Arrange

@@ -345,6 +345,23 @@ describe("discarding the unpublished changes", () => {
     expect(screen.getByText(/is being published/)).toBeTruthy();
   });
 
+  it("shows the server's reason when it refuses, and asks again on Try again", async () => {
+    // Arrange
+    const message = "This form is being published. Try again later.";
+    discard.mockResolvedValue({ kind: "error", message });
+    await ask();
+    await press("Discard changes");
+    expect(screen.getByText("The changes were not discarded")).toBeTruthy();
+    expect(screen.getByText(message)).toBeTruthy();
+
+    // Act
+    await press("Try again");
+
+    // Assert
+    expect(button("Discard changes")).toBeTruthy();
+    expect(controller.savedHead).toEqual(own);
+  });
+
   it("says that the browser went offline after the question", async () => {
     // Arrange
     await ask();
