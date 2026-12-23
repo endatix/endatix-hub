@@ -25,6 +25,7 @@ function sameHead(left: FormDraft, right: FormDraft) {
   return (
     sameObservation(left, right) &&
     left.liveTargetToken === right.liveTargetToken &&
+    left.activeNumber === right.activeNumber &&
     left.hasUnpublishedChanges === right.hasUnpublishedChanges
   );
 }

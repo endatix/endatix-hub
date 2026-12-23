@@ -486,3 +486,15 @@ it("sees another live version by its token when its number is the same", async (
   // Assert
   expect(controller.savedHead.liveTargetToken).toBe(read.liveTargetToken);
 });
+
+it("takes over a lower number of the very same live version", async () => {
+  // Arrange
+  const saved = { ...base, activeNumber: 9, liveTargetToken };
+  const { controller } = editor(DraftAutosave.empty(saved), saved);
+
+  // Act
+  await controller.refreshPublishedHead({ ...saved, activeNumber: 5 });
+
+  // Assert
+  expect(controller.savedHead.activeNumber).toBe(5);
+});

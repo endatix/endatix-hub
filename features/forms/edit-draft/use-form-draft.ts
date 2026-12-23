@@ -48,8 +48,8 @@ const SHOWN_BY_AUTOSAVE: LoadedSurvey = { json: null };
 type FormDraftOptions = DesignerOwner & {
   opened: FormDraft;
   canEdit: boolean;
-  /** Publish asks about the draft on screen, so no other one may take its place. */
-  isPublishOpen: RefObject<boolean>;
+  /** Publish or Discard asks about the draft on screen, so no other one may take its place. */
+  isDialogOpen: RefObject<boolean>;
 };
 
 /** The draft of someone who can only look: it changes when they load another one, and is never saved. */
@@ -142,12 +142,12 @@ function useSavesElsewhere({
   autosave: { controller, blockedBy },
   scope,
   readDraft,
-  isPublishOpen,
+  isDialogOpen,
 }: {
   autosave: DraftAutosaving;
   scope: string;
   readDraft: ReadDraft;
-  isPublishOpen: RefObject<boolean>;
+  isDialogOpen: RefObject<boolean>;
 }) {
   const { isOnJsonTab } = useSurveyDesigner();
   const readAgain = useReadOnFocus(
@@ -155,7 +155,7 @@ function useSavesElsewhere({
     readDraft,
     (read) => {
       const field = fieldInUse();
-      const isHeld = isOnJsonTab || !!blockedBy || isPublishOpen.current;
+      const isHeld = isOnJsonTab || !!blockedBy || isDialogOpen.current;
       if (isHeld || Result.isError(read)) return;
       if (!field) return void controller?.refreshPublishedHead(read.value);
       // The same listener is only added once, however often the author comes back.
@@ -208,7 +208,7 @@ export function useFormDraft({
   scope,
   opened,
   canEdit,
-  isPublishOpen,
+  isDialogOpen,
 }: FormDraftOptions) {
   const owner = useMemo(() => ({ formId, scope }), [formId, scope]);
   const viewed = useViewedDraft(opened);
@@ -233,7 +233,7 @@ export function useFormDraft({
   );
 
   const { readDraft, onHubUpdated } = useDraftRead(owner, controller);
-  useSavesElsewhere({ autosave, scope, readDraft, isPublishOpen });
+  useSavesElsewhere({ autosave, scope, readDraft, isDialogOpen });
   const { refresh, onStale, movedAfterStart } = usePublicationResult(
     { controller, viewed, latest },
     readDraft,

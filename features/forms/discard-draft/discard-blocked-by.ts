@@ -18,7 +18,7 @@ export function discardBlockedBy({
   if (!head.activeNumber) return "This form has not been published yet.";
   if (!isOnline) return "You are offline.";
   if (isPublishing) return "Wait until publishing has ended.";
-  if (isUnsaved) return "Wait until your changes are saved.";
+  if (isUnsaved) return "Your latest changes are not saved yet.";
   if (!head.hasUnpublishedChanges)
     return "The live form already matches this draft.";
   return undefined;

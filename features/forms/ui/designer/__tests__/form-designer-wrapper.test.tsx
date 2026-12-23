@@ -18,6 +18,7 @@ import { performance as nodePerformance } from "node:perf_hooks";
 import { beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import { toast } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { discardDraftAction } from "@/features/forms/discard-draft/discard-draft.action";
 import { readDraftAction } from "@/features/forms/edit-draft/read-draft.action";
 import { saveDraftAction } from "@/features/forms/edit-draft/save-draft.action";
 import {
@@ -160,6 +161,9 @@ vi.mock("@/lib/themes/creator-theme", () => ({
 
 vi.mock("@/features/forms/edit-draft/read-draft.action", () => ({
   readDraftAction: vi.fn(),
+}));
+vi.mock("@/features/forms/discard-draft/discard-draft.action", () => ({
+  discardDraftAction: vi.fn(),
 }));
 vi.mock("@/features/forms/publish-form/publication.action", () => ({
   startPublicationAction: vi.fn(),
@@ -3393,4 +3397,122 @@ describe("the assistant", () => {
       expect(savedSurveys().at(-1)).toEqual(survey("Answer"));
     },
   );
+});
+
+describe("discarding the unpublished changes", () => {
+  const published = draftOf("3", "Draft", {
+    activeNumber: 4,
+    liveTargetToken: "c".repeat(64),
+  });
+  const reset = draftOf("4", "Live", { hasUnpublishedChanges: false });
+  const reads = (head: FormDraft) =>
+    vi.mocked(readDraftAction).mockResolvedValue(Result.success(head));
+  const openMenu = () =>
+    act(async () => {
+      fireEvent.keyDown(button("Draft actions"), { key: "Enter" });
+    });
+  async function askToDiscard() {
+    await openMenu();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem"));
+    });
+  }
+  const comeBack = () =>
+    act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+  beforeEach(() => {
+    reads(published);
+    // No publication runs.
+    vi.stubGlobal("fetch", async () => Response.json(null));
+    vi.mocked(discardDraftAction).mockResolvedValue({
+      kind: "saved",
+      head: reset,
+    });
+  });
+
+  it("shows the live form, and saves the next edit on top of it", async () => {
+    // Arrange
+    await open({ draft: published });
+    await askToDiscard();
+
+    // Act
+    await press("Discard changes");
+
+    // Assert
+    expect(creator().survey.title).toBe("Live");
+    expect(screen.queryByText("Unpublished changes")).toBeNull();
+    await retitle("Next");
+    await autosave();
+    expect(save.mock.calls.at(-1)?.[1].version).toBe("4");
+  });
+
+  it("is off while the JSON tab holds text that is not saved", async () => {
+    // Arrange
+    await open({ draft: published });
+    await typeJson("{ not json");
+
+    // Act
+    await askToDiscard();
+
+    // Assert
+    expect(
+      screen.getByText("Your latest changes are not saved yet."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("is off while this designer publishes", async () => {
+    // Arrange
+    start.mockReturnValue(new Promise(() => {}));
+    await open({ draft: published });
+    await publish();
+    await waitFor(() => expect(start).toHaveBeenCalled());
+    await closePublish();
+
+    // Act
+    await openMenu();
+
+    // Assert
+    expect(screen.getByText("Wait until publishing has ended.")).toBeTruthy();
+  });
+
+  it("is not offered to someone who may only look", async () => {
+    // Arrange & Act
+    await open({ draft: published, canEdit: false });
+
+    // Assert
+    expect(screen.queryByRole("button", { name: "Draft actions" })).toBeNull();
+  });
+
+  it("keeps the draft on screen while it asks, also when the author comes back", async () => {
+    // Arrange
+    await open({ draft: published });
+    await askToDiscard();
+    reads(draftOf("9", "Theirs", { activeNumber: 4 }));
+
+    // Act
+    await comeBack();
+
+    // Assert
+    expect(creator().survey.title).toBe("Draft");
+  });
+
+  it("holds the assistant's answer until it is closed", async () => {
+    // Arrange
+    assistant();
+    const view = await open({ draft: published });
+    await ask("Add a page");
+    await askToDiscard();
+
+    // Act
+    assistant(survey("Answer"));
+    await act(async () => view.refresh({ draft: published }));
+
+    // Assert
+    expect(creator().survey.title).toBe("Draft");
+    await press("Cancel");
+    expect(creator().survey.title).toBe("Answer");
+  });
 });

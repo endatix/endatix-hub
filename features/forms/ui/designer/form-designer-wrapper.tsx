@@ -17,6 +17,7 @@ import {
   useState,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   type RefObject,
 } from "react";
@@ -65,7 +66,7 @@ export interface FormDesignerWrapperProps {
 type OpenDraftOptions = Pick<
   FormDesignerWrapperProps,
   "formId" | "scope" | "canEdit"
-> & { opened: FormDraft; isPublishOpen: RefObject<boolean> };
+> & { opened: FormDraft; isDialogOpen: RefObject<boolean> };
 
 const FINISHING = "Your last save has not finished yet. Try again in a moment.";
 const NOT_APPLIED =
@@ -138,7 +139,7 @@ function useOpenDraft(options: OpenDraftOptions) {
   const assistant = useAssistantVersion({
     readSurvey,
     onUse: loadAnswer,
-    isPublishOpen: options.isPublishOpen,
+    isDialogOpen: options.isDialogOpen,
   });
 
   return {
@@ -227,12 +228,21 @@ function FormDesignerContent({
   const { hasJsonErrors } = useSurveyDesigner();
   const [isThemeUnsaved, setIsThemeUnsaved] = useState(false);
   const isPublishOpen = useRef(false);
+  const isDiscardOpen = useRef(false);
+  const isDialogOpen = useMemo(
+    () => ({
+      get current() {
+        return isPublishOpen.current || isDiscardOpen.current;
+      },
+    }),
+    [],
+  );
   const draft = useOpenDraft({
     formId,
     scope,
     opened,
     canEdit,
-    isPublishOpen,
+    isDialogOpen,
   });
   const { isUnsaved, settle, commitText, controller, isBlocked } = draft;
   const { hasUnpublishedChanges } = draft.head;
@@ -261,7 +271,7 @@ function FormDesignerContent({
     onEnded: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
   });
-  const discarding = useDiscardDraft(draft);
+  const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);
   const { isStarting, isUnanswered, whenAnswered } = publishing;
   const settleAll = useCallback(async () => {
@@ -286,12 +296,13 @@ function FormDesignerContent({
     settle: settleAll,
     risk,
   });
-  const { onPublishClosed } = draft.assistant;
-  // A conflict closes Publish and asks about the draft first.
-  const canAnswer = !publishing.isOpen && !draft.isPaused;
+  const { onDialogClosed } = draft.assistant;
+  // A conflict closes both dialogs and asks about the draft first.
+  const isAsking = publishing.isOpen || discarding.view.step !== "closed";
+  const canAnswer = !isAsking && !draft.isPaused;
   useEffect(() => {
-    if (canAnswer) onPublishClosed();
-  }, [canAnswer, onPublishClosed]);
+    if (canAnswer) onDialogClosed();
+  }, [canAnswer, onDialogClosed]);
 
   const isPublishing = publishing.view.step === "publishing";
   const shared = {
@@ -344,7 +355,7 @@ function FormDesignerContent({
                     head: draft.head,
                     isOnline: navigator.onLine,
                     isUnsaved: isUnsaved || !controller.isSaved,
-                    isPublishing,
+                    isPublishing: isPublishing || isStarting,
                   })
                 }
                 onDiscard={() => void discarding.open()}

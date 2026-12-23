@@ -1,6 +1,7 @@
 "use client";
 
-import type { RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
+import { PendingButton } from "@/components/common/pending-button";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -41,6 +42,12 @@ function copyFor(view: DiscardView) {
         description:
           "It was saved or published after you opened it, so nothing was discarded. Load the saved draft to see what is in it now.",
       };
+    case "unconfirmed":
+      return {
+        title: "We could not confirm the discard",
+        description:
+          "The connection was lost, so the changes may or may not be gone. Check the draft to see.",
+      };
     case "failed":
       return {
         title: "The changes were not discarded",
@@ -56,17 +63,52 @@ function NextStep({
 }: Readonly<Pick<DiscardDialogProps, "discarding">>) {
   const { view, open, confirm, reload } = discarding;
   if (view.step === "moved")
-    return <Button onClick={() => void reload()}>Load the saved draft</Button>;
+    return (
+      <PendingButton
+        pending={!!view.isLoading}
+        label="Load the saved draft"
+        pendingLabel="Loading…"
+        onClick={() => void reload()}
+      />
+    );
+  if (view.step === "unconfirmed")
+    return <Button onClick={() => void open()}>Check the draft</Button>;
   if (view.step === "failed")
-    return <Button onClick={() => void open()}>Try again</Button>;
+    return view.isOutdated ? null : (
+      <Button onClick={() => void open()}>Try again</Button>
+    );
   return (
-    <Button
+    <PendingButton
       variant="destructive"
+      pending={view.step === "discarding"}
       disabled={view.step !== "asking"}
+      label="Discard changes"
+      pendingLabel="Discarding…"
       onClick={() => void confirm()}
-    >
-      {view.step === "discarding" ? "Discarding…" : "Discard changes"}
-    </Button>
+    />
+  );
+}
+
+const RESULTS = new Set<DiscardView["step"]>([
+  "moved",
+  "unconfirmed",
+  "failed",
+]);
+
+/** It takes the focus from the button that a result replaces, so no key pressed for the question answers it. */
+function StepTitle({
+  step,
+  title,
+}: Readonly<{ step: DiscardView["step"]; title: string }>) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const isResult = RESULTS.has(step);
+  useEffect(() => {
+    if (isResult) heading.current?.focus();
+  }, [isResult, title]);
+  return (
+    <AlertDialogTitle ref={heading} tabIndex={-1} className="outline-none">
+      {title}
+    </AlertDialogTitle>
   );
 }
 
@@ -76,13 +118,13 @@ export function DiscardDialog({
   trigger,
 }: Readonly<DiscardDialogProps>) {
   const { view, close } = discarding;
-  const isDiscarding = view.step === "discarding";
+  const isBusy = view.step === "discarding";
   const { title, description } = copyFor(view);
   return (
     <AlertDialog
       open={view.step !== "closed"}
       onOpenChange={(isOpen) => {
-        if (!isOpen && !isDiscarding) close();
+        if (!isOpen && !isBusy) close();
       }}
     >
       <AlertDialogContent
@@ -91,14 +133,14 @@ export function DiscardDialog({
           trigger.current?.focus();
         }}
       >
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription aria-live="polite">
-            {description}
-          </AlertDialogDescription>
+        <AlertDialogHeader aria-live="polite">
+          <StepTitle step={view.step} title={title} />
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDiscarding}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={isBusy}>
+            {RESULTS.has(view.step) ? "Close" : "Cancel"}
+          </AlertDialogCancel>
           <NextStep discarding={discarding} />
         </AlertDialogFooter>
       </AlertDialogContent>
