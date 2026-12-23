@@ -1295,6 +1295,25 @@ describe("opening the designer again from the browser's history", () => {
     },
   );
 
+  it("is reported once when an earlier edit did not reach the server either", async () => {
+    // Arrange
+    save.mockResolvedValue({ kind: "error", message: "No." });
+    const { unmount } = await open();
+    await retitle("Edited");
+    await typeJson('{ "title": ');
+    await screen.findByText(/Invalid JSON/);
+
+    // Act
+    unmount();
+    await waitFor(() => expect(save).toHaveBeenCalled());
+    await wait(300);
+
+    // Assert
+    expect(vi.mocked(toast.error).mock.calls).toEqual([
+      [expect.stringContaining("did not reach the server")],
+    ]);
+  });
+
   it("is reported once when the right to edit goes and comes back", async () => {
     // Arrange
     const { refresh } = await open();
