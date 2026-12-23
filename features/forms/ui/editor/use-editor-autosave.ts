@@ -36,30 +36,34 @@ export function useEditorAutosave(
 ) {
   const { isJsonModified, hasJsonErrors, setIsJsonModified } =
     useSurveyDesigner();
-  const commitText = useCallback((): Result<void> => {
-    if (!record || !hasEditedText()) return Result.success(undefined);
-    const prepared = prepareSave(creator);
-    reportText?.(Result.isError(prepared) ? prepared.message : undefined);
-    if (Result.isError(prepared)) return prepared;
-    if (!record(prepared.value.payload)) return Result.error(PAUSED);
-    if (prepared.value.acknowledge()) setIsJsonModified(false);
-    return Result.success(undefined);
-  }, [
-    record,
-    reportText,
-    hasEditedText,
-    prepareSave,
-    creator,
-    setIsJsonModified,
-  ]);
+  const commitTextOf = useCallback(
+    (
+      editor: SurveyCreatorModel | null,
+      save: EditorAutosave["record"] | undefined,
+    ): Result<void> => {
+      if (!save || !hasEditedText()) return Result.success(undefined);
+      const prepared = prepareSave(editor);
+      reportText?.(Result.isError(prepared) ? prepared.message : undefined);
+      if (Result.isError(prepared)) return prepared;
+      if (!save(prepared.value.payload)) return Result.error(PAUSED);
+      if (prepared.value.acknowledge()) setIsJsonModified(false);
+      return Result.success(undefined);
+    },
+    [reportText, hasEditedText, prepareSave, setIsJsonModified],
+  );
+  const commitText = useCallback(
+    () => commitTextOf(creator, record),
+    [commitTextOf, creator, record],
+  );
 
   // The browser's own Back closes the page without a word: what the JSON tab holds goes along.
-  const commitLastText = useEffectEvent(commitText);
+  // It belongs to the canvas that closes, which is no longer `creator` when another one replaces it.
+  const commitLastText = useEffectEvent(commitTextOf);
   useEffect(() => {
     if (!creator || !connect) return;
     const disconnect = connect(creator);
-    return () => disconnect(Result.isError(commitLastText()));
-  }, [creator, connect]);
+    return () => disconnect(Result.isError(commitLastText(creator, record)));
+  }, [creator, connect, record]);
 
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;
   useEffect(() => {

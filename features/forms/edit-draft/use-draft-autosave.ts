@@ -116,6 +116,9 @@ function useCanvasConnection(
           showSurvey(creator, parseSurveyJson(json) ?? {});
           block(undefined);
         };
+        // This canvas replaces one whose text could not be saved: say so while the author is still here.
+        if (isLost.current) toast.error(LEFT_BEHIND);
+        isLost.current = false;
         show(controller.localDocument);
         const attached = attachCreatorJournal(creator, controller, {
           show,
