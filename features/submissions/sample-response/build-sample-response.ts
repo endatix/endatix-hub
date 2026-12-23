@@ -89,7 +89,7 @@ function fewestBlockers(walks: Walk[]): BlockingQuestion[] {
   return walks
     .filter((each) => each.isRequiredOnly)
     .map((each) => each.blockedBy)
-    .reduce((fewest, each) => (each.length < fewest.length ? each : fewest));
+    .toSorted((one, other) => one.length - other.length)[0];
 }
 
 function withoutSideEffects(definition: object): object {
@@ -138,7 +138,7 @@ function answerPages(model: Model, attempt: Attempt) {
     blockedBy.push(...blockingQuestions([page]));
   };
   if (model.state === "starting") {
-    answer(model.startedPage);
+    answer(model.startPage);
     model.start();
   }
   while (model.state === "running" && !pages.includes(model.currentPage)) {

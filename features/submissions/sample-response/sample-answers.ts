@@ -201,7 +201,7 @@ function booleanAnswers(
 /** The best rating but one, which reads like a real answer. */
 function ratingAnswers(question: QuestionRatingModel, variant: number) {
   const values = question.visibleRateValues.map((item) => item.value);
-  return rotated(values.reverse(), variant + 1);
+  return rotated(values.toReversed(), variant + 1);
 }
 
 function sliderAnswers(question: QuestionSliderModel): unknown[] {

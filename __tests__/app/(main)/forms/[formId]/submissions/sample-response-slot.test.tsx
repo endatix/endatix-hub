@@ -113,7 +113,9 @@ describe("SampleResponseSlot", () => {
 
     // Assert
     expect(button()?.disabled).toBe(true);
-    screen.getByText("This form is off, so it takes no responses.");
+    expect(
+      screen.queryByText("This form is off, so it takes no responses."),
+    ).not.toBeNull();
   });
 
   it.each([
@@ -145,6 +147,6 @@ describe("SampleResponseSlot", () => {
     await renderSlot();
 
     // Assert
-    screen.getByText(/If a webhook is set up/);
+    expect(screen.queryByText(/If a webhook is set up/)).not.toBeNull();
   });
 });
