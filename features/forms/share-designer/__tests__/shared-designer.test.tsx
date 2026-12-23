@@ -8,7 +8,6 @@ import {
 import { useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/ui/toast";
-import { useFormAssistant } from "@/features/forms/use-cases/design-form/form-assistant.context";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { Result } from "@/lib/result";
 import { lastEditor } from "../../edit-draft/draft-editor";
@@ -21,18 +20,14 @@ vi.mock("@/components/ui/toast", () => ({ toast: { error: vi.fn() } }));
 vi.mock("../../edit-draft/read-draft.action", () => ({
   readDraftAction: vi.fn(),
 }));
-vi.mock(
-  "@/features/forms/use-cases/design-form/form-assistant.context",
-  () => ({ useFormAssistant: vi.fn() }),
-);
-const work = vi.hoisted(() => ({ isLeft: false }));
+const publishing = vi.hoisted(() => ({ isRunning: false }));
 vi.mock("../../ui/designer/form-designer-wrapper", () => ({
   default: function Designer({
     draft,
     canEdit,
-    hasWork,
+    publishingRef,
   }: FormDesignerWrapperProps) {
-    useImperativeHandle(hasWork, () => () => work.isLeft);
+    useImperativeHandle(publishingRef, () => publishing.isRunning);
     return (
       <>
         <p data-testid="designer">
@@ -106,10 +101,9 @@ const takeOver = () =>
 describe("SharedDesigner", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    work.isLeft = false;
+    publishing.isRunning = false;
     scope = `shared-${++scopes}`;
     vi.stubGlobal("fetch", answers);
-    vi.mocked(useFormAssistant).mockReturnValue({} as never);
   });
   afterEach(() => {
     cleanup();
@@ -168,7 +162,7 @@ describe("SharedDesigner", () => {
 
     // Assert
     expect(designer()).toBe("editable 11");
-    expect(notice()).toBe("");
+    expect(notice()).toBe("You can edit this form now.");
     expect(document.activeElement).toBe(
       screen.getByRole("region", { name: "Form designer" }),
     );
@@ -201,107 +195,138 @@ describe("SharedDesigner", () => {
 
     // Assert
     expect(designer()).toBe("editable 12");
-    expect(notice()).toBe("");
+    expect(notice()).toBe("You can edit this form now.");
   });
 
-  it("turns read-only on the newest draft when someone else starts to save", async () => {
+  it("stays editable after Take over while they go on, and says so", async () => {
+    // Arrange
+    serverHas(draftBy(ADA, "8"));
+    await open(draftBy(ADA, "8"));
+    await takeOver();
+    serverHas(draftBy(ADA, "9"));
+
+    // Act
+    await nextCheck();
+    const during = notice();
+    serverHas(draftBy(ADA, "9", idle));
+    await nextCheck();
+
+    // Assert
+    expect(during).toContain("Ada Lovelace is editing. If you both change");
+    expect(designer()).toBe("editable 8");
+    expect(takeOverButton()).toBeNull();
+    expect(notice()).not.toContain("Ada");
+  });
+
+  it("never turns read-only once it can be edited, and names who starts to edit", async () => {
     // Arrange
     serverHas(mine("8"));
     await open(mine("8"));
+    screen.getByRole("textbox", { name: "Title" }).focus();
     serverHas(draftBy(ADA, "9"));
 
     // Act
     await nextCheck();
 
     // Assert
-    expect(designer()).toBe("read-only 9");
+    expect(designer()).toBe("editable 8");
     expect(notice()).toContain("Ada Lovelace is editing.");
+    expect(document.activeElement).toBe(
+      screen.getByRole("textbox", { name: "Title" }),
+    );
+  });
+
+  it("checks at once, for a page that the browser kept", async () => {
+    // Arrange
+    serverHas(draftBy(ADA, "9"));
+
+    // Act
+    await open(mine("8"));
+
+    // Assert
+    expect(answers).toHaveBeenCalledExactlyOnceWith(
+      "/api/hub/v0/forms/42/draft-editor",
+    );
+    expect(notice()).toContain("Ada Lovelace is editing.");
+  });
+
+  it("does not hide how the author's own publication ends", async () => {
+    // Arrange
+    publishing.isRunning = true;
+    serverHas(draftBy(ADA, "8"));
+    await open(draftBy(ADA, "8"));
+
+    // Act
+    await takeOver();
+    serverHas(draftBy(ADA, "8", idle));
+    await nextCheck();
+
+    // Assert
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      "Wait until the publication has ended.",
+    );
+    expect(designer()).toBe("read-only 8");
+    expect(notice()).toContain("Nobody else is editing now.");
+    expect(takeOverButton()).not.toBeNull();
+  });
+
+  it("drops the name also when the newest draft cannot be read, and tries again", async () => {
+    // Arrange
+    serverHas(draftBy(ADA, "8"));
+    await open(draftBy(ADA, "8"));
+    serverHas(draftBy(ADA, "8", idle));
+    vi.mocked(readDraftAction).mockResolvedValueOnce(Result.error("offline"));
+
+    // Act
+    await nextCheck();
+    const failed = [designer(), notice()];
+    await nextCheck();
+
+    // Assert
+    expect(failed[0]).toBe("read-only 8");
+    expect(failed[1]).toContain("Nobody else is editing now.");
+    expect(designer()).toBe("editable 8");
+    expect(toast.error).not.toHaveBeenCalled();
   });
 
   it.each([
+    ["opens once", () => Result.success(draftBy(ADA, "9")), "editable 9", 0],
     [
-      "an edit is not saved",
-      () => {
-        work.isLeft = true;
-      },
+      "says why not",
+      () => Result.error<FormDraft>("offline"),
+      "read-only 8",
+      1,
     ],
-    [
-      "a text field is in use",
-      () => screen.getByRole("textbox", { name: "Title" }).focus(),
-    ],
-    [
-      "a dialog asks something",
-      () => {
-        const dialog = document.createElement("div");
-        dialog.setAttribute("role", "dialog");
-        document.querySelector("section")!.append(dialog);
-      },
-    ],
-  ])("stays editable while %s, and still names them", async (_, start) => {
-    // Arrange
-    serverHas(mine("8"));
-    await open(mine("8"));
-    act(start);
-    serverHas(draftBy(ADA, "9"));
+  ])(
+    "lets Take over join a read that already runs: %s",
+    async (_, answer, expected, toasts) => {
+      // Arrange
+      serverHas(draftBy(ADA, "8"));
+      await open(draftBy(ADA, "8"));
+      serverHas(draftBy(ADA, "9", idle));
+      let finish = () => {};
+      vi.mocked(readDraftAction).mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve(answer());
+          }),
+      );
+      await nextCheck();
 
-    // Act
-    await nextCheck();
+      // Act
+      await takeOver();
+      const pending = screen.getByRole("button", { name: "Taking over…" });
+      const isDisabled = pending.getAttribute("aria-disabled");
+      fireEvent.click(pending);
+      await act(async () => finish());
 
-    // Assert
-    expect(designer()).toBe("editable 8");
-    expect(notice()).toContain("Ada Lovelace is editing.");
-    expect(takeOverButton()).toBeNull();
-  });
-
-  it("stays editable while the assistant writes its answer", async () => {
-    // Arrange
-    vi.mocked(useFormAssistant).mockReturnValue({
-      chatContext: { isResponsePending: true },
-    } as never);
-    serverHas(mine("8"));
-    await open(mine("8"));
-    serverHas(draftBy(ADA, "9"));
-
-    // Act
-    await nextCheck();
-
-    // Assert
-    expect(designer()).toBe("editable 8");
-  });
-
-  it("stays editable when an edit was made while the newest draft was read", async () => {
-    // Arrange
-    serverHas(mine("8"));
-    await open(mine("8"));
-    serverHas(draftBy(ADA, "9"));
-    vi.mocked(readDraftAction).mockImplementation(async () => {
-      work.isLeft = true;
-      return Result.success(draftBy(ADA, "9"));
-    });
-
-    // Act
-    await nextCheck();
-
-    // Assert
-    expect(designer()).toBe("editable 8");
-  });
-
-  it("drops the notice when they stopped while the author kept editing", async () => {
-    // Arrange
-    serverHas(mine("8"));
-    await open(mine("8"));
-    work.isLeft = true;
-    serverHas(draftBy(ADA, "9"));
-    await nextCheck();
-    serverHas(draftBy(ADA, "9", idle));
-
-    // Act
-    await nextCheck();
-
-    // Assert
-    expect(notice()).toBe("");
-    expect(designer()).toBe("editable 8");
-  });
+      // Assert
+      expect(isDisabled).toBe("true");
+      expect(readDraftAction).toHaveBeenCalledOnce();
+      expect(designer()).toBe(expected);
+      expect(toast.error).toHaveBeenCalledTimes(toasts);
+    },
+  );
 
   it("keeps what it knows when a check fails, and reads nothing in a hidden tab", async () => {
     // Arrange

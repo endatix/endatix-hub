@@ -43,6 +43,8 @@ import { reloadPage } from "@/lib/utils/reload-page";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 // The designer imports the editor on demand; loading it here keeps that out of the first test.
 import "@/features/forms/ui/editor/form-editor";
+import { lastEditor } from "@/features/forms/edit-draft/draft-editor";
+import { SharedDesigner } from "@/features/forms/share-designer/shared-designer";
 import FormDesignerWrapper from "../form-designer-wrapper";
 
 const mounted = vi.hoisted(() => ({ creator: undefined as unknown }));
@@ -2375,22 +2377,93 @@ describe("what goes live is what the author confirmed", () => {
   });
 });
 
-describe("whether the designer can be closed now", () => {
-  it("is asked at any moment, also before an edit is rendered as unsaved", async () => {
+describe("a form that two people edit", () => {
+  const ada = {
+    lastModifiedBy: { kind: "user", userId: "7" },
+    lastModifiedByName: "Ada Lovelace",
+  };
+
+  it("opens for editing on the newest draft, and saves on top of that", async () => {
     // Arrange
-    const hasWork = { current: null as (() => boolean) | null };
-    await open({ hasWork });
-    const atFirst = hasWork.current?.();
+    const hers = draftOf("8", "Hers", {
+      ...ada,
+      lastModifiedAt: new Date().toISOString(),
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(lastEditor(hers, Date.now()))),
+    );
+    render(
+      <BuiltInBrand>
+        <TooltipProvider>
+          <SharedDesigner
+            formId="42"
+            scope={scope}
+            formName="Survey"
+            draft={hers}
+            editor={lastEditor(hers, Date.now())}
+            myUserId="1"
+            canEdit
+            canPublish
+          />
+        </TooltipProvider>
+      </BuiltInBrand>,
+    );
+    await waitFor(() => expect(creator().survey.title).toBe("Hers"));
+    const wasReadOnly = creator().readOnly;
+    vi.mocked(readDraftAction).mockResolvedValue(
+      Result.success(draftOf("9", "Her newest", ada)),
+    );
 
     // Act
+    await press("Take over");
+    await waitFor(() => expect(creator().survey.title).toBe("Her newest"));
     await retitle("Mine");
-    const afterEdit = hasWork.current?.();
     await autosave();
 
     // Assert
-    expect(atFirst).toBe(false);
-    expect(afterEdit).toBe(true);
-    expect(hasWork.current?.()).toBe(false);
+    expect(wasReadOnly).toBe(true);
+    expect(creator().readOnly).toBe(false);
+    expect(save.mock.lastCall![1].version).toBe("9");
+    expect(savedSurveys().at(-1)).toEqual(survey("Mine"));
+  });
+
+  it("names who saved the other draft, after a save and after a publish", async () => {
+    // Arrange
+    const hers = draftOf("9", "Theirs", ada);
+    save.mockResolvedValueOnce({ kind: "stale", head: hers });
+    start.mockResolvedValue({ kind: "stale", head: hers });
+    const text = /^Ada Lovelace saved this form's draft/;
+
+    // Act
+    const { unmount } = await open({ myUserId: "1" });
+    await retitle("Mine");
+    await sendNow();
+    await conflictDialog();
+    const afterSave = screen.queryByText(text);
+    unmount();
+    scope = `designer-${++scopes}`;
+    await open({ myUserId: "1" });
+    await publish();
+    await conflictDialog();
+
+    // Assert
+    expect(afterSave).not.toBeNull();
+    expect(screen.getByText(text)).toBeDefined();
+  });
+
+  it("tells while the author publishes", async () => {
+    // Arrange
+    const publishingRef = { current: null as boolean | null };
+    await open({ publishingRef });
+    const before = publishingRef.current;
+
+    // Act
+    await publish();
+
+    // Assert
+    expect(before).toBe(false);
+    expect(publishingRef.current).toBe(true);
   });
 });
 

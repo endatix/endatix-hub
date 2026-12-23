@@ -13,6 +13,7 @@ import {
 } from "@/features/forms/publish-form/publication.action";
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 import { Result } from "@/lib/result";
+import { localUserId } from "../designer-access.server";
 import { readDraftAction } from "../read-draft.action";
 import { saveDraftAction } from "../save-draft.action";
 
@@ -168,6 +169,28 @@ describe("a tab that outlives its account", () => {
       kind: "error",
       message: "Could not check your account. Try again.",
     });
+  });
+});
+
+describe("the ID that a draft names a person by", () => {
+  it.each([
+    [
+      "is not the one of an external sign-in",
+      AuthorizationResult.success({ userId: "external", localUserId: "7" }),
+      "7",
+    ],
+    [
+      "is missing without a local account",
+      AuthorizationResult.success({ userId: "external" }),
+      undefined,
+    ],
+    ["is missing without an answer", AuthorizationResult.error(), undefined],
+  ])("%s", async (_, answer, expected) => {
+    // Arrange
+    getAuthorizationData.mockResolvedValue(answer);
+
+    // Act & Assert
+    expect(await localUserId({ getAuthorizationData })).toBe(expected);
   });
 });
 

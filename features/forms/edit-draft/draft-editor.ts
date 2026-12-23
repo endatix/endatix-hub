@@ -23,12 +23,17 @@ export function lastEditor(draft: FormDraft, now: number): DraftEditor {
   };
 }
 
-/** `"me"` is also a person in another tab. `"unknown"`: neither the save nor this session names a local account. */
+/**
+ * `"me"` is also a person in another tab. `"system"`: such as a snapshot of an idle draft. `"unknown"`:
+ * the save names no local account, and this session has none either.
+ */
 export function savedBy(
   { lastModifiedBy }: Saved,
   myUserId: string | undefined,
-): "me" | "other" | "unknown" {
-  const userId = lastModifiedBy?.userId ?? undefined;
+): "me" | "other" | "system" | "unknown" {
+  if (!lastModifiedBy) return "unknown";
+  if (lastModifiedBy.kind !== "user") return "system";
+  const userId = lastModifiedBy.userId ?? undefined;
   if (userId !== myUserId) return "other";
   return userId ? "me" : "unknown";
 }
@@ -38,9 +43,7 @@ export function otherEditor(
   editor: DraftEditor,
   myUserId: string | undefined,
 ): string | undefined {
-  // The system saves too, such as a snapshot of an idle draft.
-  if (!editor.isRecent || editor.lastModifiedBy?.kind !== "user")
-    return undefined;
-  if (savedBy(editor, myUserId) !== "other") return undefined;
+  const isOther = savedBy(editor, myUserId) === "other";
+  if (!isOther || !editor.isRecent) return undefined;
   return editor.lastModifiedByName ?? UNNAMED;
 }

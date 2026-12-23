@@ -28,6 +28,7 @@ describe("otherEditor", () => {
     ["they stopped", { lastModifiedAt: "2026-12-23T09:58:00Z" }],
     ["nobody saved it yet", { lastModifiedAt: null }],
     ["the system saved it", { lastModifiedBy: { kind: "system" } }],
+    ["it names nobody", { lastModifiedBy: null }],
     ["it was me", { lastModifiedBy: { kind: "user", userId: "1" } }],
   ])("names nobody when %s", (_, fields) => {
     // Act & Assert

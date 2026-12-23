@@ -7,6 +7,8 @@ type EditingNoticeProps = {
   /** Who else is editing. */
   name: string | undefined;
   isWatching: boolean;
+  /** The designer was read-only and can be edited now. */
+  hasOpened: boolean;
   isTakingOver: boolean;
   onTakeOver: () => void;
 };
@@ -15,28 +17,35 @@ type EditingNoticeProps = {
 export function EditingNotice({
   name,
   isWatching,
+  hasOpened,
   isTakingOver,
   onTakeOver,
 }: Readonly<EditingNoticeProps>) {
+  const isShown = isWatching || !!name;
   return (
     <div
       data-slot="editing-notice"
       className="flex flex-wrap items-center gap-x-4 gap-y-2 border-info-border bg-info-background px-6 text-sm text-info-foreground has-[p]:border-b has-[p]:py-2"
     >
       <div role="status" className="flex min-w-0 flex-1 items-center gap-3">
-        {name && (
+        {isShown && (
           <>
             <UserRoundPen
               aria-hidden="true"
               className="size-4 shrink-0 text-info"
             />
             <p className="min-w-0 break-words">
-              <strong className="font-medium">{name} is editing.</strong>{" "}
+              <strong className="font-medium">
+                {name ? `${name} is editing.` : "Nobody else is editing now."}
+              </strong>{" "}
               {isWatching
                 ? "You see the draft as it was when it opened here. Take over to edit the last saved one."
                 : "If you both change the draft, you choose which version to keep."}
             </p>
           </>
+        )}
+        {!isShown && hasOpened && (
+          <span className="sr-only">You can edit this form now.</span>
         )}
       </div>
       {isWatching && (

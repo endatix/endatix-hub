@@ -16,6 +16,7 @@ const draft = {
   hasUnpublishedChanges: true,
   lastModifiedAt: "2026-12-18T10:00:00Z",
   lastModifiedBy: { kind: "user", userId: "9007199254740997" },
+  lastModifiedByName: "Ada Lovelace",
   recordsSinceSnapshot: 199,
   liveTargetToken: "c".repeat(64),
 };

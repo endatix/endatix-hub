@@ -28,6 +28,8 @@ function whoSaved({ conflict, myUserId }: DraftConflictDialogProps) {
   const by = theirs ? savedBy(theirs, myUserId) : "unknown";
   if (by === "me")
     return "You saved this form's draft in another tab after you opened it here.";
+  if (by === "system")
+    return "This form's draft was saved again after you opened it.";
   const saved = `${theirs?.lastModifiedByName ?? UNNAMED} saved this form's draft after you opened it`;
   return by === "other"
     ? `${saved}.`

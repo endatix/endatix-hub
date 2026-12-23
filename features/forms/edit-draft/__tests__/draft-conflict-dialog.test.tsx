@@ -68,6 +68,18 @@ describe("DraftConflictDialog", () => {
     expect(screen.getByText(text)).toBeDefined();
   });
 
+  it("takes a save by the system for nobody's", () => {
+    // Act
+    show({ ...theirs(undefined), lastModifiedBy: { kind: "system" } }, "1");
+
+    // Assert
+    expect(
+      screen.getByText(
+        /^This form's draft was saved again after you opened it\. Your/,
+      ),
+    ).toBeDefined();
+  });
+
   it("names them to someone who has no version of their own too", () => {
     // Act
     show(theirs("7", "Ada Lovelace"), "1", false);
