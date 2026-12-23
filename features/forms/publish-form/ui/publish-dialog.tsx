@@ -199,8 +199,8 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
   }
 }
 
-/** The title takes the focus when a result turns into the question, so no key pressed for the result answers it. */
-function useFocusOnQuestion({ isOpen, view }: PublishForm) {
+/** It takes the focus when a result turns into the question, so no key pressed for the result answers it. */
+function StepTitle({ isOpen, view }: Readonly<PublishForm>) {
   const title = useRef<HTMLHeadingElement>(null);
   const shown = useRef<PublishView["step"]>(undefined);
   useEffect(() => {
@@ -208,12 +208,15 @@ function useFocusOnQuestion({ isOpen, view }: PublishForm) {
       title.current?.focus();
     shown.current = isOpen ? view.step : undefined;
   }, [isOpen, view.step]);
-  return title;
+  return (
+    <DialogTitle ref={title} tabIndex={-1} className="outline-none">
+      {titleOf(view)}
+    </DialogTitle>
+  );
 }
 
 export function PublishDialog(props: Readonly<PublishDialogProps>) {
   const { isOpen, view, close } = props.publishing;
-  const title = useFocusOnQuestion(props.publishing);
   return (
     <Dialog
       open={isOpen}
@@ -223,9 +226,7 @@ export function PublishDialog(props: Readonly<PublishDialogProps>) {
     >
       <DialogContent>
         <DialogHeader aria-live="polite">
-          <DialogTitle ref={title} tabIndex={-1} className="outline-none">
-            {titleOf(view)}
-          </DialogTitle>
+          <StepTitle {...props.publishing} />
           <DialogDescription>{descriptionOf(view, props)}</DialogDescription>
         </DialogHeader>
         <PublishSteps {...props} />

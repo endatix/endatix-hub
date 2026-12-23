@@ -14,7 +14,7 @@ interface SavedAndShown {
  * and a load keeps them, and respondents see the same. A regional one can hide its own language.
  */
 function withoutRepeats(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(withoutRepeats);
+  if (Array.isArray(value)) return value.map((item) => withoutRepeats(item));
   if (value === null || typeof value !== "object") return value;
   const { default: text } = value as Item;
   const entries = Object.entries(value).filter(
@@ -87,30 +87,31 @@ function listsOf(saved: Item, canvas: Item) {
   return undefined;
 }
 
+const isSamePair = (a: SavedAndShown, b: SavedAndShown) =>
+  equalDefinition(a.saved, b.saved) && equalDefinition(a.canvas, b.canvas);
+
 /** The two containers without the items that were read before, the same on both sides. */
 function onlyUnread(
-  saved: Item,
-  canvas: Item,
+  edited: SavedAndShown,
   before: SavedAndShown,
 ): SavedAndShown {
-  const lists = listsOf(saved, canvas);
+  const lists = listsOf(edited.saved, edited.canvas);
   const known = listsOf(before.saved, before.canvas);
-  if (!lists || known?.key !== lists.key) return { saved, canvas };
+  if (!lists || known?.key !== lists.key) return edited;
   const places = new Map(known.canvas.map(({ name }, i) => [name, i]));
-  const unread = lists.saved.flatMap((item, i) => {
-    const shown = lists.canvas[i];
-    if (equalDefinition(item, shown)) return [];
-    const place = places.get(shown.name);
-    if (place === undefined) return [{ saved: item, canvas: shown }];
+  const unread = lists.saved.flatMap((saved, i) => {
+    const pair = { saved, canvas: lists.canvas[i] };
+    if (equalDefinition(pair.saved, pair.canvas)) return [];
+    const place = places.get(pair.canvas.name);
+    if (place === undefined) return [pair];
     const last = { saved: known.saved[place], canvas: known.canvas[place] };
-    const isRead =
-      equalDefinition(item, last.saved) && equalDefinition(shown, last.canvas);
-    return isRead ? [] : [onlyUnread(item, shown, last)];
+    return isSamePair(pair, last) ? [] : [onlyUnread(pair, last)];
   });
-  return {
-    saved: { ...saved, [lists.key]: unread.map((pair) => pair.saved) },
-    canvas: { ...canvas, [lists.key]: unread.map((pair) => pair.canvas) },
-  };
+  const listOf = (side: keyof SavedAndShown) => ({
+    ...edited[side],
+    [lists.key]: unread.map((pair) => pair[side]),
+  });
+  return { saved: listOf("saved"), canvas: listOf("canvas") };
 }
 
 /** `edited` without what `before` already proved; all of it when a setting changed that questions read. */
@@ -119,9 +120,7 @@ function unproved(edited: SavedAndShown, before?: SavedAndShown) {
     !!before &&
     equalDefinition(settingsOf(edited.saved), settingsOf(before.saved)) &&
     equalDefinition(settingsOf(edited.canvas), settingsOf(before.canvas));
-  return hasSameSettings
-    ? onlyUnread(edited.saved, edited.canvas, before)
-    : edited;
+  return hasSameSettings ? onlyUnread(edited, before) : edited;
 }
 
 /** The questions of both surveys that differ, outermost pages and panels left out. */
