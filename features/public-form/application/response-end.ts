@@ -55,9 +55,13 @@ export function stateAfterSave(
   };
 }
 
-/** Browsers may drop the cookie in a frame of another site, never on a page of its own. */
+/** Browsers may drop the cookie in a frame of another site, and the secure one on a plain HTTP page. */
 function isCookieReliable(): boolean {
-  return window.self === window.top && navigator.cookieEnabled;
+  return (
+    window.self === window.top &&
+    window.isSecureContext &&
+    navigator.cookieEnabled
+  );
 }
 
 /** `unreachable` is worth asking again as soon as the connection is back. */

@@ -133,6 +133,27 @@ describe("carried answers", () => {
     expect(to.data).toEqual({ pets: ["cat"], "pets-Comment": "old" });
   });
 
+  it("carries a comment without an answer, and a question named like an upload elsewhere", () => {
+    // Arrange
+    const elements = [
+      { type: "rating", name: "mood", showCommentArea: true },
+      { type: "text", name: "photo" },
+      {
+        type: "paneldynamic",
+        name: "pets",
+        templateElements: [{ type: "file", name: "photo" }],
+      },
+    ];
+    const data = { "mood-Comment": "fine", photo: "none" };
+    const to = survey(elements);
+
+    // Act
+    carry(survey(elements, data), to);
+
+    // Assert
+    expect(to.data).toEqual(data);
+  });
+
   it("uses the answers once, and only for their form", () => {
     // Arrange
     keepAnswers("42", survey([{ type: "text", name: "a" }], { a: "1" }));

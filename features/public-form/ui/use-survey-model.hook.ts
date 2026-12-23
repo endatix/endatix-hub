@@ -128,8 +128,13 @@ export function useSurveyModel({
         if (!active) return;
         const initialSubmission = submissionRef.current;
         restoreSubmission(model, initialSubmission, setError);
+        // Taken in any case: answers left behind would fill in a later response.
+        const carried = takeAnswers(formId);
         const isCarried =
-          !initialSubmission && !urlToken && restoreCarried(model, formId);
+          !!carried &&
+          !initialSubmission &&
+          !urlToken &&
+          applyAnswers(model, carried);
         unbindQuestionLoops = bindQuestionLoops(model);
         initializeLanguage?.(model);
         onModelCreated?.(model);
@@ -200,11 +205,6 @@ function restoreSubmission(
   setSubmissionData(model, submission.jsonData, onError);
   model.currentPageNo = submission.currentPage ?? 0;
   applyVariablesToModel(model, submission.metadata);
-}
-
-function restoreCarried(model: Model, formId: string): boolean {
-  const answers = takeAnswers(formId);
-  return answers ? applyAnswers(model, answers) : false;
 }
 
 function initPublicSurveyRuntime(): void {

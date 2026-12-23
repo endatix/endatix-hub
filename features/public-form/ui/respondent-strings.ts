@@ -8,15 +8,17 @@ const HUB_STRINGS = {
   hubSecurityCheckFailed:
     "We couldn't run the security check. Disable content blockers and try again.",
   hubResponseExpiredTitle: "Your response has expired",
-  hubResponseExpired:
-    "It was open for too long to be continued. You can start a new one.",
+  hubResponseExpired: "It was open for too long to be continued.",
   hubResponseFinishedTitle: "This response is already submitted",
   hubResponseFinished:
     "It was finished outside this page, so it can't be changed here.",
   hubResponseReplacedTitle: "You have a newer response",
   hubResponseReplaced:
     "Another response to this form was opened in this browser. You can continue that one.",
-  hubAnswersCarried: "The answers you gave here will be filled in for you.",
+  hubOneResponsePerPerson:
+    "This form takes one response per person, so you may not be able to start another.",
+  hubAnswersCarried:
+    "If you start a new response, the answers you gave here are filled in for you.",
   hubUploadsNotCarried:
     "Files, recordings and signatures can't be moved, so please add them again.",
   hubLastChangesNotSaved: "Your last changes on this page were not saved.",

@@ -11,23 +11,33 @@ const storageKey = (formId: string) => `endatix-carried-answers:${formId}`;
 
 /** Whether the person gave an answer that `keepAnswers` leaves out. */
 export function hasUploads(model: SurveyModel): boolean {
-  const all = JSON.stringify(model.data);
-  return JSON.stringify(withoutUploads(model.data, uploadNames(model))) !== all;
+  const names = uploadNames(model);
+  return model.getAllQuestions().some((question) => {
+    const value = model.data[question.getValueName()];
+    return (
+      value !== undefined &&
+      (isUploadAnswer(question.getType(), value) ||
+        JSON.stringify(withoutUploads(value, names)) !== JSON.stringify(value))
+    );
+  });
 }
 
 /** Keeps the answers in this tab for the response that the next page load starts. */
 export function keepAnswers(formId: string, model: SurveyModel): void {
   const names = uploadNames(model);
-  const data = withoutUploads(model.data, names) as Record<string, unknown>;
   const answers: CarriedAnswers = {};
   for (const question of model.getAllQuestions()) {
     const name = question.getValueName();
-    if (data[name] === undefined) continue;
-    answers[name] = {
-      type: typeOf(question),
-      value: data[name],
-      comment: data[name + model.commentSuffix],
-    };
+    const value = model.data[name];
+    const comment = model.data[name + model.commentSuffix];
+    const isKept = !isUploadAnswer(question.getType(), value);
+    if (isKept && (value !== undefined || comment !== undefined)) {
+      answers[name] = {
+        type: typeOf(question),
+        value: withoutUploads(value, names),
+        comment,
+      };
+    }
   }
 
   try {
@@ -65,7 +75,7 @@ export function applyAnswers(
   for (const question of matching) {
     const name = question.getValueName();
     const { value, comment } = answers[name];
-    data[name] = value;
+    if (value !== undefined) data[name] = value;
     if (comment !== undefined) data[name + model.commentSuffix] = comment;
   }
   model.mergeData(data);
@@ -88,6 +98,10 @@ function hasLateChoices(question: Question): boolean {
       each.choicesLazyLoadEnabled === true ||
       Boolean(each.getPropertyValue(DATA_LIST_PROPERTY_NAME)),
   );
+}
+
+function isUploadAnswer(type: string, value: unknown): boolean {
+  return UPLOAD_TYPES.has(type) || isFileAnswer(value);
 }
 
 /** The names of all upload questions, also those in panels and rows the model builds later. */

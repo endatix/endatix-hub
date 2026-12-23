@@ -19,7 +19,9 @@ import {
 } from "@/lib/form-runtime/form-runtime.context";
 import { useSurveyExtensions } from "@/lib/survey-extensions/ui/use-survey-extensions";
 import dynamic from "next/dynamic";
+import { useEffect } from "react";
 import type { SurveyModel } from "survey-core";
+import { takeAnswers } from "../application/carried-answers";
 import AlreadyResponded from "./already-responded";
 import SubmissionAlreadyCompleted from "./submission-already-completed";
 import { StartNewResponseButton } from "./start-new-response-button";
@@ -105,6 +107,14 @@ type InnerProps = SurveyJsWrapperProps & {
 
 const SurveyJsWrapper = (props: SurveyJsWrapperProps) => {
   const { survey } = props;
+  const { formId, submissionPhase } = survey;
+  const isFormShown = !["blocked", "completed", "closed"].includes(
+    submissionPhase,
+  );
+  useEffect(() => {
+    // No survey takes them here, and someone else may use this tab next.
+    if (!isFormShown) takeAnswers(formId);
+  }, [formId, isFormShown]);
 
   if (survey.submissionPhase === "blocked") {
     return (
@@ -186,6 +196,7 @@ const SurveyJsWrapperInner = (props: InnerProps) => {
       customQuestions={activeDefinition.customQuestions}
       requiresReCaptcha={activeDefinition.requiresReCaptcha}
       isEmbed={survey.variant === "embed"}
+      limitOnePerUser={activeDefinition.limitOnePerUser}
       testSubmission={testSubmission}
       embedForm={embedForm}
       onModelCreated={onModelCreated}

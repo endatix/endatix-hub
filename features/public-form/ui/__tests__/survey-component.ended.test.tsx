@@ -7,9 +7,7 @@ import {
 } from "@testing-library/react";
 import type { SurveyModel } from "survey-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { startNewResponseAction } from "@/features/public-form/application/actions/start-new-response.action";
 import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
-import { Result } from "@/lib/result";
 import { reloadPage } from "@/lib/utils/reload-page";
 import SurveyComponent from "../survey-component";
 
@@ -38,10 +36,6 @@ vi.mock("@/features/asset-storage/client", () => ({
   }),
 }));
 vi.mock("@/lib/utils/reload-page", () => ({ reloadPage: vi.fn() }));
-vi.mock(
-  "@/features/public-form/application/actions/start-new-response.action",
-  () => ({ startNewResponseAction: vi.fn() }),
-);
 
 const FORM = "42";
 const definition = JSON.stringify({
@@ -95,13 +89,11 @@ const comeBack = async (afterMs = 61_000) => {
 describe("SurveyComponent when its response can't be continued", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
+    vi.stubGlobal("isSecureContext", true);
     sessionStorage.clear();
     sent = [];
     replies = { open: ok(), save: ok(), state: { body: {} } };
     vi.mocked(reloadPage).mockReset();
-    vi.mocked(startNewResponseAction)
-      .mockReset()
-      .mockResolvedValue(Result.success(undefined));
     vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
       const name = String(url).match(/submissions(?:\/(\w+))?/)?.[1] ?? "save";
       sent.push({
@@ -115,6 +107,7 @@ describe("SurveyComponent when its response can't be continued", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     window.history.replaceState(null, "", "/");
   });
@@ -130,7 +123,7 @@ describe("SurveyComponent when its response can't be continued", () => {
     // Assert
     expect(screen.getByRole("alert").textContent).toMatch(/has expired/);
     expect(screen.queryByTestId("survey")).toBeNull();
-    expect(startNewResponseAction).not.toHaveBeenCalled();
+    expect(reloadPage).not.toHaveBeenCalled();
 
     // Act
     fireEvent.click(
@@ -139,7 +132,6 @@ describe("SurveyComponent when its response can't be continued", () => {
 
     // Assert
     await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
-    expect(startNewResponseAction).toHaveBeenCalledWith(FORM, "1");
     expect(sessionStorage).toHaveLength(0);
   });
 
@@ -244,9 +236,7 @@ describe("SurveyComponent when its response can't be continued", () => {
 
     // Assert
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toMatch(
-      /answers you gave here will be filled in/,
-    );
+    expect(alert.textContent).toMatch(/answers you gave here are filled in/);
     expect(sentTo("save")).toHaveLength(1);
 
     // Act
@@ -342,6 +332,37 @@ describe("SurveyComponent when its response can't be continued", () => {
       submissionId: "7",
       isKept: true,
     });
+  });
+
+  it("fills no answers into a response that is already there, and forgets them", async () => {
+    // Arrange
+    sessionStorage.setItem(
+      `endatix-carried-answers:${FORM}`,
+      JSON.stringify({ name: { type: "text:text", value: "Ada" } }),
+    );
+
+    // Act
+    await openPage({ ...RESPONSE, jsonData: JSON.stringify({ name: "Bo" }) });
+
+    // Assert
+    expect(model().data).toEqual({ name: "Bo" });
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it("does not take a missing cookie for an ended response on a plain HTTP page", async () => {
+    // Arrange
+    vi.stubGlobal("isSecureContext", false);
+    replies.open = { body: { submissionId: "7" } };
+    await openPage();
+
+    // Act
+    act(() => {
+      model().setValue("name", "Ada");
+    });
+
+    // Assert
+    await waitFor(() => expect(sentTo("save")).toHaveLength(1));
+    expect(sentTo("save")[0].body?.shown).toMatchObject({ isKept: false });
   });
 
   it("leaves a personalized link as it is", async () => {

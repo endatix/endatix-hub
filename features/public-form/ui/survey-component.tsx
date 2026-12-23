@@ -84,6 +84,7 @@ interface SurveyComponentProps {
   customQuestions?: string[];
   requiresReCaptcha?: boolean;
   isEmbed?: boolean;
+  limitOnePerUser?: boolean;
   /** What the page decided for a test submission; nothing for a real respondent. */
   testSubmission?: TestSubmissionView;
   embedForm?: EmbedFormInfo;
@@ -105,6 +106,7 @@ export default function SurveyComponent({
   customQuestions,
   requiresReCaptcha,
   isEmbed = false,
+  limitOnePerUser = false,
   testSubmission,
   embedForm,
   onModelCreated,
@@ -429,9 +431,9 @@ export default function SurveyComponent({
         ended={ended}
         formId={formId}
         isEmbed={isEmbed}
+        limitOnePerUser={limitOnePerUser}
         model={surveyModel}
         onSeen={() => sendEmbedMessage("scroll", { behavior: "instant" })}
-        submissionId={getSubmissionId()}
       />
     );
   }
