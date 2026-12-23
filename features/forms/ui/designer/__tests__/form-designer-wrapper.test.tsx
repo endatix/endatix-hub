@@ -1254,6 +1254,58 @@ describe("opening the designer again from the browser's history", () => {
     // Assert
     expect(creator().survey.title).toBe("Theirs");
   });
+
+  it.each([
+    ["is slow", () => new Promise<never>(() => {})],
+    ["fails", () => Promise.reject(new Error("offline"))],
+  ])(
+    "is reported before the next editor opens, when that %s",
+    async (_, load) => {
+      // Arrange
+      const { refresh, unmount } = await open();
+      await retitle("Edited");
+      await autosave();
+      await typeJson('{ "title": ');
+      await screen.findByText(/Invalid JSON/);
+      loadQuestionClasses.mockImplementation(load);
+      assistant();
+      const lost = () =>
+        vi
+          .mocked(toast.error)
+          .mock.calls.filter(([said]) => `${said}`.includes("did not reach"));
+
+      // Act
+      refresh({});
+      await waitFor(() =>
+        expect(screen.queryByText(/Invalid JSON/)).toBeNull(),
+      );
+      const beforeClosing = lost().length;
+      unmount();
+      await wait(100);
+
+      // Assert
+      expect(beforeClosing).toBe(1);
+      expect(lost()).toHaveLength(1);
+    },
+  );
+
+  it("is reported once when the right to edit goes and comes back", async () => {
+    // Arrange
+    const { refresh } = await open();
+    await typeJson('{ "title": ');
+    await screen.findByText(/Invalid JSON/);
+
+    // Act
+    refresh({ canEdit: false });
+    await wait(100);
+    refresh({ canEdit: true });
+    await wait(300);
+
+    // Assert
+    expect(vi.mocked(toast.error).mock.calls).toEqual([
+      [expect.stringContaining("did not reach the server")],
+    ]);
+  });
 });
 
 describe("an editor that is still being built when its build starts again", () => {
