@@ -48,7 +48,7 @@ import {
   useSubmissionQueue,
 } from "../application/submission-queue";
 import {
-  endOfFailure,
+  endResponse,
   stateAfterSave,
 } from "../application/response-end";
 import { useCheckOnReturn } from "../application/use-check-on-return.hook";
@@ -115,7 +115,7 @@ export default function SurveyComponent({
   const { page, ended } = useResponsePage({
     formRuntime,
     writeToken: testSubmission?.writeToken,
-    isPersonalized: Boolean(submission?.personalization),
+    submission,
   });
   const runtimeToken = stateRef.current.token ?? testSubmission?.writeToken;
 
@@ -169,7 +169,7 @@ export default function SurveyComponent({
     getShown: page.getShown,
     isCompletingRef: submissionUpdateGuard,
     waitForInFlightPartial,
-    onEnded: ended ? undefined : page.onEnded,
+    onEnded: page.onEnded,
   });
 
   const { registerStorageHandlers, isStorageReady } = useStorageWithSurvey({
@@ -339,10 +339,7 @@ export default function SurveyComponent({
           waitForInFlightPartial,
           getShown: page.getShown,
         });
-        const end = endOfFailure(result);
-        if (end && page.onEnded) {
-          page.onEnded(end, true);
-        }
+        endResponse(page, result, true);
         if (!ApiResult.isSuccess(result)) {
           failSubmission(result.error);
           return;

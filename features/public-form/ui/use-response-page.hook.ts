@@ -6,6 +6,7 @@ import {
   type ResponsePage,
 } from "@/features/public-form/application/response-end";
 import type { SubmissionOperation } from "@/features/public-form/application/submit-form-operation";
+import type { Submission } from "@/lib/endatix-api";
 import type { FormRuntimeContextValue } from "@/lib/form-runtime/form-runtime.context";
 
 export type EndedResponse = { end: ResponseEnd; hasUnsavedAnswers: boolean };
@@ -13,18 +14,19 @@ export type EndedResponse = { end: ResponseEnd; hasUnsavedAnswers: boolean };
 type ResponsePageOptions = {
   formRuntime: FormRuntimeContextValue;
   writeToken?: string;
-  /** A personalized link keeps its own message, so the page never ends its response. */
-  isPersonalized: boolean;
+  submission?: Submission;
 };
 
 /** The response this page shows, and whether it can still be continued. */
 export function useResponsePage({
   formRuntime,
   writeToken,
-  isPersonalized,
+  submission,
 }: ResponsePageOptions) {
   const { stateRef, updateState } = formRuntime;
   const [ended, setEnded] = useState<EndedResponse>();
+  // A personalized link keeps its own message.
+  const isPersonalized = Boolean(submission?.personalization);
 
   const getShown = useCallback(
     () => shownResponseOf(stateRef.current, writeToken),

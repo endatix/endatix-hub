@@ -99,7 +99,7 @@ function uploadNames(model: SurveyModel): ReadonlySet<string> {
     if (UPLOAD_TYPES.has(String(type)) || UPLOAD_TYPES.has(String(cellType))) {
       names.add(String(valueName ?? name));
     }
-    Object.values(node).forEach(visit);
+    for (const child of Object.values(node)) visit(child);
   };
   visit(model.toJSON());
   return names;

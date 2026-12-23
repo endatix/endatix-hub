@@ -3,7 +3,7 @@ import { SubmissionData } from "@/features/submissions/types";
 import { ApiResult } from "@/lib/endatix-api";
 import { openPublicForm } from "../open-public-form";
 import { submitPublicForm } from "../submit-public-form";
-import { endOfFailure, type ResponsePage } from "../response-end";
+import { endResponse, type ResponsePage } from "../response-end";
 import type { SubmissionOperationResult } from "../submit-form-operation";
 
 interface QueueItem {
@@ -55,11 +55,10 @@ export class SubmissionQueue {
       }
 
       const result = await job.run();
-      if (this.endResponse(job, result)) {
-        return;
-      }
-
-      if (ApiResult.isError(result)) {
+      if (endResponse(job.page, result, this.holdsAnswers(job))) {
+        // The saves still waiting are for the same response.
+        this.clear();
+      } else if (ApiResult.isError(result)) {
         captureException(job.failure, {
           form_id: job.formId,
           error_type: result.error.type,
@@ -83,18 +82,8 @@ export class SubmissionQueue {
     }
   }
 
-  /** The page takes over: the saves still waiting are for the same response. */
-  private endResponse(job: QueueJob, result: SubmissionOperationResult) {
-    const end = endOfFailure(result);
-    if (!end || !job.page?.onEnded) {
-      return false;
-    }
-
-    const hasUnsavedAnswers =
-      job.holdsAnswers || this.queue.some((waiting) => waiting.holdsAnswers);
-    this.clear();
-    job.page.onEnded(end, hasUnsavedAnswers);
-    return true;
+  private holdsAnswers(job: QueueJob): boolean {
+    return [job, ...this.queue].some((each) => each.holdsAnswers);
   }
 
   public enqueue(item: QueueItem): void {

@@ -87,8 +87,19 @@ export async function checkResponse(
   }
 }
 
-export function endOfFailure(result: ApiResult<unknown>) {
-  return ApiResult.isError(result)
+/** Hands a refused save to the page. Returns false when the result is no such refusal, or the page takes none. */
+export function endResponse(
+  page: ResponsePage | undefined,
+  result: ApiResult<unknown>,
+  hasUnsavedAnswers: boolean,
+): boolean {
+  const end = ApiResult.isError(result)
     ? responseEndOf(result.error.errorCode)
     : undefined;
+  if (!end || !page?.onEnded) {
+    return false;
+  }
+
+  page.onEnded(end, hasUnsavedAnswers);
+  return true;
 }

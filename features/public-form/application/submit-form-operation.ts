@@ -125,15 +125,12 @@ export async function submitFormOperation(
   urlToken?: string,
   shown?: ShownResponse,
 ): Promise<SubmissionOperationResult> {
-  const syncCookies = !urlToken;
-
   if (urlToken) {
     return updateExistingSubmissionViaToken(
       formId,
       urlToken,
       submissionData,
       tokenStore,
-      syncCookies,
     );
   }
 
@@ -149,8 +146,7 @@ export async function submitFormOperation(
       tokenResult.value,
       submissionData,
       tokenStore,
-      syncCookies,
-      shown,
+      { shown },
     );
   }
 
@@ -163,8 +159,7 @@ export async function submitFormOperation(
  * @param token - The token.
  * @param submissionData - The submission data.
  * @param tokenStore - The token store.
- * @param syncCookies - Whether to sync cookies.
- * @param shown - The response the page shows.
+ * @param fromCookie - Set when the token is the cookie's, which then follows the save.
  * @returns The submission operation result.
  */
 async function updateExistingSubmissionViaToken(
@@ -172,8 +167,7 @@ async function updateExistingSubmissionViaToken(
   token: string,
   submissionData: SubmissionData,
   tokenStore: FormTokenCookieStore,
-  syncCookies: boolean,
-  shown?: ShownResponse,
+  fromCookie?: { shown?: ShownResponse },
 ): Promise<SubmissionOperationResult> {
   const endatix = new EndatixApi(await getSession());
   const updateResult = isAccessToken(token)
@@ -191,8 +185,8 @@ async function updateExistingSubmissionViaToken(
   if (ApiResult.isError(updateResult)) {
     // The person decides what happens to a response on screen; only a page without one starts another.
     const recoverable =
-      syncCookies &&
-      !shown &&
+      fromCookie &&
+      !fromCookie.shown &&
       updateResult.error.errorCode === ERROR_CODE.SUBMISSION_TOKEN_INVALID;
     return recoverable
       ? recoverWithNewSubmission({ formId, submissionData, tokenStore })
@@ -210,12 +204,12 @@ async function updateExistingSubmissionViaToken(
     submissionData,
     tokenStore,
     updateResult.data,
-    syncCookies,
+    Boolean(fromCookie),
     resumeToken,
   );
 
   const saved = toSubmissionOperation(updateResult.data);
-  return ApiResult.success(syncCookies ? { ...saved, isKept: true } : saved);
+  return ApiResult.success(fromCookie ? { ...saved, isKept: true } : saved);
 }
 
 /**
