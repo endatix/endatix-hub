@@ -1,0 +1,59 @@
+{
+  "title": "Event registration",
+  "description": "Tell us you are coming and what would help you take part.",
+  "completeText": "Register",
+  "completedHtml": "<h3>You are registered</h3><p>Thank you. We look forward to seeing you.</p>",
+  "pages": [
+    {
+      "name": "registration",
+      "elements": [
+        {
+          "type": "text",
+          "name": "full_name",
+          "title": "Your name",
+          "isRequired": true,
+          "autocomplete": "name"
+        },
+        {
+          "type": "text",
+          "name": "email",
+          "title": "Email address",
+          "isRequired": true,
+          "inputType": "email",
+          "autocomplete": "email"
+        },
+        {
+          "type": "radiogroup",
+          "name": "attendance",
+          "title": "How will you take part?",
+          "isRequired": true,
+          "choices": [
+            {
+              "value": "in_person",
+              "text": "In person"
+            },
+            {
+              "value": "online",
+              "text": "Online"
+            }
+          ]
+        },
+        {
+          "type": "comment",
+          "name": "food_needs",
+          "title": "Any food needs?",
+          "description": "For example vegetarian, halal, kosher or an allergy.",
+          "visibleIf": "{attendance} = 'in_person'",
+          "rows": 2
+        },
+        {
+          "type": "comment",
+          "name": "access_needs",
+          "title": "What would make it easier for you to take part?",
+          "description": "For example step-free access, captions or a quiet room. Share only what you want us to know.",
+          "rows": 3
+        }
+      ]
+    }
+  ]
+}
