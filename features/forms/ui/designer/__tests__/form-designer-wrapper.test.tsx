@@ -3400,6 +3400,72 @@ describe("the first publish of a form", () => {
     );
   });
 
+  it("is over when the browser's Back shows the page from before it", async () => {
+    // Arrange
+    const { unmount } = await openNew();
+    await publish();
+    await screen.findByText("Your form is live");
+    await press("Done");
+    unmount();
+
+    // Act
+    await openNew();
+
+    // Assert
+    expect(canPublish()).toBe(false);
+  });
+
+  it("is still a first one after an edit", async () => {
+    // Arrange
+    save.mockImplementation(async (_, { jsonData }) => ({
+      kind: "saved",
+      head: { ...fresh, version: "1", jsonData, hasUnpublishedChanges: true },
+    }));
+    await openNew();
+    await retitle("Edited");
+    await autosave();
+
+    // Act
+    await press("Publish");
+
+    // Assert
+    screen.getByText(/^This form is published for the first time\./);
+  });
+
+  it("is not claimed when the form had this version already", async () => {
+    // Arrange
+    await openNew();
+    publishEndsWith(
+      live({
+        draftVersion: "0",
+        baselineToken,
+        definitionNumber: "2",
+        outcome: "unchanged",
+      }),
+    );
+
+    // Act
+    await publish();
+
+    // Assert
+    await screen.findByText("v2 is live");
+  });
+
+  it("is over when another save of the draft went live instead", async () => {
+    // Arrange: the new number cannot be read.
+    vi.mocked(readDraftAction).mockRejectedValue(new Error("offline"));
+    await openNew();
+    publishEndsWith(live({ draftVersion: "4" }));
+    await publish();
+    await screen.findByText("Your draft is not published yet");
+
+    // Act
+    await press("Close");
+
+    // Assert
+    expect(canPublish()).toBe(false);
+  });
+
   it("is still to come after a publish that failed", async () => {
     // Arrange
     await openNew();

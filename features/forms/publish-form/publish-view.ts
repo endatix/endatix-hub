@@ -73,7 +73,7 @@ export function viewAfter(
     if (view.step !== "live") return view;
     const isNew = outcome.run.outcome !== "unchanged";
     const isNoteSaved = isNew && !!outcome.startedHere;
-    return { ...view, note, isNoteSaved, isFirst };
+    return { ...view, note, isNoteSaved, isFirst: isFirst && isNew };
   }
   const { kind: step, ...reason } = outcome;
   return { step, ...reason, draft };

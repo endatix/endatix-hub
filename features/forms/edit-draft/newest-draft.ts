@@ -18,5 +18,12 @@ export function rememberDraft(scope: string, draft: FormDraft) {
  */
 export function newestDraft(scope: string, page: FormDraft): FormDraft {
   const own = saved.get(scope);
-  return own && BigInt(own.version) > BigInt(page.version) ? own : page;
+  return own && isNewer(own, page) ? own : page;
+}
+
+/** A publish does not change the draft's version, only the number that is live. */
+function isNewer(own: FormDraft, page: FormDraft) {
+  if (own.version !== page.version)
+    return BigInt(own.version) > BigInt(page.version);
+  return (own.activeNumber ?? 0) > (page.activeNumber ?? 0);
 }
