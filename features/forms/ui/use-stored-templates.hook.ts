@@ -26,8 +26,6 @@ export function useStoredTemplates(): StoredTemplates {
 
     getTemplatesAction()
       .then((result) => {
-        // A refused read redirects and resolves to nothing.
-        if (result === undefined) return;
         if (Result.isError(result)) {
           fail(result.message || LOAD_ERROR);
           return;

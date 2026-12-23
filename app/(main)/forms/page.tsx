@@ -48,7 +48,7 @@ export default async function FormsPage({
   searchParams,
 }: Readonly<FormsPageProps>) {
   const session = await auth();
-  const { requireHubAccess } = await authorization(session);
+  const { requireHubAccess, checkPermission } = await authorization(session);
   await requireHubAccess();
 
   const resolvedSearchParams = await searchParams;
@@ -64,7 +64,7 @@ export default async function FormsPage({
   );
 
   const emptyStatePromise = loadFormsEmptyState({
-    session,
+    checkPermission,
     viewMode,
     formsPromise,
     headerDataPromise,

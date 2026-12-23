@@ -1,16 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { authorization, Permissions } from "@/features/auth/authorization";
+import { describe, expect, it } from "vitest";
+import { Permissions } from "@/features/auth/authorization";
 import type { FormsHeaderData } from "@/features/folders";
 import { Result } from "@/lib/result";
 import type { FormsListResult } from "../list-forms.server";
 import { loadFormsEmptyState } from "../load-forms-empty-state.server";
 import type { RootFormsViewMode } from "../utils";
-
-vi.mock("@/features/auth/authorization", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/features/auth/authorization")>();
-  return { ...actual, authorization: vi.fn() };
-});
 
 const folder = { id: "1", name: "HR", slug: "hr", immutable: false };
 const listWith = (totalRecords: number) =>
@@ -24,13 +18,11 @@ interface Situation {
 }
 
 function load({ canCreate = true, viewMode, forms, header }: Situation) {
-  vi.mocked(authorization).mockResolvedValue({
-    checkPermission: async (permission: string) => ({
-      success: canCreate && permission === Permissions.Forms.Create,
-    }),
-  } as never);
   return loadFormsEmptyState({
-    session: null,
+    checkPermission: async (permission: string) =>
+      ({
+        success: canCreate && permission === Permissions.Forms.Create,
+      }) as never,
     viewMode: viewMode ?? "unassigned",
     formsPromise: Promise.resolve(forms ?? listWith(0)),
     headerDataPromise: Promise.resolve({
@@ -43,10 +35,6 @@ function load({ canCreate = true, viewMode, forms, header }: Situation) {
 }
 
 describe("loadFormsEmptyState", () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-  });
-
   it.each<RootFormsViewMode>(["unassigned", "all"])(
     "offers the starters to an organization without forms or folders (%s)",
     async (viewMode) => {

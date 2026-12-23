@@ -1,6 +1,5 @@
 import "server-only";
-import type { Session } from "next-auth";
-import { authorization, Permissions } from "@/features/auth/authorization";
+import { Permissions, type authorization } from "@/features/auth/authorization";
 import type { FormsHeaderData } from "@/features/folders";
 import { Result } from "@/lib/result";
 import type { FormsListResult } from "./list-forms.server";
@@ -14,7 +13,7 @@ export interface FormsEmptyStateModel {
 }
 
 interface FormsEmptyStateSources {
-  session: Session | null;
+  checkPermission: Awaited<ReturnType<typeof authorization>>["checkPermission"];
   viewMode: RootFormsViewMode;
   formsPromise: Promise<FormsListResult>;
   headerDataPromise: Promise<FormsHeaderData>;
@@ -22,12 +21,11 @@ interface FormsEmptyStateSources {
 
 /** Decides what `/forms` shows when its list is empty. */
 export async function loadFormsEmptyState({
-  session,
+  checkPermission,
   viewMode,
   formsPromise,
   headerDataPromise,
 }: FormsEmptyStateSources): Promise<FormsEmptyStateModel> {
-  const { checkPermission } = await authorization(session);
   const [createPermission, forms, headerData] = await Promise.all([
     checkPermission(Permissions.Forms.Create),
     formsPromise,

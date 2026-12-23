@@ -74,7 +74,7 @@ describe("FirstFormScreen", () => {
       starterId: "event-registration",
     });
     expect(createBlankFormAction).not.toHaveBeenCalled();
-    expect(card("Blank form").disabled).toBe(true);
+    expect(card("Blank form").getAttribute("aria-disabled")).toBe("true");
   });
 
   it("opens a blank form in the designer", async () => {
@@ -101,7 +101,30 @@ describe("FirstFormScreen", () => {
 
     // Assert
     await waitFor(() => expect(toast.error).toHaveBeenCalledOnce());
-    await waitFor(() => expect(card("Contact request").disabled).toBe(false));
+    await waitFor(() =>
+      expect(card("Contact request").getAttribute("aria-disabled")).toBe(
+        "false",
+      ),
+    );
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("stays on the page the person went to meanwhile", async () => {
+    // Arrange
+    window.history.replaceState(null, "", "/forms");
+    let answer: (result: Result<string>) => void = () => {};
+    vi.mocked(createFormFromStarterAction).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    render(<FirstFormScreen />);
+    fireEvent.click(card("Contact request"));
+
+    // Act
+    window.history.replaceState(null, "", "/settings");
+    answer(Result.success("42"));
+
+    // Assert
+    await waitFor(() => expect(toast.success).toHaveBeenCalledOnce());
     expect(push).not.toHaveBeenCalled();
   });
 });

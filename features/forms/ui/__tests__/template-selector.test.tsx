@@ -81,6 +81,7 @@ describe("TemplateSelector", () => {
   it("selects a starter and shows its description", async () => {
     // Arrange
     openList();
+    await screen.findByText("Exit interview");
 
     // Act
     fireEvent.click(screen.getByRole("option", { name: /Employee survey/ }));

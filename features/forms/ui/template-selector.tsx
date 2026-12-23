@@ -119,15 +119,16 @@ interface TemplateListProps {
   onPreviewTemplate: (templateId: string) => void;
 }
 
-/** The organization's own templates first, then the starters, which do not wait for them. */
+/** The organization's own templates first, then the starters. A failed load keeps the starters. */
 function TemplateList({
   storedTemplates: { loading, error, choices },
   ...props
 }: Readonly<TemplateListProps & { storedTemplates: StoredTemplates }>) {
   const [search, setSearch] = useState("");
   const stored = choices.filter((choice) => matchesSearch(choice, search));
-  const starters = STARTER_CHOICES.filter((choice) =>
-    matchesSearch(choice, search),
+  // Held back while loading, or the rows would move under the pointer.
+  const starters = STARTER_CHOICES.filter(
+    (choice) => !loading && matchesSearch(choice, search),
   );
 
   return (

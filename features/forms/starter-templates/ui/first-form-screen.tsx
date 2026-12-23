@@ -47,6 +47,7 @@ export function FirstFormScreen({
   const [creatingId, setCreatingId] = useState<string>();
 
   async function create(id: string, creating: () => Promise<Result<string>>) {
+    if (creatingId !== undefined) return;
     setCreatingId(id);
     if (!(await openCreatedForm(creating(), router))) {
       setCreatingId(undefined);
@@ -72,6 +73,9 @@ export function FirstFormScreen({
           the designer.
         </p>
       </div>
+      <p className="sr-only" aria-live="polite">
+        {creatingId === undefined ? "" : "Creating the form…"}
+      </p>
       <div className="grid-card-list gap-4 [--grid-card-min:280px]">
         {STARTER_TEMPLATES.map(({ id, name, description }) => (
           <StartCard
@@ -123,9 +127,10 @@ function StartCard({
     <button
       type="button"
       onClick={onClick}
-      disabled={disabled}
+      // Not `disabled`, which would drop the focus of the clicked card.
+      aria-disabled={disabled}
       className={cn(
-        "flex h-full cursor-pointer items-start gap-3 rounded-xl border bg-card p-5 text-left text-card-foreground shadow-sm transition-colors hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none disabled:cursor-default",
+        "flex h-full cursor-pointer items-start gap-3 rounded-xl border bg-card p-5 text-left text-card-foreground shadow-sm transition-colors hover:bg-muted/40 focus-visible:ring-[3px] focus-visible:ring-focus-ring focus-visible:outline-none aria-disabled:cursor-default aria-disabled:hover:bg-card",
         disabled && !creating && "opacity-50",
         className,
       )}
