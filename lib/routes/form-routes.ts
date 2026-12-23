@@ -55,6 +55,9 @@ export const formRoutes = Object.freeze({
   settings(formId: string): Route {
     return formPath(formId, "settings") as Route;
   },
+  submissions(formId: string): Route {
+    return formPath(formId, "submissions") as Route;
+  },
   submission(formId: string, submissionId: string): Route {
     return formPath(formId, "submissions", submissionId) as Route;
   },

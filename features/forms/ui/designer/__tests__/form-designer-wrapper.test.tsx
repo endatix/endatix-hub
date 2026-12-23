@@ -19,6 +19,7 @@ import { performance as nodePerformance } from "node:perf_hooks";
 import { beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
 import { toast } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { saveFormAccessAction } from "@/features/forms/ask-who-can-open/save-form-access.action";
 import { discardDraftAction } from "@/features/forms/discard-draft/discard-draft.action";
 import { readDraftAction } from "@/features/forms/edit-draft/read-draft.action";
 import { saveDraftAction } from "@/features/forms/edit-draft/save-draft.action";
@@ -165,6 +166,9 @@ vi.mock("@/lib/themes/creator-theme", () => ({
 
 vi.mock("@/features/forms/edit-draft/read-draft.action", () => ({
   readDraftAction: vi.fn(),
+}));
+vi.mock("@/features/forms/ask-who-can-open/save-form-access.action", () => ({
+  saveFormAccessAction: vi.fn(),
 }));
 vi.mock("@/features/forms/discard-draft/discard-draft.action", () => ({
   discardDraftAction: vi.fn(),
@@ -399,7 +403,11 @@ beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("performance", nodePerformance);
   // The list of changes never loads: no publish may wait for it.
-  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  vi.stubGlobal("fetch", (url: string) =>
+    String(url).endsWith("/who-can-open")
+      ? Promise.resolve(Response.json(null))
+      : new Promise(() => {}),
+  );
   save.mockImplementation(async (_, { version, jsonData }) => ({
     kind: "saved",
     head: draftOf(`${Number(version) + 1}`, JSON.parse(jsonData).title, {
@@ -3384,6 +3392,31 @@ describe("the first publish of a form", () => {
     await press("Close");
     await publish();
     await screen.findByText("v3 is live");
+  });
+
+  it("shows in the header who can open the form once the author chose", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        access: { isEnabled: true, isPublic: false, limitOnePerUser: false },
+        settingsHref: "/forms/42/settings",
+      }),
+    );
+    vi.mocked(saveFormAccessAction).mockResolvedValue({ kind: "saved" });
+    await openNew({ isPublic: false });
+    await publish();
+    fireEvent.click(
+      await screen.findByRole("radio", { name: "Anyone with the link" }),
+    );
+
+    // Act
+    await press("Continue");
+
+    // Assert
+    await screen.findByText("Share link");
+    await press("Done");
+    expect(screen.getByText("Public")).toBeTruthy();
+    expect(screen.queryByText("Private")).toBeNull();
   });
 
   it("is said in the message when the dialog was closed meanwhile", async () => {

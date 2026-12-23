@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import type { Route } from "next";
 import { useRef } from "react";
 import { vi } from "vitest";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
@@ -6,6 +7,7 @@ import type {
   FormPublication,
   PublicationFinding,
 } from "@/lib/endatix-api/forms/publication-types";
+import type { WhoCanOpen } from "../../../ask-who-can-open/who-can-open";
 import type { DraftChanges } from "../../draft-changes";
 import {
   readPublicationAction,
@@ -18,6 +20,8 @@ export const start = vi.mocked(startPublicationAction);
 export const read = vi.mocked(readPublicationAction);
 /** Answers the lookup of a publication that is already running. */
 export const findRunning = vi.fn<() => Promise<FormPublication | null>>();
+/** Answers who can open the form, read once it is live. */
+export const whoCanOpen = vi.fn<() => Promise<unknown>>();
 /** Answers the check run that starts when the dialog opens, and every later read of it. */
 export const checkRun =
   vi.fn<(init?: RequestInit) => Promise<FormPublication | null>>();
@@ -87,6 +91,17 @@ export const refused = (...findings: PublicationFinding[]) =>
     },
   });
 
+/** Who can open the form, as someone who may edit it reads it: a new form is private. */
+export const openTo = (access: Partial<WhoCanOpen["access"]>): WhoCanOpen => ({
+  access: {
+    isEnabled: true,
+    isPublic: false,
+    limitOnePerUser: false,
+    ...access,
+  },
+  settingsHref: "/forms/42/settings" as Route,
+});
+
 export const changed: DraftChanges = {
   publishedNumber: 4,
   isListed: true,
@@ -115,7 +130,8 @@ export const reply = (changes: unknown, version = "3") =>
 export function Host({
   version,
   isUnsaved,
-}: Readonly<{ version: string; isUnsaved: boolean }>) {
+  isNew = false,
+}: Readonly<{ version: string; isUnsaved: boolean; isNew?: boolean }>) {
   const saved = draftOf(version);
   const latest = useRef<FormDraft>(saved);
   const isShown = useRef(false);
@@ -130,7 +146,7 @@ export function Host({
     hold: () => {},
     release: () => {},
     isUnsaved,
-    awaitsFirstPublish: false,
+    awaitsFirstPublish: isNew,
     isShown,
     isPaused: false,
     onStale: () => {},
@@ -148,6 +164,7 @@ export function Host({
         savedDraft={saved}
         hasUnpublishedChanges
         questionLinks={() => questionLink}
+        onAccessSaved={() => {}}
       />
     </>
   );
@@ -156,11 +173,17 @@ export const press = (name: string | RegExp) =>
   act(async () => {
     fireEvent.click(screen.getByRole("button", { name }));
   });
-export async function open({ version = "3", isUnsaved = false } = {}) {
-  const view = render(<Host version={version} isUnsaved={isUnsaved} />);
+export async function open({
+  version = "3",
+  isUnsaved = false,
+  isNew = false,
+} = {}) {
+  const view = render(
+    <Host version={version} isUnsaved={isUnsaved} isNew={isNew} />,
+  );
   await press("Open");
   return (next: string) =>
-    view.rerender(<Host version={next} isUnsaved={isUnsaved} />);
+    view.rerender(<Host version={next} isUnsaved={isUnsaved} isNew={isNew} />);
 }
 export const noteField = () => screen.getByRole("textbox", { name: /^Note/ });
 export const typeNote = (value: string) =>
@@ -173,6 +196,7 @@ export function answerWell() {
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url.endsWith("/running-publication"))
       return Response.json(await findRunning());
+    if (url.endsWith("/who-can-open")) return Response.json(await whoCanOpen());
     if (!url.includes("/check-run")) return fetched(url);
     const checked = await checkRun(init).catch((refusal: Response) => refusal);
     if (checked instanceof Response) return checked;
@@ -181,6 +205,7 @@ export function answerWell() {
   checkRun.mockResolvedValue(checkedRun());
   fetched.mockImplementation(async () => reply(changed));
   findRunning.mockResolvedValue(null);
+  whoCanOpen.mockResolvedValue(openTo({}));
   start.mockResolvedValue({ kind: "run", run: run() });
   read.mockResolvedValue({ kind: "run", run: live() });
 }

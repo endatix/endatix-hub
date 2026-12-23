@@ -8,6 +8,8 @@ import type {
   FormPublication,
   PublicationFinding,
 } from "@/lib/endatix-api/forms/publication-types";
+import { describeFormAccess } from "../share-form/form-access";
+import { fetchWhoCanOpen } from "../ask-who-can-open/who-can-open";
 import {
   followPublication,
   publishDraft,
@@ -64,25 +66,39 @@ type PublishRunOptions = Pick<
   onStarted: () => void;
 };
 
+/** Says that the form is live, and who can open it when that can be read. */
+async function announceLive(formId: string, title: string) {
+  const known = await fetchWhoCanOpen(formId);
+  toast.success(
+    known
+      ? { title, description: describeFormAccess(known.access).text }
+      : title,
+  );
+}
+
 /** Says how a publish ended, in the dialog or, after it was closed, in a toast. */
 function usePublishReport({
+  formId,
   latest,
   isShown,
   onStale,
   dialog: { setView, show, dismiss },
-}: Pick<PublishRunOptions, "latest" | "isShown" | "onStale" | "dialog">) {
+}: Pick<
+  PublishRunOptions,
+  "formId" | "latest" | "isShown" | "onStale" | "dialog"
+>) {
   const report = useCallback(
     (next: PublishView) => {
       setView(next);
       // Success does not interrupt an author who went back to editing, unless work was left undone.
       const isClosed = !isShown.current;
       if (next.step === "live" && next.run.status !== "failed" && isClosed)
-        toast.success(liveTitle(next));
+        void announceLive(formId, liveTitle(next));
       // Nor does a publish this author did not start.
       else if (next.isFollowed && isClosed) setView({ step: "confirm" });
       else show(true);
     },
-    [setView, isShown, show],
+    [formId, setView, isShown, show],
   );
 
   const reportStale = useCallback(
