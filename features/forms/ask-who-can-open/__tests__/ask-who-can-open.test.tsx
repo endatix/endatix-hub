@@ -226,6 +226,48 @@ describe("asking who can open a form after its first publish", () => {
     expect(screen.queryByText(/^Only people in your organization/)).toBeNull();
   });
 
+  it("does not claim it either when the author picked another option first", async () => {
+    // Arrange
+    save.mockResolvedValueOnce({ kind: "unreachable" });
+    await publishFirst();
+    whoCanOpen.mockRejectedValueOnce(new Error("offline"));
+    choose(ANYONE);
+    await press("Continue");
+    // The lost choice had arrived.
+    whoCanOpen.mockResolvedValue(openTo({ isPublic: true }));
+    choose(ORGANIZATION);
+
+    // Act
+    await press("Not now");
+
+    // Assert
+    await screen.findByText(/^Anyone with the link can open this form/);
+    expect(screen.queryByText(/^Only people in your organization/)).toBeNull();
+  });
+
+  it("does not guess the limit when a lost answer may have turned it on", async () => {
+    // Arrange
+    save.mockResolvedValueOnce({ kind: "unreachable" });
+    await publishFirst();
+    whoCanOpen.mockRejectedValue(new Error("offline"));
+    choose(ORGANIZATION);
+    limit();
+    await press("Continue");
+    await press("Enable permanently");
+    await screen.findByRole("alert");
+    save.mockResolvedValueOnce({ kind: "saved" });
+    limit();
+
+    // Act
+    await press("Continue");
+
+    // Assert
+    await screen.findByText(/could not check who can open/i);
+    whoCanOpen.mockResolvedValue(openTo({ limitOnePerUser: true }));
+    await press("Check again");
+    await screen.findByText(/One response per person is on/);
+  });
+
   it("shows a limit that an earlier, lost answer turned on", async () => {
     // Arrange
     save.mockResolvedValueOnce({ kind: "unreachable" });
@@ -328,6 +370,31 @@ describe("asking who can open a form after its first publish", () => {
     // Assert
     expect(save).toHaveBeenLastCalledWith("42", { isPublic: false });
     await screen.findByText("Share link");
+  });
+
+  it("does not offer to go on without the limit once a colleague made the form public", async () => {
+    // Arrange
+    save.mockResolvedValueOnce({
+      kind: "refused",
+      message: "4 people have already sent more than one response.",
+      peopleWithSeveral: 4,
+    });
+    await publishFirst();
+    whoCanOpen.mockResolvedValue(openTo({ isPublic: true }));
+    choose(ORGANIZATION);
+    limit();
+    await press("Continue");
+
+    // Act
+    await press("Enable permanently");
+
+    // Assert
+    const alert = within(await screen.findByRole("alert"));
+    alert.getByRole("link", { name: "Open responses" });
+    expect(
+      alert.queryByRole("button", { name: "Continue without the limit" }),
+    ).toBeNull();
+    await screen.findByText(/^Anyone with the link can open this form/);
   });
 
   it("sends the choice without the limit again when it did not arrive", async () => {

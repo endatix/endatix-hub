@@ -3,7 +3,6 @@
 import type { Route } from "next";
 import Link from "next/link";
 import { UserCheck } from "lucide-react";
-import { Spinner } from "@/components/loaders/spinner";
 import {
   Alert,
   AlertAction,
@@ -19,6 +18,7 @@ import {
   type WhoCanOpenQuestion,
 } from "../use-who-can-open";
 import { AccessQuestion } from "./access-question";
+import { AccessNotKnown, CheckingAccess } from "./access-unknown";
 
 type AfterPublishProps = {
   formId: string;
@@ -34,20 +34,25 @@ const respondedMoreThanOnce = (people: number) =>
 
 function RepeatedResponses({
   responsesHref,
+  isAsking,
   isSaving,
   onContinue,
   onNavigate,
 }: Readonly<{
   responsesHref: Route;
+  /** Once the question ended, a choice would undo what a colleague set. */
+  isAsking: boolean;
   isSaving: boolean;
   onContinue: () => void;
   onNavigate: () => void;
 }>) {
   return (
     <AlertAction className="flex-wrap gap-2">
-      <Button size="sm" disabled={isSaving} onClick={onContinue}>
-        Continue without the limit
-      </Button>
+      {isAsking && (
+        <Button size="sm" disabled={isSaving} onClick={onContinue}>
+          Continue without the limit
+        </Button>
+      )}
       <Button size="sm" variant="outline" asChild>
         <Link href={responsesHref} onClick={onNavigate}>
           Open responses
@@ -60,7 +65,7 @@ function RepeatedResponses({
 function Problem({
   problem,
   formId,
-  question: { isSaving, save },
+  question: { isAsking, isSaving, save },
   onNavigate,
 }: Readonly<
   Pick<AfterPublishProps, "formId" | "question" | "onNavigate"> & {
@@ -82,6 +87,7 @@ function Problem({
       {people && (
         <RepeatedResponses
           responsesHref={formRoutes.submissions(formId)}
+          isAsking={isAsking}
           isSaving={isSaving}
           onContinue={() => void save({ isPublic: false })}
           onNavigate={onNavigate}
@@ -109,23 +115,11 @@ function Access({
   question: { known, readAnew },
   onNavigate,
 }: Readonly<Omit<AfterPublishProps, "labelledBy">>) {
-  if (known === undefined)
-    return (
-      <output className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Spinner size={16} /> Checking who can open this form…
-      </output>
-    );
+  if (known === undefined) return <CheckingAccess />;
   const share = known ?? { access: null };
   return (
     <>
-      {!known && (
-        <p className="text-sm">
-          We could not check who can open this form.{" "}
-          <Button variant="link" className="h-auto p-0" onClick={readAnew}>
-            Check again
-          </Button>
-        </p>
-      )}
+      {!known && <AccessNotKnown onCheckAgain={readAnew} />}
       {known?.access.limitOnePerUser && <LimitLine />}
       {isFirst || known?.access.isEnabled === false ? (
         <div data-share>

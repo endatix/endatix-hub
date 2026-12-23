@@ -63,10 +63,13 @@ function useAccessRead(formId: string, isLive: boolean) {
   const [known, setKnown] = useState<WhoCanOpen | null>();
   /** Only the latest read counts: an earlier one can be from before a save. */
   const reads = useRef(0);
+  /** An answer to a choice was lost and no read succeeded since, so `known` may be from before it. */
+  const isUnconfirmed = useRef(false);
   const readAgain = useCallback(async () => {
     const mine = ++reads.current;
     const now = await fetchWhoCanOpen(formId);
     if (signal().aborted || mine !== reads.current) return null;
+    if (now) isUnconfirmed.current = false;
     setKnown((before) => now ?? before ?? null);
     return now;
   }, [formId, signal]);
@@ -78,7 +81,7 @@ function useAccessRead(formId: string, isLive: boolean) {
     setKnown(undefined);
     void readAgain();
   }, [readAgain]);
-  return { known, setKnown, readAgain, readAnew, signal };
+  return { known, setKnown, isUnconfirmed, readAgain, readAnew, signal };
 }
 
 type WhoCanOpenOptions = {
@@ -86,6 +89,8 @@ type WhoCanOpenOptions = {
   isLive: boolean;
   /** The form went live for the first time, so its author may still have to choose. */
   isFirst: boolean;
+  /** What shows the question has loaded. */
+  canAsk: boolean;
   onSaved: (isPublic: boolean) => void;
 };
 
@@ -104,10 +109,11 @@ export function useWhoCanOpen({
   formId,
   isLive,
   isFirst,
+  canAsk,
   onSaved,
 }: WhoCanOpenOptions) {
   const read = useAccessRead(formId, isLive);
-  const { known, setKnown, readAgain, readAnew, signal } = read;
+  const { known, setKnown, isUnconfirmed, readAgain, readAnew, signal } = read;
   const [isAnswered, setIsAnswered] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [problem, setProblem] = useState<AccessProblem>();
@@ -134,13 +140,19 @@ export function useWhoCanOpen({
     const hasArrived =
       reply.kind === "unreachable" && !!now && isAsChosen(now, choice);
     if (reply.kind === "saved" || hasArrived) {
-      if (!now) setKnown((before) => before && withChoice(before, choice));
+      // After a lost answer the limit may be on, so it is not guessed.
+      if (!now)
+        setKnown((before) =>
+          before && !isUnconfirmed.current ? withChoice(before, choice) : null,
+        );
       setIsAnswered(true);
       return setProblem(undefined);
     }
     if (signal().aborted) return tellClosed(reply);
-    if (reply.kind === "unreachable")
+    if (reply.kind === "unreachable") {
+      isUnconfirmed.current = !now;
       return setProblem({ kind: "unreachable", choice });
+    }
     setDraft(NOTHING);
     setProblem(reply);
   };
@@ -158,13 +170,13 @@ export function useWhoCanOpen({
     setIsAnswered(true);
     setProblem(undefined);
     // The choice may have arrived after all.
-    if (problem?.kind === "unreachable") readAnew();
+    if (isUnconfirmed.current || problem?.kind === "unreachable") readAnew();
   };
 
   return {
     known,
     readAnew,
-    isAsking: isLive && isFirst && isUndecided && !isAnswered,
+    isAsking: canAsk && isLive && isFirst && isUndecided && !isAnswered,
     isSaving,
     problem,
     draft,

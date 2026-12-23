@@ -22,8 +22,12 @@ import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { reloadPage } from "@/lib/utils/reload-page";
-import { AccessAnswerButtons } from "../../ask-who-can-open/ui/access-question";
-import { AfterPublish } from "../../ask-who-can-open/ui/after-publish";
+import { CheckingAccess } from "../../ask-who-can-open/ui/access-unknown";
+import { AfterPublishFallback } from "../../ask-who-can-open/ui/after-publish-fallback";
+import {
+  useAfterPublishChunk,
+  type AfterPublishChunk,
+} from "../../ask-who-can-open/use-after-publish-chunk";
 import {
   useWhoCanOpen,
   type WhoCanOpenQuestion,
@@ -224,6 +228,8 @@ function Confirmation({
 type StepProps = PublishDialogProps & {
   onGoTo: (go: () => void) => void;
   question: WhoCanOpenQuestion;
+  /** What follows the receipt: `undefined` while it loads, `null` when it could not. */
+  chunk: AfterPublishChunk | null | undefined;
   titleId: string;
 };
 
@@ -232,24 +238,27 @@ function LiveStep({
   formId,
   publishing: { close },
   question,
+  chunk,
   titleId,
   view,
 }: Readonly<StepProps & { view: PublishView & { step: "live" } }>) {
+  const following = {
+    formId,
+    isFirst: !!view.isFirst,
+    question,
+    onNavigate: close,
+  };
   return (
     <>
       <div className="-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1">
         <PublishReceipt view={view} />
-        <AfterPublish
-          formId={formId}
-          isFirst={!!view.isFirst}
-          question={question}
-          labelledBy={titleId}
-          onNavigate={close}
-        />
+        {chunk && <chunk.AfterPublish {...following} labelledBy={titleId} />}
+        {chunk === null && <AfterPublishFallback {...following} />}
+        {chunk === undefined && <CheckingAccess />}
       </div>
       <DialogFooter>
-        {question.isAsking ? (
-          <AccessAnswerButtons question={question} />
+        {chunk && question.isAsking ? (
+          <chunk.AccessAnswerButtons question={question} />
         ) : (
           <Button key="done" onClick={onSingleClick(close)}>
             Done
@@ -363,14 +372,19 @@ function PublishDialogBody({
   title,
   ...props
 }: Readonly<
-  Omit<StepProps, "question" | "titleId"> & Pick<StepTitleProps, "title">
+  Omit<StepProps, "question" | "chunk" | "titleId"> &
+    Pick<StepTitleProps, "title">
 >) {
   const { view } = props.publishing;
   const titleId = useId();
+  const chunk = useAfterPublishChunk(
+    view.step === "publishing" || view.step === "live",
+  );
   const question = useWhoCanOpen({
     formId: props.formId,
     isLive: view.step === "live",
     isFirst: view.step === "live" && !!view.isFirst,
+    canAsk: !!chunk,
     onSaved: props.onAccessSaved,
   });
   return (
@@ -384,7 +398,12 @@ function PublishDialogBody({
         />
         <DialogDescription>{descriptionOf(view, props)}</DialogDescription>
       </DialogHeader>
-      <PublishSteps {...props} question={question} titleId={titleId} />
+      <PublishSteps
+        {...props}
+        question={question}
+        chunk={chunk}
+        titleId={titleId}
+      />
     </>
   );
 }
