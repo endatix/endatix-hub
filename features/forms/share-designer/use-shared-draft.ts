@@ -48,28 +48,33 @@ function firstOpened(options: SharedDraftOptions): Opened {
 export function useSharedDraft(options: SharedDraftOptions) {
   const { formId, scope, editor, myUserId, canEdit, publishingRef } = options;
   const [opened, setOpened] = useState(() => firstOpened(options));
+  // What is open now: a check can answer after Take over and before the next render.
+  const openedRef = useRef(opened);
   const [other, setOther] = useState(() =>
     opened.isWatching ? otherEditor(editor, myUserId) : undefined,
   );
   const [isTakingOver, setIsTakingOver] = useState(false);
   const opening = useRef<ReturnType<typeof readDraft>>(null);
 
-  /** Opens the newest draft for editing. Two calls at once share one read and its answer. */
+  /**
+   * Opens the newest draft for editing, once: a designer that can be edited is never replaced.
+   * Two calls at once share one read and its answer.
+   */
   const openForEditing = useCallback(async () => {
+    if (!openedRef.current.isWatching)
+      return Result.success(openedRef.current.draft);
     if (publishingRef.current) return PUBLISHING;
-    const reading = (opening.current ??= readDraft({ formId, scope }));
-    const read = await reading;
-    const isFirst = opening.current === reading;
-    if (isFirst) opening.current = null;
+    opening.current ??= readDraft({ formId, scope }).finally(() => {
+      opening.current = null;
+    });
+    const read = await opening.current;
     // The author can have started to publish during the read.
     if (publishingRef.current) return PUBLISHING;
     if (Result.isError(read)) return read;
-    if (isFirst) {
-      setOpened(({ id }) => ({
-        id: id + 1,
-        draft: read.value,
-        isWatching: false,
-      }));
+    const { id, isWatching } = openedRef.current;
+    if (isWatching) {
+      openedRef.current = { id: id + 1, draft: read.value, isWatching: false };
+      setOpened(openedRef.current);
       setOther(undefined);
     }
     return read;
@@ -77,14 +82,15 @@ export function useSharedDraft(options: SharedDraftOptions) {
 
   const receive = (read: DraftEditor) => {
     const name = otherEditor(read, myUserId);
-    if (opened.isWatching) {
+    const { isWatching, draft } = openedRef.current;
+    if (isWatching) {
       setOther(name);
       // When it fails, the next check tries again, and the author can too.
       if (!name) void openForEditing();
       return;
     }
     // Their saves until the author opened the draft for editing do not count.
-    const isNews = BigInt(read.version) > BigInt(opened.draft.version);
+    const isNews = BigInt(read.version) > BigInt(draft.version);
     setOther(isNews ? name : undefined);
   };
   useDraftEditor(formId, canEdit ? scope : null, receive);

@@ -9,6 +9,10 @@ import { useImperativeHandle } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/ui/toast";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import {
+  DesignerRuntimeProvider,
+  useOptionalDesignerRuntime,
+} from "@/lib/designer-runtime";
 import { Result } from "@/lib/result";
 import { lastEditor } from "../../edit-draft/draft-editor";
 import { rememberDraft } from "../../edit-draft/newest-draft";
@@ -28,10 +32,15 @@ vi.mock("../../ui/designer/form-designer-wrapper", () => ({
     publishingRef,
   }: FormDesignerWrapperProps) {
     useImperativeHandle(publishingRef, () => publishing.isRunning);
+    const runtime = useOptionalDesignerRuntime();
     return (
       <>
         <p data-testid="designer">
           {canEdit ? "editable" : "read-only"} {draft.version}
+        </p>
+        <p data-testid="image-actions">
+          {String(runtime?.canConvertImages)}{" "}
+          {String(runtime?.canCreateListCopy)}
         </p>
         <input aria-label="Title" />
       </>
@@ -70,16 +79,20 @@ let scopes = 0;
 let scope = "";
 async function open(page: FormDraft, canEdit = true) {
   render(
-    <SharedDesigner
-      formId="42"
-      scope={scope}
-      formName="Survey"
-      draft={page}
-      editor={lastEditor(page, NOW)}
-      myUserId={ME}
-      canEdit={canEdit}
-      canPublish
-    />,
+    <DesignerRuntimeProvider
+      initialState={{ canConvertImages: canEdit, canCreateListCopy: canEdit }}
+    >
+      <SharedDesigner
+        formId="42"
+        scope={scope}
+        formName="Survey"
+        draft={page}
+        editor={lastEditor(page, NOW)}
+        myUserId={ME}
+        canEdit={canEdit}
+        canPublish
+      />
+    </DesignerRuntimeProvider>,
   );
   const first = designer();
   await act(async () => {});
@@ -166,6 +179,56 @@ describe("SharedDesigner", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("region", { name: "Form designer" }),
     );
+  });
+
+  it.each([
+    ["nobody edits", idle],
+    ["they still edit", 0],
+  ])(
+    "opens once when a check from before Take over answers late: %s",
+    async (_, age) => {
+      // Arrange
+      serverHas(draftBy(ADA, "8"));
+      await open(draftBy(ADA, "8"));
+      let answerCheck = (_response: Response) => {};
+      answers.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerCheck = resolve;
+        }),
+      );
+      await nextCheck();
+      vi.mocked(readDraftAction)
+        .mockResolvedValueOnce(Result.success(draftBy(ADA, "11")))
+        .mockResolvedValue(Result.success(draftBy(ADA, "12")));
+
+      // Act: the answer comes after the read, before React renders the editable designer.
+      await act(async () => {
+        fireEvent.click(takeOverButton()!);
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+        answerCheck(Response.json(lastEditor(draftBy(ADA, "11", age), NOW)));
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      });
+
+      // Assert
+      expect(readDraftAction).toHaveBeenCalledOnce();
+      expect(designer()).toBe("editable 11");
+      expect(notice()).toBe("You can edit this form now.");
+    },
+  );
+
+  it("offers no image conversion or list copy until the author can edit", async () => {
+    // Arrange
+    const imageActions = () => screen.getByTestId("image-actions").textContent;
+    serverHas(draftBy(ADA, "8"));
+    await open(draftBy(ADA, "8"));
+    const watching = imageActions();
+
+    // Act
+    await takeOver();
+
+    // Assert
+    expect(watching).toBe("false false");
+    expect(imageActions()).toBe("true true");
   });
 
   it("stays read-only and says why when the newest draft cannot be read", async () => {

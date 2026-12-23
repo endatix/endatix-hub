@@ -1,6 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
+import { DesignerRuntimeAccess } from "@/lib/designer-runtime";
 import type { DraftEditor } from "../edit-draft/draft-editor";
 import FormDesignerWrapper, {
   type FormDesignerWrapperProps,
@@ -51,13 +52,15 @@ export function SharedDesigner({
         onTakeOver={() => void takeOver()}
       />
       <div className="min-h-0 flex-1">
-        <FormDesignerWrapper
-          {...designer}
-          key={opened.id}
-          draft={opened.draft}
-          canEdit={canEdit && !opened.isWatching}
-          publishingRef={publishingRef}
-        />
+        <DesignerRuntimeAccess isReadOnly={opened.isWatching}>
+          <FormDesignerWrapper
+            {...designer}
+            key={opened.id}
+            draft={opened.draft}
+            canEdit={canEdit && !opened.isWatching}
+            publishingRef={publishingRef}
+          />
+        </DesignerRuntimeAccess>
       </div>
     </section>
   );
