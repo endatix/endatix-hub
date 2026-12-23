@@ -71,5 +71,6 @@ The browser searches a form's lists with this short-lived token. A share link se
 body. Any other page sends nothing: the route reads the respondent's response token from the httpOnly
 cookie and passes it to the API, so the token also reaches the lists of the version that response was
 started on. When the API refuses the response, the route asks again without it, for the live version's
-lists. The response's token never goes to the browser. The page asks for a new form access token when its
+lists. The response's token never goes to the browser; only a tester's own test submission keeps it, for its
+saves. The page asks for a new form access token when its
 response is first saved, or replaced.

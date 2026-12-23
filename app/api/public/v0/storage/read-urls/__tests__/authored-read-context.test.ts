@@ -33,7 +33,10 @@ vi.mock("@/lib/endatix-api", async (original) => ({
       getActiveDefinition: (id: string) => definition(this.token, id),
     };
     submissions = {
-      public: { getByToken: partial, getByAccessToken: personalized },
+      public: {
+        getByToken: (id: string, token: string) => partial(id, token, this.token),
+        getByAccessToken: (id: string, token: string) => personalized(id, token, this.token),
+      },
     };
   },
 }));
@@ -213,6 +216,17 @@ describe.each([
     expect(await read(name)).toMatchObject(signedLink(name));
   });
 
+  it.each([
+    ["complete", { isComplete: true }],
+    ["closed", { collectionStatus: "quota_full" }],
+  ])("refuses the started image once the response is %s", async (_name, ended) => {
+    // Arrange
+    partial.mockResolvedValue(ApiResult.success({ ...started, ...ended }));
+    // Act & Assert
+    expect(await read("started")).toEqual(refusedLink);
+    expect(await read("live")).toMatchObject(signedLink("live"));
+  });
+
   it("refuses an image that only another version shows", async () => {
     // Act & Assert
     expect(await read("other")).toEqual(refusedLink);
@@ -257,6 +271,38 @@ describe("signed-in reader with a response of their own", () => {
     // Act & Assert
     expect(await read("live")).toMatchObject(signedLink("live"));
     expect(await read("started")).toEqual(refusedLink);
+  });
+
+  it("reads the response as the signed-in reader, which a private form's version needs", async () => {
+    // Act
+    await read("started");
+    // Assert
+    expect(partial).toHaveBeenCalledExactlyOnceWith(formId, "abc123", "session");
+  });
+
+  it("signs the started version's survey images too", async () => {
+    // Act
+    const response = await POST(
+      new Request("https://hub.test", {
+        method: "POST",
+        body: JSON.stringify({ formId, urls: [image("started"), image("other")] }),
+      }),
+    );
+    // Assert
+    const { resolved } = await response.json();
+    expect(resolved[image("started")]).toMatchObject(signedLink("started"));
+    expect(resolved[image("other")].url).toBeUndefined();
+  });
+
+  it("logs that the API could not say, without the token", async () => {
+    // Arrange
+    const logError = vi.spyOn(TelemetryLogger, "error").mockImplementation(() => undefined);
+    partial.mockResolvedValue(ApiResult.serverError("API unavailable"));
+    // Act
+    await read("live");
+    // Assert
+    expect(logError).toHaveBeenCalledOnce();
+    expect(JSON.stringify(logError.mock.calls)).not.toContain("abc123");
   });
 
   it("does not use the cookie for another submission", async () => {

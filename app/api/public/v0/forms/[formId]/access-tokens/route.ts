@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { createFormAccessTokenUseCase } from "@/features/public-form/use-cases/create-form-access-token.use-case";
+import { createFormAccessToken } from "@/features/form-access/server";
 import type { CreateFormAccessTokenRequest } from "@/lib/endatix-api/forms/types";
 import {
   apiResponses,
@@ -30,7 +30,7 @@ export async function POST(
   }
 
   const session = await auth();
-  const result = await createFormAccessTokenUseCase({
+  const result = await createFormAccessToken({
     formId,
     request: parsedBody.value,
     hubAccessToken: session?.accessToken,

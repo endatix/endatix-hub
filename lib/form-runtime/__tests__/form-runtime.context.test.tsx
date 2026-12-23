@@ -1,7 +1,13 @@
 import { renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createFormAccessToken } from "@/lib/endatix-api/public/forms/form-access-token.client";
+import { ensureRuntimeFormAccessJwt } from "../form-access-jwt-orchestrator";
 import { FormRuntimeProvider, useFormRuntime } from "../form-runtime.context";
+
+vi.mock("@/lib/endatix-api/public/forms/form-access-token.client", () => ({
+  createFormAccessToken: vi.fn(),
+}));
 
 function renderRuntime(submissionId?: string) {
   const { result } = renderHook(() => useFormRuntime(), {
@@ -34,6 +40,27 @@ describe("FormRuntimeProvider", () => {
 
     // Assert
     expect(stateRef.current).toEqual({ formId: "1", submissionId: after });
+  });
+
+  it("does not reuse form access asked for before the first save", async () => {
+    // Arrange
+    const minted = (token: string) =>
+      ({ success: true, data: { token, expiresAtUtc: "2030-01-01T00:00:00Z" } }) as const;
+    const beforeSave = Promise.withResolvers<ReturnType<typeof minted>>();
+    vi.mocked(createFormAccessToken)
+      .mockReturnValueOnce(beforeSave.promise)
+      .mockResolvedValueOnce(minted("after"));
+    const { stateRef, updateState } = renderRuntime();
+    updateState({ formAccessJwt: undefined, formAccessJwtExpiresAtUtc: undefined });
+    const early = ensureRuntimeFormAccessJwt(stateRef.current);
+
+    // Act
+    updateState({ submissionId: "7" });
+    beforeSave.resolve(minted("before"));
+    await early;
+
+    // Assert
+    expect(await ensureRuntimeFormAccessJwt(stateRef.current)).toBe("after");
   });
 
   it.each([

@@ -1,10 +1,10 @@
-import { readResponseToken } from "@/features/form-access/server";
 import { ApiErrorType, ApiResult } from "@/lib/endatix-api/shared/api-result";
 import { EndatixApi } from "@/lib/endatix-api/endatix-api";
 import type {
   CreateFormAccessTokenRequest,
   FormAccessTokenResponse,
 } from "@/lib/endatix-api/forms/types";
+import { readResponseToken } from "../parse/read-response-token";
 
 type CreateFormAccessTokenQuery = {
   formId: string;
@@ -25,7 +25,7 @@ const REFUSED: ReadonlySet<ApiErrorType> = new Set([
  * request, so the lists of the version they started count too. A response the API refuses (it ended
  * or expired) leaves the live version's lists.
  */
-export async function createFormAccessTokenUseCase({
+export async function createFormAccessToken({
   formId,
   request,
   hubAccessToken,
