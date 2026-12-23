@@ -3425,7 +3425,11 @@ describe("discarding the unpublished changes", () => {
   beforeEach(() => {
     reads(published);
     // No publication runs.
-    vi.stubGlobal("fetch", async () => Response.json(null));
+    vi.stubGlobal("fetch", (url: string) =>
+      url.includes("running-publication")
+        ? Promise.resolve(Response.json(null))
+        : new Promise(() => {}),
+    );
     vi.mocked(discardDraftAction).mockResolvedValue({
       kind: "saved",
       head: reset,
