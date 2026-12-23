@@ -45,7 +45,6 @@ import { questionLinks, type QuestionLinks } from "@/lib/survey-features/survey-
 import { useLoopAwareSummaryTableEditing } from "@/lib/survey-features/summary-table";
 import {
   hidePreviewTab,
-  togglePreview,
   useCreatorTabUrl,
   useLoadedSurvey,
   type LoadedSurvey,
@@ -146,8 +145,8 @@ export interface FormEditorHandle {
   saveTheme: () => Promise<void>;
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
   survey: () => Result<object> | undefined;
-  /** Shows the survey on screen as a respondent sees it, or goes back to editing it. */
-  togglePreview: () => void;
+  /** The Creator, once it is built. */
+  getCreator: () => SurveyCreator | null;
   /** The links to the questions on the canvas now. */
   questionLinks: () => QuestionLinks;
 }
@@ -401,7 +400,7 @@ function FormEditor({
       commitText,
       saveTheme,
       survey: () => (creator ? getJsonModel(creator) : undefined),
-      togglePreview: () => creator && togglePreview(creator),
+      getCreator: () => creator,
       questionLinks: () =>
         creator ? questionLinks(creator) : () => undefined,
     });

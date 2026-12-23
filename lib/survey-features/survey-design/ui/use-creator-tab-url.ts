@@ -5,43 +5,32 @@ import { useSearchParams } from "next/navigation";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import {
   CREATOR_TAB_QUERY_KEY,
-  ENDATIX_CREATOR_TAB,
   serializeCreatorTabUrlSlug,
 } from "@/lib/survey-js";
 import { loadTabFromUrl } from "../use-cases/load-tab-from-url";
-import { writeTabAddress } from "../use-cases/preview-mode";
 import { bindSetTabToUrl } from "../use-cases/set-tab-to-url";
-
-const PREVIEW_SLUG = serializeCreatorTabUrlSlug(ENDATIX_CREATOR_TAB.preview);
+import { readTabQuery, writeTabQuery } from "../use-cases/tab-query";
 
 type CreatorTabUrlOptions = {
   /** Opening Preview adds a step to the browser's history. */
   isPreviewStep?: boolean;
 };
 
-function writeTabQuery(
-  nextQueryValue: string | null,
-  { isPreviewStep = false }: CreatorTabUrlOptions = {},
-) {
-  const { location, history } = globalThis.window;
-  const url = new URL(location.href);
-  if (nextQueryValue) {
-    url.searchParams.set(CREATOR_TAB_QUERY_KEY, nextQueryValue);
-  } else {
-    url.searchParams.delete(CREATOR_TAB_QUERY_KEY);
-  }
+/** Reads the browser's address: what React rendered can be older, after a quick Back. */
+function showTabOfAddress(creator: SurveyCreatorModel) {
+  const resolved = loadTabFromUrl(creator, readTabQuery());
+  writeTabQuery(serializeCreatorTabUrlSlug(resolved));
+}
 
-  if (url.search === location.search) {
-    return;
-  }
-
-  const address = `${url.pathname}${url.search}${url.hash}`;
-  if (isPreviewStep) {
-    writeTabAddress(address, nextQueryValue === PREVIEW_SLUG);
-    return;
-  }
-
-  history.replaceState(null, "", address);
+/** Back and Forward within this page. Leaving the page must not switch its tab. */
+function bindHistoryToTab(creator: SurveyCreatorModel): () => void {
+  const { window } = globalThis;
+  const { pathname } = window.location;
+  const onPopState = () => {
+    if (window.location.pathname === pathname) showTabOfAddress(creator);
+  };
+  window.addEventListener("popstate", onPopState);
+  return () => window.removeEventListener("popstate", onPopState);
 }
 
 export function useCreatorTabUrl(
@@ -52,13 +41,10 @@ export function useCreatorTabUrl(
   const queryValue = searchParams.get(CREATOR_TAB_QUERY_KEY);
 
   useEffect(() => {
-    if (!creator) {
-      return;
-    }
-
-    const resolved = loadTabFromUrl(creator, queryValue);
-    writeTabQuery(serializeCreatorTabUrlSlug(resolved));
+    if (creator) showTabOfAddress(creator);
   }, [creator, queryValue]);
+
+  useEffect(() => (creator ? bindHistoryToTab(creator) : undefined), [creator]);
 
   useEffect(() => {
     if (!creator) {

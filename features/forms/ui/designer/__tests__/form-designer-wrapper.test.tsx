@@ -293,6 +293,16 @@ const retitle = (title: string) =>
   act(async () => {
     creator().survey.title = title;
   });
+/** The JSON tab's address, for a designer that opens on it. */
+function openAddressOfJsonTab() {
+  const { pathname } = window.location;
+  window.history.replaceState(null, "", `${pathname}?tab=json`);
+  searchParams.set("tab", "json");
+  onTestFinished(() => {
+    window.history.replaceState(null, "", pathname);
+    searchParams.delete("tab");
+  });
+}
 async function openJsonTab() {
   await act(async () => {
     creator().activeTab = SURVEY_CREATOR_BUILT_IN_TAB.json;
@@ -1349,8 +1359,7 @@ describe("an editor that is still being built when its build starts again", () =
   }
   /** Opens the JSON tab from the address, and types as soon as there is an editor. */
   async function typeWhileBuilding(text: string) {
-    searchParams.set("tab", "json");
-    onTestFinished(() => searchParams.delete("tab"));
+    openAddressOfJsonTab();
     const { waiting, next } = holdLoads();
     // React's own second run of each effect, as a changed option of the editor causes too.
     const view = render(<StrictMode>{designer({})}</StrictMode>);
@@ -1475,8 +1484,7 @@ describe("the JSON tab opened from the address before the draft arrives", () => 
     await retitle("Edited");
     unmount();
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
-    searchParams.set("tab", "json");
-    onTestFinished(() => searchParams.delete("tab"));
+    openAddressOfJsonTab();
     const second = render(designer({}));
     await screen.findByText("Finishing your last save…");
     await wait(100);

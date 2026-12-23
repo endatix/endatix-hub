@@ -205,6 +205,70 @@ describe("Preview as a mode of the designer", () => {
     expect(window.history.length).toBe(steps + 1);
   });
 
+  it("stays on the earlier tab when Next reports Preview only after Back", async () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => togglePreview(creator));
+    const back = wentBack();
+
+    // Act: Back, before React heard of Preview at all.
+    window.history.back();
+    await act(async () => {
+      await back;
+    });
+    const atOnce = creator.activeTab;
+    searchParams = new URLSearchParams("tab=preview");
+    rerender();
+    const whenLate = creator.activeTab;
+    follow(rerender);
+
+    // Assert
+    expect([atOnce, whenLate, creator.activeTab]).toEqual([
+      designer,
+      designer,
+      designer,
+    ]);
+    expect(window.location.search).toBe("");
+  });
+
+  it("keeps a press from before the editor is ready", () => {
+    // Arrange
+    const creator = newCreator();
+    hidePreviewTab(creator);
+    const { rerender } = renderHook(
+      (shown: SurveyCreatorModel | null) =>
+        useCreatorTabUrl(shown, { isPreviewStep: true }),
+      { initialProps: null as SurveyCreatorModel | null },
+    );
+
+    // Act
+    act(() => togglePreview(null));
+    rerender(creator);
+
+    // Assert
+    expect(window.location.search).toBe("?tab=preview");
+    expect(creator.activeTab).toBe(preview);
+  });
+
+  it("does not switch the tab when Back leaves the page", async () => {
+    // Arrange
+    window.history.replaceState(null, "", "/forms");
+    window.history.pushState(null, "", "/forms/1/design?tab=logic");
+    searchParams = new URLSearchParams("tab=logic");
+    const creator = newCreator();
+    openDesigner(creator);
+    const back = wentBack();
+
+    // Act
+    window.history.back();
+    await back;
+
+    // Assert
+    expect(window.location.pathname).toBe("/forms");
+    expect(creator.activeTab).toBe(logic);
+  });
+
   it("goes back once for two quick presses", async () => {
     // Arrange
     const creator = newCreator();
