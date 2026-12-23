@@ -999,24 +999,28 @@ describe("properties SurveyJS does not know", () => {
 });
 
 describe("text that is lost when the assistant's panel replaces the editor", () => {
-  it("is reported when the page closes", async () => {
+  it("is reported at once, and not again after later edits were saved", async () => {
     // Arrange
     const { refresh, unmount } = await open();
     await typeJson('{ "title": ');
+    await screen.findByText(/Invalid JSON/);
     assistant();
+
+    // Act
     refresh({});
     await waitFor(() => expect(creator().activeTab).toBe("designer"));
 
-    // Act
-    unmount();
-
     // Assert
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        expect.stringContaining("did not reach the server"),
-      ),
-    );
+    expect(vi.mocked(toast.error).mock.calls).toEqual([
+      [expect.stringContaining("did not reach the server")],
+    ]);
+    expect(screen.queryByText(/Invalid JSON/)).toBeNull();
     expect(save).not.toHaveBeenCalled();
+    await retitle("Next");
+    await autosave();
+    unmount();
+    await wait(100);
+    expect(toast.error).toHaveBeenCalledOnce();
   });
 });
 
@@ -1333,6 +1337,25 @@ describe("an editor that is still being built when its build starts again", () =
 });
 
 describe("an editor whose question types load slowly", () => {
+  it.each([
+    ["fails", () => Promise.reject(new Error("offline"))],
+    ["is refused", () => Promise.resolve(null)],
+  ])(
+    "opens after a load that %s, once its build runs again",
+    async (_, load) => {
+      // Arrange
+      loadQuestionClasses.mockImplementationOnce(load);
+      const { rerender } = render(designer({}));
+      await wait(200);
+
+      // Act
+      rerender(designer({ options: { showLogicTab: false } }));
+
+      // Assert
+      await screen.findByText("Canvas");
+    },
+  );
+
   it("is built once when its build starts again during the load", async () => {
     // Arrange
     const loads: (() => void)[] = [];

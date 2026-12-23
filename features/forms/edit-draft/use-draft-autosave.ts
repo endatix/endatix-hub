@@ -116,6 +116,9 @@ function useCanvasConnection(
           showSurvey(creator, parseSurveyJson(json) ?? {});
           block(undefined);
         };
+        // This canvas replaces one whose text could not be saved: say so while the author is still here.
+        if (isLost.current) toast.error(LEFT_BEHIND);
+        isLost.current = false;
         show(controller.localDocument);
         const attached = attachCreatorJournal(creator, controller, {
           show,
@@ -126,8 +129,7 @@ function useCanvasConnection(
         return (isTextLost: boolean) => {
           journal.current = undefined;
           attached.detach();
-          // The designer can replace its canvas; what an earlier one lost is still lost when it closes.
-          isLost.current ||= isTextLost || !!blocked.current;
+          isLost.current = isTextLost || !!blocked.current;
           unbindDefinitionSource(creator);
         };
       }),

@@ -283,7 +283,9 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         removeDownloadMenu();
         creator.onLintSurvey.remove(warnUnknownReference);
         creator.onActiveTabChanged.remove(onTabChanged);
+        const wasOpen = activeBuffer.current?.creator === creator;
         closeBuffer();
+        if (wasOpen) notify(NOT_ON_JSON_TAB_STATE);
       };
     },
     [activeBuffer, onJsonStateChange, onEditsNotTracked],

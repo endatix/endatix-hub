@@ -444,9 +444,15 @@ function FormEditor({
         slk(slkVal);
       }
 
-      questionTypes.current ??= loadBuiltInCustomQuestionClasses();
+      questionTypes.current ??= loadBuiltInCustomQuestionClasses().catch(
+        (error: unknown) => {
+          questionTypes.current = undefined;
+          throw error;
+        },
+      );
       const newQuestionClasses = await questionTypes.current;
       if (newQuestionClasses === null) {
+        questionTypes.current = undefined;
         return;
       }
 
