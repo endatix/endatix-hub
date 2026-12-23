@@ -84,7 +84,7 @@ beforeEach(() => {
   sign.mockResolvedValue({ query: "grant", expiresOn: new Date(expiresOn), expiresInSeconds: 900 });
 });
 
-it("reads the active definition under the signed-in form policy without the resume cookie", async () => {
+it("reads the active definition under the signed-in form policy when the resume cookie names no response", async () => {
   // Act
   const response = await request();
 
@@ -93,7 +93,6 @@ it("reads the active definition under the signed-in form policy without the resu
   expect(await response.json()).toEqual({
     resolved: { [src]: { url: `${src}?grant`, expiresOn, expiresInSeconds: 900 } },
   });
-  expect(partial).not.toHaveBeenCalled();
   expect(policy).toHaveBeenCalledOnce();
   expect(definition).toHaveBeenCalledExactlyOnceWith("session", formId);
 });
@@ -171,31 +170,36 @@ it("only signs images referenced in the active public definition selected for a 
   expect(sign).not.toHaveBeenCalled();
 });
 
-describe("anonymous reader resuming the version they started", () => {
-  const image = (name: string) =>
-    `https://${clientStorageConfig().hostName}/content/f/12/${name}.png`;
-  const showing = (name: string) =>
-    JSON.stringify({ title: `<img src="${image(name)}">` });
+const image = (name: string) =>
+  `https://${clientStorageConfig().hostName}/content/f/12/${name}.png`;
+const showing = (name: string) =>
+  JSON.stringify({ title: `<img src="${image(name)}">` });
 
-  async function read(name: string) {
-    const response = await POST(
-      new Request("https://hub.test", {
-        method: "POST",
-        body: JSON.stringify({ formId, richTextImages: [image(name)] }),
-      }),
-    );
-    const { resolved } = await response.json();
-    return resolved[image(name)];
-  }
+async function read(name: string, context: Record<string, string> = {}) {
+  const response = await POST(
+    new Request("https://hub.test", {
+      method: "POST",
+      body: JSON.stringify({ formId, richTextImages: [image(name)], ...context }),
+    }),
+  );
+  const { resolved } = await response.json();
+  return resolved[image(name)];
+}
 
+const started = {
+  id: "7",
+  formDefinition: { id: "1", jsonData: showing("started"), themeModel: null },
+};
+const signedLink = (name: string) => ({ url: `${image(name)}?grant` });
+const refusedLink = { error: "Image is not in the form definition" };
+
+describe.each([
+  ["anonymous", null],
+  ["signed-in", { accessToken: "session" }],
+])("%s reader resuming the version they started", (_viewer, viewer) => {
   beforeEach(() => {
-    session.mockResolvedValue(null);
-    partial.mockResolvedValue(
-      ApiResult.success({
-        id: "7",
-        formDefinition: { id: "1", jsonData: showing("started"), themeModel: null },
-      }),
-    );
+    session.mockResolvedValue(viewer);
+    partial.mockResolvedValue(ApiResult.success(started));
     definition.mockResolvedValue(
       ApiResult.success({
         jsonData: showing("live"),
@@ -204,9 +208,15 @@ describe("anonymous reader resuming the version they started", () => {
     );
   });
 
-  it.each(["started", "theme"])("signs the %s image", async (name) => {
+  it.each(["started", "live", "theme"])("signs the %s image", async (name) => {
     // Act & Assert
-    expect(await read(name)).toMatchObject({ url: `${image(name)}?grant` });
+    expect(await read(name)).toMatchObject(signedLink(name));
+  });
+
+  it("refuses an image that only another version shows", async () => {
+    // Act & Assert
+    expect(await read("other")).toEqual(refusedLink);
+    expect(sign).not.toHaveBeenCalled();
   });
 
   it("reports a failed read of the current theme instead of a missing image", async () => {
@@ -219,13 +229,54 @@ describe("anonymous reader resuming the version they started", () => {
     });
     expect(TelemetryLogger.error).toHaveBeenCalledOnce();
   });
+});
 
-  it("refuses an image only the live version shows", async () => {
+describe("signed-in reader with a response of their own", () => {
+  beforeEach(() => {
+    partial.mockResolvedValue(ApiResult.success(started));
+    definition.mockResolvedValue(
+      ApiResult.success({ jsonData: showing("live") }),
+    );
+  });
+
+  it("reads a personalized link's version from its cookie", async () => {
+    // Arrange
+    setCookie(personalizedToken);
+    personalized.mockResolvedValue(ApiResult.success(started));
     // Act & Assert
-    expect(await read("live")).toEqual({
-      error: "Image is not in the form definition",
-    });
-    expect(sign).not.toHaveBeenCalled();
+    expect(await read("started")).toMatchObject(signedLink("started"));
+  });
+
+  it.each([
+    ["ended", ApiResult.notFoundError("No partial submission")],
+    ["refused", ApiResult.forbiddenError("Refused")],
+    ["unreadable", ApiResult.serverError("API unavailable")],
+  ])("reads only the live version when the response is %s", async (_name, answer) => {
+    // Arrange
+    partial.mockResolvedValue(answer);
+    // Act & Assert
+    expect(await read("live")).toMatchObject(signedLink("live"));
+    expect(await read("started")).toEqual(refusedLink);
+  });
+
+  it("does not use the cookie for another submission", async () => {
+    // Act & Assert
+    expect(await read("started", { submissionId: "19" })).toEqual(refusedLink);
+  });
+
+  it("gives nothing when the form's own rule refuses the reader", async () => {
+    // Arrange
+    policy.mockResolvedValue(ApiResult.forbiddenError("Refused"));
+    definition.mockImplementation(async (token) =>
+      token
+        ? ApiResult.success({ jsonData: showing("live") })
+        : ApiResult.authError("Sign in"),
+    );
+    // Act
+    const response = await request();
+    // Assert
+    expect(response.status).toBe(403);
+    expect(partial).not.toHaveBeenCalled();
   });
 });
 
@@ -337,8 +388,6 @@ describe("signed-in reader with a stale cookie", () => {
       const granted = { resolved: { [src]: { url: `${src}?grant`, expiresOn, expiresInSeconds: 900 } } };
       expect(await normal.json()).toEqual(granted);
       expect(await authored.json()).toEqual(granted);
-      expect(partial).not.toHaveBeenCalled();
-      expect(personalized).not.toHaveBeenCalled();
       expect(policy).toHaveBeenCalledTimes(2);
     },
   );

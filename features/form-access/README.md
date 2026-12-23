@@ -27,11 +27,14 @@ Body: `formId` (required), optional `submissionId`, `token`, `tokenType`, and ex
   against it.
 
 Both lists follow the same cookie rule: an anonymous viewer's resume cookie stands in for a missing
-`token`; a signed-in viewer's cookie is ignored and form policy decides.
+`token`; for a signed-in viewer form policy decides, and the cookie only adds the images of the version
+their own response was started on. A response that ended, expired or is refused adds nothing.
 
-For a submission token, the gate selects the definition the submission was started with, under the
-form's current theme, because the resumed page shows those questions after a newer version is
-published. When the API leaves that definition out, the active definition is used.
+For a submission token, the gate selects two definitions: the active one with its theme, and the one the
+submission was started with (`startedDefinitionJson`), because the resumed page shows those questions
+after a newer version is published. When the API leaves that definition out, only the active one counts.
+A share link's or personalized link's access token selects its submission's definition alone, which is the
+one its page shows.
 
 ### Resume fallback for `richTextImages`
 
@@ -61,3 +64,12 @@ and refused with its own message.
   only for a form or template of the caller's tenant. Any other `itemId`
   gets `404 Item not found`, the same answer as a missing item; no answer from the API is
   `502 Item could not be checked`.
+
+## Form access token (`POST /api/public/v0/forms/{formId}/access-tokens`)
+
+The browser searches a form's lists with this short-lived token. A share link sends its own token in the
+body. Any other page sends nothing: the route reads the respondent's response token from the httpOnly
+cookie and passes it to the API, so the token also reaches the lists of the version that response was
+started on. When the API refuses the response, the route asks again without it, for the live version's
+lists. The response's token never goes to the browser. The page asks for a new form access token when its
+response is first saved, or replaced.

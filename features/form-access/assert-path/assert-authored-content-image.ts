@@ -8,7 +8,10 @@ const definitionLoadFailed = "Form definition could not be loaded";
 /** The content objects (`contentObjectKey`) a form definition's authored content references, or why the definition is unusable. */
 export type AuthoredContentImages = Set<string> | typeof definitionLoadFailed;
 
-type DefinitionAccess = Pick<FormStorageAccess, "formId" | "definitionJson" | "themeJson">;
+type DefinitionAccess = Pick<
+  FormStorageAccess,
+  "formId" | "definitionJson" | "startedDefinitionJson" | "themeJson"
+>;
 
 /** The definition the gate selected; `null` when it is empty. Throws when there is none or it is not a JSON object. */
 function readDefinition({ definitionJson: json }: DefinitionAccess): object | null {
@@ -33,14 +36,15 @@ export function authoredContentKeys(
   return new Set(keys.filter((key) => key !== null));
 }
 
-/** Collects the content objects the definition the gate selected references; fails closed when it cannot be read. */
+/** Collects the content objects referenced by the definition the gate selected and by the started version; fails closed when it cannot be read. */
 export function loadAuthoredContentImages(
   access: DefinitionAccess,
   keyOf: ContentObjectKeyOf,
 ): AuthoredContentImages {
   try {
     const theme = parseSurveyJson(access.themeJson ?? undefined);
-    return authoredContentKeys([readDefinition(access), theme], keyOf);
+    const started = parseSurveyJson(access.startedDefinitionJson);
+    return authoredContentKeys([readDefinition(access), started, theme], keyOf);
   } catch (error) {
     TelemetryLogger.error(
       "Failed to load the form definition for authored content",

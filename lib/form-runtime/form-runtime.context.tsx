@@ -48,10 +48,12 @@ export function FormRuntimeProvider({
   const stateRef = useRef<FormRuntimeState>(initialState);
 
   const updateState = useCallback((newState: Partial<FormRuntimeState>) => {
-    stateRef.current = {
-      ...stateRef.current,
-      ...newState,
-    };
+    const { submissionId } = stateRef.current;
+    stateRef.current = { ...stateRef.current, ...newState };
+    // The form access names the response, so another response needs a new one.
+    if (stateRef.current.submissionId !== submissionId) {
+      invalidateRuntimeFormAccessJwt(stateRef.current);
+    }
   }, []);
 
   const invalidateFormAccessJwt = useCallback(() => {
