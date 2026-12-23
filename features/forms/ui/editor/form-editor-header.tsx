@@ -79,7 +79,7 @@ export default function FormEditorHeader({
   ...nameProps
 }: Readonly<FormEditorHeaderProps>) {
   return (
-    <div className="sticky top-0 z-50 mt-0 flex w-full items-center justify-between gap-4 border-border/40 bg-background/95 px-6 pt-4 pb-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <div className="sticky top-0 z-50 mt-0 flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 border-border/40 bg-background/95 px-6 pt-4 pb-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 md:flex-nowrap">
       <div className="flex min-w-0 items-center gap-6">
         <Button
           variant="ghost"
@@ -95,7 +95,7 @@ export default function FormEditorHeader({
         <FormName {...nameProps} canEdit={canEdit} />
         <FormPublicStatus isPublic={isPublic} />
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap">
         {canEdit ? saveStatus : <Badge variant="outline">View only</Badge>}
         {hasUnpublishedChanges && (
           <Badge variant="outline">Unpublished changes</Badge>

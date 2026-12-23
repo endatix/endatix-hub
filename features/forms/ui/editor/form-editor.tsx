@@ -212,7 +212,9 @@ function FormEditor({
 }: Readonly<FormEditorProps>) {
   const slkVal = useSurveyLicenseKey();
   const designerRuntime = useDesignerRuntime();
-  const isCreatorInitializedRef = useRef(false);
+  /** One load for every run of the build, so a later run cannot fail where an earlier one did not. */
+  const questionTypes =
+    useRef<ReturnType<typeof loadBuiltInCustomQuestionClasses>>(undefined);
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [bindAudience, findParticipantDialog] = useDesignerAudience(formId, audience);
@@ -426,8 +428,11 @@ function FormEditor({
   }, [creator, questionClasses]);
 
   useEffect(() => {
+    // The effect can run again while the question types load; only its latest run builds the Creator.
+    // A second one would replace the editor the author already types in.
+    let isStale = false;
     const initializeNewCreator = async () => {
-      if (creator || isCreatorInitializedRef.current) {
+      if (creator) {
         return;
       }
 
@@ -439,7 +444,8 @@ function FormEditor({
         slk(slkVal);
       }
 
-      const newQuestionClasses = await loadBuiltInCustomQuestionClasses();
+      questionTypes.current ??= loadBuiltInCustomQuestionClasses();
+      const newQuestionClasses = await questionTypes.current;
       if (newQuestionClasses === null) {
         return;
       }
@@ -454,6 +460,7 @@ function FormEditor({
             console.warn(`⚠️ Failed to load custom question: ${questionName}`);
           }
         }
+        if (isStale) return;
 
         const creatorOptions = {
           ...(options || defaultCreatorOptions),
@@ -510,8 +517,6 @@ function FormEditor({
           setQuestionClasses(newQuestionClasses);
         }
 
-        isCreatorInitializedRef.current = true;
-
         const unbindCreator = () => {
           cleanupQuestionLoops?.();
           applyFormDiagnosticsAudience(newCreator, undefined);
@@ -525,14 +530,18 @@ function FormEditor({
       } catch (error) {
         console.error("Error loading custom questions:", error);
       } finally {
-        setIsLoading(false);
+        if (!isStale) setIsLoading(false);
       }
     };
 
     void initializeNewCreator().catch((error: unknown) => {
+      if (isStale) return;
       TelemetryLogger.error("Error loading custom questions", error);
       toast.error("Failed to load custom questions");
     });
+    return () => {
+      isStale = true;
+    };
   }, [
     formId,
     readOnly,

@@ -126,7 +126,8 @@ function useCanvasConnection(
         return (isTextLost: boolean) => {
           journal.current = undefined;
           attached.detach();
-          isLost.current = isTextLost || !!blocked.current;
+          // The designer can replace its canvas; what an earlier one lost is still lost when it closes.
+          isLost.current ||= isTextLost || !!blocked.current;
           unbindDefinitionSource(creator);
         };
       }),
