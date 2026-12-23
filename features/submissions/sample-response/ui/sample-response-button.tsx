@@ -4,9 +4,10 @@ import { Spinner } from "@/components/loaders/spinner";
 import { useEndatixConfig } from "@/components/providers/endatix-config-provider";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { TelemetryLogger } from "@/features/telemetry";
 import { Result } from "@/lib/result";
+import { formRoutes } from "@/lib/routes/form-routes";
 import { FlaskConical } from "lucide-react";
-import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { addSampleResponse } from "../add-sample-response";
@@ -22,6 +23,15 @@ type SampleResponseButtonProps = Readonly<{
   webhookNotice?: string;
 }>;
 
+/** Says only what kind of error it was: its message can hold the form's own text. */
+function reportFailure(cause: unknown): Result<string> {
+  const failureKind = cause instanceof Error ? cause.name : "unknown";
+  TelemetryLogger.error("Failed to build a sample response", undefined, {
+    failureKind,
+  });
+  return Result.error(SAMPLE_FAILED);
+}
+
 function useSampleResponse(formId: string) {
   const router = useRouter();
   const { extensionsEnabled } = useEndatixConfig();
@@ -33,13 +43,13 @@ function useSampleResponse(formId: string) {
     setError(null);
     startTransition(async () => {
       const result = await addSampleResponse(formId, extensionsEnabled).catch(
-        () => Result.error<string>(SAMPLE_FAILED),
+        reportFailure,
       );
       if (Result.isError(result)) {
         setError(result.message);
         return;
       }
-      const href = `/forms/${formId}/submissions/${result.value}` as Route;
+      const href = formRoutes.submission(formId, result.value);
       toast.success({
         title: "Sample response added",
         description: "It is marked as a test.",

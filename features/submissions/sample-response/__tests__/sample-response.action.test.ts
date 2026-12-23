@@ -87,19 +87,27 @@ describe("sample response actions", () => {
     expect(revalidatePath).toHaveBeenCalledWith(`/forms/${FORM_ID}`);
   });
 
-  it("says that the form is off when it was switched off meanwhile", async () => {
-    // Arrange
-    api.createTest.mockResolvedValue(
-      ApiResult.notFoundError("Form not found.", { statusCode: 404 }),
-    );
+  it.each([
+    ["load", () => loadSampleDefinitionAction(FORM_ID)],
+    ["add", () => addSampleResponseAction(FORM_ID, {})],
+  ])(
+    "%s says that the form is off when it was switched off meanwhile",
+    async (_name, call) => {
+      // Arrange
+      const gone = ApiResult.notFoundError("Form not found.", {
+        statusCode: 404,
+      });
+      api.getActiveDefinition.mockResolvedValue(gone);
+      api.createTest.mockResolvedValue(gone);
 
-    // Act
-    const result = await addSampleResponseAction(FORM_ID, {});
+      // Act
+      const result = await call();
 
-    // Assert
-    expect(result).toMatchObject({
-      message: "This form is off, so it takes no responses.",
-    });
-    expect(revalidatePath).not.toHaveBeenCalled();
-  });
+      // Assert
+      expect(result).toMatchObject({
+        message: "This form is off, so it takes no responses.",
+      });
+      expect(revalidatePath).not.toHaveBeenCalled();
+    },
+  );
 });

@@ -7,6 +7,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/ui/toast";
+import { TelemetryLogger } from "@/features/telemetry";
 import { Result } from "@/lib/result";
 import {
   addSampleResponseAction,
@@ -17,6 +18,9 @@ import { SampleResponseButton } from "../ui/sample-response-button";
 vi.mock("../sample-response.action", () => ({
   addSampleResponseAction: vi.fn(),
   loadSampleDefinitionAction: vi.fn(),
+}));
+vi.mock("@/features/telemetry", () => ({
+  TelemetryLogger: { error: vi.fn() },
 }));
 vi.mock("@/components/ui/toast", () => ({ toast: { success: vi.fn() } }));
 const push = vi.hoisted(() => vi.fn());
@@ -78,7 +82,7 @@ describe("SampleResponseButton", () => {
 
     // Assert
     expect((await screen.findByRole("alert")).textContent).toBe(
-      "Nothing was sent. Only a person can answer this required question: “Your CV”.",
+      "Nothing was sent. These required questions need a real answer: “Your CV”.",
     );
     expect(addSampleResponseAction).not.toHaveBeenCalled();
   });
@@ -111,6 +115,11 @@ describe("SampleResponseButton", () => {
     // Assert
     expect((await screen.findByRole("alert")).textContent).toBe(
       "The sample response could not be added.",
+    );
+    expect(TelemetryLogger.error).toHaveBeenCalledWith(
+      "Failed to build a sample response",
+      undefined,
+      { failureKind: "SyntaxError" },
     );
   });
 

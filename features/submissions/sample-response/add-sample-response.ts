@@ -33,9 +33,5 @@ export async function addSampleResponse(
 
 function blockedMessage(questions: BlockingQuestion[]): string {
   const titles = questions.map(({ title }) => `“${title}”`).join(", ");
-  const subject =
-    questions.length === 1
-      ? "this required question"
-      : "these required questions";
-  return `Nothing was sent. Only a person can answer ${subject}: ${titles}.`;
+  return `Nothing was sent. These required questions need a real answer: ${titles}.`;
 }

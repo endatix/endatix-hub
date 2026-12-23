@@ -9,8 +9,8 @@ import type {
   SurveyValidator,
 } from "survey-core";
 
-/** Fixed, so the same form gives the same dates. */
-const SAMPLE_DAY = "2026-01-15";
+/** Fixed, so the same form gives the same dates. The older ones pass an age check. */
+const SAMPLE_DAYS = ["2026-01-15", "1990-05-20", "2035-09-10"];
 const SAMPLE_TIME = "10:30";
 
 const SAMPLE_TEXT = "Sample answer";
@@ -20,27 +20,46 @@ const TEXT_SHAPES = [
   "sample@example.com",
   "https://example.com",
   "+15555550100",
+  "5555550100",
   "12345",
-  "1234567890",
   "1",
   "Sample",
   "ABC",
-  SAMPLE_DAY,
+  SAMPLE_DAYS[0],
 ];
 
-const TEXT_BY_INPUT_TYPE: Record<string, string> = {
-  email: "sample@example.com",
-  url: "https://example.com",
-  tel: "+15555550100",
-  color: "#336699",
-  date: SAMPLE_DAY,
-  "datetime-local": `${SAMPLE_DAY}T${SAMPLE_TIME}`,
-  month: SAMPLE_DAY.slice(0, 7),
-  week: "2026-W03",
-  time: SAMPLE_TIME,
+const TEXT_BY_INPUT_TYPE: Record<string, string[]> = {
+  email: ["sample@example.com", "second@example.com", "a@b.co"],
+  url: ["https://example.com", "https://example.org"],
+  tel: ["+15555550100", "5555550100", "+15555550101"],
+  color: ["#336699", "#993366"],
+  date: SAMPLE_DAYS,
+  "datetime-local": SAMPLE_DAYS.map((day) => `${day}T${SAMPLE_TIME}`),
+  month: SAMPLE_DAYS.map((day) => day.slice(0, 7)),
+  week: ["2026-W03", "1990-W20"],
+  time: [SAMPLE_TIME, "14:45"],
 };
 
-const SAMPLE_NUMBERS = [5, 1, 10, 20, 50, 100, 1000];
+/** What fills a date mask, by its letters. */
+const DATE_PARTS: Record<string, string> = {
+  yyyy: "2026",
+  yy: "26",
+  mm: "01",
+  m: "1",
+  dd: "15",
+  d: "15",
+  HH: "10",
+  H: "10",
+  hh: "10",
+  h: "10",
+  MM: "30",
+  ss: "00",
+  TT: "AM",
+  tt: "am",
+};
+
+/** Starts with a likely age, which is what most limits on a number ask for. */
+const SAMPLE_NUMBERS = [30, 5, 60, 1, 100, 1000, 12345];
 
 /** How many boxes a sample ticks when the question sets no limits. */
 const SAMPLE_SELECTION = 2;
@@ -50,11 +69,15 @@ type Bounded = SurveyValidator & {
   maxValue?: number;
   minLength?: number;
   maxLength?: number;
+  minCount?: number;
+  maxCount?: number;
 };
+
+type Mask = { pattern: string; min?: number; max?: number };
 
 /**
  * Answers to try on a question, best first; none for a type that needs a person (files, signatures)
- * or that is made of other questions. `variant` moves the pick to another choice.
+ * or that is made of other questions. `variant` moves the pick to another one.
  */
 export function sampleAnswers(question: Question, variant: number): unknown[] {
   return ANSWERS_BY_TYPE[question.getType()]?.(question, variant) ?? [];
@@ -65,7 +88,7 @@ type AnswerPicker = (question: any, variant: number) => unknown[];
 
 const ANSWERS_BY_TYPE: Record<string, AnswerPicker> = {
   text: textAnswers,
-  comment: (question: Question) => [fittedText(question)],
+  comment: (question: Question, variant) => [fittedText(question, variant)],
   boolean: booleanAnswers,
   rating: ratingAnswers,
   slider: sliderAnswers,
@@ -80,58 +103,90 @@ const ANSWERS_BY_TYPE: Record<string, AnswerPicker> = {
       : oneChoice(question, variant),
   ranking: rankedChoices,
   matrix: matrixAnswers,
+  dragcategorize: categorizedItems,
 };
 
-function textAnswers(question: QuestionTextModel): unknown[] {
-  if (question.maskType === "pattern") return [maskedText(question)];
-  if (question.inputType === "number" || question.inputType === "range") {
-    return numbers(question);
+function textAnswers(question: QuestionTextModel, variant: number): unknown[] {
+  if (["pattern", "datetime"].includes(question.maskType)) {
+    return [maskedText(question)];
   }
+  const isNumber =
+    question.maskType !== "none" ||
+    ["number", "range"].includes(question.inputType);
+  if (isNumber) return numbers(question, variant);
+
   const typed = TEXT_BY_INPUT_TYPE[question.inputType];
-  const bounds = [question.renderedMin, question.renderedMax];
-  if (typed) return [typed, ...bounds];
-  if (question.maskType !== "none") {
-    return [...numbers(question), SAMPLE_DAY];
-  }
-  return [fittedText(question), ...TEXT_SHAPES, ...numbers(question)];
+  const answers = typed
+    ? [...rotated(typed, variant), question.renderedMin, question.renderedMax]
+    : [
+        fittedText(question, variant),
+        ...TEXT_SHAPES,
+        ...numbers(question, variant),
+      ];
+  const most = longest(question);
+  return answers.filter((answer) => String(answer ?? "").length <= most);
 }
 
-function numbers(question: QuestionTextModel): unknown[] {
+function numbers(question: QuestionTextModel, variant: number): unknown[] {
+  const mask = question.maskSettings as unknown as Mask;
   const limits = boundsOf(question).flatMap((bounds) => [
     bounds.minValue,
     bounds.maxValue,
   ]);
+  const least = Number(mask?.min ?? -Infinity);
+  const most = Number(mask?.max ?? Infinity);
   return [
-    ...SAMPLE_NUMBERS,
+    ...rotated(SAMPLE_NUMBERS, variant),
     question.renderedMin,
     question.renderedMax,
     ...limits,
+    mask?.min,
+    mask?.max,
   ]
-    .filter((value) => value !== "" && Number.isFinite(Number(value)))
-    .map(Number);
+    .filter((value) => value !== "" && value !== null)
+    .map(Number)
+    .filter(
+      (value) => Number.isFinite(value) && value >= least && value <= most,
+    );
 }
 
 function boundsOf(question: Question): Bounded[] {
   return question.validators as Bounded[];
 }
 
-/** The sample text, as long as the question asks for. */
-function fittedText(question: Question & { maxLength?: number }): string {
-  const bounds = boundsOf(question);
-  const least = Math.max(0, ...bounds.map((each) => each.minLength ?? 0));
-  const limits = [question.maxLength, ...bounds.map((each) => each.maxLength)];
-  const most = Math.min(
-    ...limits.map((limit) => (limit && limit > 0 ? limit : Infinity)),
+/** The sample text, as long as the question asks for; numbered from the second variant on. */
+function fittedText(question: Question, variant: number): string {
+  const least = Math.max(
+    0,
+    ...boundsOf(question).map((each) => each.minLength ?? 0),
   );
-  return SAMPLE_TEXT.padEnd(least, ` ${SAMPLE_TEXT}`)
-    .slice(0, most)
+  const text = variant > 0 ? `${variant + 1}. ${SAMPLE_TEXT}` : SAMPLE_TEXT;
+  return text
+    .padEnd(least, ` ${SAMPLE_TEXT}`)
+    .slice(0, longest(question))
     .replace(/ $/, ".");
 }
 
-/** The mask's `9`, `a` and `#` filled in; the question stores it masked or not, as it is set to. */
+/** The longest text the question takes, or Infinity. */
+function longest(question: Question & { maxLength?: number }): number {
+  const limits = boundsOf(question).map((each) => each.maxLength);
+  return Math.min(
+    ...[question.maxLength, ...limits].map((limit) =>
+      limit && limit > 0 ? limit : Infinity,
+    ),
+  );
+}
+
+/** The mask filled in; the question stores it masked or not, as it is set to. */
 function maskedText(question: QuestionTextModel): unknown {
-  const { pattern } = question.maskSettings as unknown as { pattern: string };
-  question.inputValue = pattern.replaceAll(/[9#]/g, "5").replaceAll("a", "b");
+  const { pattern } = question.maskSettings as unknown as Mask;
+  question.inputValue =
+    question.maskType === "datetime"
+      ? pattern.replaceAll(/([a-z])\1*/gi, (part) => DATE_PARTS[part] ?? part)
+      : pattern.replaceAll(
+          /\\(.)|[9#a]/g,
+          (part, literal) => literal ?? (part === "a" ? "b" : "5"),
+        );
   return question.value;
 }
 
@@ -150,11 +205,13 @@ function ratingAnswers(question: QuestionRatingModel, variant: number) {
 }
 
 function sliderAnswers(question: QuestionSliderModel): unknown[] {
-  const { renderedMin: min, renderedMax: max, step } = question;
-  const at = (share: number) =>
-    min + Math.round(((max - min) * share) / (step || 1)) * (step || 1);
-  if (question.sliderType === "range") return [[at(0.25), at(0.75)]];
-  return [at(0.5), min, max];
+  const { renderedMin: min, renderedMax: max } = question;
+  const step = question.step || 1;
+  const steps = (length: number) => Math.round(length / step) * step;
+  if (question.sliderType !== "range") return [min + steps((max - min) / 2)];
+  const half = Math.max(steps((max - min) / 2), question.minRangeLength || 0);
+  const length = Math.min(half, question.maxRangeLength || Infinity);
+  return [[min, min + length]];
 }
 
 function oneChoice(question: Question, variant: number): unknown[] {
@@ -175,8 +232,41 @@ function rankedChoices(question: QuestionCheckboxModel, variant: number) {
 }
 
 function selectionSize(question: QuestionCheckboxModel, wanted: number) {
-  const { minSelectedChoices: least, maxSelectedChoices: most } = question;
-  return Math.min(Math.max(wanted, least), most > 0 ? most : Infinity);
+  const bounds = boundsOf(question);
+  const least = [
+    question.minSelectedChoices,
+    ...bounds.map((each) => each.minCount ?? 0),
+  ];
+  const most = [
+    question.maxSelectedChoices,
+    ...bounds.map((each) => each.maxCount ?? 0),
+  ].filter((limit) => limit > 0);
+  return Math.min(Math.max(wanted, ...least), ...most);
+}
+
+/** Each item in the next zone, within what a zone holds. */
+function categorizedItems(
+  question: Question & {
+    zones: { value: string; minItems?: number; maxItems?: number }[];
+  },
+): unknown[] {
+  const { zones } = question;
+  if (zones.length === 0) return [];
+  const placed = new Map(zones.map((zone) => [zone, [] as unknown[]]));
+  for (const item of choiceValues(question)) {
+    const open = zones.filter(
+      (zone) => placed.get(zone)!.length < (zone.maxItems || Infinity),
+    );
+    const short = (zone: (typeof zones)[number]) =>
+      placed.get(zone)!.length - (zone.minItems ?? 0);
+    const next = open.toSorted((one, other) => short(one) - short(other))[0];
+    if (next) placed.get(next)!.push(item);
+  }
+  return [
+    Object.fromEntries(
+      zones.map((zone) => [zone.value, placed.get(zone)] as const),
+    ),
+  ];
 }
 
 /** The author's own choices that can be picked; not Other, None, Select all and the like. */
@@ -212,11 +302,12 @@ function matrixAnswers(question: QuestionMatrixModel, variant: number) {
     const column = columns[(index + variant) % columns.length];
     return question.cellType === "checkbox" ? [column] : column;
   };
-  return [
-    Object.fromEntries(
-      question.visibleRows.map((row, index) => [row.name, cell(index)]),
-    ),
-  ];
+  const rows = question.visibleRows.map((row, index) => [
+    row.name,
+    cell(index),
+  ]);
+  const kept = question.value as object | undefined; // a default for some of the rows
+  return [{ ...Object.fromEntries(rows), ...kept }, Object.fromEntries(rows)];
 }
 
 function rotated<T>(values: readonly T[], by: number): T[] {

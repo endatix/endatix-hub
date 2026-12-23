@@ -25,7 +25,7 @@ export async function loadSampleDefinitionAction(
   formId: string,
 ): Promise<Result<SampleDefinition>> {
   const api = await authorizedApi();
-  return toResult<ActiveDefinition, SampleDefinition>(
+  const result = toResult<ActiveDefinition, SampleDefinition>(
     await api.forms.getActiveDefinition(formId),
     {
       ...failureOptions("Failed to load a form for a sample response."),
@@ -35,6 +35,7 @@ export async function loadSampleDefinitionAction(
       }),
     },
   );
+  return withFormOffMessage(result);
 }
 
 /** Adds a completed test response. Returns its id only: the API's answer also holds its token. */
@@ -50,15 +51,17 @@ export async function addSampleResponseAction(
       mapData: ({ id }) => id,
     },
   );
-  if (Result.isError(result)) {
-    // The API answers "not found" for a form that was switched off meanwhile.
-    return result.statusCode === 404
-      ? { ...result, message: FORM_TAKES_NO_RESPONSES }
-      : result;
-  }
+  if (Result.isError(result)) return withFormOffMessage(result);
   revalidatePath(`/forms/${formId}/submissions`);
   revalidatePath(`/forms/${formId}`);
   return result;
+}
+
+/** The API answers "not found" for a form that was switched off since the page loaded. */
+function withFormOffMessage<T>(result: Result<T>): Result<T> {
+  return Result.isError(result) && result.statusCode === 404
+    ? { ...result, message: FORM_TAKES_NO_RESPONSES }
+    : result;
 }
 
 async function authorizedApi(): Promise<EndatixApi> {

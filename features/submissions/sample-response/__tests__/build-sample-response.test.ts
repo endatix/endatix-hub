@@ -131,6 +131,70 @@ describe("buildSampleResponse", () => {
       },
     ],
     [
+      "dynamic matrix whose rows must differ",
+      {
+        type: "matrixdynamic",
+        rowCount: 3,
+        columns: [
+          { name: "c", cellType: "text", isRequired: true, isUnique: true },
+          { name: "d", cellType: "dropdown", isRequired: true, isUnique: true },
+        ],
+        choices: CHOICES,
+      },
+    ],
+    [
+      "dynamic panel with a key",
+      {
+        type: "paneldynamic",
+        panelCount: 2,
+        keyName: "p",
+        templateElements: [{ type: "text", name: "p", isRequired: true }],
+      },
+    ],
+    [
+      "dynamic panel in a dynamic panel",
+      {
+        type: "paneldynamic",
+        templateElements: [
+          {
+            type: "paneldynamic",
+            name: "inner",
+            isRequired: true,
+            templateElements: [{ type: "text", name: "p", isRequired: true }],
+          },
+        ],
+      },
+    ],
+    [
+      "checkboxes with an answer count",
+      {
+        type: "checkbox",
+        choices: CHOICES,
+        validators: [{ type: "answercount", minCount: 3 }],
+      },
+    ],
+    [
+      "date of birth",
+      {
+        type: "text",
+        inputType: "date",
+        validators: [{ type: "expression", expression: "age({q}) >= 18" }],
+      },
+    ],
+    [
+      "phone of ten digits",
+      {
+        type: "text",
+        inputType: "tel",
+        validators: [{ type: "regex", regex: "^\\d{10}$" }],
+      },
+    ],
+    ["short email", { type: "text", inputType: "email", maxLength: 10 }],
+    [
+      "range slider with limits",
+      { type: "slider", sliderType: "range", maxRangeLength: 10 },
+    ],
+    [
       "dynamic panel",
       {
         type: "paneldynamic",
@@ -164,6 +228,44 @@ describe("buildSampleResponse", () => {
 
     // Assert
     expect(data.q).toMatch(/^\(\d{3}\) \d{2}-[a-z]{2}$/i);
+  });
+
+  it.each([
+    [
+      "date",
+      { maskType: "datetime", maskSettings: { pattern: "mm/dd/yyyy" } },
+      "2026-01-15",
+    ],
+    ["number", { maskType: "numeric", maskSettings: { min: 200 } }, 1000],
+    [
+      "pattern with a letter of its own",
+      {
+        maskType: "pattern",
+        maskSettings: { pattern: "\\a99", saveMaskedValue: true },
+      },
+      "a55",
+    ],
+  ])("keeps to a %s mask", (_name, mask, value) => {
+    // Arrange
+    const definition = form(required({ type: "text", ...mask }));
+
+    // Act & Assert
+    expect(answers(definition)).toEqual({ q: value });
+  });
+
+  it("completes a matrix that has a default for one row", () => {
+    // Arrange
+    const definition = form({
+      type: "matrix",
+      name: "q",
+      columns: [1, 2],
+      rows: ["a", "b"],
+      isAllRowRequired: true,
+      defaultValue: { a: 2 },
+    });
+
+    // Act & Assert
+    expect(answers(definition)).toEqual({ q: { a: 2, b: 2 } });
   });
 
   it("picks real choices, not Other, None or a disabled one", () => {
@@ -355,7 +457,6 @@ describe("buildSampleResponse", () => {
               isRequired: true,
               validators: [{ type: "regex", regex: "^QX-7{9}$" }],
             },
-            { type: "notregistered", name: "map", isRequired: true },
           ],
         },
       ],
@@ -372,7 +473,6 @@ describe("buildSampleResponse", () => {
         { name: "sign", title: "sign" },
         { name: "country", title: "country" },
         { name: "code", title: "code" },
-        { name: "map", title: "map" },
       ],
     });
   });
@@ -425,5 +525,184 @@ describe("buildSampleResponse", () => {
 
     // Assert
     expect(sample).toMatchObject({ ok: true, data: { q: expect.any(String) } });
+  });
+
+  it("leaves out the pages that a skip trigger jumps over", () => {
+    // Arrange
+    const definition = {
+      triggers: [{ type: "skip", expression: "{a} notempty", gotoName: "z" }],
+      pages: [
+        { elements: [{ type: "radiogroup", name: "a", choices: CHOICES }] },
+        {
+          elements: [
+            { type: "file", name: "cv", isRequired: true },
+            { type: "text", name: "skipped" },
+          ],
+        },
+        { elements: [{ type: "text", name: "z" }] },
+      ],
+    };
+
+    // Act & Assert
+    expect(Object.keys(answers(definition))).toEqual(["a", "z"]);
+  });
+
+  it.each([
+    [
+      "an optional list whose entries need a file",
+      [
+        {
+          type: "paneldynamic",
+          name: "references",
+          templateElements: [{ type: "file", name: "f", isRequired: true }],
+        },
+        {
+          type: "matrixdynamic",
+          name: "files",
+          rowCount: 0,
+          columns: [{ name: "f", cellType: "file", isRequired: true }],
+        },
+      ],
+    ],
+    [
+      "an optional comment that asks for a signature",
+      [
+        { type: "comment", name: "why" },
+        {
+          type: "signaturepad",
+          name: "sign",
+          isRequired: true,
+          visibleIf: "{why} notempty",
+        },
+      ],
+    ],
+    [
+      "a choice that asks for a file",
+      [
+        {
+          type: "radiogroup",
+          name: "a",
+          isRequired: true,
+          choices: [1, 2, 3, "no"],
+        },
+        { type: "file", name: "f", isRequired: true, visibleIf: "{a} <> 'no'" },
+      ],
+    ],
+    [
+      "two choices with the way past a file in different places",
+      [
+        {
+          type: "radiogroup",
+          name: "a",
+          isRequired: true,
+          choices: ["yes", "no"],
+        },
+        { type: "file", name: "f", isRequired: true, visibleIf: "{a} = 'yes'" },
+        {
+          type: "radiogroup",
+          name: "b",
+          isRequired: true,
+          choices: ["no", "yes"],
+        },
+        { type: "file", name: "g", isRequired: true, visibleIf: "{b} = 'yes'" },
+      ],
+    ],
+    [
+      "a type nobody installed, which a respondent never sees",
+      [{ type: "notregistered", name: "map", isRequired: true }],
+    ],
+  ])("is not blocked by %s", (_name, elements) => {
+    // Arrange
+    const definition = form(...elements);
+
+    // Act
+    const data = answers(definition);
+
+    // Assert
+    expect(isValid(definition, data)).toBe(true);
+  });
+
+  it.each([
+    [
+      "a question inside a list",
+      {
+        type: "paneldynamic",
+        name: "children",
+        panelCount: 2,
+        templateElements: [
+          {
+            type: "file",
+            name: "proof",
+            title: "Certificate",
+            isRequired: true,
+          },
+        ],
+      },
+      "Certificate",
+    ],
+    [
+      "a required panel",
+      {
+        type: "panel",
+        name: "contact",
+        title: "Contact",
+        isRequired: true,
+        elements: [{ type: "file", name: "f" }],
+      },
+      "Contact",
+    ],
+  ])("names %s once", (_name, element, title) => {
+    // Act
+    const sample = buildSampleResponse(form(element));
+
+    // Assert
+    expect(sample).toMatchObject({ ok: false, blockedBy: [{ title }] });
+  });
+
+  it("answers one question of a required panel", () => {
+    // Arrange
+    const definition = form(
+      {
+        type: "panel",
+        name: "contact",
+        isRequired: true,
+        elements: [{ type: "text", name: "phone" }],
+      },
+      { type: "comment", name: "why" },
+      {
+        type: "file",
+        name: "f",
+        isRequired: true,
+        visibleIf: "{why} notempty",
+      },
+    );
+
+    // Act & Assert
+    expect(Object.keys(answers(definition))).toEqual(["phone"]);
+  });
+
+  it("passes an age limit that would end the form", () => {
+    // Arrange
+    const definition = {
+      triggers: [{ type: "complete", expression: "{age} < 18" }],
+      pages: [
+        { elements: [{ type: "text", inputType: "number", name: "age" }] },
+        { elements: [{ type: "text", name: "job" }] },
+      ],
+    };
+
+    // Act & Assert
+    expect(answers(definition)).toHaveProperty("job");
+  });
+
+  it("answers a form whose only page is a start page", () => {
+    // Arrange
+    const definition = {
+      firstPageIsStartPage: true,
+      pages: [{ elements: [{ type: "text", name: "q" }] }],
+    };
+
+    // Act & Assert
+    expect(answers(definition)).toHaveProperty("q");
   });
 });
