@@ -1,0 +1,67 @@
+"use client";
+
+import { useLayoutEffect, useRef } from "react";
+import { DesignerRuntimeAccess } from "@/lib/designer-runtime";
+import type { DraftEditor } from "../edit-draft/draft-editor";
+import FormDesignerWrapper, {
+  type FormDesignerWrapperProps,
+} from "../ui/designer/form-designer-wrapper";
+import { EditingNotice } from "./editing-notice";
+import { useSharedDraft } from "./use-shared-draft";
+
+type SharedDesignerProps = Omit<FormDesignerWrapperProps, "publishingRef"> & {
+  editor: DraftEditor;
+};
+
+/** The form designer, opened read-only while someone else is editing the form, until the author takes over. */
+export function SharedDesigner({
+  editor,
+  ...designer
+}: Readonly<SharedDesignerProps>) {
+  const { formId, scope, draft, myUserId, canEdit } = designer;
+  const root = useRef<HTMLElement>(null);
+  const publishingRef = useRef<boolean>(null);
+  const { opened, other, isTakingOver, takeOver } = useSharedDraft({
+    formId,
+    scope,
+    draft,
+    editor,
+    myUserId,
+    canEdit,
+    publishingRef,
+  });
+
+  // The designer that had the focus is gone, and so is the Take over button.
+  useLayoutEffect(() => {
+    if (opened.id > 0 && document.activeElement === document.body)
+      root.current?.focus();
+  }, [opened.id]);
+
+  return (
+    <section
+      ref={root}
+      tabIndex={-1}
+      aria-label="Form designer"
+      className="flex h-full flex-col outline-none"
+    >
+      <EditingNotice
+        name={other}
+        isWatching={opened.isWatching}
+        hasOpened={opened.id > 0}
+        isTakingOver={isTakingOver}
+        onTakeOver={() => void takeOver()}
+      />
+      <div className="min-h-0 flex-1">
+        <DesignerRuntimeAccess isReadOnly={opened.isWatching}>
+          <FormDesignerWrapper
+            {...designer}
+            key={opened.id}
+            draft={opened.draft}
+            canEdit={canEdit && !opened.isWatching}
+            publishingRef={publishingRef}
+          />
+        </DesignerRuntimeAccess>
+      </div>
+    </section>
+  );
+}

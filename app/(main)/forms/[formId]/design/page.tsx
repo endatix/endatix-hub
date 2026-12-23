@@ -4,9 +4,9 @@ import { HubPageLoadError } from "@/components/error-handling/error-page";
 import { Button } from "@/components/ui/button";
 import { AssetStorageProvider } from "@/features/asset-storage/server";
 import { authorization, Permissions } from "@/features/auth/authorization";
-import FormDesignerWrapper, {
-  FormDesignerWrapperProps,
-} from "@/features/forms/ui/designer/form-designer-wrapper";
+import type { FormDesignerWrapperProps } from "@/features/forms/ui/designer/form-designer-wrapper";
+import { SharedDesigner } from "@/features/forms/share-designer/shared-designer";
+import { lastEditor } from "@/features/forms/edit-draft/draft-editor";
 import { getSurveyLicenseKey } from "@/features/config/server";
 import { SurveyLicenseProvider } from "@/features/config/survey-license-provider";
 import { DesignerRuntimeProvider } from "@/lib/designer-runtime";
@@ -26,7 +26,10 @@ import { FormAssistantProvider } from "@/features/forms/use-cases/design-form/fo
 import { getCurrentConversationUseCase } from "@/features/forms/use-cases/design-form/get-current-conversation.use-case";
 import { aiFeaturesFlag } from "@/lib/feature-flags/flags";
 import { getFormDesignReturn } from "@/features/forms/form-workspace";
-import { editorScope } from "@/features/forms/edit-draft/designer-access.server";
+import {
+  editorScope,
+  localUserId,
+} from "@/features/forms/edit-draft/designer-access.server";
 import { FormDraftChecks } from "@/features/forms/publish-form/draft-checks-provider";
 import { firstSearchParam, type SearchParamValue } from "@/lib/utils/next-utils";
 import { EndatixApi, type ApiResult } from "@/lib/endatix-api";
@@ -123,6 +126,7 @@ export default async function FormDesignerPage({
     formId: formId,
     scope,
     draft: draftResult.value,
+    myUserId: await localUserId(access),
     canEdit,
     canPublish,
     formName: form.name,
@@ -152,7 +156,11 @@ export default async function FormDesignerPage({
                 assignableFolders={assignableFolders}
               >
                 <FormDraftChecks formId={formId} allowed={canEdit}>
-                  <FormDesignerWrapper key={formId} {...props} />
+                  <SharedDesigner
+                    key={formId}
+                    {...props}
+                    editor={lastEditor(draftResult.value, Date.now())}
+                  />
                 </FormDraftChecks>
               </FormAssistantProvider>
             </AssetStorageProvider>

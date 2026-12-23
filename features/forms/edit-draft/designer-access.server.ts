@@ -45,6 +45,14 @@ export async function editorScope(
   return JSON.stringify([actor.data.tenantId, actor.data.userId, formId]);
 }
 
+/** The ID that a draft names this person by, if they have a local account. */
+export async function localUserId({
+  getAuthorizationData,
+}: Pick<Access, "getAuthorizationData">): Promise<string | undefined> {
+  const actor = await getAuthorizationData();
+  return actor.success ? (actor.data.localUserId ?? undefined) : undefined;
+}
+
 /** The designer that asks: a tab can outlive the account that opened it. */
 export type DesignerOwner = { formId: string; scope: string };
 

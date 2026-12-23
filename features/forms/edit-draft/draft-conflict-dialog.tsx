@@ -10,25 +10,38 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { savedBy, UNNAMED } from "./draft-editor";
 import type { OpenFormDraft } from "./use-form-draft";
 
 type DraftConflictDialogProps = {
   /** Without `keepMine` there is no version of one's own to keep. */
   conflict: OpenFormDraft["conflict"];
+  myUserId: string | undefined;
 };
 
 const MAY_FINISH = "Your earlier publish may still finish.";
 const MOVED = "The draft changed elsewhere";
 
-function copyFor({
-  isUnreplayable,
-  mayFinish,
-  keepMine,
-}: DraftConflictDialogProps["conflict"]) {
+/** Who saved the other draft, as far as that is known. */
+function whoSaved({ conflict, myUserId }: DraftConflictDialogProps) {
+  const { theirs } = conflict;
+  const by = theirs ? savedBy(theirs, myUserId) : "unknown";
+  if (by === "me")
+    return "You saved this form's draft in another tab after you opened it here.";
+  if (by === "system")
+    return "This form's draft was saved again after you opened it.";
+  const saved = `${theirs?.lastModifiedByName ?? UNNAMED} saved this form's draft after you opened it`;
+  return by === "other"
+    ? `${saved}.`
+    : `${saved}, or you saved it in another tab.`;
+}
+
+function copyFor(props: DraftConflictDialogProps) {
+  const { isUnreplayable, mayFinish, keepMine } = props.conflict;
   if (!keepMine)
     return {
       title: MOVED,
-      description: `Someone saved this form's draft after you opened it. ${mayFinish ? MAY_FINISH : "Nothing was published."} Load the saved draft to see what you would publish.`,
+      description: `${whoSaved(props)} ${mayFinish ? MAY_FINISH : "Nothing was published."} Load the saved draft to see what you would publish.`,
     };
   if (isUnreplayable)
     return {
@@ -38,16 +51,15 @@ function copyFor({
     };
   return {
     title: MOVED,
-    description: `Someone saved this form's draft after you opened it, or you saved it in another tab. Your version is still on screen and nothing was overwritten. ${mayFinish ? `${MAY_FINISH} ` : ""}Choose which one to keep; the other one is lost.`,
+    description: `${whoSaved(props)} Your version is still on screen and nothing was overwritten. ${mayFinish ? `${MAY_FINISH} ` : ""}Choose which one to keep; the other one is lost.`,
   };
 }
 
 /** Shown when a save cannot go on without the author. Nothing has been overwritten. */
-export function DraftConflictDialog({
-  conflict,
-}: Readonly<DraftConflictDialogProps>) {
+export function DraftConflictDialog(props: Readonly<DraftConflictDialogProps>) {
+  const { conflict } = props;
   const canKeep = !!conflict.keepMine;
-  const { title, description } = copyFor(conflict);
+  const { title, description } = copyFor(props);
   return (
     <AlertDialog
       open={conflict.isOpen}

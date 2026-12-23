@@ -19,6 +19,8 @@ export const formDraftSchema = z.object({
       userId: z.string().nullish(),
     })
     .nullish(),
+  /** Their display name, or email without one. Absent on a write's reply and when the system saved it. */
+  lastModifiedByName: z.string().nullish(),
   recordsSinceSnapshot: z.int().nonnegative(),
 });
 

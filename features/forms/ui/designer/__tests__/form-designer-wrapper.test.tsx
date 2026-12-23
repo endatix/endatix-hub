@@ -45,6 +45,8 @@ import { stubResizeObserver } from "@/test/stubs/resize-observer";
 // The designer imports the editor on demand; loading it here keeps that out of the first test.
 import { questionLoaderModule } from "@/lib/questions/question-loader-module";
 import "@/features/forms/ui/editor/form-editor";
+import { lastEditor } from "@/features/forms/edit-draft/draft-editor";
+import { SharedDesigner } from "@/features/forms/share-designer/shared-designer";
 import FormDesignerWrapper from "../form-designer-wrapper";
 
 const mounted = vi.hoisted(() => ({ creator: undefined as unknown }));
@@ -138,7 +140,8 @@ vi.mock("@/features/asset-storage/client", () => ({
     isStorageReady: true,
   }),
 }));
-vi.mock("@/lib/designer-runtime", () => ({
+vi.mock("@/lib/designer-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/designer-runtime")>()),
   useDesignerRuntime: () => ({ stateRef: { current: {} } }),
 }));
 vi.mock("@/lib/survey-extensions/ui/use-survey-extensions", () => ({
@@ -2639,6 +2642,96 @@ describe("what goes live is what the author confirmed", () => {
   });
 });
 
+describe("a form that two people edit", () => {
+  const ada = {
+    lastModifiedBy: { kind: "user", userId: "7" },
+    lastModifiedByName: "Ada Lovelace",
+  };
+
+  it("opens for editing on the newest draft, and saves on top of that", async () => {
+    // Arrange
+    const hers = draftOf("8", "Hers", {
+      ...ada,
+      lastModifiedAt: new Date().toISOString(),
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json(lastEditor(hers, Date.now()))),
+    );
+    render(
+      <BuiltInBrand>
+        <TooltipProvider>
+          <SharedDesigner
+            formId="42"
+            scope={scope}
+            formName="Survey"
+            draft={hers}
+            editor={lastEditor(hers, Date.now())}
+            myUserId="1"
+            canEdit
+            canPublish
+          />
+        </TooltipProvider>
+      </BuiltInBrand>,
+    );
+    await waitFor(() => expect(creator().survey.title).toBe("Hers"));
+    const wasReadOnly = creator().readOnly;
+    vi.mocked(readDraftAction).mockResolvedValue(
+      Result.success(draftOf("9", "Her newest", ada)),
+    );
+
+    // Act
+    await press("Take over");
+    await waitFor(() => expect(creator().survey.title).toBe("Her newest"));
+    await retitle("Mine");
+    await autosave();
+
+    // Assert
+    expect(wasReadOnly).toBe(true);
+    expect(creator().readOnly).toBe(false);
+    expect(save.mock.lastCall![1].version).toBe("9");
+    expect(savedSurveys().at(-1)).toEqual(survey("Mine"));
+  });
+
+  it("names who saved the other draft, after a save and after a publish", async () => {
+    // Arrange
+    const hers = draftOf("9", "Theirs", ada);
+    save.mockResolvedValueOnce({ kind: "stale", head: hers });
+    start.mockResolvedValue({ kind: "stale", head: hers });
+    const text = /^Ada Lovelace saved this form's draft/;
+
+    // Act
+    const { unmount } = await open({ myUserId: "1" });
+    await retitle("Mine");
+    await sendNow();
+    await conflictDialog();
+    const afterSave = screen.queryByText(text);
+    unmount();
+    scope = `designer-${++scopes}`;
+    await open({ myUserId: "1" });
+    await publish();
+    await conflictDialog();
+
+    // Assert
+    expect(afterSave).not.toBeNull();
+    expect(screen.getByText(text)).toBeDefined();
+  });
+
+  it("tells while the author publishes", async () => {
+    // Arrange
+    const publishingRef = { current: null as boolean | null };
+    await open({ publishingRef });
+    const before = publishingRef.current;
+
+    // Act
+    await publish();
+
+    // Assert
+    expect(before).toBe(false);
+    expect(publishingRef.current).toBe(true);
+  });
+});
+
 describe("changes that cannot be saved step by step", () => {
   it.each([
     ["valid", JSON.stringify(survey("Typed"))],
@@ -3454,6 +3547,22 @@ describe("the theme", () => {
 });
 
 describe("the assistant", () => {
+  it("leaves the focus where it is when the designer opens", async () => {
+    // Arrange
+    assistant();
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    onTestFinished(() => elsewhere.remove());
+    elsewhere.focus();
+
+    // Act
+    await open();
+
+    // Assert
+    expect(promptBox()).toBeTruthy();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   /** The open conversation gets this answer. */
   async function answer(
     { refresh }: Awaited<ReturnType<typeof open>>,
