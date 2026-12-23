@@ -3842,7 +3842,8 @@ describe("Preview", () => {
 
     // Assert
     const { preview } = SURVEY_CREATOR_BUILT_IN_TAB;
-    expect(button("Preview")).toBeTruthy();
+    await press("Preview");
+    expect(creator().activeTab).toBe(preview);
     expect(creator().tabs.find(({ id }) => id === preview)?.visible).toBe(
       false,
     );

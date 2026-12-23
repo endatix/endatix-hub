@@ -184,6 +184,50 @@ describe("Preview as a mode of the designer", () => {
     expect(window.history.length).toBe(steps + 1);
   });
 
+  it("leaves one step at most when the author closes Preview by a tab", () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    const steps = window.history.length;
+
+    // Act
+    for (let round = 0; round < 3; round++) {
+      act(() => togglePreview(creator));
+      follow(rerender);
+      act(() => {
+        creator.activeTab = logic;
+      });
+      follow(rerender);
+    }
+
+    // Assert
+    expect(window.location.search).toBe("?tab=logic");
+    expect(window.history.length).toBe(steps + 1);
+  });
+
+  it("goes back once for two quick presses", async () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => togglePreview(creator));
+    follow(rerender);
+    const back = vi.spyOn(window.history, "back");
+    const returned = wentBack();
+
+    // Act
+    act(() => {
+      togglePreview(creator);
+      togglePreview(creator);
+    });
+    await returned;
+    follow(rerender);
+
+    // Assert
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe("/forms/1/design");
+    expect(creator.activeTab).toBe(designer);
+  });
+
   it("opens Design from a link to the preview, without leaving the page", () => {
     // Arrange
     window.history.replaceState(null, "", "/forms/1/design?tab=preview");

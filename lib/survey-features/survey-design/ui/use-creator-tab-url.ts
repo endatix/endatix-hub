@@ -9,7 +9,7 @@ import {
   serializeCreatorTabUrlSlug,
 } from "@/lib/survey-js";
 import { loadTabFromUrl } from "../use-cases/load-tab-from-url";
-import { pushPreviewStep } from "../use-cases/preview-mode";
+import { writeTabAddress } from "../use-cases/preview-mode";
 import { bindSetTabToUrl } from "../use-cases/set-tab-to-url";
 
 const PREVIEW_SLUG = serializeCreatorTabUrlSlug(ENDATIX_CREATOR_TAB.preview);
@@ -36,8 +36,8 @@ function writeTabQuery(
   }
 
   const address = `${url.pathname}${url.search}${url.hash}`;
-  if (isPreviewStep && nextQueryValue === PREVIEW_SLUG) {
-    pushPreviewStep(address);
+  if (isPreviewStep) {
+    writeTabAddress(address, nextQueryValue === PREVIEW_SLUG);
     return;
   }
 

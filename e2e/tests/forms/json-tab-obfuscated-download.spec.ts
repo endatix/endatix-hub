@@ -103,7 +103,7 @@ test.describe("JSON tab obfuscated download", () => {
       expect(JSON.parse(obfuscatedText).title).toHaveProperty("de");
 
       await pasteIntoJsonEditor(page, obfuscatedText, '"page1"');
-      await page.getByText("Preview", { exact: true }).click();
+      await page.getByRole("button", { name: "Preview", exact: true }).click();
       const cigarettes = page.locator('[data-name="q3"]');
       await expect(page.locator('[data-name="q2"]')).toBeVisible();
       await expect(cigarettes).toBeHidden();
