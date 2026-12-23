@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  type ReactNode,
-  type RefObject,
-  type MouseEvent,
-} from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Spinner } from "@/components/loaders/spinner";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +18,8 @@ import type { QuestionLinks } from "@/lib/survey-features/survey-design/question
 import { reloadPage } from "@/lib/utils/reload-page";
 import { liveName, type PublishView } from "../publish-view";
 import type { PublishForm } from "../use-publish-form";
+import { ConfirmStep } from "./confirm-step";
+import { onSingleClick } from "./on-single-click";
 import { PublishFindings } from "./publish-findings";
 import { PublishNote } from "./publish-note";
 import { PublishReceipt } from "./publish-receipt";
@@ -171,13 +167,6 @@ function hasNewerEdits({
   );
 }
 
-/** Steps have buttons in the same place: the second click of a double click must not press the next one. */
-const onSingleClick =
-  (act: () => void) =>
-  ({ detail }: MouseEvent) => {
-    if (detail < 2) act();
-  };
-
 /** The button that goes on from here: publish, try again, or reload a page that no longer can. */
 function NextStep({
   publishing: { view, publish },
@@ -185,19 +174,9 @@ function NextStep({
   if ("isHubUpdated" in view && view.isHubUpdated)
     return <Button onClick={reloadPage}>Reload page</Button>;
   return (
-    // The confirmation gets a button of its own, so a held Enter does not answer it.
-    <Button key={view.step} onClick={onSingleClick(publish)}>
+    <Button key={view.step} onClick={onSingleClick(() => publish())}>
       {RETRY_LABEL[view.step] ?? "Publish"}
     </Button>
-  );
-}
-
-/** It scrolls when the window is short, and the buttons under it stay in reach. */
-function StepBody({ children }: Readonly<{ children: ReactNode }>) {
-  return (
-    <div className="-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1">
-      {children}
-    </div>
   );
 }
 
@@ -243,7 +222,7 @@ function PublishSteps(
             questionLinks={questionLinks}
             onGoTo={onGoTo}
             onCancel={close}
-            onCheckAgain={publish}
+            onCheckAgain={() => publish()}
             onPublishAnyway={(accepted) =>
               void publishAnyway(view.draft, accepted)
             }
@@ -272,21 +251,20 @@ function PublishSteps(
           </DialogFooter>
         </>
       );
+    case "confirm":
+      return (
+        <ConfirmStep {...props}>
+          <Confirmation {...props} />
+        </ConfirmStep>
+      );
     default:
       return (
-        <>
-          {view.step === "confirm" && (
-            <StepBody>
-              <Confirmation {...props} />
-            </StepBody>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={close}>
-              Cancel
-            </Button>
-            <NextStep publishing={publishing} />
-          </DialogFooter>
-        </>
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            Cancel
+          </Button>
+          <NextStep publishing={publishing} />
+        </DialogFooter>
       );
   }
 }

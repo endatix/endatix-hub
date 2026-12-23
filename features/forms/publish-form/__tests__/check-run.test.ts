@@ -1,0 +1,120 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { GET, POST } from "@/app/api/hub/v0/forms/[formId]/check-run/route";
+import { auth } from "@/auth";
+import {
+  authorization,
+  AuthorizationResult,
+  Permissions,
+} from "@/features/auth/authorization";
+import { ApiResult, EndatixApi } from "@/lib/endatix-api";
+
+vi.mock("@/auth", () => ({ auth: vi.fn() }));
+vi.mock("@/features/auth/authorization", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/auth/authorization")>()),
+  authorization: vi.fn(),
+}));
+vi.mock("@/features/telemetry", () => ({
+  TelemetryLogger: { error: vi.fn(), warn: vi.fn() },
+}));
+vi.mock("@/lib/endatix-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/endatix-api")>()),
+  EndatixApi: vi.fn(),
+}));
+
+const check = vi.fn();
+const get = vi.fn();
+const checkAllPermissions = vi.fn();
+const URL = "http://localhost/api/hub/v0/forms/42/check-run";
+const params = Promise.resolve({ formId: "42" });
+const post = (body: string, type = "application/json") =>
+  POST(
+    new NextRequest(URL, {
+      method: "POST",
+      body,
+      headers: { "content-type": type },
+    }),
+    { params },
+  );
+const run = { id: "70", mode: "check", status: "checking" };
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(auth).mockResolvedValue({ accessToken: "token" } as never);
+  checkAllPermissions.mockResolvedValue(AuthorizationResult.success());
+  vi.mocked(authorization).mockResolvedValue({ checkAllPermissions } as never);
+  vi.mocked(EndatixApi).mockImplementation(function () {
+    return { forms: { publications: { check, get } } } as never;
+  });
+  check.mockResolvedValue(ApiResult.success(run));
+  get.mockResolvedValue(ApiResult.success(run));
+});
+
+describe("the check run route", () => {
+  it("checks the draft the page has", async () => {
+    // Act
+    const response = await post(
+      '{"version":"0","baselineToken":"b","refresh":true}',
+    );
+
+    // Assert
+    expect(await response.json()).toEqual(run);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(check).toHaveBeenCalledWith(
+      "42",
+      { version: "0", baselineToken: "b" },
+      { refresh: true },
+    );
+    expect(checkAllPermissions).toHaveBeenCalledWith([
+      Permissions.Access.Hub,
+      Permissions.Forms.Publish,
+    ]);
+  });
+
+  it("reads the run again", async () => {
+    // Act
+    const response = await GET(new NextRequest(`${URL}?id=70`), { params });
+
+    // Assert
+    expect(await response.json()).toEqual(run);
+    expect(get).toHaveBeenCalledWith("42", "70");
+  });
+
+  it.each([
+    ["another origin's form", '{"version":"3"}', "text/plain"],
+    ["no version", "{}", "application/json"],
+    ["no JSON", "{", "application/json"],
+  ])("refuses %s", async (_, body, type) => {
+    // Act
+    const response = await post(body, type);
+
+    // Assert
+    expect(response.status).toBe(400);
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing without the grant", async () => {
+    // Arrange
+    checkAllPermissions.mockResolvedValue(AuthorizationResult.forbidden());
+
+    // Act
+    const response = await post('{"version":"3"}');
+
+    // Assert
+    expect(response.status).toBe(403);
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  it("passes on what the API refuses", async () => {
+    // Arrange
+    check.mockResolvedValue(
+      ApiResult.preconditionFailed("Moved.", { statusCode: 412 }),
+    );
+
+    // Act
+    const response = await post('{"version":"3"}');
+
+    // Assert
+    expect(response.status).toBe(412);
+  });
+});

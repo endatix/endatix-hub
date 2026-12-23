@@ -102,6 +102,13 @@ function usePublishReport({
   return { report, reportStale };
 }
 
+/** The warnings the author accepted, and the draft they are about. */
+export type CheckedDraft = { draft: FormDraft; findings: PublicationFinding[] };
+
+/** A yes counts for the draft that was checked, not for one saved since. */
+const acceptedFor = (draft: FormDraft, checked?: CheckedDraft) =>
+  checked && sameObservation(checked.draft, draft) ? checked.findings : [];
+
 type PublishTry = {
   draft: FormDraft;
   /** The warnings the author accepted. */
@@ -196,13 +203,17 @@ export function usePublishForm(options: PublishFormOptions) {
   };
 
   /** Publishes what the author confirmed. Every button goes through here: a draft they were not asked about is asked first. */
-  const publish = () => {
+  const publish = (checked?: CheckedDraft) => {
     if (!isConfirmed(view, latest.current, isUnsaved)) return void open();
     lookup.forget();
     void once(async () => {
       begin();
       try {
-        if (await save()) return await run(latest.current);
+        if (await save())
+          return await run(
+            latest.current,
+            acceptedFor(latest.current, checked),
+          );
         dismiss();
       } finally {
         end();
