@@ -65,7 +65,8 @@ describe("a response that is created again", () => {
       previousToken: OLD,
     });
     expect(heldToken()).toBe(NEW);
-    expect(JSON.stringify(result)).not.toMatch(`${OLD}|${NEW}`);
+    expect(JSON.stringify(result)).not.toContain(OLD);
+    expect(JSON.stringify(result)).not.toContain(NEW);
   });
 
   it("still names it on the next save when the first one could not be stored", async () => {
@@ -84,6 +85,21 @@ describe("a response that is created again", () => {
       previousToken: OLD,
     });
     expect(heldToken()).toBe(NEW);
+  });
+
+  it("names it on completion too, and then forgets both", async () => {
+    // Arrange
+    const completed = { ...answers, isComplete: true };
+
+    // Act
+    await submitFormOperation(FORM, completed, store());
+
+    // Assert
+    expect(api.create).toHaveBeenCalledExactlyOnceWith(FORM, {
+      ...completed,
+      previousToken: OLD,
+    });
+    expect(heldToken()).toBeUndefined();
   });
 
   it("passes on a refusal as the API said it", async () => {

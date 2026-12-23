@@ -237,9 +237,9 @@ type CookieUpdate = {
 
 /**
  * An expired cookie submission token starts a new submission, on the version the ended one was on:
- * that is the one on screen. A page loaded after it ended shows the live version, and its open has
- * replaced the token by then. The cookie keeps the ended token until the new one is there, so a
- * save that fails here can name it again.
+ * that is the one on screen. A page loaded after it ended shows the live version; its open replaces
+ * the token before the first save, unless that open fails. The cookie keeps the ended token until
+ * the new one is there, so a save that fails here can name it again.
  */
 async function recoverWithNewSubmission({
   formId,
