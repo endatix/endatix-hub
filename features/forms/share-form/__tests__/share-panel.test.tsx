@@ -6,12 +6,16 @@ import { SharePanel } from "../ui/share-panel";
 const PUBLIC = { isPublic: true, isEnabled: true };
 const SHARE_URL = `${globalThis.location.origin}/share/123`;
 
-function renderPanel() {
-  render(<SharePanel formId="123" share={{ access: PUBLIC }} />);
+/** What a crafted Hub link could put in place of the form's id. */
+const CRAFTED_ID = '1" onload="alert(1)"><b>';
+const ESCAPED_ID = "1%22%20onload%3D%22alert(1)%22%3E%3Cb%3E";
+
+function renderPanel(formId = "123") {
+  render(<SharePanel formId={formId} share={{ access: PUBLIC }} />);
 }
 
-function openEmbedCode() {
-  renderPanel();
+function openEmbedCode(formId?: string) {
+  renderPanel(formId);
   fireEvent.click(screen.getByRole("button", { name: "Show code" }));
   return screen.getByRole<HTMLTextAreaElement>("textbox", {
     name: "Embed code",
@@ -57,6 +61,36 @@ describe("SharePanel", () => {
     expect(svg).toBe(`data:image/svg+xml;charset=utf-8,${expected}`);
     expect(download.getAttribute("href")).toBe(image.getAttribute("src"));
     expect(download.getAttribute("download")).toBe("form-123-qr-code.svg");
+  });
+
+  it("escapes a crafted form id in the link and the QR code", () => {
+    // Arrange
+    const escapedUrl = `${globalThis.location.origin}/share/${ESCAPED_ID}`;
+    const expected = renderSVG(escapedUrl, { ecc: "M", border: 4 });
+
+    // Act
+    renderPanel(CRAFTED_ID);
+
+    // Assert
+    const image = screen.getByRole("img", { name: /QR code/ });
+    const svg = decodeURIComponent(image.getAttribute("src") ?? "");
+    expect(screen.getByDisplayValue(escapedUrl)).toBeDefined();
+    expect(svg).toBe(`data:image/svg+xml;charset=utf-8,${expected}`);
+  });
+
+  it("keeps a crafted form id inside its attribute in the embed code", () => {
+    // Arrange
+    const snippet = document.createElement("template");
+
+    // Act
+    const textarea = openEmbedCode(CRAFTED_ID);
+
+    // Assert
+    snippet.innerHTML = textarea.value;
+    const script = snippet.content.querySelector("script");
+    expect(snippet.content.childNodes).toHaveLength(1);
+    expect(script?.getAttributeNames()).toEqual(["src", "data-form-id"]);
+    expect(script?.dataset.formId).toBe(ESCAPED_ID);
   });
 
   it("omits data-height-mode from the default auto-resize snippet", () => {

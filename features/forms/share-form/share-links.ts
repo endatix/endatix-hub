@@ -8,7 +8,7 @@ const EMBED_SCRIPT_PATH = withBasePath("/embed/v1/embed.js");
 const siteOrigin = (): string => globalThis.window?.location.origin ?? "";
 
 export function getShareUrl(formId: string): string {
-  return `${siteOrigin()}${withBasePath(`/share/${formId}`)}`;
+  return `${siteOrigin()}${withBasePath(`/share/${encodeURIComponent(formId)}`)}`;
 }
 
 export function getEmbedCode(
@@ -17,5 +17,5 @@ export function getEmbedCode(
 ): string {
   const heightModeAttr =
     heightMode === "fill" ? ` data-height-mode="fill"` : "";
-  return `<script src="${siteOrigin()}${EMBED_SCRIPT_PATH}" data-form-id="${formId}"${heightModeAttr}></script>`;
+  return `<script src="${siteOrigin()}${EMBED_SCRIPT_PATH}" data-form-id="${encodeURIComponent(formId)}"${heightModeAttr}></script>`;
 }
