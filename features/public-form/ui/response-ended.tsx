@@ -73,7 +73,7 @@ export function ResponseEnded({
   const notes = [
     text,
     ...(isLimited ? (["hubOneResponsePerPerson"] as const) : []),
-    ...unsavedNotes(ended, model),
+    ...unsavedNotes(ended, model, isLimited),
   ];
 
   // The page load starts over by itself: it shows the response this browser holds now, or an empty form.
@@ -103,13 +103,14 @@ export function ResponseEnded({
   );
 }
 
-/** What happens to the answers that the refused save held. */
+/** What happens to the answers that the refused save held. Nothing is promised where a new response may be refused. */
 function unsavedNotes(
   { end, hasUnsavedAnswers }: EndedResponse,
   model: SurveyModel,
+  isLimited: boolean,
 ): HubStringKey[] {
   if (!hasUnsavedAnswers) return [];
-  if (end !== "expired") return ["hubLastChangesNotSaved"];
+  if (end !== "expired" || isLimited) return ["hubLastChangesNotSaved"];
   return hasUploads(model)
     ? ["hubAnswersCarried", "hubUploadsNotCarried"]
     : ["hubAnswersCarried"];

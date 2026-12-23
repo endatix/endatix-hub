@@ -114,7 +114,7 @@ export default function SurveyComponent({
 }: SurveyComponentProps) {
   const formRuntime = useFormRuntime();
   const { stateRef, updateState } = formRuntime;
-  const { page, ended } = useResponsePage({
+  const { page, ended, isReloading } = useResponsePage({
     formRuntime,
     writeToken: testSubmission?.writeToken,
     submission,
@@ -261,7 +261,7 @@ export default function SurveyComponent({
   useRecordOpen({
     formId,
     urlToken: runtimeToken,
-    isReady: Boolean(isModelReady),
+    isReady: Boolean(isModelReady) && !isReloading,
     page,
   });
 
@@ -421,7 +421,8 @@ export default function SurveyComponent({
     );
   }
 
-  if (!isModelReady) {
+  // Not even a last keystroke may reach the response that is about to load.
+  if (!isModelReady || isReloading) {
     return <div>Loading...</div>;
   }
 

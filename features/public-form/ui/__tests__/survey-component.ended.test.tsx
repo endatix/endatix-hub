@@ -55,7 +55,7 @@ let replies: { open: Reply; save: Reply; state: Reply };
 let sent: { path: string; body?: { shown?: object } }[];
 const sentTo = (path: string) => sent.filter((call) => call.path === path);
 
-const page = (submission?: object) => (
+const page = (submission?: object, limitOnePerUser = false) => (
   <FormRuntimeProvider
     initialState={{
       formId: FORM,
@@ -66,6 +66,7 @@ const page = (submission?: object) => (
     <SurveyComponent
       definition={definition}
       formId={FORM}
+      limitOnePerUser={limitOnePerUser}
       submission={submission as never}
     />
   </FormRuntimeProvider>
@@ -244,7 +245,7 @@ describe("SurveyComponent when its response can't be continued", () => {
     await waitFor(() => expect(reloadPage).toHaveBeenCalled());
     unmount();
     sent = [];
-    replies.save = ok({ submissionId: "2" });
+    replies.save = { body: { submissionId: "2" } };
     await openPage();
 
     // Assert
@@ -363,6 +364,57 @@ describe("SurveyComponent when its response can't be continued", () => {
     // Assert
     await waitFor(() => expect(sentTo("save")).toHaveLength(1));
     expect(sentTo("save")[0].body?.shown).toMatchObject({ isKept: false });
+  });
+
+  it("loads the response the cookie holds instead of saving over it, once", async () => {
+    // Arrange: a link on another site, or a second tab, gave an empty page.
+    const first = render(page());
+
+    // Act
+    await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
+
+    // Assert
+    expect(screen.queryByTestId("survey")).toBeNull();
+    expect(sentTo("save")).toHaveLength(0);
+
+    // Act: the page comes back empty again.
+    first.unmount();
+    sent = [];
+    await openPage();
+
+    // Assert
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("survey")).toBeTruthy();
+  });
+
+  it("loads the held response for a prefilled link too, whose save comes first", async () => {
+    // Arrange
+    window.history.replaceState(null, "", "/?source=mail");
+
+    // Act
+    render(page());
+
+    // Assert
+    await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
+    expect(sent.map(({ path }) => path)).toEqual(["save"]);
+  });
+
+  it("promises no carried answers when one person may give one response", async () => {
+    // Arrange
+    render(page(RESPONSE, true));
+    await screen.findByTestId("survey");
+    replies.save = refused("submission_token_invalid");
+
+    // Act
+    act(() => {
+      model().setValue("name", "Ada");
+    });
+
+    // Assert
+    const { textContent } = await screen.findByRole("alert");
+    expect(textContent).toMatch(/one response per person/);
+    expect(textContent).toMatch(/not saved/);
+    expect(textContent).not.toMatch(/filled in/);
   });
 
   it("leaves a personalized link as it is", async () => {

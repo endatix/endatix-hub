@@ -1,10 +1,15 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   shownResponseOf,
   stateAfterSave,
   type ResponseEnd,
   type ResponsePage,
 } from "@/features/public-form/application/response-end";
+import {
+  heldResponseLoaded,
+  loadHeldResponse,
+} from "@/features/public-form/application/load-held-response";
+import { submissionQueue } from "@/features/public-form/application/submission-queue";
 import type { SubmissionOperation } from "@/features/public-form/application/submit-form-operation";
 import type { Submission } from "@/lib/endatix-api";
 import type { FormRuntimeContextValue } from "@/lib/form-runtime/form-runtime.context";
@@ -25,6 +30,7 @@ export function useResponsePage({
 }: ResponsePageOptions) {
   const { stateRef, updateState } = formRuntime;
   const [ended, setEnded] = useState<EndedResponse>();
+  const [isReloading, setIsReloading] = useState(false);
   // A personalized link keeps its own message.
   const isPersonalized = Boolean(submission?.personalization);
 
@@ -33,10 +39,22 @@ export function useResponsePage({
     [stateRef, writeToken],
   );
   const onSaved = useCallback(
-    (saved: Pick<SubmissionOperation, "submissionId" | "isKept">) =>
-      updateState(stateAfterSave(stateRef.current, saved)),
+    (saved: Pick<SubmissionOperation, "submissionId" | "isKept">) => {
+      const { formId, submissionId } = stateRef.current;
+      const isAnother = !submissionId && saved.isKept === true;
+      if (isAnother && loadHeldResponse(formId)) {
+        submissionQueue.clear();
+        setIsReloading(true);
+        return;
+      }
+
+      updateState(stateAfterSave(stateRef.current, saved));
+    },
     [stateRef, updateState],
   );
+  useEffect(() => {
+    if (submission) heldResponseLoaded(stateRef.current.formId);
+  }, [submission, stateRef]);
   const onEnded = useCallback(
     (end: ResponseEnd, hasUnsavedAnswers: boolean) =>
       setEnded((first) => ({
@@ -54,5 +72,5 @@ export function useResponsePage({
     }),
     [getShown, onSaved, onEnded, isPersonalized],
   );
-  return { page, ended };
+  return { page, ended, isReloading };
 }
