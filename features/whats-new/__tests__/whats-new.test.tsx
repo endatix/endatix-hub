@@ -110,6 +110,21 @@ describe("What's new", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
+  it("focuses the menu button when nothing had the focus before", async () => {
+    // Arrange
+    const trigger = document.createElement("button");
+    trigger.dataset.sidebar = "trigger";
+    document.body.append(trigger);
+    await renderHub(AUTHOR);
+    const dialog = await screen.findByRole("dialog");
+
+    // Act
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    // Assert
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
   it("stays closed after leaving for a page without the menu", async () => {
     // Arrange
     const { rerender } = await renderHub(AUTHOR);

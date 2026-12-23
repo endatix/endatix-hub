@@ -59,11 +59,12 @@ export default function WhatsNewDialog({
   );
 }
 
-/** On a phone the entry went away with the menu, so the focus goes to the button that opens it. */
+/** The opener is gone when it was in the phone's menu; then the button that opens the menu it is. */
 function returnFocus(opener: Element | null) {
-  const target = opener?.isConnected
-    ? opener
-    : document.querySelector("[data-sidebar=trigger]");
+  const isGone = !opener?.isConnected || opener === document.body;
+  const target = isGone
+    ? document.querySelector("[data-sidebar=trigger]")
+    : opener;
   if (target instanceof HTMLElement) target.focus();
 }
 
