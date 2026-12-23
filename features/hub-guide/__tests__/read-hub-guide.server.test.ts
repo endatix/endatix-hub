@@ -87,7 +87,13 @@ describe("readHubGuide", () => {
     ["may create forms", null, ["forms.create"], true],
     ["may publish forms", null, ["forms.publish"], true],
     ["may invite people", null, ["tenant.users.invite"], true],
-    ["may do no step", null, ["forms.edit"], false],
+    [
+      "may add sample responses",
+      null,
+      ["submissions.create.onbehalf", "forms.test"],
+      true,
+    ],
+    ["may do no step", null, ["forms.edit", "forms.test"], false],
     ["uses an API without a checklist", undefined, ["forms.create"], false],
   ])(
     "decides on Get started for someone who %s",
@@ -108,8 +114,7 @@ describe("readHubGuide", () => {
 
   it.each([
     ["a session without a record", ApiResult.success(null)],
-    ["an older API", ApiResult.notFoundError("Not found")],
-    ["an API that cannot be reached", ApiResult.networkError("offline")],
+    ["an older API", ApiResult.notFoundError("Not found", { statusCode: 404 })],
   ])("shows nothing for %s", async (_who, answer) => {
     // Arrange
     getHubGuide.mockResolvedValue(answer);
@@ -119,6 +124,17 @@ describe("readHubGuide", () => {
 
     // Assert
     expect(guide).toBeNull();
+  });
+
+  it("tells an API that cannot be reached from a session without a record", async () => {
+    // Arrange
+    getHubGuide.mockResolvedValue(ApiResult.networkError("offline"));
+
+    // Act
+    const guide = await readHubGuide(SESSION);
+
+    // Assert
+    expect(guide).toBeUndefined();
   });
 
   it("does not ask the API without a signed-in person", async () => {

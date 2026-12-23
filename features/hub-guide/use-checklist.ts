@@ -15,13 +15,13 @@ export function useChecklist(
 ) {
   const [isPutAway, setPutAway] = useState(false);
   const [wasShown, setWasShown] = useState(false);
-  const { toDo, finished, setFinished } = useStepsNow(stored, wasShown);
+  const { toDo, finished, isNeverNeeded, setFinished } = useStepsNow(
+    stored,
+    wasShown,
+  );
   const steps = stored === null || isPutAway ? null : (finished ?? toDo);
   if (steps && !wasShown) setWasShown(true);
 
-  useEffect(() => {
-    if (finished) putAway();
-  }, [finished]);
   useOpenMenuOnce(stored?.seenEdition === null && steps !== null);
   useReadOnNavigation(steps !== null && !finished, readAgain);
 
@@ -38,19 +38,19 @@ export function useChecklist(
     return true;
   }, [readAgain, setFinished]);
 
-  return { steps, wasShown, dismiss, show };
+  return { steps, wasShown, isNeverNeeded, dismiss, show };
 }
 
-/** Keeps the finished steps, because the record then says that the checklist is put away. */
+/** Keeps the finished steps: once they were seen, the record says that the checklist is put away. */
 function useStepsNow(stored: HubGuide | null, wasShown: boolean) {
   const [finished, setFinished] = useState<FirstStep[] | null>(null);
   const now = describeChecklist(stored, wasShown);
   if (now.finished && !finished) setFinished(now.finished);
-  return { toDo: now.toDo, finished, setFinished };
+  return { ...now, finished, setFinished };
 }
 
 // A failed write is only kept for this page; the next load shows the checklist again.
-const putAway = () => void change(true);
+export const putAway = () => void change(true);
 
 const change = (checklistDismissed: boolean) =>
   changeHubGuideAction({ checklistDismissed }).then(

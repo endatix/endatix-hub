@@ -9,6 +9,9 @@ export interface HubGuide {
   canGetStarted: boolean;
 }
 
+/** Null: this session has no guide. Undefined: it could not be read, so what is known stays. */
+export type HubGuideRead = HubGuide | null | undefined;
+
 /** In the order a person does them. */
 export const FIRST_STEPS = [
   "CreateForm",

@@ -10,10 +10,14 @@ import {
   type ReactNode,
 } from "react";
 import { changeHubGuideAction } from "./change-hub-guide.action";
-import { isAllDone } from "./checklist-state";
 import { describeTour, newestEdition, type TourState } from "./tour-state";
-import type { FirstStep, HubGuide, ReleaseEdition } from "./types";
-import { useChecklist } from "./use-checklist";
+import type {
+  FirstStep,
+  HubGuide,
+  HubGuideRead,
+  ReleaseEdition,
+} from "./types";
+import { putAway, useChecklist } from "./use-checklist";
 import { useStoredGuide } from "./use-stored-guide";
 
 interface HubGuideContextValue extends TourState {
@@ -24,6 +28,8 @@ interface HubGuideContextValue extends TourState {
   /** The person may bring the checklist back. */
   canGetStarted: boolean;
   dismissChecklist: () => void;
+  /** Called when the finished state is on screen, which happens once. */
+  recordFinished: () => void;
   /** False when it could not be brought back. */
   showChecklist: () => Promise<boolean>;
   /** False while no release has news: nothing offers the tour. */
@@ -39,6 +45,7 @@ const HubGuideContext = createContext<HubGuideContextValue>({
   checklist: null,
   canGetStarted: false,
   dismissChecklist: () => {},
+  recordFinished: () => {},
   showChecklist: async () => false,
   hasTour: false,
   unseen: false,
@@ -52,7 +59,7 @@ export const useHubGuide = () => useContext(HubGuideContext);
 
 interface HubGuideProviderProps {
   /** Not awaited by the layout: the read never delays a page. */
-  guide: Promise<HubGuide | null>;
+  guide: Promise<HubGuideRead>;
   releases: readonly ReleaseEdition[];
   children: ReactNode;
 }
@@ -66,13 +73,14 @@ export function HubGuideProvider({
   const {
     steps: checklist,
     wasShown,
+    isNeverNeeded,
     dismiss: dismissChecklist,
     show: showChecklist,
   } = useChecklist(stored, readAgain);
   const { guide, markSeen } = useSeenEdition(
     stored,
     newestEdition(releases),
-    wasShown,
+    isNeverNeeded,
   );
   const [isTourOpen, setTourOpen] = useState(false);
   const [seenBefore, setSeenBefore] = useState<number | null>(null);
@@ -98,6 +106,7 @@ export function HubGuideProvider({
       checklist,
       canGetStarted,
       dismissChecklist,
+      recordFinished: putAway,
       showChecklist,
       hasTour: releases.length > 0,
       unseen,
@@ -127,7 +136,7 @@ export function HubGuideProvider({
 function useSeenEdition(
   stored: HubGuide | null,
   newest: number,
-  hadChecklist: boolean,
+  isChecklistNeverNeeded: boolean,
 ) {
   const [seenHere, setSeenHere] = useState<number | null>(null);
   const markSeen = useCallback(() => setSeenHere(newest), [newest]);
@@ -135,9 +144,6 @@ function useSeenEdition(
   // A new person starts at the newest edition, so the next release is the first they are told about.
   const isNew = stored !== null && stored.seenEdition === null;
   const toRecord = seenHere ?? (isNew ? newest : null);
-  // Else the checklist would open by itself months later, when a form is deleted.
-  const isDoneAlready =
-    isNew && !hadChecklist && !!stored.checklist && isAllDone(stored.checklist);
   // Also when the tour was opened before the guide arrived.
   useEffect(() => {
     if (!stored || toRecord === null) return;
@@ -145,9 +151,10 @@ function useSeenEdition(
     // A failed write is only kept for this page; the next load asks again.
     changeHubGuideAction({
       seenEdition: toRecord,
-      ...(isDoneAlready && { checklistDismissed: true }),
+      // Else it would open by itself months later, when a form is deleted.
+      ...(isChecklistNeverNeeded && { checklistDismissed: true }),
     }).catch(() => {});
-  }, [stored, toRecord, isDoneAlready]);
+  }, [stored, toRecord, isChecklistNeverNeeded]);
 
   const guide = useMemo(() => withSeen(stored, toRecord), [stored, toRecord]);
   return { guide, markSeen };

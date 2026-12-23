@@ -2,45 +2,48 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { withBasePath } from "@/lib/hosting";
-import type { HubGuide } from "./types";
+import type { HubGuide, HubGuideRead } from "./types";
 
 /** The guide the layout passed down, or a newer one from `readAgain`. */
-export function useStoredGuide(guidePromise: Promise<HubGuide | null>) {
+export function useStoredGuide(guidePromise: Promise<HubGuideRead>) {
   const [stored, setStored] = useState<HubGuide | null>(null);
-  const reading = useRef<AbortController>(undefined);
+  const startedReads = useRef(0);
+  const newest = useRef<{ read: number; guide: HubGuide | null }>({
+    read: 0,
+    guide: null,
+  });
+
+  /** Reads can end in another order than they started: the one that started last wins. */
+  const keep = useCallback((read: number, guide: HubGuide | null) => {
+    if (read > newest.current.read) {
+      newest.current = { read, guide };
+      setStored(guide);
+    }
+    return newest.current.guide;
+  }, []);
 
   useEffect(() => {
-    let isCurrent = true;
-    const keep = (value: HubGuide | null) => {
-      if (!isCurrent) return;
-      reading.current?.abort(); // it started before this one was read
-      setStored(value);
-    };
-    guidePromise.then(keep, () => keep(null));
-    return () => {
-      isCurrent = false;
-    };
-  }, [guidePromise]);
+    const read = ++startedReads.current;
+    guidePromise.then(
+      (guide) => guide !== undefined && keep(read, guide),
+      () => {},
+    );
+  }, [guidePromise, keep]);
 
-  /** Null, and nothing changes, when it cannot be read or a later read took over. */
+  /** The newest guide. Null, and nothing changes, when it cannot be read. */
   const readAgain = useCallback(async () => {
-    reading.current?.abort();
-    const { signal } = (reading.current = new AbortController());
-    const guide = await fetchGuide(signal);
-    if (signal.aborted || !guide) return null;
-    setStored(guide);
-    return guide;
-  }, []);
+    const read = ++startedReads.current;
+    const guide = await fetchGuide();
+    return guide ? keep(read, guide) : null;
+  }, [keep]);
 
   return { stored, readAgain };
 }
 
 /** A route and not a server action: a tab runs its actions one at a time, and this must not hold one up. */
-async function fetchGuide(signal: AbortSignal): Promise<HubGuide | null> {
+async function fetchGuide(): Promise<HubGuide | null> {
   try {
-    const response = await fetch(withBasePath("/api/hub/v0/hub-guide"), {
-      signal,
-    });
+    const response = await fetch(withBasePath("/api/hub/v0/hub-guide"));
     return response.ok ? await response.json() : null;
   } catch {
     return null;

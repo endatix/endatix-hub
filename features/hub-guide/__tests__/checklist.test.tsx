@@ -4,7 +4,7 @@ import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { Result } from "@/lib/result";
 import { changeHubGuideAction } from "../change-hub-guide.action";
 import { HubGuideProvider, useHubGuide } from "../hub-guide-provider";
-import type { FirstStep, HubGuide } from "../types";
+import type { FirstStep, HubGuide, HubGuideRead } from "../types";
 
 const location = vi.hoisted(() => ({ pathname: "/forms" }));
 vi.mock("next/navigation", () => ({ usePathname: () => location.pathname }));
@@ -38,14 +38,15 @@ function Probe() {
       <button onClick={actions.openTour}>tour</button>
       <button onClick={actions.dismissChecklist}>dismiss</button>
       <button onClick={actions.showChecklist}>show</button>
+      <button onClick={actions.recordFinished}>seen</button>
       <button onClick={() => setOpen(false)}>close menu</button>
     </>
   );
 }
 
 async function renderHub(first: HubGuide | null) {
-  const promise = Promise.resolve(first);
-  const hub = (from: Promise<HubGuide | null>) => (
+  let promise = Promise.resolve<HubGuideRead>(first);
+  const hub = (from: Promise<HubGuideRead>) => (
     <SidebarProvider defaultOpen={false}>
       <HubGuideProvider guide={from} releases={RELEASES}>
         <Probe />
@@ -59,8 +60,11 @@ async function renderHub(first: HubGuide | null) {
         location.pathname = pathname;
         view.rerender(hub(promise));
       }),
-    layoutReads: (next: HubGuide | null) =>
-      act(async () => view.rerender(hub(Promise.resolve(next)))),
+    layoutReads: (next: HubGuideRead | Promise<HubGuideRead>) =>
+      act(async () => {
+        promise = Promise.resolve(next);
+        view.rerender(hub(promise));
+      }),
   };
 }
 const shown = () => JSON.parse(screen.getByRole("status").textContent ?? "");
@@ -135,18 +139,92 @@ describe("the Get started checklist", () => {
     expect(later.done).toEqual([true, true]);
     expect(shown().done).toBeNull();
     expect(answers).toHaveBeenCalledTimes(1);
-    expect(change).toHaveBeenCalledWith({ checklistDismissed: true });
   });
 
-  it("shows the finished state to someone whose last step was done elsewhere", async () => {
+  it("does not record a finished state that nothing has shown yet", async () => {
     // Act
     await renderHub(guide({ seenEdition: 0, checklist: DONE }));
+    const before = change.mock.calls.length;
+    await click("seen");
 
     // Assert
     expect(shown().done).toEqual([true, true]);
+    expect(before).toBe(0);
     expect(change).toHaveBeenCalledExactlyOnceWith({
       checklistDismissed: true,
     });
+  });
+
+  it("does not take a new person who finishes for one who never needed it", async () => {
+    // Arrange
+    change.mockResolvedValue(Result.error("not saved"));
+    const hub = await renderHub(guide());
+    apiHas(guide({ checklist: DONE }));
+
+    // Act
+    await hub.goTo("/settings");
+
+    // Assert
+    expect(shown().done).toEqual([true, true]);
+    expect(change).not.toHaveBeenCalledWith(
+      expect.objectContaining({ checklistDismissed: true }),
+    );
+  });
+
+  it("keeps the ticks when the layout cannot read them, but not without a guide", async () => {
+    // Arrange
+    const hub = await renderHub(guide({ seenEdition: 1 }));
+
+    // Act
+    await hub.layoutReads(undefined);
+    const failed = shown();
+    await hub.layoutReads(null);
+
+    // Assert
+    expect(failed.done).toEqual([true, false]);
+    expect(shown().done).toBeNull();
+  });
+
+  it("ignores a layout read that started before the newest one", async () => {
+    // Arrange
+    const hub = await renderHub(guide({ seenEdition: 1 }));
+    let endSlowRead: (value: HubGuide) => void = () => {};
+    await hub.layoutReads(
+      new Promise((resolve) => {
+        endSlowRead = resolve;
+      }),
+    );
+    apiHas(
+      guide({ seenEdition: 1, checklist: DONE.slice(0, 1).concat(TO_DO) }),
+    );
+    await hub.goTo("/folders");
+
+    // Act
+    await act(async () => endSlowRead(guide({ seenEdition: 1 })));
+
+    // Assert
+    expect(shown().done).toEqual([true, true, false]);
+  });
+
+  it("comes back also when the layout reads it at the same time", async () => {
+    // Arrange
+    const hub = await renderHub(guide({ seenEdition: 1, checklist: null }));
+    let endRead: (value: Response) => void = () => {};
+    answers.mockReturnValue(
+      new Promise((resolve) => {
+        endRead = resolve;
+      }),
+    );
+    await click("show");
+    await hub.layoutReads(guide({ seenEdition: 1 }));
+
+    // Act
+    await act(async () =>
+      endRead(Response.json(guide({ seenEdition: 1, checklist: DONE }))),
+    );
+
+    // Assert
+    expect(shown().done).toEqual([true, false]);
   });
 
   it("keeps the ticks when it cannot be read again", async () => {

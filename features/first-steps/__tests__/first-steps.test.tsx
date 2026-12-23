@@ -4,10 +4,12 @@ import {
   Sidebar,
   SidebarMenu,
   SidebarProvider,
+  SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar";
 import { registerOpenCreateFormSheet } from "@/features/forms/use-cases/create-form/open-sheet";
 import { HubGuideProvider, type FirstStep } from "@/features/hub-guide";
+import { changeHubGuideAction } from "@/features/hub-guide/change-hub-guide.action";
 import { Result } from "@/lib/result";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 import {
@@ -31,7 +33,7 @@ vi.mock("@/lib/utils/hooks/use-media-query.hook", () => ({
 }));
 vi.mock("@/components/ui/toast", () => ({ toast: { error: page.toastError } }));
 vi.mock("@/features/hub-guide/change-hub-guide.action", () => ({
-  changeHubGuideAction: vi.fn(async () => Result.success(undefined)),
+  changeHubGuideAction: vi.fn(),
 }));
 
 const STEPS: FirstStep[] = [
@@ -55,6 +57,7 @@ function Menu() {
           <GetStartedMenuItem />
         </SidebarMenu>
       </Sidebar>
+      <SidebarTrigger />
       <FirstStepsOnFormsPage />
     </>
   );
@@ -91,6 +94,9 @@ describe("the first steps in the menu", () => {
     page.push.mockReset();
     page.toastError.mockReset();
     stubResizeObserver();
+    vi.mocked(changeHubGuideAction).mockResolvedValue(
+      Result.success(undefined),
+    );
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => Response.json(guideWith(STEPS))),
@@ -156,12 +162,18 @@ describe("the first steps in the menu", () => {
     expect(open).toHaveBeenCalledTimes(2);
   });
 
-  it("says when everything is done", async () => {
+  it("says when everything is done, also collapsed, and records that it was seen", async () => {
+    // Arrange
+    document.cookie = "first_steps_expanded=false";
+
     // Act
     await renderHub(STEPS.map((step) => ({ ...step, done: true })));
 
     // Assert
-    expect(list()?.textContent).toContain("All done");
+    expect(screen.getByRole("status").textContent).toContain("All done");
+    expect(changeHubGuideAction).toHaveBeenCalledExactlyOnceWith({
+      checklistDismissed: true,
+    });
   });
 
   it("comes back from the lower group after it was dismissed, and the focus follows", async () => {
@@ -228,6 +240,9 @@ describe("the first steps on a phone", () => {
     page.isMobile = true;
     page.pathname = "/forms";
     stubResizeObserver();
+    vi.mocked(changeHubGuideAction).mockResolvedValue(
+      Result.success(undefined),
+    );
   });
 
   it.each([
@@ -242,6 +257,18 @@ describe("the first steps on a phone", () => {
 
     // Assert
     expect(list() !== null).toBe(isShown);
+  });
+
+  it("puts the focus on the menu button when it was dismissed above the forms", async () => {
+    // Arrange
+    await renderHub(STEPS);
+
+    // Act
+    await click("Dismiss Get started");
+
+    // Assert
+    expect(list()).toBeNull();
+    expect(document.activeElement).toBe(button("Toggle Sidebar"));
   });
 
   it("closes the menu before it goes to a step", async () => {

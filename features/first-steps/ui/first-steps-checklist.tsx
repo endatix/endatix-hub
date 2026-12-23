@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -9,7 +9,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { Progress } from "@/components/ui/progress";
-import type { FirstStep } from "@/features/hub-guide";
+import { useHubGuide, type FirstStep } from "@/features/hub-guide";
 import { cn } from "@/lib/utils";
 import { readExpanded, writeExpanded } from "../expanded-cookie.client";
 import { FirstStepItem } from "./first-step-item";
@@ -30,6 +30,10 @@ export function FirstStepsChecklist({
   const [isExpanded, setExpanded] = useState(readExpanded);
   const done = steps.filter((each) => each.done).length;
   const isFinished = done === steps.length;
+  const { recordFinished } = useHubGuide();
+  useEffect(() => {
+    if (isFinished) recordFinished();
+  }, [isFinished, recordFinished]);
 
   return (
     <section
@@ -74,17 +78,16 @@ export function FirstStepsChecklist({
             <X aria-hidden="true" />
           </Button>
         </div>
+        <p role="status" className="px-3 pb-2 text-sm font-medium empty:hidden">
+          {isFinished && "All done. Your organization is ready."}
+        </p>
         <CollapsibleContent className="flex flex-col gap-2 px-3 pb-3">
+          {/* The heading says it in words. */}
           <Progress
-            aria-label="First steps done"
+            aria-hidden="true"
             value={(done / steps.length) * 100}
             className="h-1.5"
           />
-          {isFinished && (
-            <p className="text-sm font-medium">
-              All done. Your organization is ready.
-            </p>
-          )}
           <ol className="flex flex-col gap-1">
             {steps.map((step) => (
               <FirstStepItem key={step.step} {...step} />
