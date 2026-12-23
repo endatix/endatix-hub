@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sourceWithEdits, sourceWithKnownEdits } from "../source-definition";
+import { sourceWithEdits, sourceWithKnownEdits, withAllUnknown } from "../source-definition";
 
 const page = (elements: object[]) => ({ pages: [{ name: "p", elements }] });
 const text = (name: string, extra: object = {}) => ({ type: "text", name, ...extra });
@@ -183,6 +183,25 @@ describe("an item whose edit cannot be matched to the source", () => {
 
     // Assert
     expect(merged).toEqual(list({ ...question, state: "edited" }));
+  });
+
+  it("is refused when it would lose something unknown inside it, and nothing may be lost", () => {
+    // Arrange
+    const question = { type: "text", name: "q" };
+    const validators = [{ type: "mysteryRule" }];
+    const from = (more: object) => list({ ...question, ...more });
+
+    // Act
+    const merge = () =>
+      sourceWithEdits(
+        from({ validators, state: "old name" }),
+        from({ state: "as read" }),
+        from({ state: "edited" }),
+        withAllUnknown,
+      );
+
+    // Assert
+    expect(merge).toThrow();
   });
 
   it("is refused when it is a panel, whose unknown questions the canvas does not show", () => {

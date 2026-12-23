@@ -195,7 +195,7 @@ const cases: [string, Item, Edit][] = [
       type: "matrixdynamic",
       columns: [
         { name: "a", cellType: "checkbox", choices, hasOther: true },
-        { name: "b", hint: "x" },
+        { name: "b" },
       ],
     },
     (creator) => {
@@ -528,45 +528,170 @@ describe("a draft that is emptied", () => {
 
 describe("a question taken from the canvas", () => {
   const own = { name: "c", myPluginProp: "keep-me" };
-
-  it.each<[string, Item, Edit]>([
-    [
-      "with a setting under its old name switched off",
-      { ...own, type: "checkbox", choices, hasOther: true },
-      set("showOtherItem", false),
-    ],
-    [
-      "with edits that cannot be matched",
-      {
-        ...own,
-        type: "text",
-        validators: [{ type: "mysteryRule" }, { type: "numeric", minValue: 1 }],
-      },
-      (creator) => {
-        const { validators } = question(creator) as { validators: Item[] };
-        validators[0].minValue = 2;
-      },
-    ],
-  ])("keeps its own unknown properties, %s", (_, item, edit) => {
-    // Arrange
-    const creator = open({
+  const openBeside = (item: Item) =>
+    open({
       pages: [
         {
           name: "p",
-          elements: [item, { type: "text", name: "i", title: image(10) }],
+          elements: [
+            item,
+            { type: "text", name: "i", title: image(10), hint: "beside" },
+          ],
         },
       ],
     });
+  const editImage: Edit = (creator) => {
     question(creator, "i").title = image(20);
+  };
+  const changeRule: Edit = (creator) => {
+    const { validators } = question(creator) as { validators: Item[] };
+    validators.at(-1)!.minValue = 2;
+  };
+  const rule = { type: "numeric", minValue: 1 };
+
+  it("keeps its own unknown properties", () => {
+    // Arrange
+    const creator = openBeside({
+      ...own,
+      type: "checkbox",
+      choices,
+      hasOther: true,
+    });
+    editImage(creator);
 
     // Act
-    edit(creator);
+    set("showOtherItem", false)(creator);
 
     // Assert
     const survey = saved(creator);
     expect(JSON.stringify(survey)).toContain("keep-me");
     expect(JSON.stringify(survey)).not.toContain("hasOther");
     expect(reopened(survey)).toEqual(reopened(creator.JSON));
+  });
+
+  const plugin = { itemProp: "nested-keep" };
+  const nested: [string, Item, Edit][] = [
+    [
+      "a choice",
+      {
+        type: "checkbox",
+        choices: [{ value: 1, text: "a", ...plugin }],
+        hasOther: true,
+      },
+      set("showOtherItem", false),
+    ],
+    [
+      "a matrix column",
+      {
+        type: "matrix",
+        columns: [{ value: 1, text: "a", ...plugin }],
+        rows: choices,
+        isAllRowRequired: true,
+      },
+      reset("eachRowRequired"),
+    ],
+    [
+      "a column of a dynamic matrix",
+      {
+        type: "matrixdynamic",
+        columns: [
+          { name: "a", cellType: "checkbox", choices, hasOther: true },
+          { name: "b", ...plugin },
+        ],
+      },
+      (creator) => {
+        const { columns } = question(creator) as { columns: Item[] };
+        columns[0].showOtherItem = false;
+      },
+    ],
+    [
+      "a question of a dynamic panel",
+      {
+        type: "paneldynamic",
+        templateElements: [
+          {
+            type: "checkbox",
+            name: "t",
+            choices: [{ value: 1, text: "a", ...plugin }],
+            hasOther: true,
+          },
+        ],
+      },
+      (creator) => {
+        const { template } = question(creator) as unknown as {
+          template: { elements: Item[] };
+        };
+        template.elements[0].showOtherItem = false;
+      },
+    ],
+    [
+      "an unknown validator",
+      { type: "text", validators: [{ type: "mysteryRule" }, rule] },
+      changeRule,
+    ],
+  ];
+
+  it.each(nested)(
+    "is not saved after an image edit when it would lose %s",
+    (_, item, edit) => {
+      // Arrange
+      const creator = openBeside({ name: "c", ...item });
+      editImage(creator);
+
+      // Act
+      edit(creator);
+
+      // Assert
+      expect(() => saved(creator)).toThrow();
+    },
+  );
+
+  it.each(nested)(
+    "is saved without %s when no image was edited, and the rest is kept",
+    (_, item, edit) => {
+      // Arrange
+      const creator = openBeside({ name: "c", ...item });
+
+      // Act
+      edit(creator);
+
+      // Assert
+      const survey = saved(creator);
+      expect(JSON.stringify(survey)).toContain('"hint":"beside"');
+      expect(reopened(survey)).toEqual(reopened(creator.JSON));
+    },
+  );
+
+  it("is not saved once an image is edited after it was taken", () => {
+    // Arrange
+    const [[, item, edit]] = nested;
+    const creator = openBeside({ name: "c", ...item });
+    edit(creator);
+    saved(creator);
+
+    // Act
+    editImage(creator);
+
+    // Assert
+    expect(() => saved(creator)).toThrow();
+  });
+
+  it("is saved after an image edit when the author deletes what would be lost", () => {
+    // Arrange
+    const creator = openBeside({
+      name: "c",
+      type: "checkbox",
+      choices: [{ value: 1, ...plugin }, 2],
+      hasOther: true,
+    });
+    editImage(creator);
+
+    // Act
+    (question(creator).choices as Item[]).shift();
+    set("showOtherItem", false)(creator);
+
+    // Assert
+    expect(reopened(saved(creator))).toEqual(reopened(creator.JSON));
   });
 
   it("does not keep settings of the type it had before", () => {

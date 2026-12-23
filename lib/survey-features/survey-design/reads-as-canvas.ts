@@ -1,5 +1,5 @@
-import { Serializer, SurveyModel } from "survey-core";
-import { withOwnUnknown } from "./own-unknown";
+import { Serializer } from "survey-core";
+import { losesUnknown, opened, withOwnUnknown } from "./own-unknown";
 import { equalDefinition, isPanel } from "./source-definition";
 
 type Item = Record<string, unknown>;
@@ -31,23 +31,9 @@ function withoutRepeats(value: unknown): unknown {
   );
 }
 
-/** A definition opened in design mode, which loads no choices from the web. */
-function opened<T>(definition: object, look: (survey: SurveyModel) => T): T {
-  const survey = new SurveyModel();
-  survey.setDesignMode(true);
-  survey.fromJSON(structuredClone(definition));
-  const seen = look(survey);
-  survey.dispose();
-  return seen;
-}
-
 /** What SurveyJS makes of a definition. */
 const read = (definition: object) =>
   withoutRepeats(opened(definition, (survey) => survey.toJSON()));
-
-/** Whether the definition has a property or an element that SurveyJS does not know, so a canvas is without it. */
-export const hasUnknown = (definition: object) =>
-  opened(definition, (survey) => !!survey.jsonErrors?.length);
 
 function readsTheSame({ saved, canvas }: SavedAndShown) {
   if (equalDefinition(saved, canvas)) return true;
@@ -187,7 +173,11 @@ function withShown(container: Item, shown: ReadonlyMap<Item, Item>): Item {
   return replaced(container);
 }
 
-type Repaired = SavedAndShown & { shown: Item };
+type Repaired = SavedAndShown & {
+  shown: Item;
+  /** `shown` is without something unknown, such as a property of a choice. */
+  isLossy: boolean;
+};
 
 /** Whether questions open as shown in a survey with these settings. */
 const shownIn = (settings: Item) => (pairs: SavedAndShown[]) => {
@@ -211,11 +201,19 @@ function repairs(
     canvas,
   }));
   const lost = new Set(wrongAmong(kept, areShown));
-  return wrong.map((pair, i) => ({
-    ...pair,
-    shown: lost.has(kept[i]) ? pair.canvas : kept[i].saved,
-  }));
+  return wrong.map((pair, i) => {
+    const shown = lost.has(kept[i]) ? pair.canvas : kept[i].saved;
+    return { ...pair, shown, isLossy: losesUnknown(shown, pair.saved) };
+  });
 }
+
+const withRepairs = (edited: SavedAndShown, repaired: Repaired[]) => ({
+  ...edited,
+  saved: withShown(
+    edited.saved,
+    new Map(repaired.map(({ saved, shown }) => [saved, shown])),
+  ),
+});
 
 /**
  * Only a survey that SurveyJS reads exactly as it reads the canvas may be saved: a stored value the
@@ -234,13 +232,26 @@ export class CanvasProof {
     this.proved = { saved: withPages(saved), canvas: withPages(canvas) };
   }
 
-  /** `saved`, or it with the canvas's version of the questions that differ; `undefined` when it still differs. */
-  asShown(saved: object, canvas: object): object | undefined {
+  /**
+   * `saved`, or it with the canvas's version of the questions that differ; `undefined` when it still differs,
+   * or with `keepsUnknown` when a question would lose something unknown.
+   */
+  asShown(
+    saved: object,
+    canvas: object,
+    keepsUnknown = false,
+  ): object | undefined {
     const merged = { saved: withPages(saved), canvas: withPages(canvas) };
-    const edited = this.withoutKnownWrong(merged);
-    if (this.proves(edited)) return edited === merged ? saved : edited.saved;
-    const repaired = this.withShownQuestions(edited);
-    return this.proves({ ...edited, saved: repaired }) ? repaired : undefined;
+    const known = this.knownWrong(merged);
+    const isRefused = (repaired: Repaired[]) =>
+      keepsUnknown && repaired.some(({ isLossy }) => isLossy);
+    if (isRefused(known)) return undefined;
+    const edited = withRepairs(merged, known);
+    if (this.proves(edited)) return known.length ? edited.saved : saved;
+    const found = this.findWrong(edited);
+    if (isRefused(found)) return undefined;
+    const repaired = withRepairs(edited, found);
+    return this.proves(repaired) ? repaired.saved : undefined;
   }
 
   private proves(edited: SavedAndShown) {
@@ -249,25 +260,19 @@ export class CanvasProof {
     return true;
   }
 
-  private withoutKnownWrong(merged: SavedAndShown): SavedAndShown {
-    if (this.wrong.size === 0) return merged;
-    const known = new Map(
-      differentQuestions(merged).flatMap((pair): [Item, Item][] => {
-        const last = this.wrong.get(pair.canvas.name);
-        return last && isSamePair(pair, last) ? [[pair.saved, last.shown]] : [];
-      }),
-    );
-    return { ...merged, saved: withShown(merged.saved, known) };
+  private knownWrong(merged: SavedAndShown): Repaired[] {
+    if (this.wrong.size === 0) return [];
+    return differentQuestions(merged).flatMap((pair) => {
+      const last = this.wrong.get(pair.canvas.name);
+      return last && isSamePair(pair, last) ? [{ ...last, ...pair }] : [];
+    });
   }
 
-  private withShownQuestions(edited: SavedAndShown) {
+  private findWrong(edited: SavedAndShown): Repaired[] {
     const areShown = shownIn(settingsOf(edited.canvas));
     const candidates = differentQuestions(unproved(edited, this.proved));
-    const shown = new Map<Item, Item>();
-    for (const pair of repairs(wrongAmong(candidates, areShown), areShown)) {
-      this.wrong.set(pair.canvas.name, pair);
-      shown.set(pair.saved, pair.shown);
-    }
-    return withShown(edited.saved, shown);
+    const found = repairs(wrongAmong(candidates, areShown), areShown);
+    for (const pair of found) this.wrong.set(pair.canvas.name, pair);
+    return found;
   }
 }

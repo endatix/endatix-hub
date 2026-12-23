@@ -1,8 +1,9 @@
 import type { ModifiedEvent, SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { JSON_EDITOR_PLUGIN_NAME } from "../json-editor/json-editor-state";
-import { CanvasProof, hasUnknown } from "./reads-as-canvas";
-import { equalDefinition, sourceWithEdits, sourceWithKnownEdits } from "./source-definition";
+import { hasUnknown } from "./own-unknown";
+import { CanvasProof } from "./reads-as-canvas";
+import { equalDefinition, sourceWithEdits, sourceWithKnownEdits, withAllUnknown } from "./source-definition";
 
 const REVIEW_AGAIN = "The definition changed. Review images again.";
 const sources = new WeakMap<SurveyCreatorModel, DefinitionSource>();
@@ -114,13 +115,17 @@ export class DefinitionSource {
   }
 
   private withEdits(source: object, baseline: object, edited: object) {
-    // A converted draft whose items cannot all be matched needs a review instead.
-    const replay = this.dropsUnknown && !this.isSourced ? sourceWithKnownEdits : sourceWithEdits;
-    const shown = orUndefined(() => this.proof.asShown(replay(source, baseline, edited), edited));
+    const shown = orUndefined(() => this.proof.asShown(this.replay(source, baseline, edited), edited, this.isSourced));
     if (shown) return shown;
     // The canvas shows all of a source without unknown values, so saving the canvas loses nothing.
     if (this.generation > 0 || hasUnknown(source)) throw new Error(REVIEW_AGAIN);
     return edited;
+  }
+
+  private replay(source: object, baseline: object, edited: object) {
+    // A converted draft that would lose something unknown needs a review instead.
+    if (this.isSourced) return sourceWithEdits(source, baseline, edited, withAllUnknown);
+    return (this.dropsUnknown ? sourceWithKnownEdits : sourceWithEdits)(source, baseline, edited);
   }
 
   private get isSourced() {
