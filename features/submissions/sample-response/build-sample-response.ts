@@ -183,19 +183,18 @@ function emptyRequiredPanels(page: PageModel) {
 function answerQuestion(question: Question, attempt: Attempt): void {
   if (!question.isVisible || question.isReadOnly) return;
   if (attempt.isRequiredOnly && question.validate(false)) return;
-  if (isList(question)) {
-    answerList(question, attempt);
-    return;
-  }
-  if (partsOf(question).length > 0) {
-    answerParts(question, attempt);
-    return;
-  }
-  if (!question.isEmpty() && question.validate(false)) return;
+  if (isList(question)) answerList(question, attempt);
+  else if (partsOf(question).length > 0) answerParts(question, attempt);
+  else answerOne(question, shiftOf(question, attempt));
+}
 
-  for (const answer of sampleAnswers(question, shiftOf(question, attempt))) {
+/** Keeps a default that is valid, else tries the sample answers; leaves it empty when none fits. */
+function answerOne(question: Question, shift: number): void {
+  const isAnswered = () => !question.isEmpty() && question.validate(false);
+  if (isAnswered()) return;
+  for (const answer of sampleAnswers(question, shift)) {
     question.value = answer;
-    if (!question.isEmpty() && question.validate(false)) return;
+    if (isAnswered()) return;
   }
   question.clearValue();
 }
