@@ -10,6 +10,7 @@ import {
   REFUSED_TOKEN_CODES,
 } from "@/lib/endatix-api/shared/error-codes";
 import type { Submission } from "@/lib/endatix-api";
+import type { NewSubmissionData } from "@/lib/endatix-api/submissions/types";
 import { Result } from "@/lib/result";
 import { isAccessToken } from "@/lib/utils";
 
@@ -181,7 +182,12 @@ async function updateExistingSubmissionViaToken(
       syncCookies &&
       updateResult.error.errorCode === ERROR_CODE.SUBMISSION_TOKEN_INVALID;
     return recoverable
-      ? recoverWithNewSubmission({ formId, submissionData, tokenStore })
+      ? recoverWithNewSubmission({
+          formId,
+          submissionData,
+          tokenStore,
+          endedToken: token,
+        })
       : logApiError<SubmissionOperation>(withRespondentCopy(updateResult), {
           formId,
         });
@@ -225,18 +231,28 @@ type CookieUpdate = {
   formId: string;
   submissionData: SubmissionData;
   tokenStore: FormTokenCookieStore;
+  /** The cookie's token, which the API refused. */
+  endedToken: string;
 };
 
-/** An expired cookie submission token starts a new submission. */
+/**
+ * An expired cookie submission token starts a new submission, on the version the ended one was on:
+ * that is the one on screen. A page loaded after it ended shows the live version, and its open has
+ * replaced the token by then. The cookie keeps the ended token until the new one is there, so a
+ * save that fails here can name it again.
+ */
 async function recoverWithNewSubmission({
   formId,
   submissionData,
   tokenStore,
+  endedToken,
 }: CookieUpdate): Promise<SubmissionOperationResult> {
-  tokenStore.deleteToken(formId);
+  const previous = isAccessToken(endedToken)
+    ? {}
+    : { previousToken: endedToken };
   const recoveryResult = await createSubmission(
     formId,
-    submissionData,
+    { ...submissionData, ...previous },
     tokenStore,
   );
 
@@ -249,7 +265,7 @@ async function recoverWithNewSubmission({
 
 async function createSubmission(
   formId: string,
-  submissionData: SubmissionData,
+  submissionData: NewSubmissionData,
   tokenStore: FormTokenCookieStore,
 ): Promise<SubmissionOperationResult> {
   const endatix = new EndatixApi(await getSession());

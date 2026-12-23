@@ -95,6 +95,15 @@ export type OpenSubmissionTokens =
   | { submissionToken: string; accessToken?: never }
   | { accessToken: string; submissionToken?: never };
 
+/** What a public create sends. */
+export type NewSubmissionData = SubmissionData & {
+  /**
+   * The token of an unfinished submission that expired or was deleted: the new one stays on its form
+   * version. The API ignores a token it cannot use, and an older API ignores the field.
+   */
+  previousToken?: string;
+};
+
 export type CreateSubmissionDto = {
   isComplete?: boolean;
   jsonData?: JsonData;

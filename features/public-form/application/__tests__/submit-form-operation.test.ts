@@ -387,7 +387,6 @@ describe("submitFormOperation", () => {
       mockTokenStore as never,
     );
 
-    expect(mockTokenStore.deleteToken).toHaveBeenCalledWith("form-1");
     expect(mockTokenStore.setToken).toHaveBeenCalledWith({
       formId: "form-1",
       token: "new-token-456",

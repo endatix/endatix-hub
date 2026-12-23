@@ -18,6 +18,7 @@ import {
   ExportSubmissionsRequest,
   ListSubmissionsRequest,
   ListSubmissionsResponse,
+  NewSubmissionData,
   OpenSubmissionTokens,
   Submission,
 } from "./types";
@@ -34,7 +35,7 @@ class PublicSubmissions {
    */
   async create(
     formId: string,
-    submissionData: SubmissionData,
+    submissionData: NewSubmissionData,
   ): Promise<ApiResult<Submission>> {
     if (!formId) {
       return ApiResult.validationError("FormId is required");
