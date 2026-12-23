@@ -2375,6 +2375,25 @@ describe("what goes live is what the author confirmed", () => {
   });
 });
 
+describe("whether the designer can be closed now", () => {
+  it("is asked at any moment, also before an edit is rendered as unsaved", async () => {
+    // Arrange
+    const hasWork = { current: null as (() => boolean) | null };
+    await open({ hasWork });
+    const atFirst = hasWork.current?.();
+
+    // Act
+    await retitle("Mine");
+    const afterEdit = hasWork.current?.();
+    await autosave();
+
+    // Assert
+    expect(atFirst).toBe(false);
+    expect(afterEdit).toBe(true);
+    expect(hasWork.current?.()).toBe(false);
+  });
+});
+
 describe("changes that cannot be saved step by step", () => {
   it.each([
     ["valid", JSON.stringify(survey("Typed"))],

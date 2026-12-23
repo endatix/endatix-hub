@@ -17,6 +17,7 @@ import {
   useState,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useRef,
   type RefObject,
 } from "react";
@@ -56,6 +57,10 @@ export interface FormDesignerWrapperProps {
   /** The workspace page the designer was opened from; Back returns there. */
   designReturn?: FormDesignReturn;
   audience?: DesignerAudience | null;
+  /** The ID that a draft names this person by. */
+  myUserId?: string;
+  /** Tells whether closing the designer now would lose something. */
+  hasWork?: RefObject<(() => boolean) | null>;
 }
 
 type OpenDraftOptions = Pick<
@@ -208,6 +213,8 @@ function FormDesignerContent({
   themeId,
   isPublic,
   designReturn,
+  myUserId,
+  hasWork,
   ...editorProps
 }: Readonly<FormDesignerWrapperProps>) {
   const router = useRouter();
@@ -271,6 +278,16 @@ function FormDesignerContent({
     settle: settleAll,
     risk,
   });
+  const isRunning =
+    isLeaving || isStarting || publishing.view.step === "publishing";
+  useImperativeHandle(hasWork, () => () => {
+    const isLeft =
+      isUnsaved ||
+      isBlocked() ||
+      hasThemeEdits.current ||
+      !!controller?.hasLocalWork;
+    return isRunning || isLeft;
+  });
   const { onPublishClosed } = draft.assistant;
   // A conflict closes Publish and asks about the draft first.
   const canAnswer = !publishing.isOpen && !draft.isPaused;
@@ -327,7 +344,7 @@ function FormDesignerContent({
         savedDraft={draft.head}
         hasUnpublishedChanges={hasUnpublishedChanges}
       />
-      <DraftConflictDialog conflict={draft.conflict} />
+      <DraftConflictDialog conflict={draft.conflict} myUserId={myUserId} />
       <AssistantVersionDialog {...draft.assistant.dialog} />
       <DesignerEditor
         {...shared}
