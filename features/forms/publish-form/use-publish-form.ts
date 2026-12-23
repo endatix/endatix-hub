@@ -57,6 +57,8 @@ type PublishFormOptions = {
 
 const FAILED = "Publishing did not finish. Try again.";
 const EARLIER_MAY_FINISH = "Your earlier publish may still finish.";
+const LEFT_BEFORE_START =
+  "You left before publishing started, so the form may not be live. Open it again to check.";
 const SAVED_SINCE =
   "You saved newer changes after this publish started. Publish again to check them.";
 
@@ -176,6 +178,13 @@ function useStart({ release }: Pick<PublishFormOptions, "release">) {
   }, [release]);
   /** Also before React renders it. */
   const isUnanswered = useCallback(() => running.current !== undefined, []);
+  useEffect(
+    () => () => {
+      // Nothing sends the start again once the designer is gone.
+      if (isUnanswered()) toast.error(LEFT_BEFORE_START);
+    },
+    [isUnanswered],
+  );
   const whenAnswered = useCallback(async () => running.current?.answered, []);
   return { isStarting, begin, end, isUnanswered, whenAnswered };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Spinner } from "@/components/loaders/spinner";
 import { Button } from "@/components/ui/button";
 import {
@@ -142,7 +142,10 @@ function NextStep({
   if ("isHubUpdated" in view && view.isHubUpdated)
     return <Button onClick={reloadPage}>Reload page</Button>;
   return (
-    <Button onClick={publish}>{RETRY_LABEL[view.step] ?? "Publish"}</Button>
+    // The confirmation gets a button of its own, so a held Enter does not answer it.
+    <Button key={view.step} onClick={publish}>
+      {RETRY_LABEL[view.step] ?? "Publish"}
+    </Button>
   );
 }
 
@@ -196,8 +199,21 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
   }
 }
 
+/** The title takes the focus when a result turns into the question, so no key pressed for the result answers it. */
+function useFocusOnQuestion({ isOpen, view }: PublishForm) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const shown = useRef<PublishView["step"]>(undefined);
+  useEffect(() => {
+    if (isOpen && view.step === "confirm" && shown.current)
+      title.current?.focus();
+    shown.current = isOpen ? view.step : undefined;
+  }, [isOpen, view.step]);
+  return title;
+}
+
 export function PublishDialog(props: Readonly<PublishDialogProps>) {
   const { isOpen, view, close } = props.publishing;
+  const title = useFocusOnQuestion(props.publishing);
   return (
     <Dialog
       open={isOpen}
@@ -207,7 +223,9 @@ export function PublishDialog(props: Readonly<PublishDialogProps>) {
     >
       <DialogContent>
         <DialogHeader aria-live="polite">
-          <DialogTitle>{titleOf(view)}</DialogTitle>
+          <DialogTitle ref={title} tabIndex={-1} className="outline-none">
+            {titleOf(view)}
+          </DialogTitle>
           <DialogDescription>{descriptionOf(view, props)}</DialogDescription>
         </DialogHeader>
         <PublishSteps {...props} />

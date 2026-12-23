@@ -221,7 +221,7 @@ function FormDesignerContent({
     canEdit,
     isPublishOpen,
   });
-  const { isUnsaved, settle, commitText, controller, blockedBy } = draft;
+  const { isUnsaved, settle, commitText, controller, isBlocked } = draft;
   const { hasUnpublishedChanges } = draft.head;
 
   const hasThemeEdits = useRef(false);
@@ -254,15 +254,17 @@ function FormDesignerContent({
     const problem = await settle();
     // What the author did while the last edit was sent also counts.
     const isLeft = !!(problem ?? commitText()) || hasThemeEdits.current;
-    return !isLeft && !controller?.hasLocalWork;
-  }, [whenAnswered, settle, commitText, controller]);
+    return !isLeft && !controller?.hasLocalWork && !isUnanswered();
+  }, [whenAnswered, isUnanswered, settle, commitText, controller]);
   const risk = useCallback(() => {
     const isStarting = isUnanswered();
-    const isBlocked = !!commitText() || !!blockedBy;
     const isLeft =
-      isBlocked || hasThemeEdits.current || !!controller?.hasLocalWork;
+      !!commitText() ||
+      isBlocked() ||
+      hasThemeEdits.current ||
+      !!controller?.hasLocalWork;
     return { isStarting, isUnsaved: isLeft || !isStarting };
-  }, [isUnanswered, commitText, blockedBy, controller]);
+  }, [isUnanswered, commitText, isBlocked, controller]);
   const { isLeaving, leave } = useLeaveDesigner({
     isUnsaved: isUnsaved || isThemeUnsaved,
     isStarting,

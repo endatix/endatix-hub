@@ -194,6 +194,9 @@ export function useDraftAutosave(
     [controller, blocked],
   );
 
+  /** Whether an edit on the canvas cannot be saved, also before React renders the reason. */
+  const isBlocked = useCallback(() => !!blocked.current, [blocked]);
+
   /** Settles a conflict: this canvas replaces the other draft, or shows it. */
   const resolve = useCallback(
     async (keepMine: boolean) => controller?.resolve(keepMine),
@@ -208,6 +211,7 @@ export function useDraftAutosave(
     connect,
     /** Why an edit on screen cannot be saved. */
     blockedBy: blockedBy ?? (isTextBlocked ? textProblem : undefined),
+    isBlocked,
     /** Says why the JSON tab's text cannot be saved, or that it can (`undefined`). */
     reportText: setTextProblem,
     record,

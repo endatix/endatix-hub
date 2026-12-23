@@ -1354,6 +1354,101 @@ describe("leaving", () => {
       expect(confirm).not.toHaveBeenCalled();
     });
 
+    it("asks before the tab is closed, until it has started", async () => {
+      // Arrange
+      const answer = await publishUnanswered();
+
+      // Act
+      const asked = leavingAsks();
+      await answer();
+
+      // Assert
+      expect(asked).toBe(true);
+      await waitFor(() => expect(leavingAsks()).toBe(false));
+    });
+
+    it("says that the form may not be live when the designer is left anyway", async () => {
+      // Arrange
+      let answer = () => {};
+      const { unmount } = await open();
+      start.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = () => resolve({ kind: "run", run: publication({}) });
+        }),
+      );
+      await publish();
+
+      // Act
+      unmount();
+
+      // Assert
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        "You left before publishing started, so the form may not be live. Open it again to check.",
+      );
+      await act(async () => answer());
+    });
+
+    it("says nothing when the designer is left after it has started", async () => {
+      // Arrange
+      const { unmount } = await open();
+      await publish();
+
+      // Act
+      unmount();
+
+      // Assert
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it("asks when Publish is confirmed while the last edit is still sent", async () => {
+      // Arrange
+      await open();
+      const answerSave = holdNextSave();
+      await retitle("Edited");
+      let answer = () => {};
+      start.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = () => resolve({ kind: "run", run: publication({}) });
+        }),
+      );
+
+      // Act
+      await back();
+      await publish();
+      await answerSave();
+
+      // Assert
+      await waitFor(
+        () => expect(confirm).toHaveBeenCalledExactlyOnceWith(starting),
+        { timeout: 7000 },
+      );
+      expect(push).not.toHaveBeenCalled();
+      await act(async () => answer());
+    });
+
+    it("names an edit that cannot be saved and was made after Back", async () => {
+      // Arrange
+      await publishUnanswered();
+
+      // Act
+      await back();
+      vi.spyOn(definitionSource(creator())!, "wholeSurvey").mockImplementation(
+        () => {
+          throw new Error("ambiguous");
+        },
+      );
+      await retitle("Mine");
+
+      // Assert
+      await waitFor(
+        () =>
+          expect(confirm).toHaveBeenCalledExactlyOnceWith(
+            expect.stringMatching(/still starting.*There are unsaved changes/),
+          ),
+        { timeout: 7000 },
+      );
+    });
+
     it("names an edit that cannot be saved too", async () => {
       // Arrange
       await publishUnanswered();
@@ -2069,6 +2164,33 @@ describe("what goes live is what the author confirmed", () => {
     await asksBeforePublishing("Publish", "4");
   });
 
+  it("does not take a second click or a held Enter as the answer to its question", async () => {
+    // Arrange
+    const { end } = await publishedRun(live({ draftVersion: "2" }));
+    start.mockResolvedValueOnce({ kind: "running", id: "76" });
+    await publish();
+    await closePublish();
+    await isFollowed();
+    await retitle("Later");
+    await autosave();
+    await end();
+    await screen.findByText("Your draft is not published yet");
+    const clicked = button("Publish");
+    clicked.focus();
+
+    // Act
+    await press("Publish");
+    await act(async () => {
+      fireEvent.click(clicked);
+    });
+
+    // Assert
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Publish this form?" }),
+    );
+    expect(start).toHaveBeenCalledOnce();
+  });
+
   it("publishes the same draft after another publication without asking again", async () => {
     // Arrange
     const { end } = await publishedRun(live({ draftVersion: "2" }));
@@ -2195,7 +2317,9 @@ describe("what goes live is what the author confirmed", () => {
       expect(savedSurveys()).toEqual([survey("Confirmed"), survey("Later")]),
     );
     expect(start).not.toHaveBeenCalled();
-    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/^You left before publishing started/),
+    );
   });
 
   it("closes the confirmation when the draft turns out to have changed elsewhere", async () => {

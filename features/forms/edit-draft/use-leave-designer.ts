@@ -93,17 +93,17 @@ export function useLeaveDesigner({
     [settle, risk, signal],
   );
 
+  const isAtRisk = isUnsaved || isStarting;
   useEffect(() => {
-    if (!isUnsaved) return;
+    if (!isAtRisk) return;
     const ask = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = ""; // Required for Chrome
     };
     globalThis.window.addEventListener("beforeunload", ask);
     return () => globalThis.window.removeEventListener("beforeunload", ask);
-  }, [isUnsaved]);
+  }, [isAtRisk]);
 
-  const isAtRisk = isUnsaved || isStarting;
   useEffect(() => {
     if (!isAtRisk) return;
     let isFollowing = false;
