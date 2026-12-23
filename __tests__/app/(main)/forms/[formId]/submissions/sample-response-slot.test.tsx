@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getWorkspaceForm } from "@/features/forms/form-workspace/load-workspace-form.server";
 import { ApiResult } from "@/lib/endatix-api/shared/api-result";
-import { SampleResponseSlot } from "../ui/sample-response-slot";
+import { SampleResponseSlot } from "@/app/(main)/forms/[formId]/submissions/ui/sample-response-slot";
 
 const mocks = vi.hoisted(() => ({
   evaluatePermissions: vi.fn(),
@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/features/auth", () => ({ getSession: vi.fn() }));
-vi.mock("@/features/auth/authorization", () => ({
+vi.mock("@/features/auth/authorization", async () => ({
+  ...(await import("@/features/auth/authorization/domain/permissions")),
   authorization: async () => ({
     evaluatePermissions: mocks.evaluatePermissions,
   }),
@@ -27,7 +28,9 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/components/providers/endatix-config-provider", () => ({
   useEndatixConfig: () => ({ extensionsEnabled: true }),
 }));
-vi.mock("../add-sample-response", () => ({ addSampleResponse: vi.fn() }));
+vi.mock("@/features/submissions/sample-response/add-sample-response", () => ({
+  addSampleResponse: vi.fn(),
+}));
 
 const ALLOWED = {
   "access.apps.hub": true,

@@ -9,8 +9,10 @@ import { getWorkspaceForm } from "@/features/forms/form-workspace/load-workspace
 import { EndatixApi } from "@/lib/endatix-api";
 import { Result, toResult } from "@/lib/result";
 import type { Form } from "@/types";
-import { SAMPLE_PERMISSIONS } from "../sample-response-rules";
-import { SampleResponseButton } from "./sample-response-button";
+import {
+  SAMPLE_PERMISSIONS,
+  SampleResponseButton,
+} from "@/features/submissions/sample-response";
 
 /** The sample response button, for people who may add one to a form that was published. */
 export async function SampleResponseSlot({

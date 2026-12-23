@@ -10,8 +10,8 @@ import { revalidatePath } from "next/cache";
 import {
   FORM_TAKES_NO_RESPONSES,
   SAMPLE_FAILED,
-  SAMPLE_PERMISSIONS,
-} from "./sample-response-rules";
+} from "./sample-response-messages";
+import { SAMPLE_PERMISSIONS } from "./sample-response-permissions";
 
 const LOGGER_NAME = "submissions.sample-response";
 

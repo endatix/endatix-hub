@@ -10,7 +10,6 @@ import {
   SubmissionGridSection,
   SubmissionGridSkeleton,
 } from "@/features/submissions/browse-submissions";
-import { SampleResponseSlot } from "@/features/submissions/sample-response/ui/sample-response-slot";
 import { FormWorkspaceHeader } from "@/features/forms/form-workspace";
 import { getWorkspaceForm } from "@/features/forms/form-workspace/load-workspace-form.server";
 import { SubmissionsTableSkeleton } from "@/features/submissions/ui/table/submissions-table-skeleton";
@@ -20,6 +19,7 @@ import { reportingExportFlag } from "@/lib/feature-flags/flags";
 import type { Metadata, ResolvingMetadata, Route } from "next";
 import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { SampleResponseSlot } from "./ui/sample-response-slot";
 
 type Params = {
   readonly params: Promise<{ formId: string }>;

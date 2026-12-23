@@ -17,7 +17,8 @@ const api = vi.hoisted(() => ({
 vi.mock("@/auth", () => ({
   auth: vi.fn().mockResolvedValue({ accessToken: "token" }),
 }));
-vi.mock("@/features/auth/authorization", () => ({
+vi.mock("@/features/auth/authorization", async () => ({
+  ...(await import("@/features/auth/authorization/domain/permissions")),
   authorization: async () => ({
     requireAllPermissions: api.requireAllPermissions,
   }),

@@ -13,7 +13,7 @@ import { addSampleResponse } from "../add-sample-response";
 import {
   FORM_TAKES_NO_RESPONSES,
   SAMPLE_FAILED,
-} from "../sample-response-rules";
+} from "../sample-response-messages";
 
 type SampleResponseButtonProps = Readonly<{
   formId: string;
