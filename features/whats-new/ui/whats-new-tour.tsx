@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useHubGuide } from "@/features/hub-guide/hub-guide-provider";
+import { useHubGuide } from "@/features/hub-guide";
 
 const loadDialog = () => import("./whats-new-dialog");
 const WhatsNewDialog = dynamic(

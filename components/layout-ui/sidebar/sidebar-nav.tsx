@@ -22,8 +22,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { getCurrentUserInfo } from "@/features/users/user-utils";
-import { WhatsNewMenuItem } from "@/features/whats-new/ui/whats-new-menu-item";
-import { WhatsNewTour } from "@/features/whats-new/ui/whats-new-tour";
+import { WhatsNewMenuItem, WhatsNewTour } from "@/features/whats-new";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { useSidebarMainNav } from "./use-sidebar-main-nav";
 

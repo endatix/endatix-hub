@@ -1,5 +1,5 @@
 import type { StaticImageData } from "next/image";
-import type { ReleaseEdition } from "@/features/hub-guide/types";
+import type { ReleaseEdition } from "@/features/hub-guide";
 
 export interface ReleasePage {
   title: string;

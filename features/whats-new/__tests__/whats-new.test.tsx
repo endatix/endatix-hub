@@ -7,8 +7,8 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@/components/ui/sidebar";
-import { HubGuideProvider } from "@/features/hub-guide/hub-guide-provider";
-import type { HubGuide } from "@/features/hub-guide/types";
+import { HubGuideProvider } from "@/features/hub-guide";
+import type { HubGuide } from "@/features/hub-guide";
 import { BrandProvider } from "@/lib/branding/brand-provider";
 import { Result } from "@/lib/result";
 import { packBrand } from "@/test/pack-brand";

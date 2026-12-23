@@ -6,7 +6,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { useHubGuide } from "@/features/hub-guide/hub-guide-provider";
+import { useHubGuide } from "@/features/hub-guide";
 
 /** "What's new" in the left menu's lower group. Absent while no release has news. */
 export function WhatsNewMenuItem() {
