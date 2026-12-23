@@ -11,7 +11,9 @@ import {
 } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { formRoutes } from "@/lib/routes/form-routes";
-import { FormAccessLine, SharePanel } from "../../share-form";
+// Not from the index, which brings the Share dialog and its drawer into this chunk.
+import { FormAccessLine } from "../../share-form/ui/form-access-line";
+import { SharePanel } from "../../share-form/ui/share-panel";
 import {
   problemText,
   type AccessProblem,
