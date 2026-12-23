@@ -35,6 +35,8 @@ export function useChecklist(
     if (!guide?.checklist?.length) return false;
     setFinished(null);
     setPutAway(false);
+    // Also when every step was done before the first look: the person asked for it now.
+    setWasShown(true);
     return true;
   }, [readAgain, setFinished]);
 

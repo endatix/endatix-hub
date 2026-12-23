@@ -254,6 +254,37 @@ describe("the Get started checklist", () => {
     expect(answers).not.toHaveBeenCalled();
   });
 
+  it("comes back for a new person with nothing left to do, whose first record failed", async () => {
+    // Arrange
+    change.mockResolvedValueOnce(Result.error("No."));
+    await renderHub(guide({ checklist: DONE }));
+    const first = shown();
+    apiHas(guide({ checklist: DONE }));
+
+    // Act
+    await click("show");
+
+    // Assert
+    expect(first).toMatchObject({ done: null, opensByItself: false });
+    expect(shown()).toMatchObject({
+      popup: "checklist",
+      done: [true, true],
+      opensByItself: false,
+    });
+  });
+
+  it("stays away for them when it could not be brought back", async () => {
+    // Arrange
+    change.mockResolvedValue(Result.error("No."));
+    await renderHub(guide({ checklist: DONE }));
+
+    // Act
+    await click("show");
+
+    // Assert
+    expect(shown()).toMatchObject({ popup: null, done: null });
+  });
+
   it("comes back with the steps of now, also after it was finished", async () => {
     // Arrange
     await renderHub(guide({ seenEdition: 1, checklist: DONE }));
