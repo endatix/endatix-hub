@@ -5,6 +5,7 @@ import { SurveyCreatorModel } from "survey-creator-core";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 import { useCreatorTabUrl } from "../ui/use-creator-tab-url";
 import { hidePreviewTab, togglePreview } from "../use-cases/preview-mode";
+import { forgetPreviewStep } from "../use-cases/tab-query";
 
 let searchParams = new URLSearchParams();
 
@@ -119,6 +120,7 @@ describe("Preview as a mode of the designer", () => {
 
   beforeEach(() => {
     searchParams = new URLSearchParams();
+    forgetPreviewStep();
     window.history.pushState(null, "", "/forms/1/design");
   });
 
@@ -184,7 +186,7 @@ describe("Preview as a mode of the designer", () => {
     expect(window.history.length).toBe(steps + 1);
   });
 
-  it("leaves one step at most when the author closes Preview by a tab", () => {
+  it("adds no second step for the same tab when the author closes Preview by a tab", () => {
     // Arrange
     const creator = newCreator();
     const { rerender } = openDesigner(creator);
@@ -195,14 +197,122 @@ describe("Preview as a mode of the designer", () => {
       act(() => togglePreview(creator));
       follow(rerender);
       act(() => {
-        creator.activeTab = logic;
+        creator.activeTab = designer;
       });
       follow(rerender);
     }
 
     // Assert
-    expect(window.location.search).toBe("?tab=logic");
+    expect(window.location.search).toBe("");
     expect(window.history.length).toBe(steps + 1);
+  });
+
+  it("returns to the tab the author chose in between, when Preview is opened again", async () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => togglePreview(creator));
+    follow(rerender);
+    act(() => {
+      creator.activeTab = logic;
+    });
+    follow(rerender);
+    act(() => togglePreview(creator));
+    follow(rerender);
+    const back = wentBack();
+
+    // Act
+    act(() => togglePreview(creator));
+    await back;
+    follow(rerender);
+
+    // Assert
+    expect(creator.activeTab).toBe(logic);
+    expect(window.location.search).toBe("?tab=logic");
+  });
+
+  it("keeps the step when Next writes the entry's state anew, as after a rename", async () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => {
+      creator.activeTab = logic;
+    });
+    act(() => togglePreview(creator));
+    follow(rerender);
+    const steps = window.history.length;
+    window.history.replaceState({ __NA: true }, "");
+    const back = wentBack();
+
+    // Act
+    act(() => togglePreview(creator));
+    await back;
+    follow(rerender);
+    const returned = creator.activeTab;
+    act(() => togglePreview(creator));
+
+    // Assert
+    expect(returned).toBe(logic);
+    expect(window.history.length).toBe(steps);
+  });
+
+  it("does not go back from a preview link opened later, after the step's page was left", () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => togglePreview(creator));
+    follow(rerender);
+    forgetPreviewStep();
+    window.history.pushState(null, "", "/forms/1/design?tab=preview");
+    const back = vi.spyOn(window.history, "back");
+
+    // Act
+    act(() => togglePreview(creator));
+
+    // Assert
+    expect(back).not.toHaveBeenCalled();
+    expect(creator.activeTab).toBe(designer);
+  });
+
+  it("names the open tab in the address when the Creator refuses the browser's Back", async () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => togglePreview(creator));
+    follow(rerender);
+    act(() => {
+      creator.activeTab = json;
+    });
+    follow(rerender);
+    creator.onActiveTabChanging.add((_, options) => {
+      options.allow = false;
+    });
+    const back = wentBack();
+
+    // Act
+    window.history.back();
+    await back;
+
+    // Assert
+    expect(creator.activeTab).toBe(json);
+    expect(window.location.search).toBe("?tab=json");
+  });
+
+  it("keeps the JSON tab's address while that tab waits for its editor", () => {
+    // Arrange
+    window.history.replaceState(null, "", "/forms/1/design?tab=json");
+    searchParams = new URLSearchParams("tab=json");
+    const creator = newCreator();
+    creator.onActiveTabChanging.add((_, options) => {
+      options.allow = false;
+    });
+
+    // Act
+    openDesigner(creator);
+
+    // Assert
+    expect(creator.activeTab).toBe(designer);
+    expect(window.location.search).toBe("?tab=json");
   });
 
   it("stays on the earlier tab when Next reports Preview only after Back", async () => {
