@@ -229,8 +229,10 @@ jobs:
 
       # CI-based analysis with the Vitest lcov (sonar-project.properties). The scan
       # itself does not wait for the quality gate; the next step applies it.
+      # Pull requests and main only: our SonarCloud plan refuses to read the result of any other
+      # branch (403), which would stop every build of a hotfix line. Its pull requests are analyzed.
       - name: 🔎 SonarCloud analysis
-        if: env.ENDATIX_HUB_REPO_SONAR_TOKEN != ''
+        if: env.ENDATIX_HUB_REPO_SONAR_TOKEN != '' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
         env:
           SONAR_TOKEN: ${{ env.ENDATIX_HUB_REPO_SONAR_TOKEN }}
@@ -238,11 +240,11 @@ jobs:
           args: -Dsonar.projectVersion=${{ env.SONAR_PROJECT_VERSION }}
 
       # PRs: fails the job on red bugs, vulnerabilities, hotspots or coverage; duplication
-      # only warns (endatix/endatix#1319). Pushes (main, hotfix): report only (`*`), since
+      # only warns (endatix/endatix#1319). Pushes to main: report only (`*`), since
       # the code is already merged and a red gate would only hold back the canary.
       # Same script as endatix/endatix.
       - name: 🚦 SonarCloud quality gate
-        if: env.ENDATIX_HUB_REPO_SONAR_TOKEN != ''
+        if: env.ENDATIX_HUB_REPO_SONAR_TOKEN != '' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
         run: node scripts/sonar-gate.mjs
         env:
           SONAR_TOKEN: ${{ env.ENDATIX_HUB_REPO_SONAR_TOKEN }}
@@ -279,7 +281,7 @@ jobs:
       contents: read # release writes use the App token inside the shared workflow
       packages: write # GHCR image push + Helm chart push
       id-token: write # OIDC for Infisical inside the shared workflow
-    uses: endatix/release-workflows/.github/workflows/canary.yml@d0f1bfc9325d6ad5588e91f49885b02eadaae6d7 # v1
+    uses: endatix/release-workflows/.github/workflows/canary.yml@e88fd53604c7e10808a08fcc868492f5faed16b0 # v1
     with:
       docker-image: ghcr.io/endatix/endatix-hub
       # No dotnet-version/java-version: the image builds inside Docker and the
