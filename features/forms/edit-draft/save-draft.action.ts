@@ -10,11 +10,11 @@ import {
   type ApiError,
 } from "@/lib/endatix-api/shared/api-result";
 import { Result, toResult } from "@/lib/result";
-import { inTime } from "@/lib/utils/in-time";
 import type {
   DraftWrite,
   WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
+import { inTime } from "@/lib/utils/in-time";
 import {
   designerForms,
   movedDraft,
@@ -26,16 +26,6 @@ import { sameSurvey } from "./same-survey";
 export type DraftSaveReply =
   | WriteResult
   | { kind: "acknowledged"; acknowledgement: DraftAcknowledgement };
-
-/**
- * Longer than the 30 s the API gives a database command, so its own answer comes first, and shorter
- * than the browser's limit. The browser sends one server action at a time: the next save waits for this one.
- */
-const ANSWER_WITHIN_MS = 45_000;
-const NO_ANSWER: WriteResult = {
-  kind: "offline",
-  message: "The server did not answer in time.",
-};
 
 /** Trying the same save again can succeed; it may even have reached the draft. */
 const PASSING = new Set([
@@ -77,6 +67,16 @@ function write(
     ? drafts.append(formId, observed, { ...batch, jsonData })
     : drafts.replace(formId, observed, jsonData);
 }
+
+/**
+ * Longer than the 30 s the API gives a database command, so its own answer comes first, and shorter
+ * than the browser's limit. The browser sends one server action at a time: the next save waits for this one.
+ */
+const ANSWER_WITHIN_MS = 45_000;
+const NO_ANSWER: WriteResult = {
+  kind: "offline",
+  message: "The server did not answer in time.",
+};
 
 async function save(
   owner: DesignerOwner,

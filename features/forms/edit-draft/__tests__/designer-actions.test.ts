@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import {
@@ -68,7 +68,9 @@ beforeEach(() => {
   });
 });
 
-it("answers a save the API leaves without an answer, so the next one can be sent", async () => {
+it("answers a save the API leaves without an answer, so the next one can be sent", async ({
+  onTestFinished,
+}) => {
   // Arrange
   vi.useFakeTimers();
   onTestFinished(() => void vi.useRealTimers());
