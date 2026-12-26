@@ -21,6 +21,8 @@ export type CustomExportSettings = {
 
 export type TenantSettings = {
   tenantId: string;
+  /** The organization's name. Missing from an API that does not return it yet. */
+  name?: string | null;
   submissionTokenExpiryHours?: number | null;
   isSubmissionTokenValidAfterCompletion: boolean;
   requireFolderAssignment?: boolean;
@@ -31,6 +33,7 @@ export type TenantSettings = {
 };
 
 export type PatchTenantSettingsRequest = {
+  name?: string;
   requireFolderAssignment?: boolean;
   submissionTokenExpiryHours?: number;
   clearSubmissionTokenExpiryHours?: boolean;
