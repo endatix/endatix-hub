@@ -43,6 +43,7 @@ import { useDisclosure, WhatChanged } from "./what-changed";
 
 type PublishDialogProps = {
   formId: string;
+  formName: string;
   publishing: PublishForm;
   hasUnsavedChanges: boolean;
   isThemeUnsaved: boolean;
@@ -392,6 +393,7 @@ function PublishDialogBody({
   const chunk = useAfterPublishChunk(view.step === "publishing" || isLive);
   const question = useWhoCanOpen({
     formId: props.formId,
+    formName: props.formName,
     isLive,
     isFirst: view.step === "live" && !!view.isFirst,
     canAsk: !!chunk,

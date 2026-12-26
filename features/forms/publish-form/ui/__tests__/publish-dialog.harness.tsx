@@ -163,6 +163,7 @@ export function Host({
       <button onClick={publishing.open}>Open</button>
       <PublishDialog
         formId="42"
+        formName="City survey"
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}
         isThemeUnsaved={false}

@@ -375,6 +375,7 @@ function FormDesignerContent({
       />
       <PublishDialog
         formId={formId}
+        formName={headerState.name}
         questionLinks={draft.questionLinks}
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}

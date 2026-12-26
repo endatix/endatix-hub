@@ -84,6 +84,8 @@ function useAccessRead(access: FormAccessSource, isLive: boolean) {
 
 type WhoCanOpenOptions = {
   formId: string;
+  /** Named in what is said after closing: the author may be on another page by then. */
+  formName: string;
   isLive: boolean;
   /** The form went live for the first time, so its author may still have to choose. */
   isFirst: boolean;
@@ -94,12 +96,16 @@ type WhoCanOpenOptions = {
   access: FormAccessSource;
 };
 
-function tellClosed(reply: Exclude<SaveAccessReply, { kind: "saved" }>) {
+/** Says after closing that the only choice was not saved, or may not be. */
+function tellClosed(
+  formName: string,
+  reply: Exclude<SaveAccessReply, { kind: "saved" }>,
+) {
   const isLost = reply.kind === "unreachable";
   toast.error({
     title: isLost
-      ? "We could not confirm who can open the form"
-      : "Who can open the form was not saved",
+      ? `We could not confirm who can open "${formName}"`
+      : `Your choice of who can open "${formName}" was not saved`,
     description: isLost ? NOT_REACHED : reply.message,
   });
 }
@@ -109,24 +115,36 @@ const isSameAccess = (one: WhoCanOpen, other: WhoCanOpen) =>
   one.access.isPublic === other.access.isPublic &&
   one.access.limitOnePerUser === other.access.limitOnePerUser;
 
-/** Reads what a lost answer made of the form, and says so unless the author last saw just that. */
-async function tellSinceClosed(
+/** Says after closing what the last read shows: once an answer was lost, no single choice tells it. */
+function tellLastRead(formName: string, now: WhoCanOpen | null) {
+  if (!now)
+    return toast.error({
+      title: `We could not confirm who can open "${formName}"`,
+      description:
+        "An answer from the server was lost. The form's settings show who can open it.",
+    });
+  const { text } = describeFormAccess(now.access);
+  toast.info({
+    title: `Who can open "${formName}" now`,
+    description: now.access.limitOnePerUser ? `${text} ${LIMIT_IS_ON}` : text,
+  });
+}
+
+/** Reads the form, and tells it unless the author last saw just that. */
+async function tellUnlessSeen(
+  formName: string,
   access: FormAccessSource,
   lastSeen: WhoCanOpen | null | undefined,
 ) {
   const now = await access.read();
-  if (!now) return tellClosed({ kind: "unreachable" });
-  if (lastSeen && isSameAccess(now, lastSeen)) return;
-  const { text } = describeFormAccess(now.access);
-  toast.info({
-    title: "Who can open the form now",
-    description: now.access.limitOnePerUser ? `${text} ${LIMIT_IS_ON}` : text,
-  });
+  if (!now || !lastSeen || !isSameAccess(now, lastSeen))
+    tellLastRead(formName, now);
 }
 
 /** Says who can open a form that is live, and asks its author after the first publish. */
 export function useWhoCanOpen({
   formId,
+  formName,
   isLive,
   isFirst,
   canAsk,
@@ -143,7 +161,7 @@ export function useWhoCanOpen({
   const onClosed = useEffectEvent(() => {
     // A choice that is still being sent is read, and told, once it is answered.
     if (isUnconfirmed.current && !isSending.current)
-      void tellSinceClosed(access, known);
+      void tellUnlessSeen(formName, access, known);
   });
   useEffect(() => () => onClosed(), []);
 
@@ -166,12 +184,16 @@ export function useWhoCanOpen({
 
   /** Sends the choice, then reads the form: an answer can be lost, and a colleague may have changed it. */
   const send = async (choice: AccessChoice) => {
+    const wasUnconfirmed = isUnconfirmed.current;
     const reply = await sendChoice(formId, choice);
     if (reply.kind === "saved") access.saved(choice.isPublic);
     const now = await readAgain();
-    const hasArrived =
-      reply.kind === "unreachable" && !!now && isAsChosen(now, choice);
-    if (reply.kind === "saved" || hasArrived) {
+    const isClosed = signal().aborted || !isShown.current;
+    if (wasUnconfirmed && isClosed) {
+      isUnconfirmed.current = false;
+      return tellLastRead(formName, now);
+    }
+    if (reply.kind === "saved" || (now && isAsChosen(now, choice))) {
       // After a lost answer the limit may be on, so it is not guessed.
       const isLimitKnown = !isUnconfirmed.current;
       if (!now)
@@ -181,7 +203,7 @@ export function useWhoCanOpen({
       setIsAnswered(true);
       return setProblem(undefined);
     }
-    if (signal().aborted || !isShown.current) return tellClosed(reply);
+    if (isClosed) return tellClosed(formName, reply);
     if (reply.kind === "unreachable") {
       // What was read may be from before the choice arrives.
       isUnconfirmed.current = true;

@@ -22,11 +22,15 @@ export function useFormAccess(
     () => ({
       read: () => {
         const mine: Promise<WhoCanOpen | null> = fetchWhoCanOpen(formId).then(
-          (now) => {
-            if (latest.current && latest.current !== mine)
-              return latest.current;
-            if (now) onAccess(now.access.isPublic);
-            return now;
+          async (now) => {
+            if (latest.current === mine) {
+              if (now) onAccess(now.access.isPublic);
+              return now;
+            }
+            const newest = (await latest.current) ?? null;
+            // Never call a public form private; an older "private" can be from before a save.
+            if (!newest && now?.access.isPublic) onAccess(true);
+            return newest;
           },
         );
         latest.current = mine;

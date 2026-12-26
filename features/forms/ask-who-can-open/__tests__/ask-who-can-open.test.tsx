@@ -616,7 +616,7 @@ describe("asking who can open a form after its first publish", () => {
       // Assert
       await waitFor(() =>
         expect(toast.info).toHaveBeenCalledExactlyOnceWith({
-          title: "Who can open the form now",
+          title: 'Who can open "City survey" now',
           description,
         }),
       );
@@ -637,7 +637,7 @@ describe("asking who can open a form after its first publish", () => {
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
-          title: "We could not confirm who can open the form",
+          title: 'We could not confirm who can open "City survey"',
         }),
       ),
     );
