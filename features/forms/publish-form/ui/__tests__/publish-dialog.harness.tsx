@@ -154,6 +154,7 @@ export function Host({
     isPaused: false,
     onStale: () => {},
     onEnded: async () => {},
+    readAgain: async () => saved,
     onHubUpdated: () => {},
   });
   return (
