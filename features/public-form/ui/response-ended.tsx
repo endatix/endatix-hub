@@ -5,19 +5,32 @@ import {
   publicStatusClassNames,
 } from "@/components/public-status/public-status-page";
 import {
+  hasAnswersToKeep,
   hasUploads,
   keepAnswers,
 } from "@/features/public-form/application/carried-answers";
 import type { ResponseEnd } from "@/features/public-form/application/response-end";
 import { reloadPage } from "@/lib/utils/reload-page";
-import { CircleCheck, Clock, Copy, type LucideIcon } from "lucide-react";
+import {
+  CircleCheck,
+  CircleHelp,
+  Clock,
+  Copy,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { SurveyModel } from "survey-core";
 import { respondentString, type HubStringKey } from "./respondent-strings";
 import type { EndedResponse } from "./use-response-page.hook";
 
+/** A Submit whose answer was lost looks like an expired response: the API gives both the same code. */
+type Screen = ResponseEnd | "unconfirmed";
+
+const screenOf = ({ end, unsaved }: EndedResponse): Screen =>
+  end === "expired" && unsaved === "maybeSubmitted" ? "unconfirmed" : end;
+
 const SCREENS: Record<
-  ResponseEnd,
+  Screen,
   {
     icon: LucideIcon;
     title: HubStringKey;
@@ -29,6 +42,12 @@ const SCREENS: Record<
     icon: Clock,
     title: "hubResponseExpiredTitle",
     text: "hubResponseExpired",
+    action: "hubStartNewResponse",
+  },
+  unconfirmed: {
+    icon: CircleHelp,
+    title: "hubResponseUnconfirmedTitle",
+    text: "hubResponseUnconfirmed",
     action: "hubStartNewResponse",
   },
   finished: {
@@ -66,14 +85,15 @@ export function ResponseEnded({
   onSeen,
 }: Readonly<ResponseEndedProps>) {
   const screenRef = useScreenFocus(onSeen);
-  const { icon, title, text, action } = SCREENS[ended.end];
-  const carriesAnswers = ended.end === "expired" && ended.hasUnsavedAnswers;
-
+  const { icon, title, action } = SCREENS[screenOf(ended)];
+  const carriesAnswers =
+    ended.end === "expired" &&
+    ended.unsaved !== "none" &&
+    hasAnswersToKeep(model);
   const isLimited = limitOnePerUser && ended.end !== "replaced";
   const notes = [
-    text,
-    ...(isLimited ? (["hubOneResponsePerPerson"] as const) : []),
-    ...unsavedNotes(ended, model, isLimited),
+    ...lossNotes(ended, isLimited),
+    ...startNotes({ ended, model, isLimited, carriesAnswers }),
   ];
 
   // The page load starts over by itself: it shows the response this browser holds now, or an empty form.
@@ -103,17 +123,39 @@ export function ResponseEnded({
   );
 }
 
-/** What happens to the answers that the refused save held. Nothing is promised where a new response may be refused. */
-function unsavedNotes(
-  { end, hasUnsavedAnswers }: EndedResponse,
-  model: SurveyModel,
-  isLimited: boolean,
-): HubStringKey[] {
-  if (!hasUnsavedAnswers) return [];
-  if (end !== "expired" || isLimited) return ["hubLastChangesNotSaved"];
-  return hasUploads(model)
-    ? ["hubAnswersCarried", "hubUploadsNotCarried"]
-    : ["hubAnswersCarried"];
+/** Why the response can't be continued, and whether the server misses something that is not carried over. */
+function lossNotes(ended: EndedResponse, isLimited: boolean): HubStringKey[] {
+  const { end, unsaved } = ended;
+  // Finished by this page's own Submit, whose answer was lost: nothing is missing.
+  if (end === "finished" && unsaved === "maybeSubmitted") return [];
+  const { text } = SCREENS[screenOf(ended)];
+  const isLost = unsaved === "unsaved" && (isLimited || end !== "expired");
+  return isLost ? [text, "hubLastChangesNotSaved"] : [text];
+}
+
+type StartNotes = {
+  ended: EndedResponse;
+  model: SurveyModel;
+  /** Another response may be refused, so nothing is promised. */
+  isLimited: boolean;
+  carriesAnswers: boolean;
+};
+
+/** What a new response starts with. */
+function startNotes({
+  ended: { end, unsaved },
+  model,
+  isLimited,
+  carriesAnswers,
+}: StartNotes): HubStringKey[] {
+  if (end === "replaced") return [];
+  if (isLimited) return ["hubOneResponsePerPerson"];
+  const leavesUploads =
+    end === "expired" && unsaved !== "none" && hasUploads(model);
+  return [
+    carriesAnswers ? "hubAnswersCarried" : "hubStartsEmpty",
+    ...(leavesUploads ? (["hubUploadsNotCarried"] as const) : []),
+  ];
 }
 
 /** Takes the focus only from this page: an embed's host page may be in use. */

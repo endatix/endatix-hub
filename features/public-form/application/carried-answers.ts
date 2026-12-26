@@ -22,8 +22,22 @@ export function hasUploads(model: SurveyModel): boolean {
   });
 }
 
+/** Whether `keepAnswers` would keep anything. */
+export function hasAnswersToKeep(model: SurveyModel): boolean {
+  return Object.keys(answersToKeep(model)).length > 0;
+}
+
 /** Keeps the answers in this tab for the response that the next page load starts. */
 export function keepAnswers(formId: string, model: SurveyModel): void {
+  const answers = answersToKeep(model);
+  try {
+    sessionStorage.setItem(storageKey(formId), JSON.stringify(answers));
+  } catch {
+    // Blocked or full storage: the new response starts empty.
+  }
+}
+
+function answersToKeep(model: SurveyModel): CarriedAnswers {
   const names = uploadNames(model);
   const answers: CarriedAnswers = {};
   for (const question of model.getAllQuestions()) {
@@ -39,12 +53,7 @@ export function keepAnswers(formId: string, model: SurveyModel): void {
       };
     }
   }
-
-  try {
-    sessionStorage.setItem(storageKey(formId), JSON.stringify(answers));
-  } catch {
-    // Blocked or full storage: the new response starts empty.
-  }
+  return answers;
 }
 
 /** Reads the kept answers and forgets them, so they are used once. */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   shownResponseOf,
   stateAfterSave,
@@ -9,12 +9,15 @@ import {
   heldResponseLoaded,
   loadHeldResponse,
 } from "@/features/public-form/application/load-held-response";
-import { submissionQueue } from "@/features/public-form/application/submission-queue";
+import {
+  submissionQueue,
+  type UnsavedAnswers,
+} from "@/features/public-form/application/submission-queue";
 import type { SubmissionOperation } from "@/features/public-form/application/submit-form-operation";
 import type { Submission } from "@/lib/endatix-api";
 import type { FormRuntimeContextValue } from "@/lib/form-runtime/form-runtime.context";
 
-export type EndedResponse = { end: ResponseEnd; hasUnsavedAnswers: boolean };
+export type EndedResponse = { end: ResponseEnd; unsaved: UnsavedAnswers };
 
 type ResponsePageOptions = {
   formRuntime: FormRuntimeContextValue;
@@ -22,6 +25,13 @@ type ResponsePageOptions = {
   runtimeToken?: string;
   submission?: Submission;
 };
+
+/** SurveyJS takes in a text once its field loses the focus, which it never hears of when the field is removed. */
+function commitFocusedText(): void {
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
 
 /** The response this page shows, and whether it can still be continued. */
 export function useResponsePage({
@@ -31,6 +41,7 @@ export function useResponsePage({
 }: ResponsePageOptions) {
   const { stateRef, updateState } = formRuntime;
   const [ended, setEnded] = useState<EndedResponse>();
+  const isEndedRef = useRef(false);
   const [isReloading, setIsReloading] = useState(false);
   // A link's page keeps its own message: loading it again would open the same ended response.
   const isLinkPage = Boolean(runtimeToken || submission?.personalization);
@@ -57,12 +68,13 @@ export function useResponsePage({
     if (submission) heldResponseLoaded(stateRef.current.formId);
   }, [submission, stateRef]);
   const onEnded = useCallback(
-    (end: ResponseEnd, hasUnsavedAnswers: boolean) =>
-      setEnded((first) => ({
-        end: first?.end ?? end,
-        hasUnsavedAnswers: hasUnsavedAnswers || !!first?.hasUnsavedAnswers,
-      })),
-    [],
+    (end: ResponseEnd) => {
+      isEndedRef.current = true;
+      commitFocusedText();
+      const unsaved = submissionQueue.unsavedAnswers(stateRef.current.formId);
+      setEnded((first) => ({ end: first?.end ?? end, unsaved }));
+    },
+    [stateRef],
   );
 
   const page: ResponsePage = useMemo(
@@ -70,6 +82,7 @@ export function useResponsePage({
       getShown,
       onSaved,
       onEnded: isLinkPage ? undefined : onEnded,
+      isEnded: () => isEndedRef.current,
     }),
     [getShown, onSaved, onEnded, isLinkPage],
   );

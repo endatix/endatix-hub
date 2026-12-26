@@ -164,7 +164,7 @@ export default function SurveyComponent({
       updateState(stateAfterSave(stateRef.current, { submissionId })),
     [stateRef, updateState],
   );
-  const { enqueueSubmission, clearQueue, waitForInFlightPartial } =
+  const { enqueueSubmission, sendSubmit, clearQueue, waitForInFlightPartial } =
     useSubmissionQueue(formId, runtimeToken, page);
   useCheckOnReturn({
     formId,
@@ -328,20 +328,23 @@ export default function SurveyComponent({
       };
 
       startSubmitting(async () => {
-        const result = await saveCompletion({
-          formId,
-          submissionData,
-          runtimeToken,
-          needsReCaptcha:
-            recaptchaConfig.isReCaptchaEnabled() && Boolean(requiresReCaptcha),
-          securityCheckMessage: respondentString(
-            sender,
-            "hubSecurityCheckFailed",
-          ),
-          waitForInFlightPartial,
-          getShown: page.getShown,
-        });
-        if (endResponse(page, result, true)) {
+        const result = await sendSubmit(submissionData, () =>
+          saveCompletion({
+            formId,
+            submissionData,
+            runtimeToken,
+            needsReCaptcha:
+              recaptchaConfig.isReCaptchaEnabled() &&
+              Boolean(requiresReCaptcha),
+            securityCheckMessage: respondentString(
+              sender,
+              "hubSecurityCheckFailed",
+            ),
+            waitForInFlightPartial,
+            getShown: page.getShown,
+          }),
+        );
+        if (endResponse(page, result)) {
           return;
         }
         if (!ApiResult.isSuccess(result)) {
@@ -365,6 +368,7 @@ export default function SurveyComponent({
     [
       formId,
       updateState,
+      sendSubmit,
       clearQueue,
       completePageCopy,
       waitForInFlightPartial,

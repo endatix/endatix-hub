@@ -11,7 +11,7 @@ type CheckOnReturn = {
   isCompletingRef: RefObject<boolean>;
   waitForInFlightPartial: () => Promise<void>;
   /** Absent when the page has nothing to show for an ended response: no check runs. */
-  onEnded?: (end: ResponseEnd, hasUnsavedAnswers: boolean) => void;
+  onEnded?: (end: ResponseEnd) => void;
 };
 
 /**
@@ -63,7 +63,7 @@ export function useCheckOnReturn({
         !isCompletingRef.current &&
         getShown()?.submissionId === shown.submissionId;
       if (end && isStillShown) {
-        onEnded(end, false);
+        onEnded(end);
       }
     };
 

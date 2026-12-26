@@ -47,18 +47,27 @@ export async function postSubmissionOperation(
   messages: SubmissionCallMessages,
 ): Promise<SubmissionOperationResult> {
   const endpoint = withBasePath(path);
+  // Read before the call: a connection lost later may have carried it.
+  const isUnsent = !navigator.onLine;
   const response = await send(endpoint, body);
-  return toOperationResult(response, { endpoint, method: "POST" }, messages);
+  return toOperationResult(
+    response,
+    { endpoint, method: "POST", isUnsent },
+    messages,
+  );
 }
+
+type CallDetails = { endpoint: string; method: string };
 
 function toOperationResult(
   response: Response | Error,
-  details: { endpoint: string; method: string },
+  { isUnsent, ...details }: CallDetails & { isUnsent: boolean },
   messages: SubmissionCallMessages,
 ): Promise<SubmissionOperationResult> | SubmissionOperationResult {
   if (response instanceof Error) {
     return ApiResult.networkError(messages.network, {
       ...details,
+      ...(isUnsent && { isUnsent }),
       details: response.message,
     });
   }
@@ -89,7 +98,7 @@ async function send(
 
 async function readOperation(
   response: Response,
-  details: { endpoint: string; method: string },
+  details: CallDetails,
   parseMessage: string,
 ): Promise<SubmissionOperationResult> {
   try {

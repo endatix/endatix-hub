@@ -5,132 +5,32 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import type { SurveyModel } from "survey-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
-import { reloadPage } from "@/lib/utils/reload-page";
-import SurveyComponent from "../survey-component";
-
-const shown = vi.hoisted(() => ({ model: undefined as unknown }));
-const trackException = vi.hoisted(() => vi.fn());
-vi.mock("survey-react-ui", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("survey-react-ui")>()),
-  Survey: ({ model }: { model: unknown }) => {
-    shown.model = model;
-    return <div data-testid="survey" />;
-  },
-}));
-vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams(window.location.search),
-  useRouter: () => ({ replace: vi.fn() }),
-}));
-vi.mock("@/features/analytics/posthog/client", () => ({
-  useTrackEvent: () => ({ trackException }),
-  captureException: vi.fn(),
-}));
-vi.mock("@/features/asset-storage/client", () => ({
-  RichTextImageDisplay: ({ children }: React.PropsWithChildren) => children,
-  useRespondentImagePass: () => undefined,
-  useStorageWithSurvey: () => ({
-    registerStorageHandlers: () => () => {},
-    isStorageReady: true,
-  }),
-}));
-vi.mock("@/lib/utils/reload-page", () => ({ reloadPage: vi.fn() }));
-
-const FORM = "42";
-const definition = JSON.stringify({
-  elements: [{ type: "text", name: "name" }],
-});
-const model = () => shown.model as SurveyModel;
-
-type Reply = { status?: number; body: object };
-const ok = (more = {}): Reply => ({
-  body: { submissionId: "1", isKept: true, ...more },
-});
-const refused = (errorCode: string): Reply => ({
-  status: 400,
-  body: { status: 400, title: "Bad Request", detail: "Refused", errorCode },
-});
-let replies: { open: Reply; save: Reply; state: Reply };
-let sent: { path: string; body?: { shown?: object } }[];
-const sentTo = (path: string) => sent.filter((call) => call.path === path);
-
-type PageOptions = {
-  limitOnePerUser?: boolean;
-  token?: string;
-  writeToken?: string;
-};
-const page = (
-  submission?: object,
-  { limitOnePerUser = false, token, writeToken }: PageOptions = {},
-) => (
-  <FormRuntimeProvider
-    initialState={{
-      formId: FORM,
-      submissionId: submission ? "1" : undefined,
-      isResponseKept: Boolean(submission),
-      token,
-    }}
-  >
-    <SurveyComponent
-      definition={definition}
-      formId={FORM}
-      limitOnePerUser={limitOnePerUser}
-      submission={submission as never}
-      testSubmission={
-        writeToken ? { renderCorner: () => null, writeToken } : undefined
-      }
-    />
-  </FormRuntimeProvider>
-);
-const RESPONSE = { id: "1", jsonData: "{}", currentPage: 0 };
-const openPage = async (submission?: object) => {
-  const view = render(page(submission));
-  await screen.findByTestId("survey");
-  await waitFor(() => expect(sentTo("open")).toHaveLength(1));
-  return view;
-};
-const comeBack = async (afterMs = 61_000) => {
-  vi.setSystemTime(Date.now() + afterMs);
-  await act(async () => {
-    window.dispatchEvent(new Event("focus"));
-    document.dispatchEvent(new Event("visibilitychange"));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  });
-};
+import {
+  trackException,
+  FORM,
+  model,
+  ok,
+  refused,
+  sentTo,
+  page,
+  RESPONSE,
+  openPage,
+  comeBack,
+  hub,
+  stubPage,
+  reloadPage,
+  restorePage,
+} from "./ended-page.harness";
 
 describe("SurveyComponent when its response can't be continued", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.stubGlobal("isSecureContext", true);
-    sessionStorage.clear();
-    sent = [];
-    replies = { open: ok(), save: ok(), state: { body: {} } };
-    vi.mocked(reloadPage).mockReset();
-    trackException.mockReset();
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-      const name = String(url).match(/submissions(?:\/(\w+))?/)?.[1] ?? "save";
-      sent.push({
-        path: name,
-        body: init?.body ? JSON.parse(String(init.body)) : undefined,
-      });
-      const { status = 200, body } = replies[name as keyof typeof replies];
-      return new Response(JSON.stringify(body), { status });
-    });
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-    window.history.replaceState(null, "", "/");
-  });
+  beforeEach(stubPage);
+  afterEach(restorePage);
 
   it("covers the form on return, and starts again only on the person's word", async () => {
     // Arrange
     await openPage(RESPONSE);
-    replies.state = { body: { code: "submission_token_invalid" } };
+    hub.replies.state = { body: { code: "submission_token_invalid" } };
 
     // Act
     await comeBack();
@@ -148,6 +48,7 @@ describe("SurveyComponent when its response can't be continued", () => {
     // Assert
     await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
     expect(sessionStorage).toHaveLength(0);
+    expect(screen.getByRole("alert").textContent).toMatch(/it starts empty/);
   });
 
   it("asks at most once a minute, and not again for the page load", async () => {
@@ -171,7 +72,7 @@ describe("SurveyComponent when its response can't be continued", () => {
   ])("keeps the form when %s", async (_case, state) => {
     // Arrange
     await openPage(RESPONSE);
-    replies.state = state;
+    hub.replies.state = state;
 
     // Act
     await comeBack();
@@ -186,7 +87,7 @@ describe("SurveyComponent when its response can't be continued", () => {
     await openPage(RESPONSE);
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await comeBack();
-    replies.state = { body: { code: "submission_token_invalid" } };
+    hub.replies.state = { body: { code: "submission_token_invalid" } };
 
     // Act
     await act(async () => {
@@ -200,8 +101,8 @@ describe("SurveyComponent when its response can't be continued", () => {
   it("asks nothing after the person finished", async () => {
     // Arrange
     await openPage(RESPONSE);
-    replies.save = ok({ isComplete: true });
-    replies.state = { body: { code: "submission_ended" } };
+    hub.replies.save = ok({ isComplete: true });
+    hub.replies.state = { body: { code: "submission_ended" } };
     act(() => {
       model().completeLastPage();
     });
@@ -240,7 +141,7 @@ describe("SurveyComponent when its response can't be continued", () => {
   it("shows one screen for several refused saves, and carries the answers over", async () => {
     // Arrange
     const { unmount } = await openPage(RESPONSE);
-    replies.save = refused("submission_token_invalid");
+    hub.replies.save = refused("submission_token_invalid");
 
     // Act
     act(() => {
@@ -258,8 +159,8 @@ describe("SurveyComponent when its response can't be continued", () => {
     fireEvent.click(screen.getByRole("button"));
     await waitFor(() => expect(reloadPage).toHaveBeenCalled());
     unmount();
-    sent = [];
-    replies.save = { body: { submissionId: "2" } };
+    hub.sent = [];
+    hub.replies.save = { body: { submissionId: "2" } };
     await openPage();
 
     // Assert
@@ -275,7 +176,7 @@ describe("SurveyComponent when its response can't be continued", () => {
   it("shows the screen when finishing is refused", async () => {
     // Arrange
     await openPage(RESPONSE);
-    replies.save = refused("submission_token_invalid");
+    hub.replies.save = refused("submission_token_invalid");
 
     // Act
     act(() => {
@@ -298,7 +199,7 @@ describe("SurveyComponent when its response can't be continued", () => {
     // Arrange
     render(page(RESPONSE, options));
     await screen.findByTestId("survey");
-    replies.save = refused(code);
+    hub.replies.save = refused(code);
 
     // Act
     act(() => {
@@ -319,8 +220,8 @@ describe("SurveyComponent when its response can't be continued", () => {
   it("shows the screen for a prefilled link's save", async () => {
     // Arrange
     window.history.replaceState(null, "", "/?source=mail");
-    replies.save = refused("submission_token_invalid");
-    replies.open = refused("submission_token_invalid");
+    hub.replies.save = refused("submission_token_invalid");
+    hub.replies.open = refused("submission_token_invalid");
 
     // Act
     render(page(RESPONSE));
@@ -329,7 +230,10 @@ describe("SurveyComponent when its response can't be continued", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(
       /has expired/,
     );
-    expect(sent[0].body?.shown).toEqual({ submissionId: "1", isKept: true });
+    expect(hub.sent[0].body?.shown).toEqual({
+      submissionId: "1",
+      isKept: true,
+    });
   });
 
   it.each([
@@ -340,7 +244,7 @@ describe("SurveyComponent when its response can't be continued", () => {
     async (code, text, action) => {
       // Arrange
       await openPage(RESPONSE);
-      replies.save = refused(code);
+      hub.replies.save = refused(code);
 
       // Act
       act(() => {
@@ -361,7 +265,7 @@ describe("SurveyComponent when its response can't be continued", () => {
 
   it("knows the response that the page itself opened", async () => {
     // Arrange
-    replies.open = { body: { submissionId: "7" } };
+    hub.replies.open = { body: { submissionId: "7" } };
     await openPage();
 
     // Act
@@ -395,7 +299,7 @@ describe("SurveyComponent when its response can't be continued", () => {
   it("does not take a missing cookie for an ended response on a plain HTTP page", async () => {
     // Arrange
     vi.stubGlobal("isSecureContext", false);
-    replies.open = { body: { submissionId: "7" } };
+    hub.replies.open = { body: { submissionId: "7" } };
     await openPage();
 
     // Act
@@ -421,7 +325,7 @@ describe("SurveyComponent when its response can't be continued", () => {
 
     // Act: the page comes back empty again.
     first.unmount();
-    sent = [];
+    hub.sent = [];
     await openPage();
 
     // Assert
@@ -438,14 +342,14 @@ describe("SurveyComponent when its response can't be continued", () => {
 
     // Assert
     await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
-    expect(sent.map(({ path }) => path)).toEqual(["save"]);
+    expect(hub.sent.map(({ path }) => path)).toEqual(["save"]);
   });
 
   it("promises no carried answers when one person may give one response", async () => {
     // Arrange
     render(page(RESPONSE, { limitOnePerUser: true }));
     await screen.findByTestId("survey");
-    replies.save = refused("submission_token_invalid");
+    hub.replies.save = refused("submission_token_invalid");
 
     // Act
     act(() => {
@@ -465,7 +369,7 @@ describe("SurveyComponent when its response can't be continued", () => {
       ...RESPONSE,
       personalization: { source: "link", variables: {} },
     });
-    replies.save = refused("submission_ended");
+    hub.replies.save = refused("submission_ended");
 
     // Act
     act(() => {

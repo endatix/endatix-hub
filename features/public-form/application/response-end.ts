@@ -24,7 +24,9 @@ export type ResponsePage = {
   getShown: () => ShownResponse | undefined;
   onSaved: (saved: SubmissionOperation) => void;
   /** Absent on a page opened with a link or a test's token, which keeps its own message. */
-  onEnded?: (end: ResponseEnd, hasUnsavedAnswers: boolean) => void;
+  onEnded?: (end: ResponseEnd) => void;
+  /** The response can't be continued: later saves are not sent. */
+  isEnded?: () => boolean;
 };
 
 /** A page opened with a link's token names its response by that token. */
@@ -95,7 +97,6 @@ export async function checkResponse(
 export function endResponse(
   page: ResponsePage | undefined,
   result: ApiResult<unknown>,
-  hasUnsavedAnswers: boolean,
 ): boolean {
   const end = ApiResult.isError(result)
     ? responseEndOf(result.error.errorCode)
@@ -104,6 +105,6 @@ export function endResponse(
     return false;
   }
 
-  page.onEnded(end, hasUnsavedAnswers);
+  page.onEnded(end);
   return true;
 }

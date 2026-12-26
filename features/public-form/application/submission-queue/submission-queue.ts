@@ -5,6 +5,7 @@ import { openPublicForm } from "../open-public-form";
 import { submitPublicForm } from "../submit-public-form";
 import { endResponse, type ResponsePage } from "../response-end";
 import type { SubmissionOperationResult } from "../submit-form-operation";
+import { UnconfirmedAnswers, type UnsavedAnswers } from "./unconfirmed-answers";
 
 interface QueueItem {
   formId: string;
@@ -23,7 +24,6 @@ interface OpenItem {
 interface QueueJob {
   formId: string;
   failure: string;
-  holdsAnswers: boolean;
   page?: ResponsePage;
   run: () => Promise<SubmissionOperationResult>;
 }
@@ -32,6 +32,7 @@ export class SubmissionQueue {
   private queue: QueueJob[] = [];
   private isProcessing = false;
   private processingResolvers: Array<() => void> = [];
+  private readonly unconfirmed = new UnconfirmedAnswers();
 
   private notifyIfNotProcessing(): void {
     if (!this.isProcessing) {
@@ -55,7 +56,7 @@ export class SubmissionQueue {
       }
 
       const result = await job.run();
-      if (endResponse(job.page, result, this.holdsAnswers(job))) {
+      if (endResponse(job.page, result)) {
         // The saves still waiting are for the same response.
         this.clear();
       } else if (ApiResult.isError(result)) {
@@ -82,10 +83,6 @@ export class SubmissionQueue {
     }
   }
 
-  private holdsAnswers(job: QueueJob): boolean {
-    return [job, ...this.queue].some((each) => each.holdsAnswers);
-  }
-
   public enqueue(item: QueueItem): void {
     if (!item.formId || !item.data) {
       captureException("Submission queue invalid item error", {
@@ -96,18 +93,25 @@ export class SubmissionQueue {
       return;
     }
 
+    const settle = this.unconfirmed.track(item.formId, item.data);
+    if (item.page?.isEnded?.()) {
+      return;
+    }
+
     this.queue.push({
       formId: item.formId,
       failure: "Partial submission failed",
-      holdsAnswers: true,
       page: item.page,
-      run: () =>
-        submitPublicForm(
+      run: async () => {
+        const result = await submitPublicForm(
           item.formId,
           item.data,
           item.urlToken,
           item.page?.getShown(),
-        ),
+        );
+        settle(result);
+        return result;
+      },
     });
     void this.processQueue();
   }
@@ -116,7 +120,6 @@ export class SubmissionQueue {
     this.queue.push({
       formId: item.formId,
       failure: "Open submission failed",
-      holdsAnswers: false,
       page: item.page,
       run: () =>
         openPublicForm(item.formId, item.urlToken, item.page.getShown()),
@@ -124,6 +127,23 @@ export class SubmissionQueue {
     void this.processQueue();
   }
 
+  /** Sends a Submit, which does not wait in the queue, and remembers whether the server has its answers. */
+  public async submit(
+    formId: string,
+    data: SubmissionData,
+    send: () => Promise<SubmissionOperationResult>,
+  ): Promise<SubmissionOperationResult> {
+    const settle = this.unconfirmed.track(formId, data);
+    const result = await send();
+    settle(result);
+    return result;
+  }
+
+  public unsavedAnswers(formId: string): UnsavedAnswers {
+    return this.unconfirmed.of(formId);
+  }
+
+  /** Drops the saves that wait. Their answers stay unsaved. */
   public clear(): void {
     this.queue = [];
   }

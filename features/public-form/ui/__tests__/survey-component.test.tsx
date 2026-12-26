@@ -68,6 +68,7 @@ vi.mock("../../application/submission-queue", () => {
     useRecordOpen: mockUseRecordOpen,
     useSubmissionQueue: vi.fn(() => ({
       enqueueSubmission: mockEnqueueSubmission,
+      sendSubmit: (_data: unknown, send: () => unknown) => send(),
       clearQueue: mockClearQueue,
       waitForInFlightPartial: mockWaitForInFlightPartial,
     })),
