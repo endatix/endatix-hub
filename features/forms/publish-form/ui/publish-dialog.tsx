@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Spinner } from "@/components/loaders/spinner";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +22,16 @@ import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { reloadPage } from "@/lib/utils/reload-page";
+import { CheckingAccess } from "../../ask-who-can-open/ui/access-unknown";
+import { AfterPublishFallback } from "../../ask-who-can-open/ui/after-publish-fallback";
+import {
+  useAfterPublishChunk,
+  type AfterPublishChunk,
+} from "../../ask-who-can-open/use-after-publish-chunk";
+import {
+  useWhoCanOpen,
+  type WhoCanOpenQuestion,
+} from "../../ask-who-can-open/use-who-can-open";
 import { liveName, liveTitle, type PublishView } from "../publish-view";
 import type { PublishForm } from "../use-publish-form";
 import { ConfirmStep } from "./confirm-step";
@@ -217,17 +233,53 @@ function Confirmation({
   );
 }
 
-function DoneFooter({ close }: Readonly<Pick<PublishForm, "close">>) {
+type StepProps = PublishDialogProps & {
+  onGoTo: (go: () => void) => void;
+  question: WhoCanOpenQuestion;
+  /** What follows the receipt: `undefined` while it loads, `null` when it could not. */
+  chunk: AfterPublishChunk | null | undefined;
+  titleId: string;
+};
+
+/** The receipt of the author's own publish, then who can open the form that is live. */
+function LiveStep({
+  formId,
+  publishing: { close },
+  question,
+  chunk,
+  titleId,
+  view,
+}: Readonly<
+  StepProps & { view: PublishView & { step: "live" | "alreadyLive" } }
+>) {
+  const following = {
+    formId,
+    isFirst: view.step === "live" && !!view.isFirst,
+    question,
+    onNavigate: close,
+  };
   return (
-    <DialogFooter>
-      <Button onClick={close}>Done</Button>
-    </DialogFooter>
+    <>
+      <div className="-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1">
+        {view.step === "live" && <PublishReceipt view={view} />}
+        {chunk && <chunk.AfterPublish {...following} labelledBy={titleId} />}
+        {chunk === null && <AfterPublishFallback {...following} />}
+        {chunk === undefined && <CheckingAccess />}
+      </div>
+      <DialogFooter>
+        {chunk && question.isAsking ? (
+          <chunk.AccessAnswerButtons question={question} />
+        ) : (
+          <Button key="done" onClick={onSingleClick(close)}>
+            Done
+          </Button>
+        )}
+      </DialogFooter>
+    </>
   );
 }
 
-function PublishSteps(
-  props: Readonly<PublishDialogProps & { onGoTo: (go: () => void) => void }>,
-) {
+function PublishSteps(props: Readonly<StepProps>) {
   const { publishing, hasUnsavedChanges, questionLinks, onGoTo } = props;
   const { view, close, publish, publishAnyway } = publishing;
   const isOutdated = hasNewerEdits(props);
@@ -262,15 +314,8 @@ function PublishSteps(
         </DialogFooter>
       );
     case "live":
-      return (
-        <>
-          <PublishReceipt view={view} />
-          {/* The steps after a first publish go here (onboarding D-F4). */}
-          <DoneFooter close={close} />
-        </>
-      );
     case "alreadyLive":
-      return <DoneFooter close={close} />;
+      return <LiveStep {...props} view={view} />;
     case "confirm":
       return (
         <ConfirmStep {...props}>
@@ -289,12 +334,36 @@ function PublishSteps(
   }
 }
 
+type StepTitleProps = PublishForm & {
+  id: string;
+  title: RefObject<HTMLHeadingElement | null>;
+  question: WhoCanOpenQuestion;
+};
+
+/** It takes the focus from the buttons an answer about the form's access replaces. */
+function useFocusOnAnswer(
+  title: StepTitleProps["title"],
+  { isAsking, isSaving }: WhoCanOpenQuestion,
+) {
+  const shown = useRef({ isAsking, isSaving });
+  useEffect(() => {
+    const isEnded =
+      (shown.current.isAsking && !isAsking) ||
+      (shown.current.isSaving && !isSaving);
+    if (isEnded) title.current?.focus();
+    shown.current = { isAsking, isSaving };
+  }, [isAsking, isSaving, title]);
+}
+
 /** It takes the focus when a result turns into the question, so no key pressed for the result answers it. */
 function StepTitle({
+  id,
   isOpen,
   view,
   title,
-}: Readonly<PublishForm & { title: RefObject<HTMLHeadingElement | null> }>) {
+  question,
+}: Readonly<StepTitleProps>) {
+  useFocusOnAnswer(title, question);
   const shown = useRef<PublishView["step"]>(undefined);
   useEffect(() => {
     if (isOpen && view.step === "confirm" && shown.current)
@@ -302,9 +371,51 @@ function StepTitle({
     shown.current = isOpen ? view.step : undefined;
   }, [isOpen, view.step, title]);
   return (
-    <DialogTitle ref={title} tabIndex={-1} className="outline-none">
+    <DialogTitle id={id} ref={title} tabIndex={-1} className="outline-none">
       {titleOf(view)}
+      {question.isAsking && ". Who can open it?"}
     </DialogTitle>
+  );
+}
+
+/** What the dialog shows; closing it ends the question about access. */
+function PublishDialogBody({
+  title,
+  ...props
+}: Readonly<
+  Omit<StepProps, "question" | "chunk" | "titleId"> &
+    Pick<StepTitleProps, "title">
+>) {
+  const { view } = props.publishing;
+  const titleId = useId();
+  const isLive = view.step === "live" || view.step === "alreadyLive";
+  const chunk = useAfterPublishChunk(view.step === "publishing" || isLive);
+  const question = useWhoCanOpen({
+    formId: props.formId,
+    isLive,
+    isFirst: view.step === "live" && !!view.isFirst,
+    canAsk: !!chunk,
+    isShown: props.publishing.isShown,
+    access: props.publishing.access,
+  });
+  return (
+    <>
+      <DialogHeader aria-live="polite">
+        <StepTitle
+          {...props.publishing}
+          id={titleId}
+          title={title}
+          question={question}
+        />
+        <DialogDescription>{descriptionOf(view, props)}</DialogDescription>
+      </DialogHeader>
+      <PublishSteps
+        {...props}
+        question={question}
+        chunk={chunk}
+        titleId={titleId}
+      />
+    </>
   );
 }
 
@@ -325,7 +436,7 @@ export function PublishDialog(props: Readonly<PublishDialogProps>) {
       }}
     >
       <DialogContent
-        className="flex max-h-[calc(100dvh-2rem)] flex-col sm:has-[[data-changes][data-state=open]]:max-w-3xl"
+        className="flex max-h-[calc(100dvh-2rem)] flex-col sm:has-[[data-changes][data-state=open]]:max-w-3xl sm:has-[[data-share]]:max-w-2xl"
         onOpenAutoFocus={(event) => {
           // Not on a button: the Enter that opened this may still be held.
           event.preventDefault();
@@ -342,11 +453,7 @@ export function PublishDialog(props: Readonly<PublishDialogProps>) {
           goTo.current = undefined;
         }}
       >
-        <DialogHeader aria-live="polite">
-          <StepTitle {...props.publishing} title={title} />
-          <DialogDescription>{descriptionOf(view, props)}</DialogDescription>
-        </DialogHeader>
-        <PublishSteps {...props} onGoTo={closeAndGoTo} />
+        <PublishDialogBody {...props} title={title} onGoTo={closeAndGoTo} />
       </DialogContent>
     </Dialog>
   );

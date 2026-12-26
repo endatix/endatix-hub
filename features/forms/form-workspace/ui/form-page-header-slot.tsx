@@ -4,9 +4,11 @@ import FormsBreadcrumbNav from "@/components/layout-ui/navigation/forms-breadcru
 import { Skeleton } from "@/components/ui/skeleton";
 import { NavSwitcher } from "@/components/layout-ui/navigation/nav-switcher";
 import { Separator } from "@/components/ui/separator";
+import { loadFormShare } from "../load-form-share.server";
 import { getWorkspaceForm } from "../load-workspace-form.server";
 import { loadFormPageNav } from "../form-workspace.server";
 import type { FormWorkspaceSectionId } from "../form-workspace-sections";
+import type { Form } from "@/types";
 import { FormRecordActions } from "./form-record-actions";
 
 type Props = { formId: string; active?: FormWorkspaceSectionId };
@@ -31,29 +33,29 @@ async function FormPageNav({ formId, active }: Readonly<Props>) {
   );
 }
 
+/** Only what the actions need, so the rest of the form is not sent to the browser. */
+function toFormRecord({ id, name, submissionsCount }: Form) {
+  return { id, name, submissionsCount };
+}
+
 async function FormRecordActionsSlot({ formId, active }: Readonly<Props>) {
-  const result = await getWorkspaceForm(formId);
-  const loaded = result.success ? result.data : null;
+  const [result, share] = await Promise.all([
+    getWorkspaceForm(formId),
+    loadFormShare(formId),
+  ]);
   return (
     <FormRecordActions
       formId={formId}
       from={active}
-      form={
-        loaded
-          ? {
-              id: loaded.id,
-              name: loaded.name,
-              submissionsCount: loaded.submissionsCount,
-            }
-          : null
-      }
+      share={share}
+      form={result.success ? toFormRecord(result.data) : null}
     />
   );
 }
 
 /**
  * The sticky header of a form's pages: the trail to the form, a divider, the switcher of its
- * pages, and the record actions (Design, Share, more).
+ * pages, and the record actions (Design, Share, Copy link, more).
  */
 export function FormPageHeaderSlot(props: Readonly<Props>) {
   return (
