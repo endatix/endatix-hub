@@ -87,6 +87,9 @@ export class DraftAutosave {
   get savedHead() {
     return this.core.queue.base;
   }
+  get needsSignIn() {
+    return this.core.status === "auth";
+  }
   get refusal() {
     return this.core.refusal;
   }

@@ -58,7 +58,7 @@ type LeaveOptions = {
 };
 
 /**
- * Leaves the designer only once its edits are saved, or the author agrees to lose them: by Back,
+ * Leaves the designer only once its edits are saved, or the author agrees to leave them unsaved: by Back,
  * by any link in the Hub, and by closing or reloading the tab, where a browser can only ask.
  */
 export function useLeaveDesigner({

@@ -15,12 +15,12 @@ import { inTime } from "@/lib/utils/in-time";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "./designer-access.server";
 import { rememberDraft } from "./newest-draft";
-import { saveDraftAction } from "./save-draft.action";
+import { saveDraftAction, type DraftSaveReply } from "./save-draft.action";
 
 const FIRST_RETRY_MS = 5_000;
 const LAST_RETRY_MS = 60_000;
 
-/** The largest save, 20 MB, takes 53 s to send at 3 Mbit/s. A save that ends later is only sent again. */
+/** The largest save, 20 MB, takes 53 s to send at 3 Mbit/s. A slower one is sent again, and whichever try is saved first counts. */
 const SAVED_WITHIN_MS = 60_000;
 
 /** Autosaves whose page closed before everything was saved, by scope. Only this tab has their edits. */
@@ -80,6 +80,22 @@ function outdated(error: unknown): WriteResult {
   throw error;
 }
 
+/** Answers a request sent again also with the late success of an earlier try; its late failure does not count. */
+function savedByAnyTry() {
+  let last: { request: DraftWrite; saved: Promise<DraftSaveReply> } | undefined;
+  return (request: DraftWrite, answer: Promise<DraftSaveReply>) => {
+    const earlier = last?.request === request ? [last.saved] : [];
+    const saved = new Promise<DraftSaveReply>((resolve) => {
+      const keep = (reply: DraftSaveReply) => {
+        if (["saved", "acknowledged"].includes(reply.kind)) resolve(reply);
+      };
+      for (const one of [answer, ...earlier]) one.then(keep, () => {});
+    });
+    last = { request, saved };
+    return Promise.race([answer, ...earlier]);
+  };
+}
+
 /** Tries again, less and less often, while the browser is online but the server is not answering. */
 function retryLater(resume: () => void) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -111,9 +127,14 @@ export function openAutosave(
   const { scope } = owner;
   /** The designer on screen; none after it closed. */
   let shown: Bindings | undefined = bindings;
+  const tries = savedByAnyTry();
   const send = async (request: DraftWrite): Promise<WriteResult> => {
     const answer = saveDraftAction(owner, request).catch(outdated);
-    const reply = await inTime(answer, SAVED_WITHIN_MS, unreachable());
+    const reply = await inTime(
+      tries(request, answer),
+      SAVED_WITHIN_MS,
+      unreachable(),
+    );
     if (reply.kind !== "acknowledged") return reply;
     const { savedHead } = controller;
     return {
@@ -192,6 +213,8 @@ export function openAutosave(
       shown = next;
       unsaved.delete(scope);
       controller.reshow();
+      // The author may have signed in again in this very tab.
+      if (controller.needsSignIn) resume();
       return autosave;
     },
   };

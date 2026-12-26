@@ -26,7 +26,7 @@ import { earlierSave, openAutosave } from "./open-autosave";
 const LEFT_BEHIND =
   "Your last changes to the form did not reach the server and are lost.";
 const STILL_HERE =
-  "Your last changes to the form are not saved yet. This tab keeps them while it is open.";
+  "Your last changes to the form are not saved yet. This tab keeps them in the form's designer.";
 const CANNOT_MATCH =
   "The last edit does not match the converted definition. Undo it, or reload to go back to the saved draft.";
 const NOT_SAVED = "Your changes are not saved yet.";

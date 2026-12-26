@@ -1582,6 +1582,77 @@ describe("a last save that does not succeed", () => {
     expect(creator().survey.title).toBe("Edited more");
   });
 
+  it("counts a save that takes longer than the limit, once it is there", async () => {
+    // Arrange
+    save.mockImplementation(async (_, { version, jsonData }) => {
+      await new Promise((resolve) => setTimeout(resolve, 70_000));
+      const next = `${Number(version) + 1}`;
+      return { kind: "saved", head: draftOf(next, "Edited", { jsonData }) };
+    });
+    await comeBack();
+
+    // Act
+    await letPass(72_000);
+
+    // Assert
+    await isSaved();
+    expect(leavingAsks()).toBe(false);
+  });
+
+  it("does not take an earlier try's late failure for the answer to a Retry", async () => {
+    // Arrange
+    let drop = () => {};
+    save.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          drop = () => reject(new Error("reset"));
+        }),
+    );
+    await comeBack();
+    await letPass(60_000);
+    await canvas();
+    const answerRetry = holdNextSave();
+    await press("Retry");
+
+    // Act
+    await act(async () => drop());
+    await answerRetry();
+
+    // Assert
+    await isSaved();
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it("saves once the author has signed in again and comes back", async () => {
+    // Arrange
+    save.mockResolvedValueOnce({ kind: "auth", message: "Signed out." });
+    await editAndLeave();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(STILL_HERE));
+
+    // Act
+    render(designer({}));
+
+    // Assert
+    await isSaved();
+    expect(titles()).toEqual(["Edited", "Edited"]);
+  });
+
+  it("keeps the edit when the author leaves and comes back again", async () => {
+    // Arrange
+    save.mockResolvedValue({ kind: "error", message: "Try again." });
+    const { unmount } = await comeBack();
+    await canvas();
+    unmount();
+
+    // Act
+    render(<StrictMode>{designer({})}</StrictMode>);
+
+    // Assert
+    await canvas();
+    await waitFor(() => expect(creator().survey.title).toBe("Edited"));
+    button("Retry");
+  });
+
   it("asks which draft to keep when someone else saved meanwhile", async () => {
     // Arrange
     save.mockRejectedValueOnce(new Error("reset"));
