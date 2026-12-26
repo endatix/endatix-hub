@@ -106,3 +106,85 @@ it("keeps a newer published badge when an older save is acknowledged late", asyn
     activeNumber: 2,
   });
 });
+
+const unsaved = { ...base, version: "0", baselineToken: "a".repeat(64) };
+const published = { ...unsaved, baselineToken: "b".repeat(64), activeNumber: 2 };
+
+it("saves an edit on the version that someone else published, when the survey is the same", async () => {
+  // Arrange
+  const { controller, ports, status } = editor(undefined, unsaved);
+  ports.send
+    .mockResolvedValueOnce({ kind: "stale", head: published })
+    .mockImplementation(async ({ jsonData }) => savedAs("1", jsonData));
+  controller.edit('{"mine":1}');
+
+  // Act
+  await controller.flush();
+
+  // Assert
+  expect(ports.send.mock.calls.map(([request]) => request)).toMatchObject([
+    { version: "0", baselineToken: unsaved.baselineToken },
+    {
+      version: "0",
+      baselineToken: published.baselineToken,
+      jsonData: '{"mine":1}',
+    },
+  ]);
+  expect(status()).toBe("saved");
+});
+
+it("asks about an unsaved draft whose survey someone else changed and published", async () => {
+  // Arrange
+  const { controller, ports, status } = editor(undefined, unsaved);
+  const theirs = { ...published, contentHash: "theirs" };
+  ports.send.mockResolvedValueOnce({ kind: "stale", head: theirs });
+  controller.edit('{"mine":1}');
+
+  // Act
+  await controller.flush();
+
+  // Assert
+  expect(ports.send).toHaveBeenCalledTimes(1);
+  expect(status()).toBe("conflict");
+});
+
+it("asks when the version of an unsaved draft changes again during the same save", async () => {
+  // Arrange
+  const { controller, ports, status } = editor(undefined, unsaved);
+  const again = { ...published, baselineToken: "c".repeat(64) };
+  ports.send
+    .mockResolvedValueOnce({ kind: "stale", head: published })
+    .mockResolvedValue({ kind: "stale", head: again });
+  controller.edit('{"mine":1}');
+
+  // Act
+  await controller.flush();
+
+  // Assert
+  expect(ports.send).toHaveBeenCalledTimes(2);
+  expect(status()).toBe("conflict");
+});
+
+it.each([
+  ["whose answer was lost", false],
+  ["that the server had acknowledged", true],
+])("asks about a save of an unsaved draft %s", async (_, acknowledged) => {
+  // Arrange
+  const { controller, ports, status } = editor(undefined, unsaved);
+  if (!acknowledged)
+    ports.send.mockRejectedValueOnce(new Error("Response lost"));
+  ports.send.mockResolvedValueOnce({
+    kind: "stale",
+    head: published,
+    acknowledged,
+  });
+  controller.edit('{"mine":1}');
+
+  // Act
+  await controller.flush();
+  if (!acknowledged) await controller.resume();
+
+  // Assert
+  expect(ports.send).toHaveBeenCalledTimes(acknowledged ? 1 : 2);
+  expect(status()).toBe("conflict");
+});
