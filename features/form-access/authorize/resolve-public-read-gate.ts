@@ -1,6 +1,7 @@
 import type { Session } from "next-auth";
-import type { Result } from "@/lib/result";
-import type { FormStorageGateInput } from "../types";
+import { Result } from "@/lib/result";
+import { readResponseToken } from "../parse/read-response-token";
+import { ownResponse, type FormStorageGateInput } from "../types";
 import { resolvePublicStorageGate } from "../parse/resolve-public-storage-gate";
 import { resolveAuthoredImageGate } from "./resolve-authored-image-gate";
 
@@ -10,12 +11,20 @@ export interface PublicReadGateRequest {
   richTextImages?: true;
 }
 
-/** The gate for a public read-urls batch: authored rich-text images use the authored-image gate. */
-export function resolvePublicReadGate(
+/**
+ * The gate for a public read-urls batch: authored rich-text images use the authored-image gate. A
+ * signed-in viewer's cookie never decides the access; it only names the version they started.
+ */
+export async function resolvePublicReadGate(
   request: PublicReadGateRequest,
   session: Session | null,
 ): Promise<Result<FormStorageGateInput>> {
-  return request.richTextImages
+  const result = await (request.richTextImages
     ? resolveAuthoredImageGate(request.gate, session)
-    : resolvePublicStorageGate(request.gate, session);
+    : resolvePublicStorageGate(request.gate, session));
+  if (Result.isError(result) || !session?.accessToken || result.value.token) {
+    return result;
+  }
+  const response = await readResponseToken(result.value.formId);
+  return Result.success({ ...result.value, [ownResponse]: response });
 }

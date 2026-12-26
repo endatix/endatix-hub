@@ -39,6 +39,7 @@ export {
   resolvePublicReadGate,
   type PublicReadGateRequest,
 } from "./authorize/resolve-public-read-gate";
+export { createFormAccessToken } from "./authorize/create-form-access-token";
 export { resolveStorageGateInput } from "./parse/resolve-gate-from-request";
 export type { ResolveStorageGateInputOptions } from "./parse/resolve-gate-from-request";
 export {

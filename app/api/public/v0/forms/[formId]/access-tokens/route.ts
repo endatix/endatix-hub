@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { EndatixApi } from "@/lib/endatix-api/endatix-api";
+import { createFormAccessToken } from "@/features/form-access/server";
 import type { CreateFormAccessTokenRequest } from "@/lib/endatix-api/forms/types";
 import {
   apiResponses,
@@ -10,7 +10,7 @@ import {
 
 /**
  * Creates a form access JWT on the Endatix API using the Hub session (httpOnly cookie) so the browser never sends the user access token to the API origin.
- * Anonymous share flows work with the optional JSON body for legacy tokens.
+ * A share link sends its token in the body. Otherwise the respondent's own response is read from the httpOnly cookie here.
  */
 export async function POST(
   request: Request,
@@ -29,12 +29,12 @@ export async function POST(
     return parsedBody.error;
   }
 
-  const body = parsedBody.value;
-
   const session = await auth();
-  const endatixApi = new EndatixApi(session?.accessToken);
-
-  const result = await endatixApi.forms.createFormAccessToken(formId, body);
+  const result = await createFormAccessToken({
+    formId,
+    request: parsedBody.value,
+    hubAccessToken: session?.accessToken,
+  });
 
   const response = toApiResponse(result);
   setResponseCachingHeaders(response, { storeMode: "noStore" });

@@ -4,6 +4,7 @@ import type { FormStorageAccess, FormStorageGateInput } from "../../types";
 import { anonymousPublicFormStrategy } from "./anonymous-public-form.strategy";
 import type { FormStorageGateRunContext } from "./gate-context";
 import { formPolicyStrategy } from "./form-policy.strategy";
+import { withStartedVersion } from "./with-started-version";
 import {
   partialSubmissionMissing,
   tokenGateStrategy,
@@ -16,6 +17,7 @@ export type { FormStorageGateRunContext } from "./gate-context";
  * - with a token: the token strategy. When an optional partial cookie names no submission,
  *   form policy must allow file view, then the anonymous public definition grants a read-only result.
  * - without one: form policy (signed-in, success only) → anonymous public definition → forbidden.
+ *   The version a signed-in reader's own response was started on is added afterwards.
  */
 export async function runFormStorageGateStrategies(
   gate: FormStorageGateInput,
@@ -27,19 +29,23 @@ export async function runFormStorageGateStrategies(
     return runTokenGate(context);
   }
 
-  if (options.hubAccessToken) {
+  const accessResult = await authorizeWithoutToken(context);
+  return Result.isSuccess(accessResult)
+    ? Result.success(await withStartedVersion(context, accessResult.value))
+    : formAccessForbidden("Form access denied");
+}
+
+async function authorizeWithoutToken(
+  context: FormStorageGateRunContext,
+): Promise<Result<FormStorageAccess>> {
+  if (context.hubAccessToken) {
     const policyResult = await formPolicyStrategy(context);
     if (Result.isSuccess(policyResult)) {
       return policyResult;
     }
   }
 
-  const publicFormResult = await anonymousPublicFormStrategy(context);
-  if (Result.isSuccess(publicFormResult)) {
-    return publicFormResult;
-  }
-
-  return formAccessForbidden("Form access denied");
+  return anonymousPublicFormStrategy(context);
 }
 
 async function runTokenGate(

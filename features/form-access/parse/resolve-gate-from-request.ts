@@ -1,8 +1,5 @@
-import { cookies } from "next/headers";
-import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
-import { Result } from "@/lib/result";
-import { isAccessToken } from "@/lib/utils";
 import type { FormStorageGateInput } from "../types";
+import { readResponseToken, tokenTypeOf } from "./read-response-token";
 
 export interface ResolveStorageGateInputOptions {
   /**
@@ -25,18 +22,10 @@ export async function resolveStorageGateInput(
     return gate;
   }
 
-  const cookieStore = await cookies();
-  const tokenStore = new FormTokenCookieStore(cookieStore);
-  const cookieTokenResult = tokenStore.getToken(gate.formId);
-
-  if (Result.isError(cookieTokenResult)) {
-    return gate;
-  }
-
-  return normalizeGateTokenType({
-    ...gate,
-    token: cookieTokenResult.value,
-  });
+  const stored = await readResponseToken(gate.formId);
+  return stored
+    ? { ...gate, token: stored.token, tokenType: gate.tokenType ?? stored.tokenType }
+    : gate;
 }
 
 function normalizeGateTokenType(
@@ -48,6 +37,6 @@ function normalizeGateTokenType(
 
   return {
     ...gate,
-    tokenType: isAccessToken(gate.token) ? "AccessToken" : "SubmissionToken",
+    tokenType: tokenTypeOf(gate.token),
   };
 }

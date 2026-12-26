@@ -5,6 +5,7 @@ import SurveyComponent from "../survey-component";
 import { CompleteEvent, HtmlConditionItem, SurveyModel } from "survey-core";
 import "survey-core/i18n/german";
 import { ApiResult } from "@/lib/endatix-api";
+import { useSubmissionQueue } from "../../application/submission-queue";
 import { FormRuntimeProvider } from "@/lib/form-runtime/form-runtime.context";
 import { DEFAULT_FILL_BACKGROUND_COLOR } from "@/features/embed-form/height-mode";
 import { getReCaptchaToken } from "@/features/recaptcha/infrastructure/recaptcha-client";
@@ -244,6 +245,21 @@ describe("SurveyComponent - open", () => {
       isLoading: false,
       error: null,
     }));
+  });
+
+  it("tells the runtime which response a partial save wrote to", () => {
+    // Arrange
+    renderSurveyComponent();
+    const onSaved = vi.mocked(useSubmissionQueue).mock.lastCall?.[2];
+
+    // Act
+    onSaved?.({ submissionId: "77" });
+
+    // Assert
+    const storage = mockUseStorageWithSurvey.mock.lastCall?.[0] as {
+      getSubmissionId: () => string | undefined;
+    };
+    expect(storage.getSubmissionId()).toBe("77");
   });
 
   it("records a real respondent's open, though the wrapper passes a test view", () => {
