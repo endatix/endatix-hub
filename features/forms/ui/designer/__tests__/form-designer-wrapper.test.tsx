@@ -11,6 +11,7 @@ import {
 } from "@testing-library/react";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import type {
+  ICreatorPlugin,
   SurveyCreatorModel,
   TabJsonEditorBasePlugin,
 } from "survey-creator-core";
@@ -292,6 +293,16 @@ const retitle = (title: string) =>
   act(async () => {
     creator().survey.title = title;
   });
+/** The JSON tab's address, for a designer that opens on it. */
+function openAddressOfJsonTab() {
+  const { pathname } = window.location;
+  window.history.replaceState(null, "", `${pathname}?tab=json`);
+  searchParams.set("tab", "json");
+  onTestFinished(() => {
+    window.history.replaceState(null, "", pathname);
+    searchParams.delete("tab");
+  });
+}
 async function openJsonTab() {
   await act(async () => {
     creator().activeTab = SURVEY_CREATOR_BUILT_IN_TAB.json;
@@ -387,6 +398,8 @@ configure({ asyncUtilTimeout: 6000 });
 
 beforeEach(() => {
   stubResizeObserver();
+  // The designer opens the tab its address names, and writes the open tab there.
+  window.history.replaceState(null, "", "/");
   mounted.creator = undefined;
   loadQuestionClasses.mockResolvedValue([]);
   theme();
@@ -1348,8 +1361,7 @@ describe("an editor that is still being built when its build starts again", () =
   }
   /** Opens the JSON tab from the address, and types as soon as there is an editor. */
   async function typeWhileBuilding(text: string) {
-    searchParams.set("tab", "json");
-    onTestFinished(() => searchParams.delete("tab"));
+    openAddressOfJsonTab();
     const { waiting, next } = holdLoads();
     // React's own second run of each effect, as a changed option of the editor causes too.
     const view = render(<StrictMode>{designer({})}</StrictMode>);
@@ -1474,8 +1486,7 @@ describe("the JSON tab opened from the address before the draft arrives", () => 
     await retitle("Edited");
     unmount();
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
-    searchParams.set("tab", "json");
-    onTestFinished(() => searchParams.delete("tab"));
+    openAddressOfJsonTab();
     const second = render(designer({}));
     await screen.findByText("Finishing your last save…");
     await wait(100);
@@ -3782,5 +3793,79 @@ describe("discarding the unpublished changes", () => {
     expect(creator().survey.title).toBe("Draft");
     await press("Cancel");
     expect(creator().survey.title).toBe("Answer");
+  });
+});
+
+describe("Preview", () => {
+  /** Next reads the address again after each history change. */
+  const follow = (refresh: (next: Props) => void) => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab) searchParams.set("tab", tab);
+    else searchParams.delete("tab");
+    refresh({});
+  };
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/forms/42/design");
+    onTestFinished(() => {
+      searchParams.delete("tab");
+      window.history.replaceState(null, "", "/");
+    });
+  });
+
+  it("shows edits that are not saved yet, and goes back with the same button", async () => {
+    // Arrange
+    save.mockReturnValue(new Promise(() => {}));
+    const { refresh } = await open();
+    await retitle("Not saved");
+    const before = button("Preview").getAttribute("aria-pressed");
+
+    // Act
+    await press("Preview");
+    follow(refresh);
+
+    // Assert
+    const { preview, designer } = SURVEY_CREATOR_BUILT_IN_TAB;
+    const shown = creator().getPlugin<
+      ICreatorPlugin & { model: { survey: { title: string } } }
+    >(preview).model.survey.title;
+    expect(before).toBe("false");
+    expect(creator().activeTab).toBe(preview);
+    expect(shown).toBe("Not saved");
+    expect(button("Preview").getAttribute("aria-pressed")).toBe("true");
+
+    // Act
+    const back = new Promise((resolve) =>
+      window.addEventListener("popstate", resolve, { once: true }),
+    );
+    await press("Preview");
+    await back;
+    follow(refresh);
+
+    // Assert
+    expect(creator().activeTab).toBe(designer);
+    expect(button("Preview").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("is there for someone who may only look, and has no tab of its own", async () => {
+    // Act
+    await open({ canEdit: false });
+
+    // Assert
+    const { preview } = SURVEY_CREATOR_BUILT_IN_TAB;
+    await press("Preview");
+    expect(creator().activeTab).toBe(preview);
+    expect(creator().tabs.find(({ id }) => id === preview)?.visible).toBe(
+      false,
+    );
+  });
+
+  it("names the panel that the Creator shows it in", async () => {
+    // Act
+    await open();
+
+    // Assert: the Creator labels the panel with the id of its own, hidden, tab.
+    const { preview } = SURVEY_CREATOR_BUILT_IN_TAB;
+    expect(document.querySelectorAll(`#tab-${preview}`)).toHaveLength(1);
+    expect(button("Preview").id).toBe(`tab-${preview}`);
   });
 });

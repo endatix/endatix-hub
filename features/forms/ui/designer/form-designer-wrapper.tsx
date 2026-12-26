@@ -24,6 +24,7 @@ import {
 import { useFormAssistant } from "@/features/forms/use-cases/design-form/form-assistant.context";
 import { toast } from "@/components/ui/toast";
 import { Result } from "@/lib/result";
+import { togglePreview } from "@/lib/survey-features/survey-design/ui";
 import { parseSurveyJson } from "@/lib/survey-js";
 import type { FormDesignReturn } from "../../form-workspace";
 import { DiscardDialog } from "../../discard-draft/ui/discard-dialog";
@@ -41,6 +42,7 @@ import { PublishButton } from "../../publish-form/ui/publish-button";
 import { PublishDialog } from "../../publish-form/ui/publish-dialog";
 import { usePublishForm } from "../../publish-form/use-publish-form";
 import type { DesignerAudience, FormEditorHandle } from "../editor/form-editor";
+import { PreviewButton } from "../editor/preview-button";
 import { SaveThemeButton } from "../editor/save-theme-button";
 import { AssistantVersionDialog } from "./assistant-version-dialog";
 import { useAssistantVersion } from "./use-assistant-version";
@@ -97,6 +99,10 @@ function useOpenDraft(options: OpenDraftOptions) {
     [],
   );
   const saveTheme = useCallback(async () => editor.current?.saveTheme(), []);
+  const openOrClosePreview = useCallback(
+    () => togglePreview(editor.current?.getCreator() ?? null),
+    [],
+  );
   /** Queues what the JSON tab holds; the reason when it cannot. */
   const commitText = useCallback(() => {
     const text = editor.current?.commitText();
@@ -147,6 +153,7 @@ function useOpenDraft(options: OpenDraftOptions) {
     onEditorReady,
     questionLinks,
     saveTheme,
+    openOrClosePreview,
     commitText,
     settle,
     saveToPublish,
@@ -338,6 +345,7 @@ function FormDesignerContent({
         }
         publishAction={
           <>
+            <PreviewButton onToggle={draft.openOrClosePreview} />
             <PublishButton
               blockedBy={publishBlockedBy({
                 canPublish,
