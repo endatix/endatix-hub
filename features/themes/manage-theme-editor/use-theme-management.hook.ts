@@ -95,6 +95,9 @@ interface UseThemeManagementProps {
   themeId?: string;
 }
 
+/** "unchanged": there was nothing to save, or the author chose not to. */
+export type ThemeSaveOutcome = "saved" | "unchanged" | "failed";
+
 export const useThemeManagement = ({
   formId,
   creator,
@@ -156,14 +159,13 @@ export const useThemeManagement = ({
   );
 
   /**
-   * Persists the current theme when it is dirty. Resolves once the user has chosen,
-   * so the caller can always save the form JSON afterwards: to `false` only when the
-   * theme could not be created or updated, so the caller must not make it live.
+   * Saves the edits of the current theme once the author has answered the dialog. After "failed"
+   * the caller must not make the theme live.
    */
-  const saveThemeHandler = useCallback(async (): Promise<boolean> => {
+  const saveThemeHandler = useCallback(async (): Promise<ThemeSaveOutcome> => {
     const themeModel = creator?.themeEditor?.themeModel;
     if (!isThemeDirty || !themeModel) {
-      return true;
+      return "unchanged";
     }
 
     const currentTheme = creator?.theme as StoredTheme | undefined;
@@ -182,11 +184,10 @@ export const useThemeManagement = ({
     setThemeSaveRequest(null);
 
     if (decision.action === "skip") {
-      return true;
+      return "unchanged";
     }
 
-    // A failure is already surfaced by the helper; leave the theme dirty and let
-    // the caller carry on saving the form JSON from the same click.
+    // A failure is already surfaced by the helper; the theme stays dirty.
     if (decision.action === "save-as-new") {
       const created = await createTheme({
         ...theme,
@@ -194,18 +195,18 @@ export const useThemeManagement = ({
         name: decision.name,
       });
       if (!created) {
-        return false;
+        return "failed";
       }
 
       setCurrentThemeId(created.id);
       addCustomTheme(created);
       creator!.themeEditor.themeModel.setTheme(created);
     } else if (!(await updateTheme({ ...theme, name: themeName }))) {
-      return false;
+      return "failed";
     }
 
     setIsThemeDirty(false);
-    return true;
+    return "saved";
   }, [creator, isThemeDirty, currentThemeId, addCustomTheme]);
 
   const deleteThemeHandler = useCallback(async () => {

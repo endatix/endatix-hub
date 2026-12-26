@@ -3,7 +3,7 @@
 import { useFormEditorHeader } from "../editor/use-form-editor-header.hook";
 import FormEditorHeader from "../editor/form-editor-header";
 import FormEditorContainer from "../editor/form-editor-container";
-import FormEditorWithChat from "../editor/form-editor-with-chat";
+import type { FormEditorWithChatProps } from "../editor/form-editor-with-chat";
 import {
   DesignSurveyProvider,
   useSurveyDesigner,
@@ -11,22 +11,39 @@ import {
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { ICreatorOptions } from "survey-creator-core";
 import type { Route } from "next";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useState, useCallback, useRef } from "react";
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  type RefObject,
+} from "react";
 import { useFormAssistant } from "@/features/forms/use-cases/design-form/form-assistant.context";
+import { toast } from "@/components/ui/toast";
 import { Result } from "@/lib/result";
+import { parseSurveyJson } from "@/lib/survey-js";
 import type { FormDesignReturn } from "../../form-workspace";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
-import { useFormDraft } from "../../edit-draft/use-form-draft";
+import { DraftSaveStatus } from "../../edit-draft/draft-save-status";
+import {
+  useFormDraft,
+  type OpenFormDraft,
+} from "../../edit-draft/use-form-draft";
+import { useLeaveDesigner } from "../../edit-draft/use-leave-designer";
 import { PublishButton } from "../../publish-form/ui/publish-button";
 import { PublishDialog } from "../../publish-form/ui/publish-dialog";
 import { usePublishForm } from "../../publish-form/use-publish-form";
 import type { DesignerAudience, FormEditorHandle } from "../editor/form-editor";
+import { SaveThemeButton } from "../editor/save-theme-button";
 import { AssistantVersionDialog } from "./assistant-version-dialog";
 import { useAssistantVersion } from "./use-assistant-version";
 
 export interface FormDesignerWrapperProps {
   formId: string;
+  /** Whose designer this is (`editorScope`): a save by another account is refused. */
+  scope: string;
   /** The form's draft when the page was opened. A page refresh does not replace the open canvas. */
   draft: FormDraft;
   canEdit: boolean;
@@ -41,64 +58,92 @@ export interface FormDesignerWrapperProps {
   audience?: DesignerAudience | null;
 }
 
-/** The open draft, what loads onto the canvas, and what the author chose when the draft changed elsewhere. */
-function useOpenDraft(formId: string, opened: FormDraft, canEdit: boolean) {
-  const { setHasUnsavedChanges, setIsJsonModified } = useSurveyDesigner();
+type OpenDraftOptions = Pick<
+  FormDesignerWrapperProps,
+  "formId" | "scope" | "canEdit"
+> & { opened: FormDraft; isPublishOpen: RefObject<boolean> };
+
+const FINISHING = "Your last save has not finished yet. Try again in a moment.";
+const NOT_APPLIED =
+  "The assistant's version was not applied. Choose which draft to keep, then ask again.";
+
+/** Whether something on screen is not saved. Without the permission to edit, nothing ever is. */
+function hasUnsavedWork(
+  { view, isPaused, blockedBy }: OpenFormDraft,
+  isJsonModified: boolean,
+) {
+  return isJsonModified || !!view?.count || isPaused || !!blockedBy;
+}
+
+/** The open draft with the editor it is on: what is unsaved, and what the assistant may replace. */
+function useOpenDraft(options: OpenDraftOptions) {
+  const { canEdit } = options;
+  const { isJsonModified, setHasUnsavedChanges } = useSurveyDesigner();
   const editor = useRef<FormEditorHandle | null>(null);
-  const draft = useFormDraft(formId, opened);
-  const { load, loaded, setConflict, resolveConflict } = draft;
+  const draft = useFormDraft(options);
+  const { controller, latest, isFinishing } = draft;
+  const { flush, load, conflict } = draft;
 
   const onEditorReady = useCallback((ready: FormEditorHandle) => {
     editor.current = ready;
   }, []);
-  const saveAll = useCallback(
-    async () => (await editor.current?.saveAll()) ?? false,
-    [],
+  const saveTheme = useCallback(async () => editor.current?.saveTheme(), []);
+  /** Queues what the JSON tab holds; the reason when it cannot. */
+  const commitText = useCallback(() => {
+    const text = editor.current?.commitText();
+    return text && Result.isError(text) ? text.message : undefined;
+  }, []);
+  /** Saves every edit now; the reason when some of it is not saved. */
+  const settle = useCallback(
+    async (options?: { hold: boolean }) => commitText() ?? flush(options),
+    [commitText, flush],
   );
-  // Until the editor has loaded, or without the permission to edit, there are no edits to save.
-  const saveSurvey = useCallback(
-    async () => !canEdit || ((await editor.current?.saveSurvey()) ?? true),
-    [canEdit],
+  const hold = useCallback(() => controller?.hold(), [controller]);
+  const release = useCallback(() => controller?.release(), [controller]);
+  const saveToPublish = useCallback(async () => {
+    const problem = isFinishing ? FINISHING : await settle({ hold: true });
+    if (!problem) return true;
+    if (controller?.editingPaused) conflict.review();
+    else toast.error(problem);
+    return false;
+  }, [isFinishing, settle, controller, conflict]);
+
+  const isUnsaved = canEdit && hasUnsavedWork(draft, isJsonModified);
+  useEffect(
+    () => setHasUnsavedChanges(isUnsaved),
+    [isUnsaved, setHasUnsavedChanges],
   );
-  const readSurvey = useCallback(
-    () => editor.current?.survey() ?? Result.success(loaded.json ?? {}),
-    [loaded],
-  );
+
+  const readSurvey = useCallback((): Result<object> => {
+    if (isFinishing) return Result.error(FINISHING);
+    return (
+      editor.current?.survey() ??
+      Result.success(parseSurveyJson(latest.current.jsonData) ?? {})
+    );
+  }, [isFinishing, latest]);
   const loadAnswer = useCallback(
     (survey: object) => {
-      load(survey);
-      setHasUnsavedChanges(true);
+      if (!load(survey)) toast.error(NOT_APPLIED);
     },
-    [load, setHasUnsavedChanges],
+    [load],
   );
-  const assistant = useAssistantVersion({ readSurvey, onUse: loadAnswer });
-  const onStale = useCallback(
-    (head: FormDraft) => {
-      // The canvas now differs from the saved draft, so Save has something to do.
-      if (canEdit) setHasUnsavedChanges(true);
-      setConflict(head);
-    },
-    [canEdit, setHasUnsavedChanges, setConflict],
-  );
-  const loadTheirs = useCallback(() => {
-    resolveConflict("theirs");
-    setHasUnsavedChanges(false);
-    setIsJsonModified(false);
-  }, [resolveConflict, setHasUnsavedChanges, setIsJsonModified]);
-  const replaceTheirs = useCallback(() => {
-    resolveConflict("mine");
-    void saveSurvey();
-  }, [resolveConflict, saveSurvey]);
+  const assistant = useAssistantVersion({
+    readSurvey,
+    onUse: loadAnswer,
+    isPublishOpen: options.isPublishOpen,
+  });
 
   return {
     ...draft,
     onEditorReady,
-    saveAll,
-    saveSurvey,
+    saveTheme,
+    commitText,
+    settle,
+    saveToPublish,
+    hold,
+    release,
+    isUnsaved,
     assistant,
-    onStale,
-    loadTheirs,
-    replaceTheirs,
   };
 }
 
@@ -115,8 +160,47 @@ function publishBlockedBy(state: {
   return undefined;
 }
 
+/** The page Back returns to. */
+function backTo(designReturn: FormDesignReturn | undefined, formId: string) {
+  return (
+    designReturn ?? { href: `/forms/${formId}` as Route, label: "Overview" }
+  );
+}
+
+/**
+ * Only for authors with the assistant. It loads as the designer opens, whole: a part that loads on a
+ * later click is gone after a Hub update, and the failed load would take unsaved edits with it.
+ */
+const FormEditorWithChat = dynamic(
+  () => import("../editor/form-editor-with-chat"),
+);
+
+type DesignerEditorProps = Omit<
+  FormEditorWithChatProps,
+  "onAssistantAnswer" | "readDefinition"
+> & { canEdit: boolean; assistant: ReturnType<typeof useAssistantVersion> };
+
+/** The editor, beside the assistant for an author who may use it. */
+function DesignerEditor({
+  canEdit,
+  assistant,
+  ...editor
+}: Readonly<DesignerEditorProps>) {
+  const { isAssistantEnabled } = useFormAssistant();
+  if (!isAssistantEnabled || !canEdit)
+    return <FormEditorContainer {...editor} readOnly={!canEdit} />;
+  return (
+    <FormEditorWithChat
+      {...editor}
+      onAssistantAnswer={assistant.onAnswer}
+      readDefinition={assistant.readDefinition}
+    />
+  );
+}
+
 function FormDesignerContent({
   formId,
+  scope,
   draft: opened,
   canEdit,
   canPublish,
@@ -127,34 +211,72 @@ function FormDesignerContent({
   ...editorProps
 }: Readonly<FormDesignerWrapperProps>) {
   const router = useRouter();
-  const { isAssistantEnabled } = useFormAssistant();
+  const { hasJsonErrors } = useSurveyDesigner();
   const [isThemeUnsaved, setIsThemeUnsaved] = useState(false);
-  const draft = useOpenDraft(formId, opened, canEdit);
+  const isPublishOpen = useRef(false);
+  const draft = useOpenDraft({
+    formId,
+    scope,
+    opened,
+    canEdit,
+    isPublishOpen,
+  });
+  const { isUnsaved, settle, commitText, controller, isBlocked } = draft;
   const { hasUnpublishedChanges } = draft.head;
 
-  const backHref = designReturn?.href ?? (`/forms/${formId}` as Route);
-  const handleNavigateBack = useCallback(() => {
-    router.push(backHref);
-  }, [router, backHref]);
-
+  const hasThemeEdits = useRef(false);
+  const onThemeChange = useCallback((isUnsaved: boolean) => {
+    hasThemeEdits.current = isUnsaved;
+    setIsThemeUnsaved(isUnsaved);
+  }, []);
+  const back = backTo(designReturn, formId);
   const headerState = useFormEditorHeader({
     formId,
     initialFormName: formName,
-    isCurrentThemeModified: isThemeUnsaved,
-    onSave: draft.saveAll,
-    onNavigateBack: handleNavigateBack,
     canEdit,
   });
   const publishing = usePublishForm({
     formId,
     latest: draft.latest,
-    save: draft.saveSurvey,
+    save: draft.saveToPublish,
+    hold: draft.hold,
+    release: draft.release,
+    isUnsaved,
+    isShown: isPublishOpen,
+    isPaused: draft.isPaused,
     onStale: draft.onStale,
     onEnded: draft.refresh,
+    onHubUpdated: draft.onHubUpdated,
   });
-  // Without the permission to edit, only the saved draft counts: nothing on screen is ever saved.
-  const hasUnsavedSurvey =
-    canEdit && (headerState.hasUnsavedChanges || headerState.isJsonModified);
+  const { isStarting, isUnanswered, whenAnswered } = publishing;
+  const settleAll = useCallback(async () => {
+    await whenAnswered();
+    const problem = await settle();
+    // What the author did while the last edit was sent also counts.
+    const isLeft = !!(problem ?? commitText()) || hasThemeEdits.current;
+    return !isLeft && !controller?.hasLocalWork && !isUnanswered();
+  }, [whenAnswered, isUnanswered, settle, commitText, controller]);
+  const risk = useCallback(() => {
+    const isStarting = isUnanswered();
+    const isLeft =
+      !!commitText() ||
+      isBlocked() ||
+      hasThemeEdits.current ||
+      !!controller?.hasLocalWork;
+    return { isStarting, isUnsaved: isLeft || !isStarting };
+  }, [isUnanswered, commitText, isBlocked, controller]);
+  const { isLeaving, leave } = useLeaveDesigner({
+    isUnsaved: isUnsaved || isThemeUnsaved,
+    isStarting,
+    settle: settleAll,
+    risk,
+  });
+  const { onPublishClosed } = draft.assistant;
+  // A conflict closes Publish and asks about the draft first.
+  const canAnswer = !publishing.isOpen && !draft.isPaused;
+  useEffect(() => {
+    if (canAnswer) onPublishClosed();
+  }, [canAnswer, onPublishClosed]);
 
   const shared = {
     ...editorProps,
@@ -163,26 +285,35 @@ function FormDesignerContent({
     themeId,
     isPublic,
     loaded: draft.loaded,
-    onSaveDraft: draft.save,
+    autosave: canEdit ? draft : undefined,
+    isPaused: draft.isInert,
     onEditorReady: draft.onEditorReady,
-    onThemeModificationChange: setIsThemeUnsaved,
+    onThemeModificationChange: onThemeChange,
   };
 
   return (
     <div className="flex h-full flex-col">
       <FormEditorHeader
         {...headerState}
-        isCurrentThemeModified={isThemeUnsaved}
         isPublic={isPublic}
         hasUnpublishedChanges={hasUnpublishedChanges}
         canEdit={canEdit}
-        backLabel={`Back to ${designReturn?.label ?? "Overview"}`}
+        backLabel={`Back to ${back.label}`}
+        onBack={() => void leave(() => router.push(back.href))}
+        isLeaving={isLeaving}
+        saveStatus={
+          <DraftSaveStatus draft={draft} commitText={draft.commitText} />
+        }
+        themeAction={
+          canEdit &&
+          isThemeUnsaved && <SaveThemeButton onSave={draft.saveTheme} />
+        }
         publishAction={
           <PublishButton
             blockedBy={publishBlockedBy({
               canPublish,
-              hasJsonErrors: canEdit && headerState.hasJsonErrors,
-              hasChanges: hasUnpublishedChanges || hasUnsavedSurvey,
+              hasJsonErrors: canEdit && hasJsonErrors,
+              hasChanges: hasUnpublishedChanges || isUnsaved,
             })}
             isPublishing={publishing.view.step === "publishing"}
             onClick={publishing.open}
@@ -191,28 +322,18 @@ function FormDesignerContent({
       />
       <PublishDialog
         publishing={publishing}
-        hasUnsavedChanges={hasUnsavedSurvey}
+        hasUnsavedChanges={isUnsaved}
         isThemeUnsaved={isThemeUnsaved}
         savedDraft={draft.head}
         hasUnpublishedChanges={hasUnpublishedChanges}
       />
-      <DraftConflictDialog
-        isOpen={draft.conflict !== undefined}
-        canEdit={canEdit}
-        onKeepEditing={() => draft.resolveConflict("keep-editing")}
-        onLoadTheirs={draft.loadTheirs}
-        onReplaceTheirs={draft.replaceTheirs}
-      />
+      <DraftConflictDialog conflict={draft.conflict} />
       <AssistantVersionDialog {...draft.assistant.dialog} />
-      {isAssistantEnabled && canEdit ? (
-        <FormEditorWithChat
-          {...shared}
-          onAssistantAnswer={draft.assistant.onAnswer}
-          readDefinition={draft.assistant.readDefinition}
-        />
-      ) : (
-        <FormEditorContainer {...shared} readOnly={!canEdit} />
-      )}
+      <DesignerEditor
+        {...shared}
+        canEdit={canEdit}
+        assistant={draft.assistant}
+      />
     </div>
   );
 }

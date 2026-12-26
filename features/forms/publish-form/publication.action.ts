@@ -28,7 +28,8 @@ export type StartReply =
   | { kind: "run"; run: FormPublication }
   | { kind: "running"; id: string }
   | { kind: "stale"; head: FormDraft }
-  | { kind: "retry"; afterSeconds?: number }
+  /** `mayHaveStarted`: nothing says that this start was turned away. */
+  | { kind: "retry"; afterSeconds?: number; mayHaveStarted?: boolean }
   | Refused;
 
 /** `unknown` is a read that failed: it says nothing about the publication. */
@@ -61,9 +62,9 @@ function startRefusal(error: ApiError): StartReply {
     isNetworkError(error) ||
     (error.error.details?.statusCode ?? 0) >= 500
   ) {
-    const afterSeconds =
-      busy && "retryAfter" in busy ? busy.retryAfter : undefined;
-    return { kind: "retry", afterSeconds };
+    return busy && busy.code !== "publication_unconfirmed"
+      ? { kind: "retry", afterSeconds: busy.retryAfter }
+      : { kind: "retry", mayHaveStarted: true };
   }
   return refused(error, "Could not publish the form.");
 }

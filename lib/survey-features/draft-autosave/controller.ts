@@ -31,6 +31,9 @@ export type { ReloadResult } from "./draft-discard";
 
 const SAVE_DELAY_MS = 1500;
 
+/** The author keeps the local version, and the canvas already shows it. */
+type Kept = { keepLocal: boolean; keepCanvas: boolean };
+
 /**
  * Keeps a designer's edits on this device and saves them to the draft in order.
  * Nothing is lost on a failed save: a conflict or an unreplayable journal waits for the author.
@@ -83,6 +86,9 @@ export class DraftAutosave {
   }
   get savedHead() {
     return this.core.queue.base;
+  }
+  get refusal() {
+    return this.core.refusal;
   }
   get needsDiscardReload() {
     return this.discards.unreadableWinner;
@@ -141,13 +147,17 @@ export class DraftAutosave {
 
   edit(jsonData: string, records: LocalEdit["records"] = []) {
     const { core } = this;
-    if (this.refused()) return;
+    if (this.refused()) {
+      core.refusedEdit = jsonData;
+      return;
+    }
     const unseen = unseenRecords(records, core.queue.lastSeq);
     if (!unseen.length && jsonData === core.localDocument) return;
     core.editRevision++;
     core.queue = queueEdit(core.queue, jsonData, unseen);
     const kept = core.keep();
-    if (!this.paused()) core.show("saving");
+    if (this.paused()) core.reshow();
+    else core.show("saving");
     const offline = () => !core.ports.online() && !this.paused();
     void kept.then(() => offline() && core.show("offline"));
     clearTimeout(this.timer);
@@ -161,12 +171,41 @@ export class DraftAutosave {
     return this.loop.start();
   }
 
+  /** Saves every edit made until now; `false` when one of them was not saved. Later edits do not count. */
+  async saveSoFar(): Promise<boolean> {
+    const through = this.core.queue.next - 1;
+    await this.flush();
+    const { editingPaused, queue } = this.core;
+    if (editingPaused || queue.rawText !== undefined) return false;
+    return queue.edits.every((edit) => edit.saveNo > through);
+  }
+
+  /** Edits made from now on are not sent before `release`: what Publish saves is what the author confirmed. */
+  hold() {
+    this.core.heldAfter = this.core.queue.next - 1;
+  }
+
+  release() {
+    const { core } = this;
+    const hadHeldEdits = core.hasHeldEdits;
+    core.heldAfter = Infinity;
+    // A refused save is not sent again by itself.
+    if (!hadHeldEdits) return;
+    core.reshow();
+    void this.flush();
+  }
+
   discard(observed: FormDraft, send: DiscardRequest): Promise<DiscardResult> {
     return this.discards.discard(observed, send);
   }
 
   reloadAfterDiscard(reload: () => void, options?: { anyway?: boolean }) {
     return this.discards.reloadAfterDiscard(reload, options);
+  }
+
+  /** Something else found out that this page is too old for the server: nothing is sent from now on. */
+  outdate(message: string) {
+    this.core.show("outdated", message);
   }
 
   publicationConflict(head: FormDraft, message?: string) {
@@ -176,6 +215,7 @@ export class DraftAutosave {
   refreshPublishedHead(head: FormDraft): Promise<void> {
     const blocked = () =>
       this.core.editingPaused ||
+      this.core.heldAfter !== Infinity ||
       !!this.discards.running ||
       this.discards.unreadableWinner;
     return refreshPublishedHead(this.core, blocked, head);
@@ -204,20 +244,29 @@ export class DraftAutosave {
   async resolve(keepLocal: boolean) {
     const { core } = this;
     const remote = core.remote;
-    const keepCanvas =
-      keepLocal && core.status === "conflict" && core.queue.edits.length > 0;
+    const keepCanvas = keepLocal && this.queueMine();
     await this.loop.pending;
     if (core.remote !== remote || core.closed || !remote) return;
     if (this.resolving || !hasBaseline(remote)) return;
     this.resolving = true;
     try {
-      await this.adopt(
-        resolvedQueue(core.queue, remote, keepLocal),
+      await this.adopt(resolvedQueue(core.queue, remote, keepLocal), {
+        keepLocal,
         keepCanvas,
-      );
+      });
     } finally {
       this.resolving = false;
     }
+  }
+
+  /** Makes sure "mine" has something to save, and that the canvas shows it; `false` otherwise. */
+  private queueMine(): boolean {
+    const { core } = this;
+    if (core.status !== "conflict" && core.status !== "recovery") return false;
+    // A refused publish finds everything saved: "mine" is then the survey as it was last saved.
+    if (!core.hasLocalWork)
+      core.queue = queueEdit(core.queue, core.localDocument, []);
+    return core.queue.edits.length > 0;
   }
 
   async resume() {
@@ -246,12 +295,13 @@ export class DraftAutosave {
     const dropped = core.droppedEdits;
     core.remote = undefined;
     core.droppedEdits = false;
+    core.refusedEdit = undefined;
     if (core.editLifetime.signal.aborted && !core.closed)
       core.editLifetime = new AbortController();
     return dropped;
   }
 
-  /** A canvas edit while paused is not queued; the canvas is reloaded once the author resolves. */
+  /** A canvas edit while paused is not queued; it waits in `refusedEdit` for the author to keep it. */
   private refused() {
     const { core } = this;
     if (!core.editingPaused) return false;
@@ -275,7 +325,7 @@ export class DraftAutosave {
    * A failed device write does not hold the choice back: the editor carries on in memory, shown as unkept.
    * An edit or a newer conflict during the write wins, and the device gets the queue in memory back.
    */
-  private async adopt(next: DraftQueue, keepCanvas: boolean) {
+  private async adopt(next: DraftQueue, { keepLocal, keepCanvas }: Kept) {
     const { core } = this;
     const { editRevision: revision, remote } = core;
     await core.keep(next);
@@ -285,8 +335,11 @@ export class DraftAutosave {
       return;
     }
     core.queue = next;
+    // "Mine" is what is on screen, also when it got there after the pause began.
+    const onScreen = keepLocal ? core.refusedEdit : undefined;
     const dropped = this.leaveConflict();
-    if (!keepCanvas || dropped) core.ports.load(core.localDocument);
+    if (onScreen !== undefined) this.edit(onScreen);
+    else if (!keepCanvas || dropped) core.ports.load(core.localDocument);
     core.show("saving");
     await this.flush();
   }
@@ -295,7 +348,8 @@ export class DraftAutosave {
     return (
       this.core.editingPaused ||
       this.discards.unreadableWinner ||
-      this.core.status === "auth"
+      this.core.status === "auth" ||
+      this.core.status === "outdated"
     );
   }
 }

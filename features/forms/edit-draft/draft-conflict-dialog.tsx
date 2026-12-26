@@ -10,49 +10,65 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import type { OpenFormDraft } from "./use-form-draft";
 
 type DraftConflictDialogProps = {
-  isOpen: boolean;
-  /** Without it there is no version of one's own to keep. */
-  canEdit: boolean;
-  onKeepEditing: () => void;
-  onLoadTheirs: () => void;
-  onReplaceTheirs: () => void;
+  /** Without `keepMine` there is no version of one's own to keep. */
+  conflict: OpenFormDraft["conflict"];
 };
 
-/** Shown when the draft was saved elsewhere since this designer read it. Nothing has been overwritten. */
+const MAY_FINISH = "Your earlier publish may still finish.";
+const MOVED = "The draft changed elsewhere";
+
+function copyFor({
+  isUnreplayable,
+  mayFinish,
+  keepMine,
+}: DraftConflictDialogProps["conflict"]) {
+  if (!keepMine)
+    return {
+      title: MOVED,
+      description: `Someone saved this form's draft after you opened it. ${mayFinish ? MAY_FINISH : "Nothing was published."} Load the saved draft to see what you would publish.`,
+    };
+  if (isUnreplayable)
+    return {
+      title: "Your last changes could not be saved step by step",
+      description:
+        "Your version is still on screen. Save it as a whole, or go back to the draft as it was last saved; the other one is lost.",
+    };
+  return {
+    title: MOVED,
+    description: `Someone saved this form's draft after you opened it, or you saved it in another tab. Your version is still on screen and nothing was overwritten. ${mayFinish ? `${MAY_FINISH} ` : ""}Choose which one to keep; the other one is lost.`,
+  };
+}
+
+/** Shown when a save cannot go on without the author. Nothing has been overwritten. */
 export function DraftConflictDialog({
-  isOpen,
-  canEdit,
-  onKeepEditing,
-  onLoadTheirs,
-  onReplaceTheirs,
+  conflict,
 }: Readonly<DraftConflictDialogProps>) {
+  const canKeep = !!conflict.keepMine;
+  const { title, description } = copyFor(conflict);
   return (
     <AlertDialog
-      open={isOpen}
+      open={conflict.isOpen}
       onOpenChange={(open) => {
-        if (!open) onKeepEditing();
+        if (!open) conflict.close();
       }}
     >
       <AlertDialogContent className="sm:max-w-xl">
         <AlertDialogHeader>
-          <AlertDialogTitle>The draft changed elsewhere</AlertDialogTitle>
-          <AlertDialogDescription>
-            {canEdit
-              ? "Someone saved this form's draft after you opened it, or you saved it in another tab. Your version is still on screen and nothing was overwritten. Choose which one to keep; the other one is lost."
-              : "Someone saved this form's draft after you opened it. Nothing was published. Load the saved draft to see what you would publish."}
-          </AlertDialogDescription>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>
-            {canEdit ? "Keep editing" : "Cancel"}
+            {canKeep ? "Decide later" : "Cancel"}
           </AlertDialogCancel>
-          <Button variant="outline" onClick={onLoadTheirs}>
+          <Button variant="outline" onClick={conflict.loadTheirs}>
             Load the saved draft
           </Button>
-          {canEdit && (
-            <Button onClick={onReplaceTheirs}>Save my version</Button>
+          {canKeep && (
+            <Button onClick={conflict.keepMine}>Save my version</Button>
           )}
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -54,7 +54,6 @@ type PublishFindingsProps = {
   findings: PublicationFinding[];
   /** The author has changes this check did not see: its warnings can't be accepted. */
   isOutdated: boolean;
-  checkAgainLabel: string;
   onCancel: () => void;
   onCheckAgain: () => void;
   onPublishAnyway: (accepted: PublicationFinding[]) => void;
@@ -64,7 +63,6 @@ type PublishFindingsProps = {
 export function PublishFindings({
   findings,
   isOutdated,
-  checkAgainLabel,
   onCancel,
   onCheckAgain,
   onPublishAnyway,
@@ -114,9 +112,7 @@ export function PublishFindings({
         <Button variant="outline" onClick={onCancel}>
           Back to editing
         </Button>
-        {isOutdated && (
-          <Button onClick={onCheckAgain}>{checkAgainLabel}</Button>
-        )}
+        {isOutdated && <Button onClick={onCheckAgain}>Check again</Button>}
         {canAccept && (
           <Button
             disabled={warnings.some(({ key }) => !accepted.has(key))}

@@ -5,15 +5,19 @@ import type {
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { LocalEdit } from "./journal-batch";
 
+/** One save. The survey is large, so its journal does not repeat it: the API's batch takes `jsonData` from here. */
 export type DraftWrite = DraftObservation & {
   jsonData: string;
-  batch?: DraftJournalBatch;
+  batch?: Omit<DraftJournalBatch, "jsonData">;
 };
 
 export type WriteResult =
   | { kind: "saved"; head: FormDraft }
   | { kind: "stale"; head: FormDraft; acknowledged?: boolean }
-  | { kind: "auth" | "offline" | "error" | "rejected"; message: string };
+  | {
+      kind: "auth" | "offline" | "error" | "rejected" | "outdated";
+      message: string;
+    };
 
 export type DiscardResult =
   | Exclude<WriteResult, { kind: "stale" }>
@@ -44,6 +48,10 @@ export type DraftStatus =
   | "unkept"
   | "offline"
   | "auth"
+  /** The server no longer takes this page's saves, and never will: only a reload helps. */
+  | "outdated"
+  /** The survey does not fit in one request: an edit must make it smaller. */
+  | "tooLarge"
   | "conflict"
   | "recovery"
   | "error";
@@ -52,6 +60,8 @@ export interface DraftView {
   status: DraftStatus;
   head: FormDraft;
   count: number;
+  /** An edit waits for the publication to start. */
+  isHeld: boolean;
   message?: string;
 }
 

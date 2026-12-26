@@ -1,7 +1,9 @@
 import type { ModifiedEvent, SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { JSON_EDITOR_PLUGIN_NAME } from "../json-editor/json-editor-state";
-import { equalDefinition, sourceWithEdits } from "./source-definition";
+import { hasUnknown } from "./own-unknown";
+import { CanvasProof } from "./reads-as-canvas";
+import { equalDefinition, sourceWithEdits, sourceWithKnownEdits, withAllUnknown } from "./source-definition";
 
 const REVIEW_AGAIN = "The definition changed. Review images again.";
 const sources = new WeakMap<SurveyCreatorModel, DefinitionSource>();
@@ -22,6 +24,15 @@ function inlineImages(value: unknown) {
 function editsInlineImage(event: ModifiedEvent) {
   return event.type === "PROPERTY_CHANGED" && richTextProperties.has(event.name ?? "") &&
     inlineImages(event.newValue) !== inlineImages(event.oldValue);
+}
+
+/** `undefined` when the edits cannot be matched. */
+function orUndefined<T>(merge: () => T): T | undefined {
+  try {
+    return merge();
+  } catch {
+    return undefined;
+  }
 }
 
 export interface EditorText {
@@ -45,11 +56,17 @@ interface SaveEcho {
 export class DefinitionSource {
   private submitted?: SaveEcho;
   private lastSaved?: SaveEcho;
+  /** The source as the Creator reads it. */
+  private baseline: object;
+  private proof: CanvasProof;
   private generation = 0;
   private modifications = 0;
   private ambiguousBuffer = false;
   private imageEdits = 0;
   private savedImageEdits = 0;
+  private staysWhole = false;
+  /** The Creator dropped properties or elements of the source that it does not know. */
+  private readonly dropsUnknown: boolean;
   private readonly settledUnchanged: (() => void)[] = [];
   private readonly onModified = (_: SurveyCreatorModel, event: ModifiedEvent) => {
     this.modifications++;
@@ -59,8 +76,11 @@ export class DefinitionSource {
   constructor(
     readonly creator: SurveyCreatorModel,
     private source: object,
-    private baseline: object,
+    { keepUnknown = false } = {},
   ) {
+    this.baseline = creator.JSON;
+    this.proof = new CanvasProof({ saved: source, canvas: this.baseline });
+    this.dropsUnknown = keepUnknown && !!creator.survey.jsonErrors?.length;
     creator.onModified?.add(this.onModified);
   }
 
@@ -76,13 +96,48 @@ export class DefinitionSource {
   projectedSource() {
     if (this.ambiguousBuffer) throw new Error(REVIEW_AGAIN);
     const projection: object = this.creator.JSON;
-    return { projection, source: sourceWithEdits(this.source, this.baseline, projection) };
+    return { projection, source: this.withEdits(this.source, this.baseline, projection) };
+  }
+
+  /**
+   * The source with its edits replayed, once the canvas alone would lose values of it; throws when they cannot be matched.
+   * An autosave asks at every edit. From then on it stays whole, also after `acknowledge`: the stored draft keeps those values.
+   */
+  wholeSurvey(): object | undefined {
+    this.staysWhole ||= this.isSourced;
+    if (this.isSourced) return this.projectedSource().source;
+    return this.withUnknown(() => this.projectedSource().source);
+  }
+
+  /** What `merge` makes, to keep what the Creator dropped; `undefined` when that cannot be matched, which must not hold the edit back. */
+  private withUnknown(merge: () => object) {
+    return this.dropsUnknown ? orUndefined(merge) : undefined;
+  }
+
+  private withEdits(source: object, baseline: object, edited: object) {
+    const shown = orUndefined(() => this.proof.asShown(this.replay(source, baseline, edited), edited, this.isSourced));
+    if (shown) return shown;
+    // The canvas shows all of a source without unknown values, so saving the canvas loses nothing.
+    if (this.generation > 0 || hasUnknown(source)) throw new Error(REVIEW_AGAIN);
+    return edited;
+  }
+
+  private replay(source: object, baseline: object, edited: object) {
+    // A converted draft that would lose something unknown needs a review instead.
+    if (this.isSourced) return sourceWithEdits(source, baseline, edited, withAllUnknown);
+    return (this.dropsUnknown ? sourceWithKnownEdits : sourceWithEdits)(source, baseline, edited);
+  }
+
+  private get isSourced() {
+    return this.staysWhole || this.generation > 0 || this.imageEdits > this.savedImageEdits;
   }
 
   /** A conversion (or its undo/redo) replaced the source the canvas projects. */
   recordConversion(source: object, baseline: object) {
     this.source = source;
     this.baseline = baseline;
+    // The canvas was edited, not opened from this source.
+    this.proof = new CanvasProof();
     this.generation++;
   }
 
@@ -93,8 +148,8 @@ export class DefinitionSource {
 
   private sourceWithBuffer(buffer: EditorText) {
     const before = JSON.parse(buffer.savedText);
-    const source = sourceWithEdits(this.source, this.baseline, before);
-    return sourceWithEdits(source, before, JSON.parse(buffer.text));
+    const source = this.withEdits(this.source, this.baseline, before);
+    return this.withEdits(source, before, JSON.parse(buffer.text));
   }
 
   acceptEditorText(buffer: EditorText) {
@@ -126,8 +181,9 @@ export class DefinitionSource {
 
   /** Records every Save, so its revalidated echo never reloads the Creator. */
   prepare(projection: object, buffer?: EditorText) {
-    const sourced = this.generation > 0 || this.imageEdits > this.savedImageEdits;
-    const payload = sourced ? this.sourcedPayload(projection, buffer) : projection;
+    const sourced = this.isSourced;
+    const merge = () => this.sourcedPayload(projection, buffer);
+    const payload = sourced ? merge() : (this.withUnknown(merge) ?? projection);
     const request: SaveEcho = {
       payload, projection, generation: this.generation, sourced, imageEdits: this.imageEdits, echoed: false,
     };
@@ -138,7 +194,7 @@ export class DefinitionSource {
   private sourcedPayload(projection: object, buffer?: EditorText) {
     if (this.ambiguousBuffer || (!buffer && this.creator.activeTab === JSON_EDITOR_PLUGIN_NAME))
       throw new Error(REVIEW_AGAIN);
-    return buffer ? this.sourceWithBuffer(buffer) : sourceWithEdits(this.source, this.baseline, projection);
+    return buffer ? this.sourceWithBuffer(buffer) : this.withEdits(this.source, this.baseline, projection);
   }
 
   private acknowledge(request: SaveEcho) {
@@ -158,9 +214,11 @@ export class DefinitionSource {
 export function bindDefinitionSource(
   creator: SurveyCreatorModel,
   source: object,
+  /** `keepUnknown`: saves keep what the Creator does not know of the source, when an edit can be matched to it. */
+  options?: { keepUnknown?: boolean },
 ) {
   sources.get(creator)?.dispose();
-  sources.set(creator, new DefinitionSource(creator, source, creator.JSON));
+  sources.set(creator, new DefinitionSource(creator, source, options));
 }
 
 export function unbindDefinitionSource(creator: SurveyCreatorModel) {

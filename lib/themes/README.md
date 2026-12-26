@@ -188,8 +188,9 @@ which raises only `onThemeSelected`. `useThemeManagement` wraps `themeEditor.imp
 marks the theme dirty in its callback. Do not add an `onOpenFileChooser` listener for this.
 Pinned by `features/themes/manage-theme-editor/__tests__/use-theme-management.test.tsx`.
 
-The header chip surfaces the state (`unsaved changes` / `unsaved json`); **Save** persists the
-theme first (so a new theme id is in `creator.theme`) and then the form JSON.
+While a theme change is unsaved, the header shows **Save theme**. It persists the theme first (so a
+new theme id is in `creator.theme`) and then assigns it to the live form. The form's own edits save
+themselves to its draft and never carry a theme.
 
 ## Update checklist (when the palette changes)
 

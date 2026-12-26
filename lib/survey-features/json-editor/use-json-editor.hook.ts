@@ -28,6 +28,8 @@ const MALFORMED_JSON_ERROR_MESSAGE =
   "JSON schema is malformed and cannot be parsed.";
 const UNEXPECTED_ERROR_MESSAGE =
   "Unexpeted error. Please reload the page and try again.";
+const OTHER_EDITOR_MESSAGE =
+  "The JSON was typed in an editor that is no longer open.";
 
 /** One assignment. Does not replace `rules`, call lintRules(), or touch variablePresets. */
 function warnUnknownReference(
@@ -77,6 +79,8 @@ export interface UseJsonEditorOptions {
 }
 
 interface JsonBuffer {
+  /** The Creator whose JSON tab this is. */
+  creator: SurveyCreatorModel;
   model: JsonEditorBaseModel;
   savedText: string;
   modified: boolean;
@@ -91,14 +95,17 @@ function editorText(buffer: JsonBuffer) {
 function listenForJsonEdits(
   buffer: JsonBuffer,
   onEdit: (listener: () => void) => () => void,
-  onModified: () => void,
+  { onModified, onText }: { onModified: () => void; onText: () => void },
 ) {
   const { model } = buffer;
   let listening = true;
   const checkEdit = () => {
-    if (!listening || !model.isJSONChanged || buffer.modified || model.text === buffer.savedText) return;
-    buffer.modified = true;
-    onModified();
+    if (!listening || !model.isJSONChanged) return;
+    if (!buffer.modified && model.text !== buffer.savedText) {
+      buffer.modified = true;
+      onModified();
+    }
+    onText();
   };
   const stop = onEdit(() =>
     model.isProcessingImmediately ? queueMicrotask(checkEdit) : checkEdit(),
@@ -124,27 +131,37 @@ function useJsonSaveBuffer() {
       return !buffer.modified;
     };
   }, []);
-  const prepareSave = usePrepareSave(activeBuffer, captureJsonSave);
-  return { activeBuffer, prepareSave };
+  const prepareSave = useCallback(
+    (creator: SurveyCreatorModel | null) => prepareCreatorSave(creator, activeBuffer, captureJsonSave),
+    [captureJsonSave],
+  );
+  /** Asked while the page closes, when React may not have rendered the last edit yet. */
+  const hasEditedText = useCallback(() => activeBuffer.current?.modified ?? false, []);
+  return { activeBuffer, prepareSave, hasEditedText };
 }
 
-function usePrepareSave(activeBuffer: React.RefObject<JsonBuffer | null>, captureJsonSave: () => () => boolean) {
-  return useCallback((creator: SurveyCreatorModel | null) => {
-    const validated = getJsonModel(creator);
-    if (Result.isError(validated)) return validated;
-    const buffer = activeBuffer.current;
-    const request = prepareDefinitionSave(creator, validated.value, buffer ? editorText(buffer) : undefined);
-    if (Result.isError(request)) return request;
-    const acknowledgeBuffer = captureJsonSave();
-    return Result.success({
-      payload: request.value.payload,
-      acknowledge: () => {
-        if (activeBuffer.current !== buffer) return false;
-        const saved = request.value.acknowledge();
-        return acknowledgeBuffer() && saved;
-      },
-    });
-  }, [activeBuffer, captureJsonSave]);
+/** The canvas or the JSON tab's text, ready to save. Text of another Creator is refused: this one's canvas never stands in for it. */
+function prepareCreatorSave(
+  creator: SurveyCreatorModel | null,
+  activeBuffer: React.RefObject<JsonBuffer | null>,
+  captureJsonSave: () => () => boolean,
+) {
+  const active = activeBuffer.current;
+  const buffer = active?.creator === creator ? active : null;
+  const validated: Result<object> =
+    active?.modified && !buffer ? Result.validationError(OTHER_EDITOR_MESSAGE) : getJsonModel(creator);
+  if (Result.isError(validated)) return validated;
+  const request = prepareDefinitionSave(creator, validated.value, buffer ? editorText(buffer) : undefined);
+  if (Result.isError(request)) return request;
+  const acknowledgeBuffer = captureJsonSave();
+  return Result.success({
+    payload: request.value.payload,
+    acknowledge: () => {
+      if (activeBuffer.current !== active) return false;
+      const saved = request.value.acknowledge();
+      return acknowledgeBuffer() && saved;
+    },
+  });
 }
 
 /**
@@ -158,7 +175,14 @@ function usePrepareSave(activeBuffer: React.RefObject<JsonBuffer | null>, captur
  */
 export function useJsonEditor(options: UseJsonEditorOptions) {
   const { onJsonStateChange, downloadName = "", onEditsNotTracked } = options;
-  const { activeBuffer, prepareSave } = useJsonSaveBuffer();
+  const { activeBuffer, prepareSave, hasEditedText } = useJsonSaveBuffer();
+  const textListeners = useRef(new Set<() => void>());
+  /** Calls back after each change of the text; returns the unsubscribe. */
+  const onTextEdit = useCallback((listener: () => void) => {
+    const listeners = textListeners.current;
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  }, []);
   const downloadNameRef = useRef(downloadName);
   useEffect(() => {
     downloadNameRef.current = downloadName;
@@ -175,12 +199,17 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         );
       }
 
-      function leaveJsonTab() {
-        const buffer = activeBuffer.current;
-        if (buffer?.modified) definitionSource(creator)?.acceptEditorText(editorText(buffer));
+      function closeBuffer() {
         removeModelListener?.();
         removeModelListener = undefined;
-        activeBuffer.current = null;
+        if (activeBuffer.current?.creator === creator) activeBuffer.current = null;
+      }
+
+      function leaveJsonTab() {
+        const buffer = activeBuffer.current;
+        if (buffer && buffer.creator !== creator) return;
+        if (buffer?.modified) definitionSource(creator)?.acceptEditorText(editorText(buffer));
+        closeBuffer();
         notify(NOT_ON_JSON_TAB_STATE);
       }
 
@@ -193,12 +222,15 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
 
         // Reading creator.text after an edit applies the pending buffer to Designer.
         // Compare with the saved text captured before the editor starts editing instead.
-        const buffer = { model, savedText: creator.text, modified: false };
+        const buffer = { creator, model, savedText: creator.text, modified: false };
         activeBuffer.current = buffer;
         const onEdit = onJsonModelEdit(model);
         if (!onEdit) onEditsNotTracked?.();
         const stopEdits = onEdit
-          ? listenForJsonEdits(buffer, onEdit, () => notify({ hasErrors: jsonTabBlocks(model) }))
+          ? listenForJsonEdits(buffer, onEdit, {
+              onModified: () => notify({ hasErrors: jsonTabBlocks(model) }),
+              onText: () => textListeners.current.forEach((listener) => listener()),
+            })
           : () => {};
 
         const onPropertyChanged = (
@@ -251,12 +283,13 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         removeDownloadMenu();
         creator.onLintSurvey.remove(warnUnknownReference);
         creator.onActiveTabChanged.remove(onTabChanged);
-        removeModelListener?.();
-        activeBuffer.current = null;
+        const wasOpen = activeBuffer.current?.creator === creator;
+        closeBuffer();
+        if (wasOpen) notify(NOT_ON_JSON_TAB_STATE);
       };
     },
     [activeBuffer, onJsonStateChange, onEditsNotTracked],
   );
 
-  return { registerJsonEditor, prepareSave };
+  return { registerJsonEditor, prepareSave, hasEditedText, onTextEdit };
 }

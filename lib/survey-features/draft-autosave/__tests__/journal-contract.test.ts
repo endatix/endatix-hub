@@ -19,8 +19,10 @@ afterEach(() => {
 });
 
 function canvas(creator: SurveyCreatorModel) {
-  return (jsonData: string) => {
-    creator.JSON = JSON.parse(jsonData);
+  return {
+    show: (jsonData: string) => {
+      creator.JSON = JSON.parse(jsonData);
+    },
   };
 }
 
@@ -75,6 +77,7 @@ describe("journal capture contract", () => {
     const head = {
       ...base,
       version: "9007199254741000",
+      contentHash: "server",
       jsonData: JSON.stringify({ title: "Server" }),
     };
     ports.send.mockImplementation(async (request) => savedAs(request));
@@ -323,7 +326,7 @@ describe("hashing failures", () => {
 });
 
 describe("paused canvas edits", () => {
-  it("reloads the canvas after Keep mine, so the next batch replays", async () => {
+  it("keeps what the canvas took during a conflict after Keep mine, and the next batch replays", async () => {
     // Arrange
     const { controller, ports, creator, status } = designer();
     const peer = { ...base, version: "9007199254740999", contentHash: "peer" };
@@ -338,18 +341,22 @@ describe("paused canvas edits", () => {
     creator.survey.description = "During the conflict";
     await flushMicrotasks();
     await controller.resolve(true);
+    const kept = controller.savedHead.jsonData;
     creator.survey.title = "After";
     await flushMicrotasks();
     await controller.flush();
 
     // Assert
     expect(status()).toBe("saved");
+    expect(JSON.parse(kept).description).toBe("During the conflict");
     const last = ports.send.mock.lastCall![0];
-    expect(canonicalSurvey(replaySegment(peer.jsonData, records(last)))).toBe(
+    expect(canonicalSurvey(replaySegment(kept, records(last)))).toBe(
       canonicalSurvey(JSON.stringify(creator.JSON)),
     );
-    expect(creator.survey.title).toBe("After");
-    expect(creator.survey.description).toBe("");
+    expect(creator.JSON).toMatchObject({
+      title: "After",
+      description: "During the conflict",
+    });
   });
 });
 
@@ -359,7 +366,7 @@ describe("canvas loader", () => {
     const creator = new SurveyCreatorModel({});
     creators.push(creator);
     const show = vi.fn();
-    const journal = attachCreatorJournal(creator, controller, show);
+    const journal = attachCreatorJournal(creator, controller, { show });
     journal.load(base.jsonData);
     journal.detach();
     expect(show).toHaveBeenCalledExactlyOnceWith(base.jsonData);

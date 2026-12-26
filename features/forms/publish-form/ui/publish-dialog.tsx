@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Spinner } from "@/components/loaders/spinner";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +14,7 @@ import {
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
+import { reloadPage } from "@/lib/utils/reload-page";
 import {
   liveName,
   type PublishForm,
@@ -104,7 +105,7 @@ function ThemeNote({ isUnsaved }: Readonly<{ isUnsaved: boolean }>) {
   return (
     <Note>
       {isUnsaved
-        ? "Your theme change is not saved, and publishing does not include it. Select Save to make it live."
+        ? "Your theme change is not saved, and publishing does not include it. Select Save theme to make it live."
         : "The theme is not part of publishing: a theme change is live as soon as you save it."}
     </Note>
   );
@@ -115,8 +116,8 @@ function OutdatedNote({ isUnsaved }: Readonly<{ isUnsaved: boolean }>) {
   return (
     <Note>
       {isUnsaved
-        ? "Your unsaved changes are not part of this check. Save and check again to include them: the draft goes live if nothing needs review."
-        : "You saved newer changes after this check. Check again to include them: the draft goes live if nothing needs review."}
+        ? "Your unsaved changes are not part of this check. Check again to include them. You are asked before anything goes live."
+        : "The draft has changed since this check. Check again to include the changes. You are asked before anything goes live."}
     </Note>
   );
 }
@@ -134,9 +135,23 @@ function hasNewerEdits({
   );
 }
 
+/** The button that goes on from here: publish, try again, or reload a page that no longer can. */
+function NextStep({
+  publishing: { view, publish },
+}: Readonly<Pick<PublishDialogProps, "publishing">>) {
+  if ("isHubUpdated" in view && view.isHubUpdated)
+    return <Button onClick={reloadPage}>Reload page</Button>;
+  return (
+    // The confirmation gets a button of its own, so a held Enter does not answer it.
+    <Button key={view.step} onClick={publish}>
+      {RETRY_LABEL[view.step] ?? "Publish"}
+    </Button>
+  );
+}
+
 function PublishSteps(props: Readonly<PublishDialogProps>) {
   const { publishing, hasUnsavedChanges, isThemeUnsaved } = props;
-  const { view, open, close, publish, publishAnyway } = publishing;
+  const { view, close, publish, publishAnyway } = publishing;
   const isOutdated = hasNewerEdits(props);
   switch (view.step) {
     case "review":
@@ -146,11 +161,8 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
           <PublishFindings
             findings={view.findings}
             isOutdated={isOutdated}
-            checkAgainLabel={
-              hasUnsavedChanges ? "Save and check again" : "Check again"
-            }
             onCancel={close}
-            onCheckAgain={() => void publish()}
+            onCheckAgain={publish}
             onPublishAnyway={(accepted) =>
               void publishAnyway(view.draft, accepted)
             }
@@ -172,9 +184,7 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
           <Button onClick={close}>Done</Button>
         </DialogFooter>
       );
-    default: {
-      // Newer edits were never confirmed: trying again asks about them first.
-      const asksFirst = view.step !== "confirm" && isOutdated;
+    default:
       return (
         <>
           {view.step === "confirm" && <ThemeNote isUnsaved={isThemeUnsaved} />}
@@ -182,14 +192,27 @@ function PublishSteps(props: Readonly<PublishDialogProps>) {
             <Button variant="outline" onClick={close}>
               Cancel
             </Button>
-            <Button onClick={asksFirst ? open : () => void publish()}>
-              {RETRY_LABEL[view.step] ?? "Publish"}
-            </Button>
+            <NextStep publishing={publishing} />
           </DialogFooter>
         </>
       );
-    }
   }
+}
+
+/** It takes the focus when a result turns into the question, so no key pressed for the result answers it. */
+function StepTitle({ isOpen, view }: Readonly<PublishForm>) {
+  const title = useRef<HTMLHeadingElement>(null);
+  const shown = useRef<PublishView["step"]>(undefined);
+  useEffect(() => {
+    if (isOpen && view.step === "confirm" && shown.current)
+      title.current?.focus();
+    shown.current = isOpen ? view.step : undefined;
+  }, [isOpen, view.step]);
+  return (
+    <DialogTitle ref={title} tabIndex={-1} className="outline-none">
+      {titleOf(view)}
+    </DialogTitle>
+  );
 }
 
 export function PublishDialog(props: Readonly<PublishDialogProps>) {
@@ -203,7 +226,7 @@ export function PublishDialog(props: Readonly<PublishDialogProps>) {
     >
       <DialogContent>
         <DialogHeader aria-live="polite">
-          <DialogTitle>{titleOf(view)}</DialogTitle>
+          <StepTitle {...props.publishing} />
           <DialogDescription>{descriptionOf(view, props)}</DialogDescription>
         </DialogHeader>
         <PublishSteps {...props} />

@@ -31,7 +31,7 @@ vi.mock("@/components/ui/toast", () => ({
 import { deleteThemeAction } from "@/features/themes/delete-theme";
 import { getFormsForThemeAction } from "@/features/themes/list-forms-for-theme";
 import { Result } from "@/lib/result";
-import { useThemeManagement } from "../use-theme-management.hook";
+import { useThemeManagement, type ThemeSaveOutcome } from "../use-theme-management.hook";
 
 class FakeEvent<TSender, TOptions> {
   handlers: Array<(sender: TSender, options: TOptions) => void> = [];
@@ -143,7 +143,7 @@ describe("useThemeManagement dirty tracking", () => {
     expect(view.result.current.isThemeDirty).toBe(false);
 
     await act(async () => {
-      expect(await view.result.current.saveThemeHandler()).toBe(true);
+      expect(await view.result.current.saveThemeHandler()).toBe("unchanged");
     });
 
     expect(view.result.current.themeSaveRequest).toBeNull();
@@ -412,7 +412,7 @@ describe("useThemeManagement save flow", () => {
       creator.themeEditor.onThemePropertyChanged.fire(null, {});
     });
 
-    let saved!: Promise<boolean>;
+    let saved!: Promise<ThemeSaveOutcome>;
     act(() => {
       saved = view.result.current.saveThemeHandler();
     });
@@ -426,7 +426,7 @@ describe("useThemeManagement save flow", () => {
 
     await act(async () => {
       request.resolve({ action: "overwrite" });
-      expect(await saved).toBe(true);
+      expect(await saved).toBe("saved");
     });
 
     expect(updateThemeAction).toHaveBeenCalledTimes(1);
@@ -449,7 +449,7 @@ describe("useThemeManagement save flow", () => {
       creator.themeEditor.onThemePropertyChanged.fire(null, {});
     });
 
-    let saved!: Promise<boolean>;
+    let saved!: Promise<ThemeSaveOutcome>;
     act(() => {
       saved = view.result.current.saveThemeHandler();
     });
@@ -464,7 +464,7 @@ describe("useThemeManagement save flow", () => {
         action: "save-as-new",
         name: "Midnight",
       });
-      expect(await saved).toBe(true);
+      expect(await saved).toBe("saved");
     });
 
     expect(createThemeAction).toHaveBeenCalledTimes(1);
@@ -497,7 +497,7 @@ describe("useThemeManagement save flow", () => {
       act(() => {
         creator.themeEditor.onThemePropertyChanged.fire(null, {});
       });
-      let saved!: Promise<boolean>;
+      let saved!: Promise<ThemeSaveOutcome>;
       act(() => {
         saved = view.result.current.saveThemeHandler();
       });
@@ -512,7 +512,7 @@ describe("useThemeManagement save flow", () => {
             ? { action: "save-as-new", name: "Midnight" }
             : { action: "overwrite" },
         );
-        expect(await saved).toBe(false);
+        expect(await saved).toBe("failed");
       });
 
       // Assert
@@ -531,7 +531,7 @@ describe("useThemeManagement save flow", () => {
       creator.themeEditor.onThemePropertyChanged.fire(null, {});
     });
 
-    let saved!: Promise<boolean>;
+    let saved!: Promise<ThemeSaveOutcome>;
     act(() => {
       saved = view.result.current.saveThemeHandler();
     });
@@ -541,7 +541,7 @@ describe("useThemeManagement save flow", () => {
     );
     await act(async () => {
       view.result.current.themeSaveRequest!.resolve({ action: "skip" });
-      expect(await saved).toBe(true);
+      expect(await saved).toBe("unchanged");
     });
 
     expect(createThemeAction).not.toHaveBeenCalled();

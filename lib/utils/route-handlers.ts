@@ -37,6 +37,10 @@ const HTTP_ERROR_PRESENTATION: Record<number, { title: string; type: string }> =
       title: "Conflict",
       type: "https://datatracker.ietf.org/doc/html/rfc7231#section-6.5.8",
     },
+    413: {
+      title: "Content Too Large",
+      type: "https://datatracker.ietf.org/doc/html/rfc9110#section-15.5.14",
+    },
     429: {
       title: "Too Many Requests",
       type: "https://datatracker.ietf.org/doc/html/rfc6585#section-4",
@@ -57,6 +61,22 @@ export type ParsedJsonBody<T> =
   | { ok: true; value: T }
   | { ok: false; error: NextResponse };
 
+/** The body as text; `undefined`, without reading the rest, once it is over the limit. */
+async function readText(request: Request, maxBytes: number) {
+  if (Number(request.headers.get("content-length")) > maxBytes)
+    return undefined;
+  let size = 0;
+  let text = "";
+  const decoder = new TextDecoder();
+  // A request without a size, or with a false one, is counted as it arrives.
+  for await (const chunk of request.body ?? []) {
+    size += chunk.byteLength;
+    if (size > maxBytes) return undefined;
+    text += decoder.decode(chunk, { stream: true });
+  }
+  return text + decoder.decode();
+}
+
 /**
  * Parses the JSON body of a request.
  * @param request - The request object.
@@ -65,10 +85,19 @@ export type ParsedJsonBody<T> =
  */
 export async function parseJsonBody<T>(
   request: Request,
-  options?: { invalidDetail?: string },
+  options?: {
+    invalidDetail?: string;
+    /** Answers 413 with `detail` to a larger body, before parsing it. */
+    limit?: { bytes: number; detail: string };
+  },
 ): Promise<ParsedJsonBody<T>> {
   try {
-    return { ok: true, value: (await request.json()) as T };
+    const limit = options?.limit;
+    if (!limit) return { ok: true, value: (await request.json()) as T };
+    const text = await readText(request, limit.bytes);
+    if (text !== undefined) return { ok: true, value: JSON.parse(text) as T };
+    const { detail } = limit;
+    return { ok: false, error: apiResponses.contentTooLarge({ detail }) };
   } catch {
     return {
       ok: false,
@@ -207,6 +236,8 @@ export const apiResponses = {
   badRequest: (error: ErrorResponse) =>
     createProblemDetailsResponse(error, 400),
   notFound: (error: ErrorResponse) => createProblemDetailsResponse(error, 404),
+  contentTooLarge: (error: ErrorResponse) =>
+    createProblemDetailsResponse(error, 413),
   badGateway: (error: ErrorResponse) =>
     createProblemDetailsResponse(error, 502),
   serverError: (error: ErrorResponse) =>

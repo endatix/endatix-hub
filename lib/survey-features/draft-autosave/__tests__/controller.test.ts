@@ -488,3 +488,54 @@ it("treats a second equal-hash 412 in one drain as a conflict instead of rebasin
   expect(ports.send).toHaveBeenCalledTimes(2);
   expect(status()).toBe("conflict");
 });
+
+it.each([
+  ["a conflict", "conflict"],
+  ["an unreplayable journal", "recovery"],
+])(
+  "saves what reached the canvas during %s when the author keeps it",
+  async (_, paused) => {
+    // Arrange
+    const { controller, ports, status } = editor();
+    const peer = { ...base, version: "9007199254740994", contentHash: "peer" };
+    if (paused === "conflict") {
+      ports.send.mockResolvedValueOnce({ kind: "stale", head: peer });
+      controller.edit('{"title":"mine"}');
+    } else controller.edit('{"title":"unrecorded"}', fixture.records);
+    await controller.flush();
+    expect(status()).toBe(paused);
+    controller.edit('{"title":"late"}');
+    ports.send.mockImplementation(async ({ jsonData }) => ({
+      kind: "saved",
+      head: { ...peer, version: "9007199254740995", jsonData },
+    }));
+
+    // Act
+    await controller.resolve(true);
+
+    // Assert
+    expect(ports.send.mock.lastCall![0].jsonData).toBe('{"title":"late"}');
+    expect(controller.localDocument).toBe('{"title":"late"}');
+    expect(controller.isSaved).toBe(true);
+  },
+);
+
+it("forgets what reached the canvas during a conflict when the author takes the other draft", async () => {
+  // Arrange
+  const { controller, ports } = editor();
+  const peer = {
+    ...base,
+    version: "9007199254740994",
+    jsonData: '{"title":"peer"}',
+  };
+  controller.publicationConflict(peer);
+  controller.edit('{"title":"late"}');
+
+  // Act
+  await controller.resolve(false);
+
+  // Assert
+  expect(ports.load).toHaveBeenLastCalledWith(peer.jsonData);
+  expect(ports.send).not.toHaveBeenCalled();
+  expect(controller.localDocument).toBe(peer.jsonData);
+});

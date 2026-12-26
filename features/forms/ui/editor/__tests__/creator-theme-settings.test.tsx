@@ -198,7 +198,6 @@ describe("creator theme settings", () => {
       <DesignSurveyProvider>
         <FormEditor
           loaded={LOADED}
-          onSaveDraft={vi.fn()}
           formId="1"
           formName="Form"
           options={{ showCreatorThemeSettings: true }}

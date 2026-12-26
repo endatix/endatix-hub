@@ -13,6 +13,10 @@ export class DraftCore {
   editLifetime = new AbortController();
   /** A canvas edit arrived while editing was paused, so the canvas is ahead of the queue. */
   droppedEdits = false;
+  /** The survey of the last such edit: what is on screen. */
+  refusedEdit?: string;
+  /** The last edit that may be sent; later ones wait for the publication to start. */
+  heldAfter = Infinity;
   private writes: Promise<void> = Promise.resolve();
   /** The last device write failed: edits still go to the server, but a reload would lose them. */
   private unkept = false;
@@ -24,11 +28,19 @@ export class DraftCore {
     readonly ports: DraftPorts,
   ) {}
 
+  /** Why no save can succeed until the author acts. */
+  get refusal() {
+    const isRefused = this.status === "outdated" || this.status === "tooLarge";
+    return isRefused ? this.asked[1] : undefined;
+  }
   get localDocument() {
     return this.queue.edits.at(-1)?.jsonData ?? this.queue.base.jsonData;
   }
   get hasLocalWork() {
     return this.queue.edits.length > 0 || this.queue.rawText !== undefined;
+  }
+  get hasHeldEdits() {
+    return this.queue.edits.some(({ saveNo }) => saveNo > this.heldAfter);
   }
   get isSaved() {
     return this.status === "saved" && !this.hasLocalWork;
@@ -42,7 +54,10 @@ export class DraftCore {
   }
 
   show(status: DraftStatus, message?: string) {
-    if (this.remote && status !== "conflict" && status !== "recovery") return;
+    const isChoice = status === "conflict" || status === "recovery";
+    if (this.remote && !isChoice) return;
+    if (this.status === "outdated" && status !== "outdated" && !isChoice)
+      return;
     this.asked = [status, message];
     [status, message] = this.qualified(status, message);
     this.status = status;
@@ -53,6 +68,7 @@ export class DraftCore {
       message,
       head,
       count: this.queue.edits.length,
+      isHeld: this.hasHeldEdits,
     });
   }
 

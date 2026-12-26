@@ -34,7 +34,6 @@ import {
   applyFormDiagnosticsAudience,
   useFormDiagnostics,
 } from "@/lib/survey-features/form-diagnostics";
-import { JSON_CHANGED_TYPE } from "@/lib/survey-features/json-editor/json-editor-state";
 import {
   getJsonModel,
   JsonEditorState,
@@ -43,7 +42,6 @@ import {
 import { useQuestionLoops } from "@/lib/survey-features/question-loops";
 import { useRichTextEditing } from "@/lib/survey-features/rich-text";
 import { useLoopAwareSummaryTableEditing } from "@/lib/survey-features/summary-table";
-import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
 import {
   useCreatorTabUrl,
   useLoadedSurvey,
@@ -55,9 +53,15 @@ import { useEndatixCreatorTheme } from "@/lib/themes/use-endatix-themes";
 import { CreateCustomQuestionRequest } from "@/services/api";
 import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-json-tab.hook";
 import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
+import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import { useUnmountCleanup } from "@/lib/utils/hooks";
 import { logJsonEditsNotTracked, logMonacoLoadFailure } from "./json-tab-telemetry";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useDesignerAudience } from "./use-designer-audience";
 import type { Question } from "survey-core";
 import { JsonObject, Serializer, slk, SvgRegistry } from "survey-core";
@@ -66,8 +70,6 @@ import "survey-core/survey-core.css";
 import {
   getLocaleStrings,
   ICreatorOptions,
-  ModifiedEvent,
-  SurveyCreatorModel,
   SurveyInstanceCreatedEvent,
 } from "survey-creator-core";
 import "survey-creator-core/i18n";
@@ -78,6 +80,7 @@ import {
   type CustomQuestionRequest,
 } from "./custom-question-dialog";
 import { createCustomQuestionAction } from "../../application/actions/create-custom-question.action";
+import { useEditorAutosave, type EditorAutosave } from "./use-editor-autosave";
 import { saveFormTheme } from "./save-form-theme";
 import {
   customizeQuestionClassesOnCreator,
@@ -134,17 +137,17 @@ registerThemes();
 
 /** What the designer's header and the assistant ask of the canvas. */
 export interface FormEditorHandle {
-  /** Saves the survey to the draft; `false` when it was not saved. */
-  saveSurvey: () => Promise<boolean>;
-  /** Saves the survey to the draft and a changed theme to the live form. */
-  saveAll: () => Promise<boolean>;
+  /** Hands the JSON tab's text to the autosave; an error says why that text cannot be saved. */
+  commitText: () => Result<void>;
+  /** Saves a changed theme to the live form, and says how that went. */
+  saveTheme: () => Promise<void>;
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
   survey: () => Result<object> | undefined;
 }
 
 interface FormEditorProps {
   formId: string;
-  /** The survey to show; a new object replaces the canvas. */
+  /** The survey to show, unless the autosave shows it; a new object replaces the canvas. */
   loaded: LoadedSurvey;
   formName: string;
   /** The survey can be looked at but not changed. */
@@ -157,8 +160,10 @@ interface FormEditorProps {
   audience?: DesignerAudience | null;
   initialPropertyGridVisible?: boolean;
   onThemeModificationChange?: (isModified: boolean) => void;
-  /** Saves a survey to the form's draft and tells the author when it could not. */
-  onSaveDraft: (survey: object) => Promise<boolean>;
+  /** Absent for someone who cannot edit: the canvas is then never saved. */
+  autosave?: Partial<EditorAutosave>;
+  /** The author must first choose which version of the draft to keep. */
+  isPaused?: boolean;
   onEditorReady?: (editor: FormEditorHandle) => void;
   onPropertyGridControllerReady?: (
     controller: (visible: boolean) => void,
@@ -185,6 +190,19 @@ function nameToTitle(name: string): string {
   return words.join(" ");
 }
 
+/** No theme is the default one. */
+const isSameTheme = (a = DEFAULT_THEME_ID, b = DEFAULT_THEME_ID) => a === b;
+
+const NOT_SAVED: Partial<EditorAutosave> = {};
+
+/** The autosave may arrive after the Creator, and showing its draft closes the JSON tab: no tab opens before. */
+function canShowDraft(
+  { json }: LoadedSurvey,
+  { connect }: Partial<EditorAutosave>,
+) {
+  return !!json || !!connect;
+}
+
 function FormEditor({
   loaded,
   formId,
@@ -195,23 +213,21 @@ function FormEditor({
   audience,
   initialPropertyGridVisible = true,
   onThemeModificationChange,
-  onSaveDraft,
+  autosave = NOT_SAVED,
+  isPaused = false,
   onEditorReady,
   onPropertyGridControllerReady,
 }: Readonly<FormEditorProps>) {
   const slkVal = useSurveyLicenseKey();
   const designerRuntime = useDesignerRuntime();
-  const isCreatorInitializedRef = useRef(false);
-  // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.
-  const keepCreatorCleanup = useUnmountCleanup();
+  /** One load for every run of the build, so a later run cannot fail where an earlier one did not. */
+  const questionTypes =
+    useRef<ReturnType<typeof loadBuiltInCustomQuestionClasses>>(undefined);
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [bindAudience, findParticipantDialog] = useDesignerAudience(formId, audience);
 
   const {
-    hasUnsavedChanges,
-    isJsonModified,
-    setHasUnsavedChanges,
     setHasJsonErrors,
     setIsOnJsonTab,
     setIsJsonModified,
@@ -226,17 +242,15 @@ function FormEditor({
       setHasJsonErrors(state.hasErrors);
       setIsOnJsonTab(state.isOnJsonTab);
       setIsJsonModified(state.isJsonModified);
-      if (state.isJsonModified) {
-        setHasUnsavedChanges(true);
-      }
     },
-    [setHasJsonErrors, setIsOnJsonTab, setIsJsonModified, setHasUnsavedChanges],
+    [setHasJsonErrors, setIsOnJsonTab, setIsJsonModified],
   );
-  const { registerJsonEditor, prepareSave } = useJsonEditor({
-    onJsonStateChange,
-    downloadName: formName,
-    onEditsNotTracked: logJsonEditsNotTracked,
-  });
+  const { registerJsonEditor, prepareSave, hasEditedText, onTextEdit } =
+    useJsonEditor({
+      onJsonStateChange,
+      downloadName: formName,
+      onEditsNotTracked: logJsonEditsNotTracked,
+    });
   const { bindMonacoTab, jsonTabLoading } = useMonacoJsonTab(creator, {
     onLoadFailed: logMonacoLoadFailure,
   });
@@ -247,9 +261,11 @@ function FormEditor({
   const [questionClasses, setQuestionClasses] = useState<
     SpecializedSurveyQuestionType[]
   >([]);
-  const markFormModified = useCallback(() => {
-    setHasUnsavedChanges(true);
-  }, [setHasUnsavedChanges]);
+  const { recordCanvas } = autosave;
+  const markFormModified = useCallback(
+    () => recordCanvas?.(),
+    [recordCanvas],
+  );
   useRichTextEditing(creator);
   useLoopAwareSummaryTableEditing(creator);
   const {
@@ -272,7 +288,18 @@ function FormEditor({
     markFormModified,
   });
   useLoadedSurvey(creator, loaded);
-  useCreatorTabUrl(creator);
+  const commitText = useEditorAutosave(creator, autosave, {
+    prepareSave,
+    hasEditedText,
+    onTextEdit,
+    isPaused,
+  });
+  // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.
+  // After the autosave's: it closes the JSON tab, whose last text the autosave still reads.
+  const keepCreatorCleanup = useUnmountCleanup();
+
+  const hasDraft = canShowDraft(loaded, autosave);
+  useCreatorTabUrl(hasDraft ? creator : null);
 
   const saveCustomQuestion = useCallback(
     async (element: Question, questionName: string, questionTitle: string) => {
@@ -333,32 +360,6 @@ function FormEditor({
     [creator],
   );
 
-  const saveSurvey = useCallback(async () => {
-    if (!hasUnsavedChanges && !isJsonModified) return true;
-    const prepared = prepareSave(creator);
-    if (Result.isError(prepared)) {
-      toast.error(prepared.message);
-      return false;
-    }
-    const revision = definitionSource(creator)?.revision;
-    if (!(await onSaveDraft(prepared.value.payload))) return false;
-    const isSettled = prepared.value.acknowledge();
-    // An edit made while the save was running is not in it.
-    if (isSettled && revision === definitionSource(creator)?.revision) {
-      setHasUnsavedChanges(false);
-      setIsJsonModified(false);
-    }
-    return true;
-  }, [
-    hasUnsavedChanges,
-    isJsonModified,
-    prepareSave,
-    creator,
-    onSaveDraft,
-    setHasUnsavedChanges,
-    setIsJsonModified,
-  ]);
-
   const [customQuestionRequest, setCustomQuestionRequest] =
     useState<CustomQuestionRequest | null>(null);
   const {
@@ -373,25 +374,25 @@ function FormEditor({
     creator,
     themeId,
   });
-  const isThemePicked =
-    (currentThemeId ?? DEFAULT_THEME_ID) !== (themeId ?? DEFAULT_THEME_ID);
+  const isThemePicked = !isSameTheme(currentThemeId, themeId);
   const isThemeUnsaved = isThemeDirty || isThemePicked;
 
   // `saveThemeHandler` does nothing for a clean theme and resolves once the author has
-  // answered its dialog; a theme it creates is the one assigned below. When it could not save the
-  // theme, the survey is still saved but no theme goes live.
-  const saveAll = useCallback(async () => {
-    const isThemeSaved = await saveThemeHandler();
-    if (!(await saveSurvey()) || !isThemeSaved) return false;
-    const themed = await saveFormTheme({ formId, creator, themeId });
-    if (Result.isError(themed)) {
-      toast.error(themed.message);
-      return false;
-    }
-    if (themed.value)
+  // answered its dialog; a theme it creates is the one assigned below.
+  const saveTheme = useCallback(async () => {
+    const edits = await saveThemeHandler();
+    if (edits === "failed") return;
+    const themed = await saveFormTheme({ formId, creator, themeId }).catch(
+      (error): Result<string | undefined> =>
+        Result.error(
+          `${isHubUpdated(error) ? HUB_UPDATED : "Could not reach the server."} The theme is not live yet.`,
+        ),
+    );
+    if (Result.isError(themed)) toast.error(themed.message);
+    else if (themed.value)
       toast.success(`Theme set to ${themed.value}. It is live now.`);
-    return true;
-  }, [saveThemeHandler, saveSurvey, formId, creator, themeId]);
+    else if (edits === "saved") toast.success("Theme saved.");
+  }, [saveThemeHandler, formId, creator, themeId]);
 
   useEffect(() => {
     onThemeModificationChange?.(isThemeUnsaved);
@@ -399,11 +400,11 @@ function FormEditor({
 
   useEffect(() => {
     onEditorReady?.({
-      saveSurvey,
-      saveAll,
+      commitText,
+      saveTheme,
       survey: () => (creator ? getJsonModel(creator) : undefined),
     });
-  }, [saveSurvey, saveAll, creator, onEditorReady]);
+  }, [commitText, saveTheme, creator, onEditorReady]);
 
   // Provide property grid controller to parent
   useEffect(() => {
@@ -436,8 +437,11 @@ function FormEditor({
   }, [creator, questionClasses]);
 
   useEffect(() => {
+    // The effect can run again while the question types load; only its latest run builds the Creator.
+    // A second one would replace the editor the author already types in.
+    let isStale = false;
     const initializeNewCreator = async () => {
-      if (creator || isCreatorInitializedRef.current) {
+      if (creator) {
         return;
       }
 
@@ -449,8 +453,15 @@ function FormEditor({
         slk(slkVal);
       }
 
-      const newQuestionClasses = await loadBuiltInCustomQuestionClasses();
+      questionTypes.current ??= loadBuiltInCustomQuestionClasses().catch(
+        (error: unknown) => {
+          questionTypes.current = undefined;
+          throw error;
+        },
+      );
+      const newQuestionClasses = await questionTypes.current;
       if (newQuestionClasses === null) {
+        questionTypes.current = undefined;
         return;
       }
 
@@ -464,6 +475,7 @@ function FormEditor({
             console.warn(`⚠️ Failed to load custom question: ${questionName}`);
           }
         }
+        if (isStale) return;
 
         const creatorOptions = {
           ...(options || defaultCreatorOptions),
@@ -520,8 +532,6 @@ function FormEditor({
           setQuestionClasses(newQuestionClasses);
         }
 
-        isCreatorInitializedRef.current = true;
-
         const unbindCreator = () => {
           cleanupQuestionLoops?.();
           applyFormDiagnosticsAudience(newCreator, undefined);
@@ -535,14 +545,18 @@ function FormEditor({
       } catch (error) {
         console.error("Error loading custom questions:", error);
       } finally {
-        setIsLoading(false);
+        if (!isStale) setIsLoading(false);
       }
     };
 
     void initializeNewCreator().catch((error: unknown) => {
+      if (isStale) return;
       TelemetryLogger.error("Error loading custom questions", error);
       toast.error("Failed to load custom questions");
     });
+    return () => {
+      isStale = true;
+    };
   }, [
     formId,
     readOnly,
@@ -590,19 +604,6 @@ function FormEditor({
   useEffect(() => {
     if (!creator) return;
 
-    const setAsModified = (_: SurveyCreatorModel, options: ModifiedEvent) => {
-      if (options.type === JSON_CHANGED_TYPE) return;
-
-      setHasUnsavedChanges(true);
-    };
-    creator.onModified.add(setAsModified);
-
-    return () => creator.onModified.remove(setAsModified);
-  }, [creator, setHasUnsavedChanges]);
-
-  useEffect(() => {
-    if (!creator) return;
-
     creator.onElementGetActions.add((_, options) => {
       const element = options.element as Question;
       if (element?.isQuestion || element?.isPanel) {
@@ -627,23 +628,11 @@ function FormEditor({
     };
   }, [creator, createCustomQuestionDialog]);
 
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges || isThemeUnsaved) {
-        e.preventDefault();
-        e.returnValue = ""; // Required for Chrome
-      }
-    };
-
-    globalThis.window.addEventListener("beforeunload", handleBeforeUnload);
-    return () =>
-      globalThis.window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [hasUnsavedChanges, isThemeUnsaved]);
-
-  const isCreatorLoading = isLoading || !isStorageReady;
+  // An empty canvas would say the form is empty, and what the author does on it would be lost.
+  const isCreatorLoading = isLoading || !isStorageReady || !hasDraft;
 
   return (
-    <div id="creator" className="relative">
+    <div id="creator" className="relative" inert={isPaused}>
       <JsonTabLoading {...jsonTabLoading} />
       <ConvertInlineChoicesDialog {...convertInlineChoicesUi.dialog} />
       <ThemeSaveDialog request={themeSaveRequest} />

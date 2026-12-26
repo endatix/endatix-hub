@@ -70,7 +70,8 @@ for (const owner of ["form", "template"] as const) {
       await page.goto(item.route);
       const image = await selectDescription(page);
       await dragCorner(page, image);
-      await page.getByRole("button", { name: owner === "form" ? "Save" : "Save Template", exact: true }).click();
+      if (owner === "form") await expect(page.getByText("Saving…", { exact: true })).toBeVisible();
+      else await page.getByRole("button", { name: "Save Template", exact: true }).click();
       await expect(page.getByText(owner === "form" ? "Saved" : "Template saved", { exact: true })).toBeVisible();
       const width = await expectStoredEdit(api, item.read);
       await page.reload();

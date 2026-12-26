@@ -4,6 +4,7 @@ import type {
   AcknowledgedFindingProof,
   FormPublication,
 } from "@/lib/endatix-api/forms/publication-types";
+import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import {
   readPublicationAction,
   startPublicationAction,
@@ -26,17 +27,26 @@ export type PublishRequest = {
   /** The warnings the author accepted. */
   proofs: AcknowledgedFindingProof[];
   signal: AbortSignal;
+  /** The start was answered, or given up: later saves cannot change what is published. */
+  onStarted?: () => void;
 };
+
+type Unfinished<TKind> = {
+  kind: TKind;
+  message: string;
+  /** This page is older than the Hub: trying again needs a reload. */
+  isHubUpdated?: boolean;
+};
+type Unconfirmed = Unfinished<"unconfirmed">;
 
 /** `ended` can be another editor's publication: compare the draft it names. */
 export type PublishOutcome =
   | { kind: "ended"; run: FormPublication }
-  | { kind: "stale"; head: FormDraft }
+  /** `mayFinish`: an earlier start may be running. */
+  | { kind: "stale"; head: FormDraft; mayFinish?: boolean }
   /** It may be running or done: nothing says it failed. */
-  | { kind: "unconfirmed"; message: string }
-  | { kind: "failed"; message: string };
-
-type Unconfirmed = Extract<PublishOutcome, { kind: "unconfirmed" }>;
+  | Unconfirmed
+  | Unfinished<"failed">;
 
 function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
@@ -50,19 +60,42 @@ function pause(ms: number, signal: AbortSignal) {
   });
 }
 
+const LOST: StartReply = { kind: "retry", mayHaveStarted: true };
+const OUTDATED: Unfinished<"failed"> = {
+  kind: "failed",
+  message: HUB_UPDATED,
+  isHubUpdated: true,
+};
+
+type Started = Exclude<StartReply, { kind: "retry" }>;
+
+/** An answer after a start that may be running says nothing about that one. */
+function afterLostStart(reply: Started) {
+  if (reply.kind === "failed") return unconfirmed(reply);
+  return reply.kind === "stale" ? { ...reply, mayFinish: true } : reply;
+}
+
+function unconfirmed(refusal: Unfinished<"failed">): Unconfirmed {
+  const message = `${refusal.message} ${MAY_FINISH}`;
+  return { ...refusal, kind: "unconfirmed", message };
+}
+
 async function start(
   request: PublishRequest,
-): Promise<Exclude<StartReply, { kind: "retry" }> | Unconfirmed> {
+): Promise<Started | Unconfirmed | Unfinished<"failed">> {
   const { formId, proofs, signal } = request;
   // Callers pass a whole draft; its survey must not travel with every start.
   const { version, baselineToken } = request.draft;
+  let mayHaveStarted = false;
   for (let tries = 1; tries <= MAX_STARTS && !signal.aborted; tries++) {
     const reply = await startPublicationAction(
       formId,
       { version, baselineToken },
       proofs,
-    ).catch((): StartReply => ({ kind: "retry" }));
-    if (reply.kind !== "retry") return reply;
+    ).catch((error) => (isHubUpdated(error) ? OUTDATED : LOST));
+    if (reply.kind !== "retry")
+      return mayHaveStarted ? afterLostStart(reply) : reply;
+    mayHaveStarted ||= !!reply.mayHaveStarted;
     if (tries < MAX_STARTS)
       await pause((reply.afterSeconds ?? POLL_MS / 1000) * 1000, signal);
   }
@@ -77,11 +110,10 @@ async function follow(
   while (unknown < MAX_UNKNOWN_READS && !signal.aborted) {
     await pause(POLL_MS, signal);
     if (signal.aborted) break;
-    const reply = await readPublicationAction(formId, id).catch(
-      () => ({ kind: "unknown" }) as const,
+    const reply = await readPublicationAction(formId, id).catch((error) =>
+      isHubUpdated(error) ? OUTDATED : ({ kind: "unknown" } as const),
     );
-    if (reply.kind === "failed")
-      return { kind: "unconfirmed", message: `${reply.message} ${MAY_FINISH}` };
+    if (reply.kind === "failed") return unconfirmed(reply);
     if (reply.kind === "run" && reply.run.completedAt)
       return { kind: "ended", run: reply.run };
     unknown = reply.kind === "unknown" ? unknown + 1 : 0;
@@ -94,6 +126,7 @@ export async function publishDraft(
   request: PublishRequest,
 ): Promise<PublishOutcome> {
   const reply = await start(request);
+  request.onStarted?.();
   switch (reply.kind) {
     case "run":
       return follow(request, reply.run.id);

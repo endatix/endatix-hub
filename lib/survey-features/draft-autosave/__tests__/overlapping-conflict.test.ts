@@ -9,14 +9,21 @@ const peer = {
   jsonData: "{}",
 };
 
-it("loads the newer server canvas when there is no local edit to keep", async () => {
-  // Arrange
+it("saves the survey on screen over a refused publish when the author keeps it", async () => {
+  // Arrange: a refused publish finds every edit saved, so nothing is queued.
   const { controller, ports } = editor();
+  ports.send.mockImplementation(async ({ jsonData }) => ({
+    kind: "saved",
+    head: { ...peer, version: "9007199254740995", jsonData },
+  }));
   controller.publicationConflict(peer);
   // Act
   await controller.resolveReviewed(true, peer, peer);
   // Assert
-  expect(ports.load).toHaveBeenCalledWith(peer.jsonData);
+  expect(ports.send).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ version: peer.version, jsonData: base.jsonData }),
+  );
+  expect(ports.load).not.toHaveBeenCalled();
   expect(controller.isSaved).toBe(true);
 });
 
