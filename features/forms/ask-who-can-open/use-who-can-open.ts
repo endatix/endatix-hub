@@ -72,7 +72,6 @@ function useAccessRead(access: FormAccessSource, isLive: boolean) {
   const isUnconfirmed = useRef(false);
   const readAgain = useCallback(async () => {
     const now = await access.read();
-    if (now === undefined) return null;
     if (now) isUnconfirmed.current = false;
     setKnown((before) => now ?? before ?? null);
     return now;
@@ -116,7 +115,6 @@ async function tellSinceClosed(
   lastSeen: WhoCanOpen | null | undefined,
 ) {
   const now = await access.read();
-  if (now === undefined) return;
   if (!now) return tellClosed({ kind: "unreachable" });
   if (lastSeen && isSameAccess(now, lastSeen)) return;
   const { text } = describeFormAccess(now.access);
