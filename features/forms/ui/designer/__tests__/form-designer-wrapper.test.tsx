@@ -16,7 +16,15 @@ import type {
 } from "survey-creator-core";
 import { webcrypto } from "node:crypto";
 import { performance as nodePerformance } from "node:perf_hooks";
-import { beforeEach, describe, expect, it, vi, onTestFinished } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  onTestFinished,
+} from "vitest";
 import { toast } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { readDraftAction } from "@/features/forms/edit-draft/read-draft.action";
@@ -1467,6 +1475,17 @@ describe("an editor whose question types load slowly", () => {
 
 describe("a tab opened from the address before the draft arrives", () => {
   const TABS = ["json", "theme", "logic", "translation", "preview"] as const;
+  /** The Theme tab sets hundreds of CSS variables, which jsdom does slowly: over 10 s with coverage on. */
+  const SLOWEST_MS = 60_000;
+  let running: Promise<void> | undefined;
+  /**
+   * Vitest does not stop a test that timed out. Its `act` calls would run into the next test, after
+   * which React renders nothing in any later one, so the next test waits for its end.
+   */
+  const endsBeforeNext =
+    (test: (tab: string) => Promise<void>) => (tab: string) =>
+      (running = test(tab));
+  afterEach(() => running?.catch(() => undefined), SLOWEST_MS);
   /** The page is loaded with this tab in its address. */
   function openAddress(tab: string) {
     searchParams.set("tab", tab);
@@ -1480,7 +1499,7 @@ describe("a tab opened from the address before the draft arrives", () => {
 
   it.each(TABS)(
     "stays on %s, shows the draft and saves nothing by itself",
-    async (tab) => {
+    endsBeforeNext(async (tab) => {
       // Arrange
       const answer = holdNextSave();
       const { unmount } = await open();
@@ -1510,12 +1529,13 @@ describe("a tab opened from the address before the draft arrives", () => {
       if (tab === "json") expect(text).toEqual(survey("Edited"));
       expect(save).toHaveBeenCalledOnce();
       expect(toast.error).not.toHaveBeenCalled();
-    },
+    }),
+    SLOWEST_MS,
   );
 
   it.each(TABS)(
     "shows no editor to type in until it has the draft, then opens %s",
-    async (tab) => {
+    endsBeforeNext(async (tab) => {
       // Arrange
       openAddress(tab);
       const nothingLoaded = { json: null };
@@ -1549,7 +1569,8 @@ describe("a tab opened from the address before the draft arrives", () => {
       expect(connect).toHaveBeenCalledOnce();
       expect(globalThis.location.search).toBe(`?tab=${tab}`);
       expect(creator().survey.title).toBe("Draft");
-    },
+    }),
+    SLOWEST_MS,
   );
 });
 
