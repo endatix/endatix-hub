@@ -37,14 +37,19 @@ import type {
   PublicationFinding,
 } from "@/lib/endatix-api/forms/publication-types";
 import { Result } from "@/lib/result";
+import { DesignSurveyProvider } from "@/lib/survey-features/designer/design-survey.context";
 import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
-import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
+import { showSurvey } from "@/lib/survey-features/survey-design/ui";
+import {
+  canonicalizeCreatorTabId,
+  SURVEY_CREATOR_BUILT_IN_TAB,
+} from "@/lib/survey-js";
 import { BuiltInBrand } from "@/test/render-with-brand";
 import { reloadPage } from "@/lib/utils/reload-page";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 // The designer imports the editor on demand; loading it here keeps that out of the first test.
 import { questionLoaderModule } from "@/lib/questions/question-loader-module";
-import "@/features/forms/ui/editor/form-editor";
+import FormEditor from "@/features/forms/ui/editor/form-editor";
 import FormDesignerWrapper from "../form-designer-wrapper";
 
 const mounted = vi.hoisted(() => ({ creator: undefined as unknown }));
@@ -1460,33 +1465,92 @@ describe("an editor whose question types load slowly", () => {
   });
 });
 
-describe("the JSON tab opened from the address before the draft arrives", () => {
-  it("shows the draft and saves nothing by itself", async () => {
-    // Arrange
-    const answer = holdNextSave();
-    const { unmount } = await open();
-    await retitle("Edited");
-    unmount();
-    await waitFor(() => expect(save).toHaveBeenCalledOnce());
-    searchParams.set("tab", "json");
-    onTestFinished(() => searchParams.delete("tab"));
-    const second = render(designer({}));
-    await screen.findByText("Finishing your last save…");
-    await wait(100);
+describe("a tab opened from the address before the draft arrives", () => {
+  const TABS = ["json", "theme", "logic", "translation", "preview"] as const;
+  /** The page is loaded with this tab in its address. */
+  function openAddress(tab: string) {
+    searchParams.set("tab", tab);
+    globalThis.history.replaceState(null, "", `/forms/42/design?tab=${tab}`);
+    onTestFinished(() => {
+      searchParams.delete("tab");
+      globalThis.history.replaceState(null, "", "/");
+    });
+  }
+  const openTab = () => canonicalizeCreatorTabId(creator().activeTab);
 
-    // Act
-    await answer();
-    await screen.findByText("Canvas");
-    await wait(PAST_THE_DELAY);
-    const { title } = creator().survey;
-    second.unmount();
-    await wait(100);
+  it.each(TABS)(
+    "stays on %s, shows the draft and saves nothing by itself",
+    async (tab) => {
+      // Arrange
+      const answer = holdNextSave();
+      const { unmount } = await open();
+      await retitle("Edited");
+      unmount();
+      await waitFor(() => expect(save).toHaveBeenCalledOnce());
+      openAddress(tab);
+      const second = render(designer({}));
+      await screen.findByText("Finishing your last save…");
+      await wait(100);
 
-    // Assert
-    expect(title).toBe("Edited");
-    expect(save).toHaveBeenCalledOnce();
-    expect(toast.error).not.toHaveBeenCalled();
-  });
+      // Act
+      await answer();
+      await screen.findByText("Canvas");
+      await wait(PAST_THE_DELAY);
+      const { title } = creator().survey;
+      const shown = openTab();
+      const address = globalThis.location.search;
+      const text = tab === "json" && JSON.parse(jsonText());
+      second.unmount();
+      await wait(100);
+
+      // Assert
+      expect(shown).toBe(tab);
+      expect(address).toBe(`?tab=${tab}`);
+      expect(title).toBe("Edited");
+      if (tab === "json") expect(text).toEqual(survey("Edited"));
+      expect(save).toHaveBeenCalledOnce();
+      expect(toast.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(TABS)(
+    "shows no editor to type in until it has the draft, then opens %s",
+    async (tab) => {
+      // Arrange
+      openAddress(tab);
+      const nothingLoaded = { json: null };
+      const connect = vi.fn((canvas: SurveyCreatorModel) => {
+        showSurvey(canvas, survey("Draft"));
+        return vi.fn();
+      });
+      const editor = (autosave: object) => (
+        <DesignSurveyProvider>
+          <TooltipProvider>
+            <FormEditor
+              formId="42"
+              formName="Survey"
+              loaded={nothingLoaded}
+              autosave={autosave}
+            />
+          </TooltipProvider>
+        </DesignSurveyProvider>
+      );
+      const { rerender } = render(editor({}));
+      await wait(300);
+      const isEarly = !!screen.queryByText("Canvas");
+
+      // Act
+      rerender(editor({ connect }));
+      await screen.findByText("Canvas");
+      await waitFor(() => expect(openTab()).toBe(tab));
+
+      // Assert
+      expect(isEarly).toBe(false);
+      expect(connect).toHaveBeenCalledOnce();
+      expect(globalThis.location.search).toBe(`?tab=${tab}`);
+      expect(creator().survey.title).toBe("Draft");
+    },
+  );
 });
 
 describe("leaving", () => {
