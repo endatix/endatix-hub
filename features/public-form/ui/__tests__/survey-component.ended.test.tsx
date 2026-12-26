@@ -1,0 +1,384 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  trackException,
+  FORM,
+  model,
+  ok,
+  refused,
+  sentTo,
+  page,
+  RESPONSE,
+  openPage,
+  comeBack,
+  hub,
+  stubPage,
+  reloadPage,
+  restorePage,
+} from "./ended-page.harness";
+
+describe("SurveyComponent when its response can't be continued", () => {
+  beforeEach(stubPage);
+  afterEach(restorePage);
+
+  it("covers the form on return, and starts again only on the person's word", async () => {
+    // Arrange
+    await openPage(RESPONSE);
+    hub.replies.state = { body: { code: "submission_token_invalid" } };
+
+    // Act
+    await comeBack();
+
+    // Assert
+    expect(screen.getByRole("alert").textContent).toMatch(/has expired/);
+    expect(screen.queryByTestId("survey")).toBeNull();
+    expect(reloadPage).not.toHaveBeenCalled();
+
+    // Act
+    fireEvent.click(
+      screen.getByRole("button", { name: "Start a new response" }),
+    );
+
+    // Assert
+    await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
+    expect(sessionStorage).toHaveLength(0);
+    expect(screen.getByRole("alert").textContent).toMatch(/it starts empty/);
+  });
+
+  it("asks at most once a minute, and not again for the page load", async () => {
+    // Arrange
+    await openPage(RESPONSE);
+
+    // Act
+    await comeBack(30_000);
+    const early = sentTo("state").length;
+    await comeBack(31_000);
+    await comeBack(30_000);
+
+    // Assert
+    expect(early).toBe(0);
+    expect(sentTo("state")).toHaveLength(1);
+  });
+
+  it.each([
+    ["the response is open", { body: {} }],
+    ["the check fails", { status: 500, body: {} }],
+  ])("keeps the form when %s", async (_case, state) => {
+    // Arrange
+    await openPage(RESPONSE);
+    hub.replies.state = state;
+
+    // Act
+    await comeBack();
+
+    // Assert
+    expect(sentTo("state")).toHaveLength(1);
+    expect(screen.getByTestId("survey")).toBeTruthy();
+  });
+
+  it("asks again when the connection is back", async () => {
+    // Arrange
+    await openPage(RESPONSE);
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await comeBack();
+    hub.replies.state = { body: { code: "submission_token_invalid" } };
+
+    // Act
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    // Assert
+    expect(await screen.findByRole("alert")).toBeTruthy();
+  });
+
+  it("asks nothing after the person finished", async () => {
+    // Arrange
+    await openPage(RESPONSE);
+    hub.replies.save = ok({ isComplete: true });
+    hub.replies.state = { body: { code: "submission_ended" } };
+    act(() => {
+      model().completeLastPage();
+    });
+    await waitFor(() => expect(sentTo("save")).toHaveLength(1));
+
+    // Act
+    await comeBack();
+
+    // Assert
+    expect(sentTo("state")).toHaveLength(0);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("drops a check that answers after the person finished", async () => {
+    // Arrange
+    await openPage(RESPONSE);
+    let answer: (response: Response) => void = () => {};
+    vi.mocked(fetch).mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    await comeBack();
+    act(() => {
+      model().completeLastPage();
+    });
+
+    // Act
+    await act(async () => {
+      answer(new Response(JSON.stringify({ code: "submission_ended" })));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    // Assert
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows one screen for several refused saves, and carries the answers over", async () => {
+    // Arrange
+    const { unmount } = await openPage(RESPONSE);
+    hub.replies.save = refused("submission_token_invalid");
+
+    // Act
+    act(() => {
+      model().setValue("name", "A");
+      model().setValue("name", "Ad");
+      model().setValue("name", "Ada");
+    });
+
+    // Assert
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/answers you gave here are filled in/);
+    expect(sentTo("save")).toHaveLength(1);
+
+    // Act
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() => expect(reloadPage).toHaveBeenCalled());
+    unmount();
+    hub.sent = [];
+    hub.replies.save = { body: { submissionId: "2" } };
+    await openPage();
+
+    // Assert
+    expect(model().data).toEqual({ name: "Ada" });
+    await waitFor(() => expect(sentTo("save")).toHaveLength(1));
+    expect(sentTo("save")[0].body).toMatchObject({
+      submissionData: { jsonData: JSON.stringify({ name: "Ada" }) },
+    });
+    expect(sentTo("save")[0].body?.shown).toBeUndefined();
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it("shows the screen when finishing is refused", async () => {
+    // Arrange
+    await openPage(RESPONSE);
+    hub.replies.save = refused("submission_token_invalid");
+
+    // Act
+    act(() => {
+      model().completeLastPage();
+    });
+
+    // Assert
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /has expired/,
+    );
+    expect(trackException).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a share link's token", { token: "1.9.rw.s" }, "submission_token_invalid"],
+    ["a share link's token", { token: "1.9.rw.s" }, "submission_ended"],
+    ["a test's token", { writeToken: "a1b2" }, "submission_token_invalid"],
+    ["a test's token", { writeToken: "a1b2" }, "submission_ended"],
+  ])("keeps the old message for %s: %s, %s", async (_case, options, code) => {
+    // Arrange
+    render(page(RESPONSE, options));
+    await screen.findByTestId("survey");
+    hub.replies.save = refused(code);
+
+    // Act
+    act(() => {
+      model().setValue("name", "Ada");
+    });
+    await waitFor(() => expect(sentTo("save")).toHaveLength(1));
+    act(() => {
+      model().completeLastPage();
+    });
+
+    // Assert
+    await waitFor(() => expect(trackException).toHaveBeenCalledTimes(1));
+    expect(model().completedState).toBe("error");
+    expect(screen.getByTestId("survey")).toBeTruthy();
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it("shows the screen for a prefilled link's save", async () => {
+    // Arrange
+    window.history.replaceState(null, "", "/?source=mail");
+    hub.replies.save = refused("submission_token_invalid");
+    hub.replies.open = refused("submission_token_invalid");
+
+    // Act
+    render(page(RESPONSE));
+
+    // Assert
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /has expired/,
+    );
+    expect(hub.sent[0].body?.shown).toEqual({
+      submissionId: "1",
+      isKept: true,
+    });
+  });
+
+  it.each([
+    ["submission_ended", /already submitted/, "Start a new response"],
+    ["submission_replaced", /newer response/, "Open the newer response"],
+  ])(
+    "says what happened for %s, and carries nothing",
+    async (code, text, action) => {
+      // Arrange
+      await openPage(RESPONSE);
+      hub.replies.save = refused(code);
+
+      // Act
+      act(() => {
+        model().setValue("name", "Ada");
+      });
+      const alert = await screen.findByRole("alert");
+      fireEvent.click(screen.getByRole("button", { name: action }));
+
+      // Assert
+      expect(alert.textContent).toMatch(text);
+      expect(alert.textContent).toMatch(
+        /last changes on this page were not saved/,
+      );
+      await waitFor(() => expect(reloadPage).toHaveBeenCalled());
+      expect(sessionStorage).toHaveLength(0);
+    },
+  );
+
+  it("knows the response that the page itself opened", async () => {
+    // Arrange
+    hub.replies.open = { body: { submissionId: "7" } };
+    await openPage();
+
+    // Act
+    act(() => {
+      model().setValue("name", "Ada");
+    });
+
+    // Assert
+    await waitFor(() => expect(sentTo("save")).toHaveLength(1));
+    expect(sentTo("save")[0].body?.shown).toEqual({
+      submissionId: "7",
+      isKept: true,
+    });
+  });
+
+  it("fills no answers into a response that is already there, and forgets them", async () => {
+    // Arrange
+    sessionStorage.setItem(
+      `endatix-carried-answers:${FORM}`,
+      JSON.stringify({ name: { type: "text:text", value: "Ada" } }),
+    );
+
+    // Act
+    await openPage({ ...RESPONSE, jsonData: JSON.stringify({ name: "Bo" }) });
+
+    // Assert
+    expect(model().data).toEqual({ name: "Bo" });
+    expect(sessionStorage).toHaveLength(0);
+  });
+
+  it("does not take a missing cookie for an ended response on a plain HTTP page", async () => {
+    // Arrange
+    vi.stubGlobal("isSecureContext", false);
+    hub.replies.open = { body: { submissionId: "7" } };
+    await openPage();
+
+    // Act
+    act(() => {
+      model().setValue("name", "Ada");
+    });
+
+    // Assert
+    await waitFor(() => expect(sentTo("save")).toHaveLength(1));
+    expect(sentTo("save")[0].body?.shown).toMatchObject({ isKept: false });
+  });
+
+  it("loads the response the cookie holds instead of saving over it, once", async () => {
+    // Arrange: a link on another site, or a second tab, gave an empty page.
+    const first = render(page());
+
+    // Act
+    await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
+
+    // Assert
+    expect(screen.queryByTestId("survey")).toBeNull();
+    expect(sentTo("save")).toHaveLength(0);
+
+    // Act: the page comes back empty again.
+    first.unmount();
+    hub.sent = [];
+    await openPage();
+
+    // Assert
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("survey")).toBeTruthy();
+  });
+
+  it("loads the held response for a prefilled link too, whose save comes first", async () => {
+    // Arrange
+    window.history.replaceState(null, "", "/?source=mail");
+
+    // Act
+    render(page());
+
+    // Assert
+    await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
+    expect(hub.sent.map(({ path }) => path)).toEqual(["save"]);
+  });
+
+  it("promises no carried answers when one person may give one response", async () => {
+    // Arrange
+    render(page(RESPONSE, { limitOnePerUser: true }));
+    await screen.findByTestId("survey");
+    hub.replies.save = refused("submission_token_invalid");
+
+    // Act
+    act(() => {
+      model().setValue("name", "Ada");
+    });
+
+    // Assert
+    const { textContent } = await screen.findByRole("alert");
+    expect(textContent).toMatch(/one response per person/);
+    expect(textContent).toMatch(/not saved/);
+    expect(textContent).not.toMatch(/filled in/);
+  });
+
+  it("leaves a personalized link as it is", async () => {
+    // Arrange
+    await openPage({
+      ...RESPONSE,
+      personalization: { source: "link", variables: {} },
+    });
+    hub.replies.save = refused("submission_ended");
+
+    // Act
+    act(() => {
+      model().setValue("name", "Ada");
+    });
+    await comeBack();
+
+    // Assert
+    expect(sentTo("state")).toHaveLength(0);
+    expect(screen.getByTestId("survey")).toBeTruthy();
+  });
+});

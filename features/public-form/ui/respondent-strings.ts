@@ -7,9 +7,30 @@ import { surveyLocalization, type SurveyModel } from "survey-core";
 const HUB_STRINGS = {
   hubSecurityCheckFailed:
     "We couldn't run the security check. Disable content blockers and try again.",
+  hubResponseExpiredTitle: "Your response has expired",
+  hubResponseExpired: "It was open for too long to be continued.",
+  hubResponseUnconfirmedTitle: "Your response may already be submitted",
+  hubResponseUnconfirmed:
+    "Your answers were sent, but no confirmation came back. Ask whoever sent you this form before you answer it again.",
+  hubResponseFinishedTitle: "This response is already submitted",
+  hubResponseFinished:
+    "It was finished outside this page, so it can't be changed here.",
+  hubResponseReplacedTitle: "You have a newer response",
+  hubResponseReplaced:
+    "Another response to this form was opened in this browser. You can continue that one.",
+  hubOneResponsePerPerson:
+    "This form takes one response per person, so you may not be able to start another.",
+  hubAnswersCarried:
+    "If you start a new response, the answers you gave here are filled in for you.",
+  hubStartsEmpty: "If you start a new response, it starts empty.",
+  hubUploadsNotCarried:
+    "Files, recordings and signatures can't be moved, so please add them again.",
+  hubLastChangesNotSaved: "Your last changes on this page were not saved.",
+  hubStartNewResponse: "Start a new response",
+  hubOpenCurrentResponse: "Open the newer response",
 } as const;
 
-type HubStringKey = keyof typeof HUB_STRINGS;
+export type HubStringKey = keyof typeof HUB_STRINGS;
 /** SurveyJS's own save strings that the complete page reuses as titles. */
 type SaveStringKey = "savingData" | "savingDataError";
 

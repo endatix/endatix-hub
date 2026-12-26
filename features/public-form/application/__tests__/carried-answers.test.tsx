@@ -1,0 +1,182 @@
+import { SurveyModel } from "survey-core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  applyAnswers,
+  hasUploads,
+  keepAnswers,
+  takeAnswers,
+} from "../carried-answers";
+
+const FILE = [
+  { name: "cv.pdf", type: "application/pdf", content: "https://x" },
+];
+const survey = (elements: object[], data = {}) => {
+  const model = new SurveyModel({ elements });
+  model.data = data;
+  return model;
+};
+const carry = (from: SurveyModel, to: SurveyModel) => {
+  keepAnswers("42", from);
+  return applyAnswers(to, takeAnswers("42") ?? {});
+};
+
+describe("carried answers", () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it("fills in the answers of questions that are still there", () => {
+    // Arrange
+    const from = survey(
+      [
+        { type: "text", name: "name" },
+        { type: "text", name: "removed" },
+        { type: "text", name: "retyped" },
+        { type: "text", name: "count" },
+        { type: "dropdown", name: "color", choices: ["red", "blue"] },
+        { type: "dropdown", name: "size", choices: ["s", "m"] },
+      ],
+      {
+        name: "Ada",
+        removed: "x",
+        retyped: "x",
+        count: "many",
+        color: "red",
+        size: "m",
+      },
+    );
+    const to = survey([
+      { type: "text", name: "name" },
+      { type: "comment", name: "retyped" },
+      { type: "text", name: "count", inputType: "number" },
+      { type: "dropdown", name: "color", choices: ["blue"] },
+      { type: "dropdown", name: "size", choices: ["s", "m", "l"] },
+    ]);
+
+    // Act
+    const isCarried = carry(from, to);
+
+    // Assert
+    expect(isCarried).toBe(true);
+    expect(to.data).toEqual({ name: "Ada", size: "m" });
+  });
+
+  it("keeps an answer whose choices load later", () => {
+    // Arrange
+    const elements = [
+      { type: "dropdown", name: "city", choicesLazyLoadEnabled: true },
+    ];
+    const to = survey(elements);
+
+    // Act
+    carry(survey(elements, { city: "sofia" }), to);
+
+    // Assert
+    expect(to.data).toEqual({ city: "sofia" });
+  });
+
+  it("leaves out uploads, also in panels and in a matrix's detail rows", () => {
+    // Arrange
+    const elements = [
+      { type: "file", name: "cv" },
+      { type: "signaturepad", name: "sign" },
+      {
+        type: "paneldynamic",
+        name: "jobs",
+        templateElements: [
+          { type: "text", name: "title" },
+          { type: "file", name: "proof" },
+        ],
+      },
+      {
+        type: "matrixdynamic",
+        name: "trips",
+        columns: [{ name: "to", cellType: "text" }],
+        detailPanelMode: "underRow",
+        detailElements: [{ type: "file", name: "ticket" }],
+      },
+    ];
+    const from = survey(elements, {
+      cv: FILE,
+      sign: "https://x/sign.png",
+      jobs: [{ title: "Cook", proof: FILE }],
+      trips: [{ to: "Rome", ticket: FILE }],
+    });
+    const to = survey(elements);
+
+    // Act
+    carry(from, to);
+
+    // Assert
+    expect(hasUploads(from)).toBe(true);
+    expect(hasUploads(to)).toBe(false);
+    expect(to.data).toEqual({
+      jobs: [{ title: "Cook" }],
+      trips: [{ to: "Rome" }],
+    });
+  });
+
+  it("carries the comment of an answer", () => {
+    // Arrange
+    const elements = [
+      {
+        type: "checkbox",
+        name: "pets",
+        choices: ["cat"],
+        showCommentArea: true,
+      },
+    ];
+    const to = survey(elements);
+
+    // Act
+    carry(survey(elements, { pets: ["cat"], "pets-Comment": "old" }), to);
+
+    // Assert
+    expect(to.data).toEqual({ pets: ["cat"], "pets-Comment": "old" });
+  });
+
+  it("carries a comment without an answer, and a question named like an upload elsewhere", () => {
+    // Arrange
+    const elements = [
+      { type: "rating", name: "mood", showCommentArea: true },
+      { type: "text", name: "photo" },
+      {
+        type: "paneldynamic",
+        name: "pets",
+        templateElements: [{ type: "file", name: "photo" }],
+      },
+    ];
+    const data = { "mood-Comment": "fine", photo: "none" };
+    const to = survey(elements);
+
+    // Act
+    carry(survey(elements, data), to);
+
+    // Assert
+    expect(to.data).toEqual(data);
+  });
+
+  it("uses the answers once, and only for their form", () => {
+    // Arrange
+    keepAnswers("42", survey([{ type: "text", name: "a" }], { a: "1" }));
+
+    // Act & Assert
+    expect(takeAnswers("43")).toBeUndefined();
+    expect(takeAnswers("42")).toBeDefined();
+    expect(takeAnswers("42")).toBeUndefined();
+  });
+
+  it("starts empty when the browser blocks storage", () => {
+    // Arrange
+    const blocked = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("blocked", "SecurityError");
+      });
+
+    // Act
+    keepAnswers("42", survey([{ type: "text", name: "a" }], { a: "1" }));
+    blocked.mockRestore();
+
+    // Assert
+    expect(takeAnswers("42")).toBeUndefined();
+  });
+});

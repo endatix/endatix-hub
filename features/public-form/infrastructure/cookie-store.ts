@@ -9,6 +9,26 @@ const DEFAULT_COOKIE_DURATION = 7;
 type FormToken = {
   formId: string;
   token: string;
+  /** The response the token belongs to; an access token names its own. */
+  submissionId?: string;
+};
+
+/** Beside the tokens, under a key no form ID can have: what the page needs to tell its response from another. */
+const RESPONSES_KEY = "$";
+/** Finished responses to remember: enough for the tabs a person has open, and the cookie stays small. */
+const FINISHED_LIMIT = 10;
+
+type Responses = {
+  /**
+   * The response of each form's token, with the end of that token. A Hub version from before this field
+   * changes the token and leaves the response, so a different end means that the response is unknown.
+   */
+  ids: Record<string, [submissionId: string, tokenEnd: string]>;
+  finished: string[];
+};
+
+type CookieContent = Record<string, unknown> & {
+  [RESPONSES_KEY]?: Partial<Responses>;
 };
 
 type CookieConfig = {
@@ -89,7 +109,7 @@ class FormTokenCookieStore {
     try {
       const tokens = JSON.parse(cookie.value);
       const token = tokens[formId];
-      return token
+      return typeof token === "string" && token
         ? Result.success(token)
         : Result.error("No token found for the current form");
     } catch (error) {
@@ -112,28 +132,87 @@ class FormTokenCookieStore {
       : undefined;
   }
 
-  public setToken({ formId, token }: FormToken): Result<void> {
+  /** The response that the form's token belongs to; undefined when the cookie does not say. */
+  public getSubmissionId(formId: string): string | undefined {
+    const token = this.getToken(formId);
+    if (Result.isError(token)) return undefined;
+    if (isAccessToken(token.value)) return token.value.split(".")[0];
+
+    const [submissionId, tokenEnd] = this.readResponses().ids[formId] ?? [];
+    return tokenEnd === endOf(token.value) ? submissionId : undefined;
+  }
+
+  /** Whether this browser finished the response, from any tab. */
+  public isFinished(submissionId: string): boolean {
+    return this.readResponses().finished.includes(submissionId);
+  }
+
+  /** Forgets the form's token and remembers that the response is finished. */
+  public finish(formId: string, submissionId: string): Result<void> {
+    try {
+      const content = this.readContent();
+      const { ids, finished } = responsesOf(content);
+      delete content[formId];
+      delete ids[formId];
+      const others = finished.filter((id) => id !== submissionId);
+      this.writeContent(content, {
+        ids,
+        finished: [...others, submissionId].slice(-FINISHED_LIMIT),
+      });
+      return Result.success(void 0);
+    } catch (error) {
+      return failure("Failed to finish response", error);
+    }
+  }
+
+  private readContent(): CookieContent {
+    const value = this.cookieStore.get(this.COOKIE_CONFIG.name)?.value;
+    return value ? JSON.parse(value) : {};
+  }
+
+  private readResponses(): Responses {
+    try {
+      return responsesOf(this.readContent());
+    } catch {
+      return responsesOf({});
+    }
+  }
+
+  private writeContent(content: CookieContent, responses: Responses): void {
+    const { [RESPONSES_KEY]: _previous, ...tokens } = content;
+    const isEmpty =
+      Object.keys(tokens).length === 0 && responses.finished.length === 0;
+    const isRemembering =
+      Object.keys(responses.ids).length > 0 || responses.finished.length > 0;
+    const next = isRemembering
+      ? { ...tokens, [RESPONSES_KEY]: responses }
+      : tokens;
+
+    this.cookieStore.set(
+      this.COOKIE_CONFIG.name,
+      isEmpty ? "" : JSON.stringify(next),
+      {
+        ...this.getBaseCookieOptions(),
+        ...(isEmpty ? { maxAge: 0 } : { expires: this.getExpires() }),
+      },
+    );
+  }
+
+  public setToken({ formId, token, submissionId }: FormToken): Result<void> {
     if (!formId || !token) {
       return Result.error("FormId and token are required");
     }
 
     try {
-      const currentValue = this.cookieStore.get(this.COOKIE_CONFIG.name)?.value;
-      const tokens = currentValue ? JSON.parse(currentValue) : {};
-      const updatedValue = JSON.stringify({ ...tokens, [formId]: token });
-
-      this.cookieStore.set(this.COOKIE_CONFIG.name, updatedValue, {
-        ...this.getBaseCookieOptions(),
-        expires: this.getExpires(),
-      });
+      const content = this.readContent();
+      const { ids, finished } = responsesOf(content);
+      delete ids[formId];
+      if (submissionId) ids[formId] = [submissionId, endOf(token)];
+      this.writeContent({ ...content, [formId]: token }, { ids, finished });
 
       return Result.success(void 0);
     } catch (error) {
-      return Result.error(
-        `Failed to set token: ${
-          error instanceof Error ? error.message : "Unknown error"
-        }`,
-      );
+      return failure("Failed to set token", error);
     }
   }
 
@@ -143,37 +222,39 @@ class FormTokenCookieStore {
     }
 
     try {
-      const cookie = this.cookieStore.get(this.COOKIE_CONFIG.name);
-      if (!cookie?.value) {
+      const content = this.readContent();
+      if (!(formId in content)) {
         return Result.success(void 0);
       }
 
-      const currentTokens = JSON.parse(cookie.value);
-      if (!(formId in currentTokens)) {
-        return Result.success(void 0);
-      }
-
-      delete currentTokens[formId];
-      const isEmpty = Object.keys(currentTokens).length === 0;
-
-      this.cookieStore.set(
-        this.COOKIE_CONFIG.name,
-        isEmpty ? "" : JSON.stringify(currentTokens),
-        {
-          ...this.getBaseCookieOptions(),
-          ...(isEmpty ? { maxAge: 0 } : { expires: this.getExpires() }),
-        },
-      );
+      const { ids, finished } = responsesOf(content);
+      delete content[formId];
+      delete ids[formId];
+      this.writeContent(content, { ids, finished });
 
       return Result.success(void 0);
     } catch (error) {
-      return Result.error(
-        `Failed to delete token: ${
-          error instanceof Error ? error.message : "Unknown error"
-        }`,
-      );
+      return failure("Failed to delete token", error);
     }
   }
+}
+
+function endOf(token: string): string {
+  return token.slice(-8);
+}
+
+function responsesOf(content: CookieContent): Responses {
+  const responses = content[RESPONSES_KEY];
+  return {
+    ids: { ...responses?.ids },
+    finished: [...(responses?.finished ?? [])],
+  };
+}
+
+function failure(what: string, error: unknown): Result<void> {
+  return Result.error(
+    `${what}: ${error instanceof Error ? error.message : "Unknown error"}`,
+  );
 }
 
 export { DEFAULT_COOKIE_NAME, DEFAULT_COOKIE_DURATION, FormTokenCookieStore };

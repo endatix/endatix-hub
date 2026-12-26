@@ -10,6 +10,9 @@ import { applyPersonalizationToModel } from "@/lib/personalization/apply-persona
 import { applyVariablesToModel } from "../application/use-dynamic-variables.hook";
 import { questionLoaderModule } from "@/lib/questions/question-loader-module";
 import { customQuestions as customQuestionsList } from "@/customizations/questions/question-registry";
+import { applyAnswers, takeAnswers } from "../application/carried-answers";
+import type { ResponsePage } from "../application/response-end";
+import { useSubmissionQueue } from "../application/submission-queue";
 import { useSearchParamsVariables } from "../application/use-search-params-variables.hook";
 import { setSubmissionData } from "@/lib/survey-features";
 import { useInitOnly } from "@/lib/utils/hooks";
@@ -27,6 +30,7 @@ interface UseSurveyModelProps {
   formRuntime?: FormRuntimeContextValue;
   /** The link's token, for the query-string save. */
   urlToken?: string;
+  page?: ResponsePage;
 }
 
 /** survey-core's default `--sd-mobile-width`: a survey narrower than this uses its mobile layout. */
@@ -52,13 +56,16 @@ export function useSurveyModel({
   onModelCreated,
   formRuntime,
   urlToken,
+  page,
 }: UseSurveyModelProps) {
   const [error, setError] = useState<string | null>(null);
   const [surveyModel, setSurveyModel] = useState<Model | null>(null);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(true);
   const { processSearchParams, cleanupUrl } = useSearchParamsVariables(formId, {
     urlToken,
+    page,
   });
+  const { enqueueSubmission } = useSubmissionQueue(formId, urlToken, page);
   const { initGlobals: initAnyAnsweredGlobals } = useAnyAnswered();
   const {
     initGlobals: initQuestionLoopsGlobals,
@@ -121,11 +128,25 @@ export function useSurveyModel({
         if (!active) return;
         const initialSubmission = submissionRef.current;
         restoreSubmission(model, initialSubmission, setError);
+        // Taken in any case: answers left behind would fill in a later response.
+        const carried = takeAnswers(formId);
+        const isCarried =
+          !!carried &&
+          !initialSubmission &&
+          !urlToken &&
+          applyAnswers(model, carried);
         unbindQuestionLoops = bindQuestionLoops(model);
         initializeLanguage?.(model);
         onModelCreated?.(model);
         processSearchParams(model);
         applyPersonalizationToModel(model, initialSubmission?.personalization);
+        // Filling in the answers saves nothing, and this tab no longer keeps them.
+        if (isCarried) {
+          enqueueSubmission({
+            isComplete: false,
+            jsonData: JSON.stringify(model.data),
+          });
+        }
         setSurveyModel(model);
         isInitializedRef.current = true;
         cleanupUrl();
@@ -152,6 +173,8 @@ export function useSurveyModel({
     initQuestionLoopsGlobals,
     bindQuestionLoops,
     formRuntime,
+    enqueueSubmission,
+    urlToken,
   ]);
 
   return {

@@ -49,6 +49,7 @@ describe("useSearchParamsVariables on a link page", () => {
         metadata: expect.stringContaining("newsletter"),
       }),
       "link-token",
+      undefined,
     );
   });
 });

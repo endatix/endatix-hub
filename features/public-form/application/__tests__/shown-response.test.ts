@@ -1,0 +1,255 @@
+import type { cookies } from "next/headers";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
+import { checkShownResponse } from "@/features/public-form/use-cases/check-shown-response/check-shown-response.use-case";
+import { ApiResult, EndatixApi, ERROR_CODE } from "@/lib/endatix-api";
+import { openSubmissionOperation } from "../open-submission-operation";
+import { submitFormOperation } from "../submit-form-operation";
+
+vi.mock("@/features/auth", () => ({ getSession: vi.fn() }));
+vi.mock("@/features/analytics/posthog/server/node-client", () => ({
+  getPostHog: () => undefined,
+}));
+vi.mock("@/lib/endatix-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/endatix-api")>()),
+  EndatixApi: vi.fn(),
+}));
+
+const FORM = "42";
+const TOKEN = "a1b2c3";
+const api = {
+  create: vi.fn(),
+  open: vi.fn(),
+  getByToken: vi.fn(),
+  updateByToken: vi.fn(),
+  updateByAccessToken: vi.fn(),
+};
+const refused = ApiResult.validationError(
+  "Invalid token",
+  ERROR_CODE.SUBMISSION_TOKEN_INVALID,
+);
+const response = (id: string, more = {}) =>
+  ApiResult.success({ id, token: TOKEN, isComplete: false, ...more });
+
+let cookie: string | undefined;
+const browser = {
+  get: () => (cookie ? { value: cookie } : undefined),
+  set: (_name: string, value: string) => {
+    cookie = value;
+  },
+} as unknown as Awaited<ReturnType<typeof cookies>>;
+const store = () => new FormTokenCookieStore(browser);
+const shown = (submissionId: string, isKept = true) => ({
+  submissionId,
+  isKept,
+});
+const save = (on?: ReturnType<typeof shown>, data = {}) =>
+  submitFormOperation(
+    FORM,
+    { isComplete: false, ...data },
+    store(),
+    undefined,
+    on,
+  );
+const check = (on: ReturnType<typeof shown>) =>
+  checkShownResponse({ formId: FORM, tokenStore: store(), shown: on });
+const codeOf = (result: ApiResult<unknown>) =>
+  ApiResult.isError(result) ? result.error.errorCode : undefined;
+const holdsNothing = () => {
+  cookie = undefined;
+};
+
+describe("the response a page shows", () => {
+  beforeEach(() => {
+    cookie = undefined;
+    store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
+    vi.mocked(EndatixApi).mockImplementation(function () {
+      return { submissions: { public: api } } as never;
+    });
+    api.updateByToken.mockResolvedValue(response("1"));
+    api.getByToken.mockResolvedValue(response("1"));
+    api.create.mockResolvedValue(response("9"));
+    api.open.mockResolvedValue(response("1"));
+  });
+
+  it("is saved, and the page learns that the cookie holds it", async () => {
+    // Act
+    const result = await save(shown("1"));
+
+    // Assert
+    expect(result).toMatchObject({ data: { submissionId: "1", isKept: true } });
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+  });
+
+  it("is not replaced when the API refuses its save", async () => {
+    // Arrange
+    api.updateByToken.mockResolvedValue(refused);
+
+    // Act
+    const results = [await save(shown("1")), await save(shown("1"))];
+
+    // Assert
+    expect(results.map((each) => codeOf(each))).toEqual([
+      ERROR_CODE.SUBMISSION_TOKEN_INVALID,
+      ERROR_CODE.SUBMISSION_TOKEN_INVALID,
+    ]);
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it("is not replaced when the API refuses its open", async () => {
+    // Arrange
+    api.open.mockResolvedValue(refused);
+
+    // Act
+    const result = await openSubmissionOperation(
+      FORM,
+      store(),
+      undefined,
+      shown("1"),
+    );
+
+    // Assert
+    expect(codeOf(result)).toBe(ERROR_CODE.SUBMISSION_TOKEN_INVALID);
+    expect(api.open).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [
+      "finished in another tab",
+      ERROR_CODE.SUBMISSION_ENDED,
+      async () => {
+        api.updateByToken.mockResolvedValueOnce(
+          response("1", { isComplete: true }),
+        );
+        await save(shown("1"), { isComplete: true });
+      },
+    ],
+    [
+      "finished, and another tab started a new one",
+      ERROR_CODE.SUBMISSION_ENDED,
+      async () => {
+        store().finish(FORM, "1");
+        store().setToken({ formId: FORM, token: "d4e5f6", submissionId: "2" });
+      },
+    ],
+    [
+      "replaced in another tab",
+      ERROR_CODE.SUBMISSION_REPLACED,
+      async () => {
+        store().setToken({ formId: FORM, token: "d4e5f6", submissionId: "2" });
+      },
+    ],
+    [
+      "replaced by a personalized link",
+      ERROR_CODE.SUBMISSION_REPLACED,
+      async () => {
+        store().setToken({ formId: FORM, token: "7.1893456000.s.signature" });
+      },
+    ],
+    [
+      "gone with its cookie",
+      ERROR_CODE.SUBMISSION_TOKEN_INVALID,
+      async () => holdsNothing(),
+    ],
+  ])("takes no save when it is %s", async (_case, code, arrange) => {
+    // Arrange
+    await arrange();
+    api.updateByToken.mockClear();
+
+    // Act
+    const saved = await save(shown("1"));
+    const checked = await check(shown("1"));
+
+    // Assert
+    expect(codeOf(saved)).toBe(code);
+    expect(checked).toEqual(ApiResult.success({ code }));
+    expect(api.updateByToken).not.toHaveBeenCalled();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it("still saves in an embed whose browser drops the cookie", async () => {
+    // Arrange
+    holdsNothing();
+
+    // Act & Assert
+    expect(await check(shown("1", false))).toEqual(ApiResult.success({}));
+    expect(codeOf(await save(shown("1", false)))).toBeUndefined();
+  });
+
+  it("starts one for a page that shows none, also over an expired one in the cookie", async () => {
+    // Arrange
+    api.updateByToken.mockResolvedValue(refused);
+
+    // Act
+    const result = await save();
+
+    // Assert
+    expect(result).toMatchObject({ data: { submissionId: "9" } });
+    expect(store().getSubmissionId(FORM)).toBe("9");
+  });
+
+  it("is unknown by ID in a cookie from before, and saves", async () => {
+    // Arrange
+    cookie = JSON.stringify({ [FORM]: TOKEN });
+
+    // Act & Assert
+    expect(codeOf(await save(shown("1")))).toBeUndefined();
+    expect(store().getSubmissionId(FORM)).toBe("1");
+  });
+});
+
+describe("the check", () => {
+  beforeEach(() => {
+    cookie = undefined;
+    store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
+    vi.mocked(EndatixApi).mockImplementation(function () {
+      return { submissions: { public: api } } as never;
+    });
+  });
+
+  it.each([
+    ["open", response("1"), undefined],
+    ["expired", refused, ERROR_CODE.SUBMISSION_TOKEN_INVALID],
+    [
+      "completed",
+      response("1", { isComplete: true }),
+      ERROR_CODE.SUBMISSION_ENDED,
+    ],
+    [
+      "screened out",
+      response("1", { collectionStatus: "screened_out" }),
+      ERROR_CODE.SUBMISSION_ENDED,
+    ],
+    ["another response", response("2"), ERROR_CODE.SUBMISSION_REPLACED],
+  ])("reads the state and changes nothing: %s", async (_case, read, code) => {
+    // Arrange
+    api.getByToken.mockResolvedValue(read);
+    const before = cookie;
+
+    // Act
+    const result = await check(shown("1"));
+
+    // Assert
+    expect(result).toEqual(ApiResult.success(code ? { code } : {}));
+    expect(cookie).toBe(before);
+    expect(api.create).not.toHaveBeenCalled();
+    expect(api.open).not.toHaveBeenCalled();
+  });
+
+  it("fails as a failed read, so the page knows nothing new", async () => {
+    // Arrange
+    api.getByToken.mockResolvedValue(ApiResult.serverError("Busy."));
+
+    // Act & Assert
+    expect(ApiResult.isError(await check(shown("1")))).toBe(true);
+  });
+
+  it("leaves a personalized link to its own message", async () => {
+    // Arrange
+    store().setToken({ formId: FORM, token: "1.1.s.signature" });
+
+    // Act & Assert
+    expect(await check(shown("1"))).toEqual(ApiResult.success({}));
+    expect(api.getByToken).not.toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,94 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  shownResponseOf,
+  stateAfterSave,
+  type ResponseEnd,
+  type ResponsePage,
+} from "@/features/public-form/application/response-end";
+import {
+  heldResponseLoaded,
+  loadHeldResponse,
+} from "@/features/public-form/application/load-held-response";
+import {
+  submissionQueue,
+  type UnsavedAnswers,
+} from "@/features/public-form/application/submission-queue";
+import type { SubmissionOperation } from "@/features/public-form/application/submit-form-operation";
+import type { Submission } from "@/lib/endatix-api";
+import type { FormRuntimeContextValue } from "@/lib/form-runtime/form-runtime.context";
+
+export type EndedResponse = { end: ResponseEnd; unsaved: UnsavedAnswers };
+
+type ResponsePageOptions = {
+  formRuntime: FormRuntimeContextValue;
+  /** A link's or a test's token that the saves go with instead of the cookie's. */
+  runtimeToken?: string;
+  submission?: Submission;
+};
+
+/** SurveyJS takes in a text once its field loses the focus, which it never hears of when the field is removed. */
+function commitFocusedText(): void {
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
+
+/** The response this page shows, and whether it can still be continued. */
+export function useResponsePage({
+  formRuntime,
+  runtimeToken,
+  submission,
+}: ResponsePageOptions) {
+  const { stateRef, updateState } = formRuntime;
+  const [ended, setEnded] = useState<EndedResponse>();
+  const isEndedRef = useRef(false);
+  const [isReloading, setIsReloading] = useState(false);
+  // A link's page keeps its own message: loading it again would open the same ended response.
+  const isLinkPage = Boolean(runtimeToken || submission?.personalization);
+
+  const getShown = useCallback(
+    () => shownResponseOf(stateRef.current, runtimeToken),
+    [stateRef, runtimeToken],
+  );
+  const onSaved = useCallback(
+    (saved: Pick<SubmissionOperation, "submissionId" | "isKept">) => {
+      const { formId, submissionId } = stateRef.current;
+      const isAnother = !submissionId && saved.isKept === true;
+      if (isAnother && loadHeldResponse(formId)) {
+        submissionQueue.clear();
+        setIsReloading(true);
+        return;
+      }
+
+      updateState(stateAfterSave(stateRef.current, saved));
+    },
+    [stateRef, updateState],
+  );
+  useEffect(() => {
+    if (submission) heldResponseLoaded(stateRef.current.formId);
+  }, [submission, stateRef]);
+  useEffect(() => {
+    const { formId } = stateRef.current;
+    return () => submissionQueue.forgetUnsavedAnswers(formId);
+  }, [stateRef]);
+  const onEnded = useCallback(
+    (end: ResponseEnd) => {
+      isEndedRef.current = true;
+      commitFocusedText();
+      const unsaved = submissionQueue.unsavedAnswers(stateRef.current.formId);
+      setEnded((first) => ({ end: first?.end ?? end, unsaved }));
+    },
+    [stateRef],
+  );
+
+  const page: ResponsePage = useMemo(
+    () => ({
+      getShown,
+      onSaved,
+      onEnded: isLinkPage ? undefined : onEnded,
+      isEnded: () => isEndedRef.current,
+    }),
+    [getShown, onSaved, onEnded, isLinkPage],
+  );
+  return { page, ended, isReloading };
+}
