@@ -52,8 +52,6 @@ type PublishDialogProps = {
   hasUnpublishedChanges: boolean;
   /** The links to the questions on the canvas now. */
   questionLinks: () => QuestionLinks;
-  /** Who can open the form was saved or read. Must be stable. */
-  onAccess: (isPublic: boolean) => void;
 };
 
 const RETRY_LABEL: Partial<Record<PublishView["step"], string>> = {
@@ -398,7 +396,7 @@ function PublishDialogBody({
     isFirst: view.step === "live" && !!view.isFirst,
     canAsk: !!chunk,
     isShown: props.publishing.isShown,
-    onAccess: props.onAccess,
+    access: props.publishing.access,
   });
   return (
     <>

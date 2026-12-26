@@ -275,6 +275,7 @@ function FormDesignerContent({
     onEnded: draft.refresh,
     readAgain: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
+    onAccess: setChosenPublic,
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);
@@ -375,7 +376,6 @@ function FormDesignerContent({
       <PublishDialog
         formId={formId}
         questionLinks={draft.questionLinks}
-        onAccess={setChosenPublic}
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}
         isThemeUnsaved={isThemeUnsaved}

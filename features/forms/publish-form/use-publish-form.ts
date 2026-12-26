@@ -9,7 +9,10 @@ import type {
   PublicationFinding,
 } from "@/lib/endatix-api/forms/publication-types";
 import { describeFormAccess } from "../share-form/form-access";
-import { fetchWhoCanOpen } from "../ask-who-can-open/who-can-open";
+import {
+  useFormAccess,
+  type FormAccessSource,
+} from "../ask-who-can-open/use-form-access";
 import {
   followPublication,
   publishDraft,
@@ -53,6 +56,8 @@ type PublishFormOptions = {
   /** Reads what became of the draft, and returns it. The canvas keeps its survey. */
   readAgain: () => Promise<FormDraft>;
   onHubUpdated: () => void;
+  /** Who can open the form was saved or read. Must be stable. */
+  onAccess: (isPublic: boolean) => void;
 };
 
 const EARLIER_MAY_FINISH = "Your earlier publish may still finish.";
@@ -64,6 +69,7 @@ type PublishRunOptions = Pick<
   "formId" | "latest" | "isShown" | "onStale" | "onEnded" | "onHubUpdated"
 > & {
   dialog: ReturnType<typeof usePublishDialog>;
+  access: FormAccessSource;
   isFirstPublish: boolean;
   /** Some version of the form went live, this draft or another. */
   onFormPublished: () => void;
@@ -72,8 +78,8 @@ type PublishRunOptions = Pick<
 };
 
 /** Says that the form is live, and who can open it when that can be read. */
-async function announceLive(formId: string, title: string) {
-  const known = await fetchWhoCanOpen(formId);
+async function announceLive(access: FormAccessSource, title: string) {
+  const known = await access.read();
   toast.success(
     known
       ? { title, description: describeFormAccess(known.access).text }
@@ -83,26 +89,26 @@ async function announceLive(formId: string, title: string) {
 
 /** Says how a publish ended, in the dialog or, after it was closed, in a toast. */
 function usePublishReport({
-  formId,
+  access,
   latest,
   isShown,
   onStale,
   dialog: { setView, show, dismiss },
 }: Pick<
   PublishRunOptions,
-  "formId" | "latest" | "isShown" | "onStale" | "dialog"
+  "access" | "latest" | "isShown" | "onStale" | "dialog"
 >) {
   const report = useCallback(
     (next: PublishView) => {
       setView(next);
       // Success does not interrupt an author who went back to editing, unless work was left undone.
       const isClosed = !isShown.current;
-      if (isDone(next) && isClosed) void announceLive(formId, liveTitle(next));
+      if (isDone(next) && isClosed) void announceLive(access, liveTitle(next));
       // Nor does a publish this author did not start.
       else if (next.isFollowed && isClosed) setView({ step: "confirm" });
       else show(true);
     },
-    [formId, setView, isShown, show],
+    [access, setView, isShown, show],
   );
 
   const reportStale = useCallback(
@@ -215,6 +221,7 @@ export function usePublishForm(options: PublishFormOptions) {
   const { formId, latest, save, hold, release } = options;
   const { isShown, isUnsaved, isPaused } = options;
   const dialog = usePublishDialog(isShown, isPaused);
+  const access = useFormAccess(formId, options.onAccess);
   const { isOpen, view, setView, show, dismiss } = dialog;
   const lookup = useRunningPublication(formId);
   const findColleagues = useColleaguesPublish({ ...options, setView });
@@ -226,6 +233,7 @@ export function usePublishForm(options: PublishFormOptions) {
   const { publishOne, followOne } = usePublishRun({
     ...options,
     dialog,
+    access,
     isFirstPublish,
     onFormPublished: () => setIsPublished(true),
     onStarted: end,
@@ -299,6 +307,7 @@ export function usePublishForm(options: PublishFormOptions) {
   return {
     isOpen,
     isShown,
+    access,
     view,
     isFirstPublish,
     open,

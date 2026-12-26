@@ -156,6 +156,7 @@ export function Host({
     onEnded: async () => {},
     readAgain: async () => saved,
     onHubUpdated: () => {},
+    onAccess: accessTold,
   });
   return (
     <>
@@ -168,7 +169,6 @@ export function Host({
         savedDraft={saved}
         hasUnpublishedChanges
         questionLinks={() => questionLink}
-        onAccess={accessTold}
       />
     </>
   );

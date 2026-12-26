@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type RefObject,
@@ -10,13 +11,10 @@ import {
 import { toast } from "@/components/ui/toast";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import { useUnmountSignal } from "../publish-form/use-unmount-signal";
+import { describeFormAccess } from "../share-form/form-access";
 import { saveFormAccessAction } from "./save-form-access.action";
-import {
-  fetchWhoCanOpen,
-  type AccessChoice,
-  type SaveAccessReply,
-  type WhoCanOpen,
-} from "./who-can-open";
+import type { FormAccessSource } from "./use-form-access";
+import type { AccessChoice, SaveAccessReply, WhoCanOpen } from "./who-can-open";
 
 /** Why the last choice was not saved. */
 export type AccessProblem =
@@ -29,6 +27,9 @@ const NOT_REACHED =
 
 /** What the author has picked so far; nothing is preselected. */
 export type AccessDraft = { isPublic?: boolean; limitOnePerUser: boolean };
+
+export const LIMIT_IS_ON =
+  "One response per person is on. It can't be turned off.";
 
 const NOTHING: AccessDraft = { limitOnePerUser: false };
 
@@ -62,30 +63,20 @@ const withChoice = (before: WhoCanOpen, choice: AccessChoice): WhoCanOpen => ({
   },
 });
 
-/** Who can open the form, read once it is live; `onRead` tells the page and must be stable. */
-function useAccessRead(
-  formId: string,
-  isLive: boolean,
-  onRead: (isPublic: boolean) => void,
-) {
+/** Who can open the form, read once it is live. */
+function useAccessRead(access: FormAccessSource, isLive: boolean) {
   const signal = useUnmountSignal();
   /** `null`: it could not be read. */
   const [known, setKnown] = useState<WhoCanOpen | null>();
-  /** Only the latest read counts: an earlier one can be from before a save. */
-  const reads = useRef(0);
   /** An answer to a choice was lost and nothing was read since that shows or replaces it. */
   const isUnconfirmed = useRef(false);
   const readAgain = useCallback(async () => {
-    const mine = ++reads.current;
-    const now = await fetchWhoCanOpen(formId);
-    if (signal().aborted || mine !== reads.current) return null;
-    if (now) {
-      isUnconfirmed.current = false;
-      onRead(now.access.isPublic);
-    }
+    const now = await access.read();
+    if (now === undefined) return null;
+    if (now) isUnconfirmed.current = false;
     setKnown((before) => now ?? before ?? null);
     return now;
-  }, [formId, signal, onRead]);
+  }, [access]);
   useEffect(() => {
     if (isLive) void readAgain();
   }, [isLive, readAgain]);
@@ -101,8 +92,7 @@ type WhoCanOpenOptions = {
   canAsk: boolean;
   /** Whether the dialog is open: a closing one keeps its content for a moment. */
   isShown: RefObject<boolean>;
-  /** Who can open the form was saved or read. Must be stable. */
-  onAccess: (isPublic: boolean) => void;
+  access: FormAccessSource;
 };
 
 function tellClosed(reply: Exclude<SaveAccessReply, { kind: "saved" }>) {
@@ -115,6 +105,27 @@ function tellClosed(reply: Exclude<SaveAccessReply, { kind: "saved" }>) {
   });
 }
 
+const isSameAccess = (one: WhoCanOpen, other: WhoCanOpen) =>
+  one.access.isEnabled === other.access.isEnabled &&
+  one.access.isPublic === other.access.isPublic &&
+  one.access.limitOnePerUser === other.access.limitOnePerUser;
+
+/** Reads what a lost answer made of the form, and says so unless the author last saw just that. */
+async function tellSinceClosed(
+  access: FormAccessSource,
+  lastSeen: WhoCanOpen | null | undefined,
+) {
+  const now = await access.read();
+  if (now === undefined) return;
+  if (!now) return tellClosed({ kind: "unreachable" });
+  if (lastSeen && isSameAccess(now, lastSeen)) return;
+  const { text } = describeFormAccess(now.access);
+  toast.info({
+    title: "Who can open the form now",
+    description: now.access.limitOnePerUser ? `${text} ${LIMIT_IS_ON}` : text,
+  });
+}
+
 /** Says who can open a form that is live, and asks its author after the first publish. */
 export function useWhoCanOpen({
   formId,
@@ -122,15 +133,21 @@ export function useWhoCanOpen({
   isFirst,
   canAsk,
   isShown,
-  onAccess,
+  access,
 }: WhoCanOpenOptions) {
-  const read = useAccessRead(formId, isLive, onAccess);
+  const read = useAccessRead(access, isLive);
   const { known, setKnown, isUnconfirmed, readAgain, signal } = read;
   const [isAnswered, setIsAnswered] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [problem, setProblem] = useState<AccessProblem>();
   const [draft, setDraft] = useState(NOTHING);
   const isSending = useRef(false);
+  const onClosed = useEffectEvent(() => {
+    // A choice that is still being sent is read, and told, once it is answered.
+    if (isUnconfirmed.current && !isSending.current)
+      void tellSinceClosed(access, known);
+  });
+  useEffect(() => () => onClosed(), []);
 
   const isUndecided =
     !!known?.settingsHref &&
@@ -152,8 +169,8 @@ export function useWhoCanOpen({
   /** Sends the choice, then reads the form: an answer can be lost, and a colleague may have changed it. */
   const send = async (choice: AccessChoice) => {
     const reply = await sendChoice(formId, choice);
-    if (reply.kind === "saved") onAccess(choice.isPublic);
-    const now = signal().aborted ? null : await readAgain();
+    if (reply.kind === "saved") access.saved(choice.isPublic);
+    const now = await readAgain();
     const hasArrived =
       reply.kind === "unreachable" && !!now && isAsChosen(now, choice);
     if (reply.kind === "saved" || hasArrived) {

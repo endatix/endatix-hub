@@ -15,6 +15,7 @@ import { formRoutes } from "@/lib/routes/form-routes";
 import { FormAccessLine } from "../../share-form/ui/form-access-line";
 import { SharePanel } from "../../share-form/ui/share-panel";
 import {
+  LIMIT_IS_ON,
   problemText,
   type AccessProblem,
   type WhoCanOpenQuestion,
@@ -106,7 +107,7 @@ function LimitLine() {
         aria-hidden
         className="mt-0.5 size-4 shrink-0 text-muted-foreground"
       />
-      <p>One response per person is on. It can&apos;t be turned off.</p>
+      <p>{LIMIT_IS_ON}</p>
     </div>
   );
 }

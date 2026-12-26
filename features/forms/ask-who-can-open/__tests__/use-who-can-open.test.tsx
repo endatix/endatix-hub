@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { toast } from "@/components/ui/toast";
 import { openTo } from "../../publish-form/ui/__tests__/publish-dialog.harness";
 import { saveFormAccessAction } from "../save-form-access.action";
+import { useFormAccess } from "../use-form-access";
 import { useWhoCanOpen } from "../use-who-can-open";
 import type { SaveAccessReply } from "../who-can-open";
 
@@ -47,7 +48,7 @@ it.each<[string, SaveAccessReply, string]>([
         isFirst: true,
         canAsk: true,
         isShown,
-        onAccess,
+        access: useFormAccess("42", onAccess),
       }),
     );
     await waitFor(() => expect(result.current.isAsking).toBe(true));

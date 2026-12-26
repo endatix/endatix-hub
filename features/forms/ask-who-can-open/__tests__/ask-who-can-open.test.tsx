@@ -575,6 +575,106 @@ describe("asking who can open a form after its first publish", () => {
     // Assert
     expect(toast.error).toHaveBeenCalledOnce();
   });
+
+  const pressEscape = () =>
+    act(async () => {
+      fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    });
+  /** The answer to a choice got lost, and the check after it still read a private form. */
+  const loseAnswer = async () => {
+    save.mockResolvedValueOnce({ kind: "unreachable" });
+    await publishFirst();
+    choose(ANYONE);
+    await press("Continue");
+    await screen.findByRole("alert");
+  };
+
+  it.each([
+    {
+      what: "a public form, by the X",
+      leave: closeDialog,
+      arrived: openTo({ isPublic: true }),
+      description: "Anyone with the link can open this form.",
+    },
+    {
+      what: "a limit, by Escape",
+      leave: pressEscape,
+      arrived: openTo({ limitOnePerUser: true }),
+      description:
+        "Only people in your organization can open this form, after they sign in. One response per person is on. It can't be turned off.",
+    },
+  ])(
+    "tells the author and the page what a lost answer made of the form after closing: $what",
+    async ({ leave, arrived, description }) => {
+      // Arrange
+      await loseAnswer();
+      whoCanOpen.mockResolvedValue(arrived);
+
+      // Act
+      await leave();
+
+      // Assert
+      await waitFor(() =>
+        expect(toast.info).toHaveBeenCalledExactlyOnceWith({
+          title: "Who can open the form now",
+          description,
+        }),
+      );
+      expect(accessTold).toHaveBeenLastCalledWith(arrived.access.isPublic);
+      expect(toast.error).not.toHaveBeenCalled();
+    },
+  );
+
+  it("says so when the form can't be read after closing on a lost answer", async () => {
+    // Arrange
+    await loseAnswer();
+    whoCanOpen.mockRejectedValue(new Error("offline"));
+
+    // Act
+    await closeDialog();
+
+    // Assert
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          title: "We could not confirm who can open the form",
+        }),
+      ),
+    );
+  });
+
+  it("says nothing after closing on a lost answer when the form is as last seen", async () => {
+    // Arrange
+    await loseAnswer();
+    whoCanOpen.mockClear();
+
+    // Act
+    await closeDialog();
+
+    // Assert
+    await waitFor(() => expect(whoCanOpen).toHaveBeenCalledOnce());
+    await act(async () => {});
+    expect(toast.info).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("reads the form when the answer gets lost after closing", async () => {
+    // Arrange
+    let answer = (_: { kind: "unreachable" }) => {};
+    save.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await publishFirst();
+    choose(ANYONE);
+    await press("Continue");
+    await closeDialog();
+    whoCanOpen.mockResolvedValue(openTo({ isPublic: true }));
+
+    // Act
+    await act(async () => answer({ kind: "unreachable" }));
+
+    // Assert
+    await waitFor(() => expect(accessTold).toHaveBeenLastCalledWith(true));
+    expect(toast.error).not.toHaveBeenCalled();
+  });
 });
 
 describe("a first publish with nothing to ask", () => {
@@ -709,6 +809,7 @@ describe("other publishes", () => {
 
 it("says in the message who can open the form when the dialog was closed", async () => {
   // Arrange
+  whoCanOpen.mockResolvedValue(openTo({ isPublic: true }));
   let end = () => {};
   read.mockReturnValueOnce(
     new Promise((resolve) => {
@@ -725,9 +826,9 @@ it("says in the message who can open the form when the dialog was closed", async
   await waitFor(() =>
     expect(toast.success).toHaveBeenCalledWith({
       title: "Your form is live",
-      description:
-        "Only people in your organization can open this form, after they sign in.",
+      description: "Anyone with the link can open this form.",
     }),
   );
   expect(save).not.toHaveBeenCalled();
+  expect(accessTold).toHaveBeenLastCalledWith(true);
 });
