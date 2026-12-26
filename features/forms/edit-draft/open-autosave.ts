@@ -197,9 +197,8 @@ export function openAutosave(
     // Nothing is published any more once the page is gone.
     controller.release();
     await controller.flush();
-    const isLeft = controller.hasLocalWork;
     endUnseen();
-    return isLeft;
+    return unsaved.get(scope) === autosave;
   };
   const autosave: LeftAutosave = {
     controller,
