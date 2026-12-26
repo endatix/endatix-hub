@@ -3858,4 +3858,14 @@ describe("Preview", () => {
       false,
     );
   });
+
+  it("names the panel that the Creator shows it in", async () => {
+    // Act
+    await open();
+
+    // Assert: the Creator labels the panel with the id of its own, hidden, tab.
+    const { preview } = SURVEY_CREATOR_BUILT_IN_TAB;
+    expect(document.querySelectorAll(`#tab-${preview}`)).toHaveLength(1);
+    expect(button("Preview").id).toBe(`tab-${preview}`);
+  });
 });

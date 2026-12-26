@@ -23,6 +23,8 @@ export function PreviewButton({
   const isShown = tab === SURVEY_CREATOR_BUILT_IN_TAB.preview;
   return (
     <Button
+      // The Creator names its Preview panel after this id, which its own hidden tab would have.
+      id={`tab-${SURVEY_CREATOR_BUILT_IN_TAB.preview}`}
       variant="outline"
       aria-pressed={isShown}
       className="aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-primary max-md:w-9 max-md:has-[>svg]:px-0 dark:aria-pressed:border-primary dark:aria-pressed:bg-accent"
