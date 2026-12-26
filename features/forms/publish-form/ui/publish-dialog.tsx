@@ -52,8 +52,8 @@ type PublishDialogProps = {
   hasUnpublishedChanges: boolean;
   /** The links to the questions on the canvas now. */
   questionLinks: () => QuestionLinks;
-  /** The author chose who can open the form. */
-  onAccessSaved: (isPublic: boolean) => void;
+  /** Who can open the form was saved or read. Must be stable. */
+  onAccess: (isPublic: boolean) => void;
 };
 
 const RETRY_LABEL: Partial<Record<PublishView["step"], string>> = {
@@ -243,7 +243,7 @@ type StepProps = PublishDialogProps & {
   titleId: string;
 };
 
-/** The receipt, then who can open the form that is live. */
+/** The receipt of the author's own publish, then who can open the form that is live. */
 function LiveStep({
   formId,
   publishing: { close },
@@ -251,17 +251,19 @@ function LiveStep({
   chunk,
   titleId,
   view,
-}: Readonly<StepProps & { view: PublishView & { step: "live" } }>) {
+}: Readonly<
+  StepProps & { view: PublishView & { step: "live" | "alreadyLive" } }
+>) {
   const following = {
     formId,
-    isFirst: !!view.isFirst,
+    isFirst: view.step === "live" && !!view.isFirst,
     question,
     onNavigate: close,
   };
   return (
     <>
       <div className="-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1">
-        <PublishReceipt view={view} />
+        {view.step === "live" && <PublishReceipt view={view} />}
         {chunk && <chunk.AfterPublish {...following} labelledBy={titleId} />}
         {chunk === null && <AfterPublishFallback {...following} />}
         {chunk === undefined && <CheckingAccess />}
@@ -276,14 +278,6 @@ function LiveStep({
         )}
       </DialogFooter>
     </>
-  );
-}
-
-function DoneFooter({ close }: Readonly<Pick<PublishForm, "close">>) {
-  return (
-    <DialogFooter>
-      <Button onClick={onSingleClick(close)}>Done</Button>
-    </DialogFooter>
   );
 }
 
@@ -322,9 +316,8 @@ function PublishSteps(props: Readonly<StepProps>) {
         </DialogFooter>
       );
     case "live":
-      return <LiveStep {...props} view={view} />;
     case "alreadyLive":
-      return <DoneFooter close={close} />;
+      return <LiveStep {...props} view={view} />;
     case "confirm":
       return (
         <ConfirmStep {...props}>
@@ -397,15 +390,15 @@ function PublishDialogBody({
 >) {
   const { view } = props.publishing;
   const titleId = useId();
-  const chunk = useAfterPublishChunk(
-    view.step === "publishing" || view.step === "live",
-  );
+  const isLive = view.step === "live" || view.step === "alreadyLive";
+  const chunk = useAfterPublishChunk(view.step === "publishing" || isLive);
   const question = useWhoCanOpen({
     formId: props.formId,
-    isLive: view.step === "live",
+    isLive,
     isFirst: view.step === "live" && !!view.isFirst,
     canAsk: !!chunk,
-    onSaved: props.onAccessSaved,
+    isShown: props.publishing.isShown,
+    onAccess: props.onAccess,
   });
   return (
     <>

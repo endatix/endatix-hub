@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { toast } from "@/components/ui/toast";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import { useUnmountSignal } from "../publish-form/use-unmount-signal";
@@ -56,23 +62,30 @@ const withChoice = (before: WhoCanOpen, choice: AccessChoice): WhoCanOpen => ({
   },
 });
 
-/** Who can open the form, read once it is live. */
-function useAccessRead(formId: string, isLive: boolean) {
+/** Who can open the form, read once it is live; `onRead` tells the page and must be stable. */
+function useAccessRead(
+  formId: string,
+  isLive: boolean,
+  onRead: (isPublic: boolean) => void,
+) {
   const signal = useUnmountSignal();
   /** `null`: it could not be read. */
   const [known, setKnown] = useState<WhoCanOpen | null>();
   /** Only the latest read counts: an earlier one can be from before a save. */
   const reads = useRef(0);
-  /** An answer to a choice was lost and no read succeeded since, so `known` may be from before it. */
+  /** An answer to a choice was lost and nothing was read since that shows or replaces it. */
   const isUnconfirmed = useRef(false);
   const readAgain = useCallback(async () => {
     const mine = ++reads.current;
     const now = await fetchWhoCanOpen(formId);
     if (signal().aborted || mine !== reads.current) return null;
-    if (now) isUnconfirmed.current = false;
+    if (now) {
+      isUnconfirmed.current = false;
+      onRead(now.access.isPublic);
+    }
     setKnown((before) => now ?? before ?? null);
     return now;
-  }, [formId, signal]);
+  }, [formId, signal, onRead]);
   useEffect(() => {
     if (isLive) void readAgain();
   }, [isLive, readAgain]);
@@ -86,7 +99,10 @@ type WhoCanOpenOptions = {
   isFirst: boolean;
   /** What shows the question has loaded. */
   canAsk: boolean;
-  onSaved: (isPublic: boolean) => void;
+  /** Whether the dialog is open: a closing one keeps its content for a moment. */
+  isShown: RefObject<boolean>;
+  /** Who can open the form was saved or read. Must be stable. */
+  onAccess: (isPublic: boolean) => void;
 };
 
 function tellClosed(reply: Exclude<SaveAccessReply, { kind: "saved" }>) {
@@ -105,9 +121,10 @@ export function useWhoCanOpen({
   isLive,
   isFirst,
   canAsk,
-  onSaved,
+  isShown,
+  onAccess,
 }: WhoCanOpenOptions) {
-  const read = useAccessRead(formId, isLive);
+  const read = useAccessRead(formId, isLive, onAccess);
   const { known, setKnown, isUnconfirmed, readAgain, signal } = read;
   const [isAnswered, setIsAnswered] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -121,11 +138,10 @@ export function useWhoCanOpen({
     !known.access.isPublic &&
     !known.access.limitOnePerUser;
 
-  /** Forgets what was read, which may be wrong, reads it and tells the page. */
+  /** Forgets what was read, which may be wrong, and reads it. */
   const readAnew = async () => {
     setKnown(undefined);
-    const now = await readAgain();
-    if (now) onSaved(now.access.isPublic);
+    await readAgain();
   };
 
   const pick = (next: AccessDraft) => {
@@ -136,9 +152,8 @@ export function useWhoCanOpen({
   /** Sends the choice, then reads the form: an answer can be lost, and a colleague may have changed it. */
   const send = async (choice: AccessChoice) => {
     const reply = await sendChoice(formId, choice);
-    if (reply.kind === "saved") onSaved(choice.isPublic);
+    if (reply.kind === "saved") onAccess(choice.isPublic);
     const now = signal().aborted ? null : await readAgain();
-    if (now) onSaved(now.access.isPublic);
     const hasArrived =
       reply.kind === "unreachable" && !!now && isAsChosen(now, choice);
     if (reply.kind === "saved" || hasArrived) {
@@ -151,9 +166,10 @@ export function useWhoCanOpen({
       setIsAnswered(true);
       return setProblem(undefined);
     }
-    if (signal().aborted) return tellClosed(reply);
+    if (signal().aborted || !isShown.current) return tellClosed(reply);
     if (reply.kind === "unreachable") {
-      isUnconfirmed.current = !now;
+      // What was read may be from before the choice arrives.
+      isUnconfirmed.current = true;
       return setProblem({ kind: "unreachable", choice });
     }
     setDraft(NOTHING);
@@ -173,8 +189,7 @@ export function useWhoCanOpen({
     setIsAnswered(true);
     setProblem(undefined);
     // The choice may have arrived after all.
-    if (isUnconfirmed.current || problem?.kind === "unreachable")
-      void readAnew();
+    if (isUnconfirmed.current) void readAnew();
   };
 
   return {

@@ -298,6 +298,7 @@ export function usePublishForm(options: PublishFormOptions) {
 
   return {
     isOpen,
+    isShown,
     view,
     isFirstPublish,
     open,

@@ -42,7 +42,13 @@ export function EnableLimitDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>
+          <AlertDialogAction
+            onClick={(event) => {
+              // The second click of a double click on Continue is no yes, and must not close this either.
+              if (event.detail > 1) event.preventDefault();
+              else onConfirm();
+            }}
+          >
             Enable permanently
           </AlertDialogAction>
         </AlertDialogFooter>

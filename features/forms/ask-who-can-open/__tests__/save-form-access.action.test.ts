@@ -128,6 +128,42 @@ describe("saving who can open a form", () => {
     expect(reply).toEqual({ kind: "unreachable" });
   });
 
+  it.each([
+    [403, "You may not edit this form."],
+    [404, "Form not found."],
+  ])("is refused with the reason after a %i", async (status, detail) => {
+    // Arrange
+    request.mockResolvedValue(problem(status, { detail }));
+
+    // Act
+    const reply = await saveFormAccessAction("42", { isPublic: true });
+
+    // Assert
+    expect(reply).toEqual({ kind: "refused", message: detail });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [null],
+    [{}],
+    [{ isPublic: "false" }],
+    [{ isPublic: false, limitOnePerUser: "yes" }],
+    [{ isPublic: false, limitOnePerUser: false }],
+  ])("sends nothing for %j, which is not a choice", async (choice) => {
+    // Arrange
+    request.mockResolvedValue(Response.json({}));
+
+    // Act
+    const reply = await saveFormAccessAction("42", choice as never);
+
+    // Assert
+    expect(reply).toEqual({
+      kind: "refused",
+      message: "Could not save who can open the form.",
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("may be tried again when the permission could not be checked", async () => {
     // Arrange
     checkAllPermissions.mockResolvedValue(AuthorizationResult.error());

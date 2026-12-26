@@ -375,7 +375,7 @@ function FormDesignerContent({
       <PublishDialog
         formId={formId}
         questionLinks={draft.questionLinks}
-        onAccessSaved={setChosenPublic}
+        onAccess={setChosenPublic}
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}
         isThemeUnsaved={isThemeUnsaved}

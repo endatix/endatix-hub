@@ -3349,6 +3349,21 @@ describe("the first publish of a form", () => {
     activeNumber: 2,
   };
   const ALREADY = /already get this draft/;
+  const answersPrivate = () =>
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(
+        url.endsWith("/who-can-open")
+          ? {
+              access: {
+                isEnabled: true,
+                isPublic: false,
+                limitOnePerUser: false,
+              },
+              settingsHref: "/forms/42/settings",
+            }
+          : null,
+      ),
+    );
 
   beforeEach(() => {
     firstLive();
@@ -3558,6 +3573,7 @@ describe("the first publish of a form", () => {
     "is not offered to %s once a colleague published the form",
     async (_, canEdit) => {
       // Arrange
+      answersPrivate();
       await openNew({ canEdit });
       vi.mocked(readDraftAction).mockResolvedValue(Result.success(published));
 
@@ -3567,6 +3583,8 @@ describe("the first publish of a form", () => {
       // Assert
       await screen.findByRole("dialog", { name: "v2 is live" });
       screen.getByText(ALREADY);
+      await screen.findByText(/^Only people in your organization can open/);
+      expect(screen.queryByRole("radio")).toBeNull();
       await press("Done");
       expect(canPublish()).toBe(false);
       expect(start).not.toHaveBeenCalled();
@@ -3580,6 +3598,7 @@ describe("the first publish of a form", () => {
     "is no conflict for %s when a colleague was faster",
     async (_, canEdit) => {
       // Arrange
+      answersPrivate();
       await openNew({ canEdit });
       start.mockResolvedValue({ kind: "stale", head: published });
 
@@ -3589,6 +3608,8 @@ describe("the first publish of a form", () => {
       // Assert
       await screen.findByRole("dialog", { name: "v2 is live" });
       screen.getByText(ALREADY);
+      await screen.findByText(/^Only people in your organization can open/);
+      expect(screen.queryByRole("radio")).toBeNull();
       expect(screen.queryByRole("alertdialog")).toBeNull();
       await press("Done");
       expect(canPublish()).toBe(false);

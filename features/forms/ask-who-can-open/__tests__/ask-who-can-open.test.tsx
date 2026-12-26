@@ -10,7 +10,7 @@ import { UnrecognizedActionError } from "next/dist/client/components/unrecognize
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/ui/toast";
 import {
-  accessSaved,
+  accessTold,
   answerWell,
   live,
   open,
@@ -244,8 +244,48 @@ describe("asking who can open a form after its first publish", () => {
     // Assert
     await screen.findByText(/^Anyone with the link can open this form/);
     expect(screen.queryByText(/^Only people in your organization/)).toBeNull();
-    expect(accessSaved).toHaveBeenLastCalledWith(true);
+    expect(accessTold).toHaveBeenLastCalledWith(true);
   });
+
+  it.each([
+    {
+      what: "public form",
+      first: () => choose(ANYONE),
+      second: () => choose(ORGANIZATION),
+      arrived: openTo({ isPublic: true }),
+      line: /^Anyone with the link can open this form/,
+    },
+    {
+      what: "limit",
+      first: () => {
+        choose(ORGANIZATION);
+        limit();
+      },
+      second: () => choose(ANYONE),
+      arrived: openTo({ limitOnePerUser: true }),
+      line: /^One response per person is on/,
+    },
+  ])(
+    "shows the $what of a lost answer that arrived after the check",
+    async ({ first, second, arrived, line }) => {
+      // Arrange
+      save.mockResolvedValueOnce({ kind: "unreachable" });
+      await publishFirst();
+      first();
+      await press("Continue");
+      if (screen.queryByRole("alertdialog")) await press("Enable permanently");
+      await screen.findByRole("alert");
+      whoCanOpen.mockResolvedValue(arrived);
+      second();
+
+      // Act
+      await press("Not now");
+
+      // Assert
+      await screen.findByText(line);
+      expect(accessTold).toHaveBeenLastCalledWith(arrived.access.isPublic);
+    },
+  );
 
   it("does not guess the limit when a lost answer may have turned it on", async () => {
     // Arrange
@@ -271,7 +311,7 @@ describe("asking who can open a form after its first publish", () => {
     );
     await press("Check again");
     await screen.findByText(/One response per person is on/);
-    expect(accessSaved).toHaveBeenLastCalledWith(true);
+    expect(accessTold).toHaveBeenLastCalledWith(true);
   });
 
   it("shows a limit that an earlier, lost answer turned on", async () => {
@@ -447,6 +487,25 @@ describe("asking who can open a form after its first publish", () => {
     expect(save).toHaveBeenCalledOnce();
   });
 
+  it("does not take the second click of a double click on Continue as a yes to the limit", async () => {
+    // Arrange
+    await publishFirst();
+    choose(ORGANIZATION);
+    limit();
+    await press("Continue");
+
+    // Act
+    await act(async () => {
+      fireEvent.click(button("Enable permanently"), { detail: 2 });
+    });
+
+    // Assert
+    expect(save).not.toHaveBeenCalled();
+    screen.getByRole("alertdialog");
+    await press("Enable permanently");
+    expect(save).toHaveBeenCalledOnce();
+  });
+
   it("gives the focus to the title when the answer replaces the question", async () => {
     // Arrange
     await publishFirst();
@@ -572,6 +631,18 @@ describe("a first publish with nothing to ask", () => {
 });
 
 describe("other publishes", () => {
+  it("tell the page what a colleague made of the form", async () => {
+    // Arrange
+    whoCanOpen.mockResolvedValue(openTo({ isPublic: true }));
+
+    // Act
+    await publish(false);
+
+    // Assert
+    await screen.findByText(/^Anyone with the link can open this form/);
+    expect(accessTold).toHaveBeenLastCalledWith(true);
+  });
+
   it("say who can open the form, without a question", async () => {
     // Arrange & Act
     await publish(false);

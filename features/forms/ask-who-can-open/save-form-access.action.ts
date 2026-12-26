@@ -24,11 +24,18 @@ function replyTo(error: ApiError): SaveAccessReply {
   };
 }
 
+/** `choice` comes from the browser, and the limit is permanent: only what the author can pick counts. */
+const isChoice = (choice: AccessChoice | null) =>
+  choice?.isPublic === true ||
+  (choice?.isPublic === false &&
+    (choice.limitOnePerUser === undefined || choice.limitOnePerUser === true));
+
 /** Saves who can open the form, with the limit in the same call. */
 export async function saveFormAccessAction(
   formId: string,
   choice: AccessChoice,
 ): Promise<SaveAccessReply> {
+  if (!isChoice(choice)) return { kind: "refused", message: NOT_SAVED };
   const access = await designerForms(
     Permissions.Forms.Edit,
     "You don't have permission to edit this form.",
