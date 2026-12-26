@@ -6,6 +6,7 @@ import type { FormTokenCookieStore } from "@/features/public-form/infrastructure
 import { getActiveDefinitionUseCase } from "@/features/public-form/use-cases/get-active-definition.use-case";
 import { getPartialSubmissionUseCase } from "@/features/public-form/use-cases/get-partial-submission.use-case";
 import { getPublicFormAccessUseCase } from "@/features/public-form/use-cases/get-public-form-access.use-case";
+import { resumeStartedVersion } from "@/features/public-form/use-cases/resume-started-version";
 import { testerAccessUseCase } from "@/features/public-form/use-cases/viewer-can-test-forms.use-case";
 import {
   toTestInspectorView,
@@ -45,7 +46,7 @@ export type LoadPublicSurveyPageQuery = {
 /**
  * The result for loading the public survey page.
  * @param kind - The kind of result.
- * @param activeDefinition - The active definition.
+ * @param activeDefinition - The definition to show: the live one, or the one a resumed submission was started with.
  * @param submissionPhase - The submission gate phase for the survey session.
  * @param canStartOver - Whether a finished cookie submission may be replaced by a new one.
  * @param isRespondentTestMode - Whether the respondent is submitting a test response.
@@ -149,12 +150,11 @@ async function loadCookieSubmissionPage(
     return { kind: "notFound" };
   }
 
-  return loadedPage({
-    formId,
-    access,
-    activeDefinition: activeDefinitionResult.value,
-    submission: submissionResult.value,
-  });
+  const page = resumeStartedVersion(
+    activeDefinitionResult.value,
+    submissionResult.value,
+  );
+  return loadedPage({ formId, access, ...page });
 }
 
 async function loadAccessTokenSurveyPage(

@@ -29,6 +29,10 @@ Body: `formId` (required), optional `submissionId`, `token`, `tokenType`, and ex
 Both lists follow the same cookie rule: an anonymous viewer's resume cookie stands in for a missing
 `token`; a signed-in viewer's cookie is ignored and form policy decides.
 
+For a submission token, the gate selects the definition the submission was started with, under the
+form's current theme, because the resumed page shows those questions after a newer version is
+published. When the API leaves that definition out, the active definition is used.
+
 ### Resume fallback for `richTextImages`
 
 For an anonymous viewer whose only context is the resume cookie, the cookie is optional. If the API
