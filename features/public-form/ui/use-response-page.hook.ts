@@ -67,6 +67,10 @@ export function useResponsePage({
   useEffect(() => {
     if (submission) heldResponseLoaded(stateRef.current.formId);
   }, [submission, stateRef]);
+  useEffect(() => {
+    const { formId } = stateRef.current;
+    return () => submissionQueue.forgetUnsavedAnswers(formId);
+  }, [stateRef]);
   const onEnded = useCallback(
     (end: ResponseEnd) => {
       isEndedRef.current = true;

@@ -66,6 +66,7 @@ vi.mock("@/features/public-form/application/submit-public-form", () => ({
 vi.mock("../../application/submission-queue", () => {
   return {
     useRecordOpen: mockUseRecordOpen,
+    submissionQueue: { forgetUnsavedAnswers: vi.fn() },
     useSubmissionQueue: vi.fn(() => ({
       enqueueSubmission: mockEnqueueSubmission,
       sendSubmit: (_data: unknown, send: () => unknown) => send(),

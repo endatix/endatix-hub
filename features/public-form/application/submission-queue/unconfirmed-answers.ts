@@ -35,6 +35,11 @@ export class UnconfirmedAnswers {
     };
   }
 
+  /** The page that sent them is closed. */
+  public forget(formId: string): void {
+    if (this.latest?.formId === formId) this.latest = undefined;
+  }
+
   public of(formId: string): UnsavedAnswers {
     if (this.latest?.formId !== formId) return "none";
     return this.latest.maybeSubmitted ? "maybeSubmitted" : "unsaved";

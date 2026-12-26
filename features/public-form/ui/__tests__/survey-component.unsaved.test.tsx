@@ -1,4 +1,10 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FORM,
@@ -20,6 +26,8 @@ describe("SurveyComponent when its response ends with answers the server lacks",
 
   const EXPIRED = { body: { code: "submission_token_invalid" } };
   const offline = () => Promise.reject(new TypeError("Failed to fetch"));
+  const failed = (status: number) =>
+    new Response(JSON.stringify({ status }), { status });
   /** Submit, or Try again after it failed. */
   const complete = () =>
     act(async () => {
@@ -140,11 +148,10 @@ describe("SurveyComponent when its response ends with answers the server lacks",
 
   it.each([
     ["the connection was lost", offline],
-    [
-      "the Hub failed",
-      async () =>
-        new Response(JSON.stringify({ status: 502 }), { status: 502 }),
-    ],
+    ["the Hub lost the API", async () => failed(500)],
+    ["a proxy failed", async () => failed(502)],
+    ["the server was busy", async () => failed(503)],
+    ["a proxy gave up waiting", async () => failed(504)],
     ["the answer was cut off", async () => new Response("{")],
   ])(
     "does not say expired after a Submit that may have arrived: %s",
@@ -169,6 +176,28 @@ describe("SurveyComponent when its response ends with answers the server lacks",
     },
   );
 
+  it.each([400, 429])(
+    "says expired after a Submit that was refused with %i",
+    async (status) => {
+      // Arrange
+      await openPage({
+        ...RESPONSE,
+        jsonData: JSON.stringify({ name: "Ada" }),
+      });
+      vi.mocked(fetch).mockImplementationOnce(async () => failed(status));
+      await complete();
+      hub.replies.state = EXPIRED;
+
+      // Act
+      await comeBack();
+
+      // Assert
+      const { textContent } = screen.getByRole("alert");
+      expect(textContent).toMatch(/has expired/);
+      expect(textContent).toMatch(/are filled in/);
+    },
+  );
+
   it("remembers that a Submit may have arrived when the next try fails offline", async () => {
     // Arrange
     await openPage(RESPONSE);
@@ -186,6 +215,23 @@ describe("SurveyComponent when its response ends with answers the server lacks",
     expect(screen.getByRole("alert").textContent).toMatch(
       /may already be submitted/,
     );
+  });
+
+  it("forgets a lost Submit once its page is closed", async () => {
+    // Arrange
+    await openPage(RESPONSE);
+    vi.mocked(fetch).mockImplementationOnce(offline);
+    await complete();
+    cleanup();
+    hub.sent = [];
+    await openPage(RESPONSE);
+    hub.replies.state = EXPIRED;
+
+    // Act
+    await comeBack();
+
+    // Assert
+    expect(screen.getByRole("alert").textContent).toMatch(/has expired/);
   });
 
   it("says that the response is submitted when a lost Submit had arrived", async () => {

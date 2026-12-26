@@ -143,6 +143,11 @@ export class SubmissionQueue {
     return this.unconfirmed.of(formId);
   }
 
+  /** Another page of the same form starts with nothing unsaved. */
+  public forgetUnsavedAnswers(formId: string): void {
+    this.unconfirmed.forget(formId);
+  }
+
   /** Drops the saves that wait. Their answers stay unsaved. */
   public clear(): void {
     this.queue = [];
