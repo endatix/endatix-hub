@@ -48,10 +48,9 @@ export type OpenAutosave = {
   stop(): Promise<boolean>;
 };
 
-type LeftAutosave = {
-  controller: DraftAutosave;
+type LeftAutosave = OpenAutosave & {
   /** Settles once the last edit was saved, or the first try to save it failed. */
-  stopped: Promise<unknown>;
+  stopped: Promise<boolean>;
   /** Goes on with the unsaved edits in another designer. */
   reopen(bindings: Bindings): OpenAutosave;
   end(): void;
@@ -113,6 +112,38 @@ function retryLater(resume: () => void) {
   };
 }
 
+/** Sends one save, and answers it within the limit. */
+function sender(owner: DesignerOwner, savedHead: () => FormDraft) {
+  const tries = savedByAnyTry();
+  return async (request: DraftWrite): Promise<WriteResult> => {
+    const answer = saveDraftAction(owner, request).catch(outdated);
+    const reply = await inTime(
+      tries(request, answer),
+      SAVED_WITHIN_MS,
+      unreachable(),
+    );
+    if (reply.kind !== "acknowledged") return reply;
+    return {
+      kind: "saved",
+      head: acknowledgedHead(savedHead(), request, reply.acknowledgement),
+    };
+  };
+}
+
+/** Resumes when the author is back, and asks before the tab closes while `isKept` says it has the only copy. */
+function listen(resume: () => void, isKept: () => boolean) {
+  const listening = new AbortController();
+  const { signal } = listening;
+  // Back online, or back in this tab after signing in from another one.
+  for (const event of ["online", "offline", "focus"])
+    window.addEventListener(event, resume, { signal });
+  const ask = (event: Event) => {
+    if (isKept()) event.preventDefault();
+  };
+  window.addEventListener("beforeunload", ask, { signal });
+  return listening;
+}
+
 /**
  * Saves the designer's edits to the draft until it is stopped and everything is saved. What is not
  * saved stays in this tab, for the next designer. Nothing is kept on this device.
@@ -127,21 +158,6 @@ export function openAutosave(
   const { scope } = owner;
   /** The designer on screen; none after it closed. */
   let shown: Bindings | undefined = bindings;
-  const tries = savedByAnyTry();
-  const send = async (request: DraftWrite): Promise<WriteResult> => {
-    const answer = saveDraftAction(owner, request).catch(outdated);
-    const reply = await inTime(
-      tries(request, answer),
-      SAVED_WITHIN_MS,
-      unreachable(),
-    );
-    if (reply.kind !== "acknowledged") return reply;
-    const { savedHead } = controller;
-    return {
-      kind: "saved",
-      head: acknowledgedHead(savedHead, request, reply.acknowledgement),
-    };
-  };
   const resume = () => void controller.resume();
   const retry = retryLater(resume);
   const controller: DraftAutosave = new DraftAutosave(
@@ -149,7 +165,7 @@ export function openAutosave(
     {
       sessionId: crypto.randomUUID(),
       persist: () => Promise.resolve(),
-      send,
+      send: sender(owner, () => controller.savedHead),
       load: (json) => shown?.load(json),
       online: () => navigator.onLine,
       change(view) {
@@ -160,19 +176,8 @@ export function openAutosave(
       },
     },
   );
-  const listening = new AbortController();
-  const { signal } = listening;
-  // Back online, or back in this tab after signing in from another one.
-  for (const event of ["online", "offline", "focus"])
-    window.addEventListener(event, resume, { signal });
   // An open designer asks for itself.
-  window.addEventListener(
-    "beforeunload",
-    (event) => {
-      if (!shown && controller.hasLocalWork) event.preventDefault();
-    },
-    { signal },
-  );
+  const listening = listen(resume, () => !shown && controller.hasLocalWork);
   controller.open(head);
   preloadReplay();
   const end = () => {
@@ -183,7 +188,7 @@ export function openAutosave(
   };
   /** Ends an autosave that no designer shows, once it has nothing left to save. */
   function endUnseen() {
-    if (!shown && !controller.hasLocalWork && !signal.aborted) end();
+    if (!shown && !controller.hasLocalWork && !listening.signal.aborted) end();
   }
   const finish = async () => {
     // The canvas detaches in the same unmount and hands over its last edit first.
@@ -196,19 +201,14 @@ export function openAutosave(
     endUnseen();
     return isLeft;
   };
-  const autosave: OpenAutosave = {
+  const autosave: LeftAutosave = {
     controller,
+    stopped: Promise.resolve(false),
     stop() {
-      const stopped = finish();
-      left.stopped = stopped;
-      unsaved.set(scope, left);
-      return stopped;
+      unsaved.set(scope, autosave);
+      autosave.stopped = finish();
+      return autosave.stopped;
     },
-  };
-  const left: LeftAutosave = {
-    controller,
-    stopped: Promise.resolve(),
-    end,
     reopen(next) {
       shown = next;
       unsaved.delete(scope);
@@ -217,6 +217,7 @@ export function openAutosave(
       if (controller.needsSignIn) resume();
       return autosave;
     },
+    end,
   };
   return autosave;
 }
