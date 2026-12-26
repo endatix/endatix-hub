@@ -15,11 +15,14 @@ import {
 } from "./publish-draft";
 import {
   isConfirmed,
+  isDone,
+  isLiveSince,
   liveTitle,
   proofsOf,
   viewAfter,
   type PublishView,
 } from "./publish-view";
+import { useColleaguesPublish } from "./use-colleagues-publish";
 import { useOnePublish, usePublishDialog } from "./use-publish-dialog";
 import { useRunningPublication } from "./use-running-publication";
 import { useStart } from "./use-publish-start";
@@ -44,7 +47,9 @@ type PublishFormOptions = {
   isPaused: boolean;
   onStale: (head: FormDraft, mayFinish: boolean) => void;
   /** `published` is the draft respondents get now; `undefined` when this publish made none live. */
-  onEnded: (published: FormDraft | undefined) => Promise<void>;
+  onEnded: (published: FormDraft | undefined) => Promise<unknown>;
+  /** Reads what became of the draft, and returns it. The canvas keeps its survey. */
+  readAgain: () => Promise<FormDraft>;
   onHubUpdated: () => void;
 };
 
@@ -76,8 +81,7 @@ function usePublishReport({
       setView(next);
       // Success does not interrupt an author who went back to editing, unless work was left undone.
       const isClosed = !isShown.current;
-      if (next.step === "live" && next.run.status !== "failed" && isClosed)
-        toast.success(liveTitle(next));
+      if (isDone(next) && isClosed) toast.success(liveTitle(next));
       // Nor does a publish this author did not start.
       else if (next.isFollowed && isClosed) setView({ step: "confirm" });
       else show(true);
@@ -131,8 +135,15 @@ function useSettle(options: PublishRunOptions) {
       { draft, note }: Pick<PublishTry, "draft"> & { note?: string },
       isFollowed = false,
     ) => {
-      if (outcome.kind === "stale")
-        return reportStale(outcome.head, draft, !!outcome.mayFinish);
+      if (outcome.kind === "stale") {
+        const { head, mayFinish } = outcome;
+        if (!isLiveSince(draft, head))
+          return reportStale(head, draft, !!mayFinish);
+        // At version 0 a publish moves the draft's token, though nobody changed the draft.
+        onFormPublished();
+        await onEnded(undefined);
+        return report({ step: "alreadyLive", number: head.activeNumber });
+      }
       const next = viewAfter(outcome, draft, note, isFirstPublish);
       if ("run" in next && (next.step === "live" || next.run.committedAt))
         onFormPublished();
@@ -190,6 +201,7 @@ export function usePublishForm(options: PublishFormOptions) {
   const dialog = usePublishDialog(isShown, isPaused);
   const { isOpen, view, setView, show, dismiss } = dialog;
   const lookup = useRunningPublication(formId);
+  const findColleagues = useColleaguesPublish({ ...options, setView });
   const once = useOnePublish(setView);
   const { begin, end, ...starting } = useStart(release);
   // The page does not read the form again after a publish.
@@ -219,6 +231,7 @@ export function usePublishForm(options: PublishFormOptions) {
   const open = async () => {
     dialog.open();
     if (view.step === "publishing") return;
+    if (isFirstPublish) void findColleagues();
     const running = await lookup.find();
     if (running) await once(() => followOne(running));
   };

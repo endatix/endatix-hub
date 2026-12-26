@@ -179,9 +179,9 @@ function usePublicationResult(
   readDraft: ReadDraft,
 ) {
   const { setHead, setConflict } = viewed;
-  /** Reads what a publication changed. `published` is the draft it made live, if it did. */
+  /** Reads what a publication changed, and returns the draft with it. `published` is the draft it made live, if it did. */
   const refresh = useCallback(
-    async (published: DraftObservation | undefined) => {
+    async (published?: DraftObservation) => {
       const read = await readDraft().catch(() => undefined);
       // A save can have ended during the read: only the draft that was published is live.
       const own = latest.current;
@@ -189,6 +189,7 @@ function usePublicationResult(
       const next = afterPublication(own, read, isLive);
       if (controller) await controller.refreshPublishedHead(next);
       else setHead(next);
+      return next;
     },
     [readDraft, controller, latest, setHead],
   );

@@ -58,6 +58,7 @@ function titleOf(view: PublishView) {
     case "review":
       return reviewTitle(view);
     case "live":
+    case "alreadyLive":
       return liveTitle(view);
     case "overtaken":
       return "Your draft is not published yet";
@@ -81,6 +82,13 @@ function liveDescription(
     : "Respondents get this version.";
 }
 
+function confirmDescription({
+  publishing,
+  hasUnsavedChanges,
+}: PublishDialogProps) {
+  return `${publishing.isFirstPublish ? "This form is published for the first time. " : ""}${hasUnsavedChanges ? "Your unsaved changes are saved first. " : ""}Respondents then get this draft. Responses already started finish on the version they started on.`;
+}
+
 function overtakenDescription({
   run,
   isFollowed,
@@ -97,13 +105,15 @@ function descriptionOf(
 ): ReactNode {
   switch (view.step) {
     case "confirm":
-      return `${props.publishing.isFirstPublish ? "This form is published for the first time. " : ""}${props.hasUnsavedChanges ? "Your unsaved changes are saved first. " : ""}Respondents then get this draft. Responses already started finish on the version they started on.`;
+      return confirmDescription(props);
     case "publishing":
       return "You can close this and keep working.";
     case "review":
       return "Nothing was published. The live form is unchanged.";
     case "live":
       return liveDescription(view.run, props);
+    case "alreadyLive":
+      return "Respondents already get this draft. There is nothing new to publish.";
     case "overtaken":
       return overtakenDescription(view);
     case "unconfirmed":
@@ -207,6 +217,14 @@ function Confirmation({
   );
 }
 
+function DoneFooter({ close }: Readonly<Pick<PublishForm, "close">>) {
+  return (
+    <DialogFooter>
+      <Button onClick={close}>Done</Button>
+    </DialogFooter>
+  );
+}
+
 function PublishSteps(
   props: Readonly<PublishDialogProps & { onGoTo: (go: () => void) => void }>,
 ) {
@@ -248,11 +266,11 @@ function PublishSteps(
         <>
           <PublishReceipt view={view} />
           {/* The steps after a first publish go here (onboarding D-F4). */}
-          <DialogFooter>
-            <Button onClick={close}>Done</Button>
-          </DialogFooter>
+          <DoneFooter close={close} />
         </>
       );
+    case "alreadyLive":
+      return <DoneFooter close={close} />;
     case "confirm":
       return (
         <ConfirmStep {...props}>

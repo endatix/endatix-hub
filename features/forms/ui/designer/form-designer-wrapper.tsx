@@ -271,6 +271,7 @@ function FormDesignerContent({
     isPaused: draft.isPaused,
     onStale: draft.onStale,
     onEnded: draft.refresh,
+    readAgain: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
