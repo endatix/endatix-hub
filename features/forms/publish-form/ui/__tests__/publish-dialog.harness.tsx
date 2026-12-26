@@ -130,10 +130,12 @@ export function Host({
     hold: () => {},
     release: () => {},
     isUnsaved,
+    awaitsFirstPublish: false,
     isShown,
     isPaused: false,
     onStale: () => {},
     onEnded: async () => {},
+    readAgain: async () => saved,
     onHubUpdated: () => {},
   });
   return (

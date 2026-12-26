@@ -16,7 +16,11 @@ type PublishStep =
       note?: string;
       /** The version carries the note; otherwise another start may have made it. */
       isNoteSaved?: boolean;
+      /** Nobody had published the form before. */
+      isFirst?: boolean;
     }
+  /** Someone else made this same draft live first; `number` is its version. */
+  | { step: "alreadyLive"; number?: number | null }
   /** Another publication ended; it held a different saved draft than `draft`. */
   | { step: "overtaken"; run: FormPublication; draft: FormDraft }
   /** `unconfirmed` may be live or still running. `draft` is the one it tried to publish. */
@@ -35,8 +39,32 @@ export type PublishView = PublishStep & {
 
 export const FAILED = "Publishing did not finish. Try again.";
 
+const versionName = (number?: string | number | null) =>
+  number ? `v${number}` : "The draft";
+
 export const liveName = ({ definitionNumber }: FormPublication) =>
-  definitionNumber ? `v${definitionNumber}` : "The draft";
+  versionName(definitionNumber);
+
+/** A new form's first publish makes v2, which would say nothing to its author. */
+export function liveTitle(
+  view: PublishView & { step: "live" | "alreadyLive" },
+) {
+  if (view.step === "alreadyLive") return `${versionName(view.number)} is live`;
+  return view.isFirst ? "Your form is live" : `${liveName(view.run)} is live`;
+}
+
+/** Whether a publication made the survey of `draft` live after that draft was read. */
+export const isLiveSince = (draft: FormDraft, head: FormDraft) =>
+  head.contentHash === draft.contentHash &&
+  !head.hasUnpublishedChanges &&
+  head.activeNumber !== draft.activeNumber;
+
+/** The author has nothing left to do: an ending to tell without interrupting them. */
+export const isDone = (
+  view: PublishView,
+): view is PublishView & { step: "live" | "alreadyLive" } =>
+  view.step === "alreadyLive" ||
+  (view.step === "live" && view.run.status !== "failed");
 
 /** What stops a publish until the author fixes or accepts it. */
 export const findingsToReview = ({ findings }: FormPublication) =>
@@ -60,12 +88,14 @@ export function viewAfter(
   outcome: Exclude<PublishOutcome, { kind: "stale" }>,
   draft: FormDraft,
   note?: string,
+  isFirst = false,
 ): PublishView {
   if (outcome.kind === "ended") {
     const view = endedView(outcome.run, draft);
     if (view.step !== "live") return view;
     const isNew = outcome.run.outcome !== "unchanged";
-    return { ...view, note, isNoteSaved: isNew && !!outcome.startedHere };
+    const isNoteSaved = isNew && !!outcome.startedHere;
+    return { ...view, note, isNoteSaved, isFirst: isFirst && isNew };
   }
   const { kind: step, ...reason } = outcome;
   return { step, ...reason, draft };
