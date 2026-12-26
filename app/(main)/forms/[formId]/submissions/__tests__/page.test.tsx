@@ -20,6 +20,9 @@ vi.mock("@/features/submissions/browse-submissions", () => ({
   SubmissionGridSection: () => null,
   SubmissionGridSkeleton: () => null,
 }));
+vi.mock("../ui/sample-response-slot", () => ({
+  SampleResponseSlot: () => null,
+}));
 vi.mock("@/lib/feature-flags/flags", () => ({
   reportingExportFlag: vi.fn(),
 }));
