@@ -13,3 +13,12 @@ export const ChangePasswordRequestSchema = z
   });
 
 export type ChangePasswordRequest = z.infer<typeof ChangePasswordRequestSchema>;
+
+export interface HubGuideResponse {
+  /** 0: had an account before the first edition. Null: a new person, nothing recorded yet. */
+  seenEdition: number | null;
+}
+
+export interface UpdateHubGuideRequest {
+  seenEdition?: number;
+}

@@ -12,8 +12,10 @@ import {
   brandLayoutMetadata,
   getBrand,
 } from "@/lib/branding/server";
+import { HubGuideSlot } from "@/features/hub-guide/hub-guide-slot";
 import { SupportAccessBannerSlot } from "@/features/platform-admin/assume-tenant/ui/support-access-banner-slot";
 import { TermsBannerSlot } from "@/features/legal/show-terms-banner/ui/terms-banner-slot";
+import { RELEASES } from "@/features/whats-new/releases";
 
 export async function generateMetadata(): Promise<Metadata> {
   const brand = await getBrand();
@@ -59,13 +61,15 @@ export default async function RootLayout({
           endatixConfig={endatixConfig}
           brand={brand}
         >
-          {nav}
-          <main data-slot="sidebar-inset">
-            <SupportAccessBannerSlot accessToken={session?.accessToken} />
-            <TermsBannerSlot accessToken={session?.accessToken} />
-            {header}
-            <div data-slot="content-wrapper">{children}</div>
-          </main>
+          <HubGuideSlot session={session} releases={RELEASES}>
+            {nav}
+            <main data-slot="sidebar-inset">
+              <SupportAccessBannerSlot accessToken={session?.accessToken} />
+              <TermsBannerSlot accessToken={session?.accessToken} />
+              {header}
+              <div data-slot="content-wrapper">{children}</div>
+            </main>
+          </HubGuideSlot>
         </AppProvider>
       </body>
     </html>

@@ -22,6 +22,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { getCurrentUserInfo } from "@/features/users/user-utils";
+import { WhatsNewMenuItem, WhatsNewTour } from "@/features/whats-new";
 import { SidebarNavItem } from "./sidebar-nav-item";
 import { useSidebarMainNav } from "./use-sidebar-main-nav";
 
@@ -57,70 +58,74 @@ const SidebarNav = ({
   const currentUserInfo = getCurrentUserInfo(session);
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader>
-        <TenantSwitcher />
-      </SidebarHeader>
-      <SidebarContent>
-        <SidebarGroup>
-          <SidebarMenu>
-            {mainNavItems.map((item) => (
-              <SidebarNavItem
-                key={item.title}
-                item={item}
-                isCollapsed={isSidebarCollapsed}
-              />
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
-        <SidebarGroup className="mt-auto">
-          <SidebarGroupContent>
+    <>
+      <Sidebar collapsible="icon">
+        <SidebarHeader>
+          <TenantSwitcher />
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup>
             <SidebarMenu>
-              {secondaryNavItems.map((item) => (
+              {mainNavItems.map((item) => (
                 <SidebarNavItem
                   key={item.title}
                   item={item}
                   isCollapsed={isSidebarCollapsed}
-                  size="sm"
                 />
               ))}
             </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
-      </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <NavUser
-              currentUser={currentUserInfo}
-              trigger={
-                <SidebarMenuButton
-                  size="lg"
-                  className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
-                  tooltip="Account"
-                >
-                  <UserAvatar
-                    className="h-8 w-8 rounded-lg"
-                    isLoggedIn={isLoggedIn}
-                    displayName={currentUserInfo?.displayName}
+          </SidebarGroup>
+          <SidebarGroup className="mt-auto">
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {secondaryNavItems.map((item) => (
+                  <SidebarNavItem
+                    key={item.title}
+                    item={item}
+                    isCollapsed={isSidebarCollapsed}
+                    size="sm"
                   />
-                  <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">
-                      {currentUserInfo?.email}
-                    </span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {isLoggedIn ? "Signed in" : "Sign in"}
-                    </span>
-                  </div>
-                  <ChevronsUpDown className="ml-auto size-4" />
-                </SidebarMenuButton>
-              }
-            />
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+                ))}
+                <WhatsNewMenuItem />
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <NavUser
+                currentUser={currentUserInfo}
+                trigger={
+                  <SidebarMenuButton
+                    size="lg"
+                    className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                    tooltip="Account"
+                  >
+                    <UserAvatar
+                      className="h-8 w-8 rounded-lg"
+                      isLoggedIn={isLoggedIn}
+                      displayName={currentUserInfo?.displayName}
+                    />
+                    <div className="grid flex-1 text-left text-sm leading-tight">
+                      <span className="truncate font-medium">
+                        {currentUserInfo?.email}
+                      </span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {isLoggedIn ? "Signed in" : "Sign in"}
+                      </span>
+                    </div>
+                    <ChevronsUpDown className="ml-auto size-4" />
+                  </SidebarMenuButton>
+                }
+              />
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+      <WhatsNewTour />
+    </>
   );
 };
 
