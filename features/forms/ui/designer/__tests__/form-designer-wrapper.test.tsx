@@ -28,6 +28,7 @@ import {
 import { toast } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { readDraftAction } from "@/features/forms/edit-draft/read-draft.action";
+import { forgetUnsavedForTests } from "@/features/forms/edit-draft/open-autosave";
 import { saveDraftAction } from "@/features/forms/edit-draft/save-draft.action";
 import {
   readPublicationAction,
@@ -384,6 +385,17 @@ const closePublish = () =>
   });
 const conflictDialog = () =>
   screen.findByRole("alertdialog", { name: "The draft changed elsewhere" });
+/** The files the author downloads from now on. */
+function catchDownloads() {
+  const copies: Blob[] = [];
+  vi.spyOn(URL, "createObjectURL").mockImplementation((copy) => {
+    copies.push(copy as Blob);
+    return "blob:copy";
+  });
+  vi.spyOn(URL, "revokeObjectURL").mockReturnValue();
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue();
+  return copies;
+}
 /** Whether closing the tab now would ask first. */
 function leavingAsks() {
   const event = new Event("beforeunload", { cancelable: true });
@@ -395,6 +407,7 @@ function leavingAsks() {
 configure({ asyncUtilTimeout: 6000 });
 
 beforeEach(() => {
+  forgetUnsavedForTests();
   stubResizeObserver();
   mounted.creator = undefined;
   loadQuestionClasses.mockResolvedValue([]);
@@ -720,13 +733,7 @@ describe("a Hub that was updated while the designer was open", () => {
 
   it("puts text the JSON tab has not applied yet in the copy", async () => {
     // Arrange
-    const copies: Blob[] = [];
-    vi.spyOn(URL, "createObjectURL").mockImplementation((copy) => {
-      copies.push(copy as Blob);
-      return "blob:copy";
-    });
-    vi.spyOn(URL, "revokeObjectURL").mockReturnValue();
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue();
+    const copies = catchDownloads();
     await open();
     await retitle("Edited");
     save.mockRejectedValue(updated());
@@ -1473,6 +1480,160 @@ describe("an editor whose question types load slowly", () => {
   });
 });
 
+describe("a last save that does not succeed", () => {
+  const STILL_HERE = expect.stringContaining("This tab keeps them");
+  const never = () => new Promise<never>(() => {});
+  const letPass = (ms: number) =>
+    act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+  });
+
+  /** Edits, and leaves as the browser's own Back does. */
+  async function editAndLeave() {
+    const { unmount } = await open();
+    await retitle("Edited");
+    unmount();
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  }
+  async function comeBack() {
+    await editAndLeave();
+    return render(designer({}));
+  }
+  const canvas = () => screen.findByText("Canvas");
+  const titles = () => savedSurveys().map(({ title }) => title);
+
+  it("offers a copy of the edit when it takes long", async () => {
+    // Arrange
+    const copies = catchDownloads();
+    save.mockImplementationOnce(never);
+    await comeBack();
+    await screen.findByText("Finishing your last save…");
+    await letPass(8_000);
+    expect(screen.queryByRole("button", { name: /Download/ })).toBeNull();
+
+    // Act
+    await letPass(3_000);
+    await press("Download my copy");
+
+    // Assert
+    screen.getByText("Your last save is taking longer than usual…");
+    expect(JSON.parse(await copies[0].text())).toEqual(survey("Edited"));
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it.each([
+    ["has no answer after a minute", never, 60_000],
+    ["loses its connection", async () => Promise.reject(new Error("reset")), 0],
+    [
+      "is refused by a failing API",
+      async () => ({ kind: "error" as const, message: "Try again." }),
+      0,
+    ],
+  ])(
+    "opens with the edit when it %s, and Retry saves it",
+    async (_, fail, ms) => {
+      // Arrange
+      save.mockImplementationOnce(fail);
+      await comeBack();
+
+      // Act
+      await letPass(ms);
+      await canvas();
+
+      // Assert
+      expect(creator().survey.title).toBe("Edited");
+      expect(leavingAsks()).toBe(true);
+      button("Download my copy");
+      expect(vi.mocked(toast.error).mock.calls).toEqual([[STILL_HERE]]);
+      await press("Retry");
+      await isSaved();
+      expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(leavingAsks()).toBe(false);
+    },
+  );
+
+  it("does not ask about the author's own save that arrives after a Retry", async () => {
+    // Arrange
+    const answerFirst = holdNextSave();
+    await comeBack();
+    await letPass(60_000);
+    await canvas();
+    const answerRetry = holdNextSave();
+    await press("Retry");
+    await retitle("Edited more");
+
+    // Act
+    await answerFirst();
+    expect(leavingAsks()).toBe(true);
+    await answerRetry();
+    await autosave();
+
+    // Assert
+    expect(titles()).toEqual(["Edited", "Edited", "Edited more"]);
+    expect(save.mock.calls.map(([, { version }]) => version)).toEqual([
+      "3",
+      "3",
+      "4",
+    ]);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(creator().survey.title).toBe("Edited more");
+  });
+
+  it("asks which draft to keep when someone else saved meanwhile", async () => {
+    // Arrange
+    save.mockRejectedValueOnce(new Error("reset"));
+    await comeBack();
+    await canvas();
+    save.mockResolvedValueOnce({ kind: "stale", head: draftOf("9", "Theirs") });
+
+    // Act
+    await press("Retry");
+    await conflictDialog();
+    await press("Save my version");
+
+    // Assert
+    await isSaved();
+    expect(titles().at(-1)).toBe("Edited");
+    expect(save.mock.lastCall![1].version).toBe("9");
+  });
+
+  it("asks before the tab closes, on any page, until the edit is saved", async () => {
+    // Arrange
+    save.mockRejectedValueOnce(new Error("reset"));
+
+    // Act
+    await editAndLeave();
+
+    // Assert
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(STILL_HERE));
+    expect(leavingAsks()).toBe(true);
+    await letPass(6_000);
+    expect(titles()).toEqual(["Edited", "Edited"]);
+    expect(leavingAsks()).toBe(false);
+    await open();
+    expect(creator().survey.title).toBe("Edited");
+    await retitle("Next");
+    await autosave();
+    expect(save.mock.lastCall![1].version).toBe("4");
+  });
+
+  it("asks before the tab closes while it still runs, also on the waiting screen", async () => {
+    // Arrange
+    const answer = holdNextSave();
+    await comeBack();
+    await screen.findByText("Finishing your last save…");
+
+    // Act & Assert
+    expect(leavingAsks()).toBe(true);
+    await answer();
+    await canvas();
+    expect(leavingAsks()).toBe(false);
+  });
+});
+
 describe("a tab opened from the address before the draft arrives", () => {
   const TABS = ["json", "theme", "logic", "translation", "preview"] as const;
   /** The Theme tab sets hundreds of CSS variables, which jsdom does slowly: over 10 s with coverage on. */
@@ -1862,7 +2023,7 @@ describe("leaving", () => {
     link.remove();
   });
 
-  it("sends the last edit when the page closes without asking, and says when it is lost", async () => {
+  it("sends the last edit when the page closes without asking, and says when it is not saved", async () => {
     // Arrange
     failSaves();
     const { unmount } = await open();
@@ -1874,7 +2035,7 @@ describe("leaving", () => {
     // Assert
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
-        expect.stringContaining("did not reach the server"),
+        expect.stringContaining("not saved yet"),
       ),
     );
     expect(savedSurveys()).toEqual([survey("Edited")]);

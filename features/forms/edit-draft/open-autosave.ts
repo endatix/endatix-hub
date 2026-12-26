@@ -9,7 +9,9 @@ import {
   type DraftWrite,
   type WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
+import { unreachable } from "@/lib/survey-features/draft-autosave/draft-queue";
 import { preloadReplay } from "@/lib/survey-features/draft-autosave/journal-batch";
+import { inTime } from "@/lib/utils/in-time";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "./designer-access.server";
 import { rememberDraft } from "./newest-draft";
@@ -18,12 +20,20 @@ import { saveDraftAction } from "./save-draft.action";
 const FIRST_RETRY_MS = 5_000;
 const LAST_RETRY_MS = 60_000;
 
-/** Autosaves that still send their last edit after their page closed, by scope. */
-const stopping = new Map<string, Promise<unknown>>();
+/** The largest save, 20 MB, takes 53 s to send at 3 Mbit/s. A save that ends later is only sent again. */
+const SAVED_WITHIN_MS = 60_000;
 
-/** Ends once the draft's previous designer in this tab has sent its last edit; `undefined` when none is sending. */
+/** Autosaves whose page closed before everything was saved, by scope. Only this tab has their edits. */
+const unsaved = new Map<string, LeftAutosave>();
+
+/** What the draft's previous designer in this tab has not saved yet; `undefined` when all of it is saved. */
 export function earlierSave(scope: string) {
-  return stopping.get(scope);
+  return unsaved.get(scope);
+}
+
+/** Each test starts in a tab of its own. */
+export function forgetUnsavedForTests() {
+  for (const { end } of unsaved.values()) end();
 }
 
 type Bindings = {
@@ -34,8 +44,17 @@ type Bindings = {
 
 export type OpenAutosave = {
   controller: DraftAutosave;
-  /** Sends what is left, then stops; true when some of it did not reach the server. */
+  /** Sends what is left, then ends; true when some of it is not saved, and stays in this tab. */
   stop(): Promise<boolean>;
+};
+
+type LeftAutosave = {
+  controller: DraftAutosave;
+  /** Settles once the last edit was saved, or the first try to save it failed. */
+  stopped: Promise<unknown>;
+  /** Goes on with the unsaved edits in another designer. */
+  reopen(bindings: Bindings): OpenAutosave;
+  end(): void;
 };
 
 /** The head after an autosave: the survey that was sent, under the version the server gave it. */
@@ -78,7 +97,10 @@ function retryLater(resume: () => void) {
   };
 }
 
-/** Saves the designer's edits to the draft until it is stopped. Nothing is kept on this device. */
+/**
+ * Saves the designer's edits to the draft until it is stopped and everything is saved. What is not
+ * saved stays in this tab, for the next designer. Nothing is kept on this device.
+ */
 export function openAutosave(
   owner: DesignerOwner,
   head: FormDraft,
@@ -86,8 +108,12 @@ export function openAutosave(
 ): OpenAutosave {
   // A journal save hashes the survey, which a browser only does on a secure page.
   if (!globalThis.crypto?.subtle) throw new SecureConnectionRequiredError();
+  const { scope } = owner;
+  /** The designer on screen; none after it closed. */
+  let shown: Bindings | undefined = bindings;
   const send = async (request: DraftWrite): Promise<WriteResult> => {
-    const reply = await saveDraftAction(owner, request).catch(outdated);
+    const answer = saveDraftAction(owner, request).catch(outdated);
+    const reply = await inTime(answer, SAVED_WITHIN_MS, unreachable());
     if (reply.kind !== "acknowledged") return reply;
     const { savedHead } = controller;
     return {
@@ -103,41 +129,71 @@ export function openAutosave(
       sessionId: crypto.randomUUID(),
       persist: () => Promise.resolve(),
       send,
-      load: bindings.load,
+      load: (json) => shown?.load(json),
       online: () => navigator.onLine,
       change(view) {
-        rememberDraft(owner.scope, controller.savedHead);
+        rememberDraft(scope, controller.savedHead);
         retry.onChange(view);
-        bindings.change(view);
+        shown?.change(view);
+        if (view.status === "saved") endUnseen();
       },
     },
   );
-  const returns = new AbortController();
+  const listening = new AbortController();
+  const { signal } = listening;
   // Back online, or back in this tab after signing in from another one.
   for (const event of ["online", "offline", "focus"])
-    window.addEventListener(event, resume, { signal: returns.signal });
+    window.addEventListener(event, resume, { signal });
+  // An open designer asks for itself.
+  window.addEventListener(
+    "beforeunload",
+    (event) => {
+      if (!shown && controller.hasLocalWork) event.preventDefault();
+    },
+    { signal },
+  );
   controller.open(head);
   preloadReplay();
+  const end = () => {
+    listening.abort();
+    retry.cancel();
+    unsaved.delete(scope);
+    void controller.close();
+  };
+  /** Ends an autosave that no designer shows, once it has nothing left to save. */
+  function endUnseen() {
+    if (!shown && !controller.hasLocalWork && !signal.aborted) end();
+  }
   const finish = async () => {
-    returns.abort();
     // The canvas detaches in the same unmount and hands over its last edit first.
     await Promise.resolve();
+    shown = undefined;
     // Nothing is published any more once the page is gone.
     controller.release();
     await controller.flush();
-    retry.cancel();
     const isLeft = controller.hasLocalWork;
-    await controller.close();
+    endUnseen();
     return isLeft;
   };
-  return {
+  const autosave: OpenAutosave = {
     controller,
     stop() {
       const stopped = finish();
-      stopping.set(owner.scope, stopped);
-      return stopped.finally(() => {
-        if (stopping.get(owner.scope) === stopped) stopping.delete(owner.scope);
-      });
+      left.stopped = stopped;
+      unsaved.set(scope, left);
+      return stopped;
     },
   };
+  const left: LeftAutosave = {
+    controller,
+    stopped: Promise.resolve(),
+    end,
+    reopen(next) {
+      shown = next;
+      unsaved.delete(scope);
+      controller.reshow();
+      return autosave;
+    },
+  };
+  return autosave;
 }

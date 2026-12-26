@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import {
@@ -65,6 +65,26 @@ beforeEach(() => {
   } as never);
   vi.mocked(EndatixApi).mockImplementation(function () {
     return { forms: { drafts, publications } } as never;
+  });
+});
+
+it("answers a save the API leaves without an answer, so the next one can be sent", async () => {
+  // Arrange
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  drafts.replace.mockReturnValue(new Promise(() => {}));
+  const answered = vi.fn();
+  void saveDraftAction(owner, whole()).then(answered);
+
+  // Act
+  await vi.advanceTimersByTimeAsync(44_000);
+  expect(answered).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2_000);
+
+  // Assert
+  expect(answered).toHaveBeenCalledWith({
+    kind: "offline",
+    message: expect.stringContaining("did not answer"),
   });
 });
 

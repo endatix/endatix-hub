@@ -25,6 +25,8 @@ import { earlierSave, openAutosave } from "./open-autosave";
 
 const LEFT_BEHIND =
   "Your last changes to the form did not reach the server and are lost.";
+const STILL_HERE =
+  "Your last changes to the form are not saved yet. This tab keeps them while it is open.";
 const CANNOT_MATCH =
   "The last edit does not match the converted definition. Undo it, or reload to go back to the saved draft.";
 const NOT_SAVED = "Your changes are not saved yet.";
@@ -36,12 +38,12 @@ type Opened = {
   /** Why this browser cannot edit the draft at all. */
   error?: string;
   /** This tab left the draft moments ago and still saves it; editing waits, so the two never conflict. */
-  isFinishing?: boolean;
+  finishing?: DraftAutosave;
 };
 
 /** Runs `open` once no earlier designer is saving this draft, and what it returned on cleanup. */
 function afterEarlierSave(scope: string, open: () => (() => void) | void) {
-  const earlier = earlierSave(scope);
+  const earlier = earlierSave(scope)?.stopped;
   if (!earlier) return open();
   let isGone = false;
   let close: (() => void) | void;
@@ -62,7 +64,7 @@ function useOpenedAutosave(
   canEdit: boolean,
 ) {
   const [opened, setOpened] = useState<Opened>(() => ({
-    isFinishing: canEdit && !!earlierSave(owner.scope),
+    finishing: canEdit ? earlierSave(owner.scope)?.controller : undefined,
   }));
   const journal = useRef<CreatorJournal>(undefined);
   /** The canvas that closed last already said that something on it is lost. */
@@ -74,15 +76,18 @@ function useOpenedAutosave(
     const { owner, page } = first;
     return afterEarlierSave(owner.scope, () => {
       try {
-        const autosave = openAutosave(owner, newestDraft(owner.scope, page), {
-          change: (view) => setOpened((last) => ({ ...last, view })),
-          load: (json) => journal.current?.show(json),
-        });
+        const bindings = {
+          change: (view: DraftView) => setOpened((last) => ({ ...last, view })),
+          load: (json: string) => journal.current?.show(json),
+        };
+        const autosave =
+          earlierSave(owner.scope)?.reopen(bindings) ??
+          openAutosave(owner, newestDraft(owner.scope, page), bindings);
         const { controller } = autosave;
-        setOpened((last) => ({ ...last, controller, isFinishing: false }));
+        setOpened((last) => ({ ...last, controller, finishing: undefined }));
         return () => {
           void autosave.stop().then((isLeft) => {
-            if (isLeft && !isLossTold.current) toast.error(LEFT_BEHIND);
+            if (isLeft && !isLossTold.current) toast.error(STILL_HERE);
           });
         };
       } catch (error) {
@@ -143,7 +148,7 @@ export function useDraftAutosave(
   page: FormDraft,
   canEdit: boolean,
 ) {
-  const { controller, view, error, isFinishing, journal, isLossTold } =
+  const { controller, view, error, finishing, journal, isLossTold } =
     useOpenedAutosave(owner, page, canEdit);
   const { connect, blockedBy, blocked } = useCanvasConnection(
     controller,
@@ -209,7 +214,9 @@ export function useDraftAutosave(
     controller,
     view,
     error,
-    isFinishing,
+    isFinishing: !!finishing,
+    /** The autosave that still sends the last save. */
+    finishing,
     connect,
     /** Why an edit on screen cannot be saved. */
     blockedBy: blockedBy ?? (isTextBlocked ? textProblem : undefined),

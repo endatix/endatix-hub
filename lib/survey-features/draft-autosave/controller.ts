@@ -269,6 +269,11 @@ export class DraftAutosave {
     return core.queue.edits.length > 0;
   }
 
+  /** Tells the view the state again, for a designer that takes this autosave over. */
+  reshow() {
+    this.core.reshow();
+  }
+
   async resume() {
     if (this.core.remote || this.discards.unreadableWinner) return;
     if (this.core.status === "auth" || this.core.status === "error")
