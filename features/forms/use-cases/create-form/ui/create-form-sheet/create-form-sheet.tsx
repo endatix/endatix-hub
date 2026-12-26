@@ -11,12 +11,14 @@ import {
   ResponsivePanelTitle,
 } from "@/components/ui/responsive-panel";
 import { toast } from "@/components/ui/toast";
-import { runCreateFormFromTemplate } from "@/features/form-templates/application/run-create-form-from-template.client";
 import { FormTemplatePreview } from "@/features/form-templates/ui/form-template-preview";
 import { useCreateFormFolderContext } from "../../use-create-form-folder-context";
 import { useCreateFormSheetBootstrap } from "../../use-create-form-sheet-bootstrap";
 import type { Folder } from "@/lib/endatix-api/folders/types";
-import type { FormTemplate } from "@/types";
+import {
+  folderIdOfChoice,
+  type TemplateChoice,
+} from "@/features/forms/ui/template-choice";
 import { ArrowLeft, FilePlus2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useTransition } from "react";
@@ -26,6 +28,7 @@ import { CreateFormAssistantPanel } from "./create-form-assistant-panel";
 import { CreateFormFromScratchPanel } from "./create-form-from-scratch-panel";
 import { CREATE_FORM_WIZARD_ACTIONS_ELEMENT_ID } from "../../create-form-wizard";
 import { CreateFormOptionsGrid } from "./create-form-options-grid";
+import { createFormFromChoice } from "./create-form-from-choice";
 import { CreateFormTemplatePanel } from "./create-form-template-panel";
 import type { CreateFormOption } from "./types";
 import { NO_FOLDER_ID } from "./types";
@@ -52,9 +55,8 @@ export function CreateFormSheet({
   const [selectedOption, setSelectedOption] = useState<
     CreateFormOption | undefined
   >(undefined);
-  const [selectedTemplate, setSelectedTemplate] = useState<FormTemplate | null>(
-    null,
-  );
+  const [selectedTemplate, setSelectedTemplate] =
+    useState<TemplateChoice | null>(null);
   const [previewTemplateId, setPreviewTemplateId] = useState<string | null>(
     null,
   );
@@ -126,10 +128,10 @@ export function CreateFormSheet({
   }, [effectiveFolderId]);
 
   const handleTemplateSelect = useCallback(
-    (template: FormTemplate) => {
-      setSelectedTemplate(template);
+    (choice: TemplateChoice) => {
+      setSelectedTemplate(choice);
       setSelectedFolderId(
-        template.folderId ?? effectiveFolderId ?? NO_FOLDER_ID,
+        folderIdOfChoice(choice) ?? effectiveFolderId ?? NO_FOLDER_ID,
       );
     },
     [effectiveFolderId],
@@ -146,8 +148,8 @@ export function CreateFormSheet({
     }
 
     startTransition(async () => {
-      await runCreateFormFromTemplate(
-        selectedTemplate.id,
+      await createFormFromChoice(
+        selectedTemplate,
         router,
         selectedFolderId === NO_FOLDER_ID ? undefined : selectedFolderId,
       );

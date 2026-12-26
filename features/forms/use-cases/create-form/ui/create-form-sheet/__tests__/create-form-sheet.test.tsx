@@ -5,7 +5,8 @@ import { listFoldersAction } from "@/features/folders/server";
 import { getTenantSettingsAction } from "@/features/forms/application/actions/get-tenant-settings.action";
 import { Result } from "@/lib/result";
 import type { Folder } from "@/lib/endatix-api/folders/types";
-import type { FormTemplate } from "@/types";
+import type { TemplateChoice } from "@/features/forms/ui/template-choice";
+import { createFormFromStarterAction } from "@/features/forms/starter-templates/create-starter-form.action";
 import { CreateFormSheet } from "../create-form-sheet";
 import { OpenCreateFormButton } from "../../open-create-form-button";
 
@@ -19,6 +20,11 @@ vi.mock("next/navigation", () =>
 vi.mock("@/components/ui/toast", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
+
+vi.mock(
+  "@/features/forms/starter-templates/create-starter-form.action",
+  () => ({ createFormFromStarterAction: vi.fn() }),
+);
 
 vi.mock("../../../create-form.action", () => ({
   createFormAction: vi.fn(),
@@ -78,22 +84,42 @@ vi.mock("@/features/forms/ui/template-selector", () => ({
   default: function TemplateSelectorMock({
     onTemplateSelect,
   }: {
-    onTemplateSelect: (template: FormTemplate) => void;
+    onTemplateSelect: (choice: TemplateChoice) => void;
   }) {
     return (
-      <button
-        type="button"
-        onClick={() =>
-          onTemplateSelect({
-            id: "tmpl-1",
-            name: "Marketing survey",
-            folderId: "2",
-            createdAt: new Date("2026-01-01"),
-          })
-        }
-      >
-        Pick Marketing template
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={() =>
+            onTemplateSelect({
+              kind: "stored",
+              template: {
+                id: "tmpl-1",
+                name: "Marketing survey",
+                folderId: "2",
+                createdAt: new Date("2026-01-01"),
+              },
+            })
+          }
+        >
+          Pick Marketing template
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            onTemplateSelect({
+              kind: "starter",
+              template: {
+                id: "contact-request",
+                name: "Contact request",
+                description: "",
+              },
+            })
+          }
+        >
+          Pick starter
+        </button>
+      </>
     );
   },
 }));
@@ -281,5 +307,32 @@ describe("CreateFormSheet", () => {
       screen.queryByRole("button", { name: "Create Form from Template" }),
     ).toBeNull();
     expect(screen.getByRole("combobox").textContent).toContain("Oggy's tests");
+  });
+
+  it("creates a starter in the default folder, also after a template with its own folder", async () => {
+    // Arrange
+    vi.mocked(createFormFromStarterAction).mockResolvedValue(
+      Result.success("42"),
+    );
+    renderSheet();
+    await openSheet();
+    fireEvent.click(screen.getByText("Create from a Template"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pick Marketing template" }),
+    );
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: "Pick starter" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Create Form from Template" }),
+    );
+
+    // Assert
+    await waitFor(() =>
+      expect(createFormFromStarterAction).toHaveBeenCalledWith({
+        starterId: "contact-request",
+        folderId: "1",
+      }),
+    );
   });
 });
