@@ -3,8 +3,6 @@ export type Form = {
   name: string;
   description?: string;
   isEnabled: boolean;
-  /** True until someone publishes the form; an API that does not say so sends nothing. */
-  awaitsFirstPublish?: boolean;
   isPublic: boolean;
   limitOnePerUser?: boolean;
   submissionTokenExpiryHours?: number | null;
@@ -16,6 +14,8 @@ export type Form = {
   webHookSettingsJson?: string;
   activeDefinitionId?: string;
   folderId: string | null;
+  /** Null while the form has never been published. An API that does not send it means that someone has. */
+  publishedAt?: string | null;
 };
 
 export type FormDefinition = {

@@ -24,7 +24,7 @@ export async function SampleResponseSlot({
   if (!SAMPLE_PERMISSIONS.every((name) => permissions.data[name])) return null;
 
   const form = await getWorkspaceForm(formId);
-  if (!form.success || form.data.awaitsFirstPublish) return null;
+  if (!form.success || form.data.publishedAt === null) return null;
 
   return (
     <SampleResponseButton

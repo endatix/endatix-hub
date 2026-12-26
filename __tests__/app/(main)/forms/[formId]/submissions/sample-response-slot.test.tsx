@@ -71,7 +71,7 @@ describe("SampleResponseSlot", () => {
   });
 
   it.each([
-    ["published", { awaitsFirstPublish: false }],
+    ["published", { publishedAt: "2026-12-20T10:00:00Z" }],
     ["read from an API that does not say", {}],
   ])("shows the button for a form that is %s", async (_name, form) => {
     // Act
@@ -84,7 +84,7 @@ describe("SampleResponseSlot", () => {
 
   it("shows nothing before the first publish", async () => {
     // Act
-    await renderSlot({ awaitsFirstPublish: true });
+    await renderSlot({ publishedAt: null });
 
     // Assert
     expect(button()).toBeNull();
