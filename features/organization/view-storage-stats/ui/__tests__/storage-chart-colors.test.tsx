@@ -1,27 +1,8 @@
-import { readFileSync } from "node:fs";
-import { render, screen } from "@testing-library/react";
-import postcss from "postcss";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { builtInToken } from "@/lib/branding/__tests__/globals-css";
 import { FormsStorageBarChart } from "../form-storage-bar-chart";
 import { SubmissionDataPieChart } from "../submission-data-pie-chart";
-
-const globalsCss = postcss.parse(readFileSync("app/globals.css", "utf8"));
-
-/**
- * The variables a theme rule declares. `@theme` is left out on purpose:
- * Tailwind emits those only when it finds the full name in the source.
- */
-function declaredIn(selector: ":root" | ".dark"): Set<string> {
-  const names = new Set<string>();
-  globalsCss.each((node) => {
-    if (node.type === "rule" && node.selector === selector) {
-      node.walkDecls(/^--/, (declaration) => {
-        names.add(declaration.prop);
-      });
-    }
-  });
-  return names;
-}
 
 const tenForms = Array.from({ length: 10 }, (_, index) => ({
   formId: index + 1,
@@ -45,27 +26,38 @@ describe("storage chart colors", () => {
     expect(versions.getAttribute("fill")).toBe("var(--foreground)");
   });
 
+  // A name that only `@theme` declares does not count: Tailwind emits those
+  // only when it finds the full name in the source.
   it.each([":root", ".dark"] as const)(
-    "gives all 10 bars a palette color that %s declares",
-    (selector) => {
-      // Arrange
-      const declared = declaredIn(selector);
-
-      // Act
+    "draws all 10 bars in a palette color that %s declares",
+    async (selector) => {
+      // Arrange & Act
       const { container } = render(
         <FormsStorageBarChart formStats={tenForms} />,
       );
 
       // Assert
-      const styles = container.querySelector("style")?.textContent ?? "";
-      const barColors = tenForms.map(
-        ({ formId }) =>
-          new RegExp(`--color-${formId}: var\\((--[\\w-]+)\\)`).exec(
-            styles,
-          )?.[1] ?? `no color for form ${formId}`,
+      await waitFor(() =>
+        expect(
+          container.querySelectorAll(".recharts-bar-rectangle path"),
+        ).toHaveLength(10),
       );
-      expect(barColors.filter((name) => !declared.has(name))).toEqual([]);
-      expect(new Set(barColors).size).toBe(5);
+      const chartStyle = container.querySelector("style")?.textContent ?? "";
+      const paletteNames = [
+        ...container.querySelectorAll(".recharts-bar-rectangle path"),
+      ].map((bar) => paletteNameOf(bar.getAttribute("fill"), chartStyle));
+      const undeclared = paletteNames.filter(
+        (name) => builtInToken(selector, name) === undefined,
+      );
+      expect(undeclared).toEqual([]);
+      expect(new Set(paletteNames).size).toBe(5);
     },
   );
 });
+
+/** Follows a bar's `var(--color-<formId>)` fill to the variable the chart sets it to. */
+function paletteNameOf(fill: string | null, chartStyle: string): string {
+  const chartVariable = /^var\((--[\w-]+)\)$/.exec(fill ?? "")?.[1];
+  const value = new RegExp(`${chartVariable}: var\\(--([\\w-]+)\\);`);
+  return value.exec(chartStyle)?.[1] ?? `nothing for ${fill}`;
+}
