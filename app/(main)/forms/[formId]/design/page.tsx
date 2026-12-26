@@ -129,7 +129,7 @@ export default async function FormDesignerPage({
     themeId: form.themeId ?? undefined,
     isPublic: form.isPublic,
     formIsEnabled: form.isEnabled,
-    awaitsFirstPublish: form.awaitsFirstPublish,
+    awaitsFirstPublish: form.publishedAt === null,
     audience: audienceForDesign && designerAudience(formId, audienceForDesign),
     designReturn: getFormDesignReturn(
       formId,
