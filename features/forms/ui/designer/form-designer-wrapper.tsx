@@ -87,6 +87,10 @@ function useOpenDraft(options: OpenDraftOptions) {
   const onEditorReady = useCallback((ready: FormEditorHandle) => {
     editor.current = ready;
   }, []);
+  const questionLinks = useCallback(
+    () => editor.current?.questionLinks() ?? (() => undefined),
+    [],
+  );
   const saveTheme = useCallback(async () => editor.current?.saveTheme(), []);
   /** Queues what the JSON tab holds; the reason when it cannot. */
   const commitText = useCallback(() => {
@@ -136,6 +140,7 @@ function useOpenDraft(options: OpenDraftOptions) {
   return {
     ...draft,
     onEditorReady,
+    questionLinks,
     saveTheme,
     commitText,
     settle,
@@ -146,6 +151,10 @@ function useOpenDraft(options: OpenDraftOptions) {
     assistant,
   };
 }
+
+/** A form that was never edited has nothing unpublished, but its first publish still makes a version. */
+const isPublishable = ({ hasUnpublishedChanges, version }: FormDraft) =>
+  hasUnpublishedChanges || version === "0";
 
 /** Why the author cannot publish now; `undefined` when they can. */
 function publishBlockedBy(state: {
@@ -292,7 +301,8 @@ function FormDesignerContent({
   };
 
   return (
-    <div className="flex h-full flex-col">
+    // Isolated, so the Creator's own layers stay below the dialogs.
+    <div className="isolate flex h-full flex-col">
       <FormEditorHeader
         {...headerState}
         isPublic={isPublic}
@@ -313,7 +323,7 @@ function FormDesignerContent({
             blockedBy={publishBlockedBy({
               canPublish,
               hasJsonErrors: canEdit && hasJsonErrors,
-              hasChanges: hasUnpublishedChanges || isUnsaved,
+              hasChanges: isPublishable(draft.head) || isUnsaved,
             })}
             isPublishing={publishing.view.step === "publishing"}
             onClick={publishing.open}
@@ -321,6 +331,8 @@ function FormDesignerContent({
         }
       />
       <PublishDialog
+        formId={formId}
+        questionLinks={draft.questionLinks}
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}
         isThemeUnsaved={isThemeUnsaved}

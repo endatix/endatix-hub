@@ -103,47 +103,22 @@ function useConflictChoice(
   };
 }
 
-/**
- * The draft an open designer works on: the version its canvas was read from or last saved as.
- * Edits save themselves; a page refresh changes neither the canvas nor that version, so a save can
- * never overwrite a draft the author has not seen.
- */
-export function useFormDraft({
-  formId,
-  scope,
-  opened,
-  canEdit,
-  isPublishOpen,
-}: FormDraftOptions) {
-  const owner = useMemo(() => ({ formId, scope }), [formId, scope]);
-  const { isOnJsonTab } = useSurveyDesigner();
-  const viewed = useViewedDraft(opened);
-  const autosave = useDraftAutosave(owner, opened, canEdit);
-  const { controller } = autosave;
-  const { setHead, setConflict } = viewed;
-  // A browser that cannot save shows the draft like someone who may not edit it.
-  const isAutosaved = canEdit && !autosave.error;
-  const { isPaused, conflict } = useConflictChoice(
-    viewed,
-    autosave,
-    isAutosaved,
-  );
+type EditedDraft = {
+  controller: DraftAutosaving["controller"];
+  viewed: ReturnType<typeof useViewedDraft>;
+  /** The draft as last saved from, or loaded into, this designer. */
+  latest: RefObject<FormDraft>;
+};
 
-  // Publish saves and then reads the new version before React renders again.
-  const latest = useMemo(
-    () => ({
-      get current() {
-        return controller?.savedHead ?? viewed.head;
-      },
-    }),
-    [controller, viewed.head],
-  );
-
+/** Reads the draft as saved now; it rejects when that fails, and a page older than the Hub never can. */
+function useDraftRead(
+  owner: DesignerOwner,
+  controller: DraftAutosaving["controller"],
+) {
   const onHubUpdated = useCallback(
     () => controller?.outdate(HUB_UPDATED),
     [controller],
   );
-  /** Rejects when the draft could not be read; a page older than the Hub never can. */
   const readDraft = useCallback(
     () =>
       readDraftAction(owner).catch((error) => {
@@ -153,21 +128,44 @@ export function useFormDraft({
     [owner, onHubUpdated],
   );
 
-  /** Another editor's save shows when the author comes back, unless it would close the JSON tab or replace an edit that is not queued. */
+  return { readDraft, onHubUpdated };
+}
+
+type ReadDraft = ReturnType<typeof useDraftRead>["readDraft"];
+
+/** Another editor's save shows when the author comes back, unless it would close the JSON tab or replace an edit that is not queued. */
+function useSavesElsewhere({
+  autosave: { controller, blockedBy },
+  scope,
+  readDraft,
+  isPublishOpen,
+}: {
+  autosave: DraftAutosaving;
+  scope: string;
+  readDraft: ReadDraft;
+  isPublishOpen: RefObject<boolean>;
+}) {
+  const { isOnJsonTab } = useSurveyDesigner();
   const readAgain = useReadOnFocus(
     controller ? scope : null,
     readDraft,
     (read) => {
       const field = fieldInUse();
-      const isHeld =
-        isOnJsonTab || !!autosave.blockedBy || isPublishOpen.current;
+      const isHeld = isOnJsonTab || !!blockedBy || isPublishOpen.current;
       if (isHeld || Result.isError(read)) return;
       if (!field) return void controller?.refreshPublishedHead(read.value);
       // The same listener is only added once, however often the author comes back.
       field.addEventListener("blur", readAgain, { once: true });
     },
   );
+}
 
+/** What a publication did to this draft: made it live, or found that it had moved. */
+function usePublicationResult(
+  { controller, viewed, latest }: EditedDraft,
+  readDraft: ReadDraft,
+) {
+  const { setHead, setConflict } = viewed;
   /** Reads what a publication changed. `published` is the draft it made live, if it did. */
   const refresh = useCallback(
     async (published: DraftObservation | undefined) => {
@@ -191,6 +189,50 @@ export function useFormDraft({
       else setConflict(head);
     },
     [controller, setConflict],
+  );
+
+  return { refresh, onStale, movedAfterStart };
+}
+
+/**
+ * The draft an open designer works on: the version its canvas was read from or last saved as.
+ * Edits save themselves; a page refresh changes neither the canvas nor that version, so a save can
+ * never overwrite a draft the author has not seen.
+ */
+export function useFormDraft({
+  formId,
+  scope,
+  opened,
+  canEdit,
+  isPublishOpen,
+}: FormDraftOptions) {
+  const owner = useMemo(() => ({ formId, scope }), [formId, scope]);
+  const viewed = useViewedDraft(opened);
+  const autosave = useDraftAutosave(owner, opened, canEdit);
+  const { controller } = autosave;
+  // A browser that cannot save shows the draft like someone who may not edit it.
+  const isAutosaved = canEdit && !autosave.error;
+  const { isPaused, conflict } = useConflictChoice(
+    viewed,
+    autosave,
+    isAutosaved,
+  );
+
+  // Publish saves and then reads the new version before React renders again.
+  const latest = useMemo(
+    () => ({
+      get current() {
+        return controller?.savedHead ?? viewed.head;
+      },
+    }),
+    [controller, viewed.head],
+  );
+
+  const { readDraft, onHubUpdated } = useDraftRead(owner, controller);
+  useSavesElsewhere({ autosave, scope, readDraft, isPublishOpen });
+  const { refresh, onStale, movedAfterStart } = usePublicationResult(
+    { controller, viewed, latest },
+    readDraft,
   );
 
   return {
