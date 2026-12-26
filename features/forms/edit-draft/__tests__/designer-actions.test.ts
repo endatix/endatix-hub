@@ -68,6 +68,28 @@ beforeEach(() => {
   });
 });
 
+it("answers a save the API leaves without an answer, so the next one can be sent", async ({
+  onTestFinished,
+}) => {
+  // Arrange
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  drafts.replace.mockReturnValue(new Promise(() => {}));
+  const answered = vi.fn();
+  void saveDraftAction(owner, whole()).then(answered);
+
+  // Act
+  await vi.advanceTimersByTimeAsync(44_000);
+  expect(answered).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(2_000);
+
+  // Assert
+  expect(answered).toHaveBeenCalledWith({
+    kind: "offline",
+    message: expect.stringContaining("did not answer"),
+  });
+});
+
 describe("who may call", () => {
   const save = () => saveDraftAction(owner, whole());
   const start = () => startPublicationAction("42", observed, []);

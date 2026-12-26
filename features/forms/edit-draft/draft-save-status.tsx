@@ -2,6 +2,7 @@
 
 import type { Route } from "next";
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { SIGNIN_PATH } from "@/features/auth/infrastructure/auth-constants";
@@ -55,7 +56,7 @@ function DownloadCopy({ controller, commitText }: Readonly<DownloadCopyProps>) {
 type StatusProps = {
   draft: Pick<
     OpenFormDraft,
-    "controller" | "view" | "error" | "isFinishing" | "blockedBy" | "conflict"
+    "controller" | "view" | "error" | "finishing" | "blockedBy" | "conflict"
   >;
   commitText: DownloadCopyProps["commitText"];
 };
@@ -158,15 +159,34 @@ function StatusLine({
   );
 }
 
+const SLOW_AFTER_MS = 10_000;
+
+/** The designer waits for its last save; the author need not wait as long for a copy of it. */
+function FinishingStatus(copy: Readonly<DownloadCopyProps>) {
+  const [isSlow, setIsSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), SLOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+      <output className="min-w-0">
+        {isSlow
+          ? "Your last save is taking longer than usual…"
+          : "Finishing your last save…"}
+      </output>
+      {isSlow && <DownloadCopy {...copy} />}
+    </div>
+  );
+}
+
 /** Whether the author's edits have reached the draft, and the one step to take when they have not. */
 export function DraftSaveStatus({ draft, commitText }: Readonly<StatusProps>) {
   if (draft.error)
     return <p className="text-sm text-muted-foreground">{draft.error}</p>;
-  if (draft.isFinishing)
+  if (draft.finishing)
     return (
-      <output className="text-sm text-muted-foreground">
-        Finishing your last save…
-      </output>
+      <FinishingStatus controller={draft.finishing} commitText={commitText} />
     );
   return draft.view ? (
     <StatusLine draft={draft} view={draft.view} commitText={commitText} />

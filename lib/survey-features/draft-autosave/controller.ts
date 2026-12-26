@@ -87,6 +87,9 @@ export class DraftAutosave {
   get savedHead() {
     return this.core.queue.base;
   }
+  get needsSignIn() {
+    return this.core.status === "auth";
+  }
   get refusal() {
     return this.core.refusal;
   }
@@ -267,6 +270,11 @@ export class DraftAutosave {
     if (!core.hasLocalWork)
       core.queue = queueEdit(core.queue, core.localDocument, []);
     return core.queue.edits.length > 0;
+  }
+
+  /** Tells the view the state again, for a designer that takes this autosave over. */
+  reshow() {
+    this.core.reshow();
   }
 
   async resume() {
