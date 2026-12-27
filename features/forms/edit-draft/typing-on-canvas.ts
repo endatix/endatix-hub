@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
-import type { Question } from "survey-core";
+import { Helpers, type Question } from "survey-core";
 import type {
   SurveyCreatorModel,
   TabTranslationPlugin,
@@ -36,41 +36,55 @@ function* editorSurveys(creator: SurveyCreatorModel) {
       ?.stringsSurvey;
 }
 
-/** Every property the author can edit in those surveys. The cells of a table, such as the choices, are nested. */
-function* editableProperties(creator: SurveyCreatorModel) {
-  for (const survey of editorSurveys(creator)) {
-    const questions = survey?.getAllQuestions() ?? [];
-    yield* questions;
-    yield* questions.flatMap((question) => question.getNestedQuestions());
-  }
+/** The side panel's and Translations' questions with text in them that SurveyJS can store on leaving. */
+const TEXT_PROPERTIES = ["text", "comment", "color", "fileedit"];
+
+function idsAround(field: Element) {
+  const ids = new Set<string>();
+  for (let each: Element | null = field; each; each = each.parentElement)
+    ids.add(each.id);
+  return ids;
 }
 
-/** What a side panel field or a translation edits; `undefined` for a search box or an answer in Preview. */
+/**
+ * What a side panel field or a translation edits; `undefined` for a search box or an answer in
+ * Preview. Listing the nested questions of a table builds its rows, so only the table that holds
+ * the field is asked: Translations has one for each question of the form.
+ */
 function propertyOf(field: Element, creator: SurveyCreatorModel) {
-  for (const property of editableProperties(creator))
-    if (property.inputId === field.id) return property;
+  const ids = idsAround(field);
+  // The field of a file has no id of its own.
+  const isEdited = (property: Question) =>
+    property.inputId === field.id ||
+    (property.getType() === "fileedit" && ids.has(property.renderedId));
+  for (const survey of editorSurveys(creator)) {
+    const holder = survey
+      ?.getAllQuestions()
+      .find(({ renderedId }) => ids.has(renderedId));
+    if (holder)
+      return [holder, ...holder.getNestedQuestions()].find((each) =>
+        isEdited(each),
+      );
+  }
   return undefined;
 }
 
-/** Whether the Creator stores this property only when its field loses focus; it stores most with each key. */
-function isStoredOnLeaving(property: Question) {
-  return (
-    ["text", "comment"].includes(property.getType()) &&
-    !property.isInputTextUpdate
-  );
+/** What the property's field shows for its stored value: nothing for an uploaded file. */
+function storedIn(property: Question): unknown {
+  return "renderedValue" in property ? property.renderedValue : property.value;
 }
 
-/** A field whose text the Creator takes on leaving, and what it held when it got focus. */
+/** As SurveyJS compares before it writes a value into its field: it leaves "05" there for a 5. */
+const isSameText = (stored: unknown, text: string) =>
+  Helpers.isTwoValueEquals(stored, text, false, true, false);
+
+/** The field in use, if the Creator can take its text on leaving, and what it held when it got focus. */
 type OpenField = {
   field: Element;
   before: string;
   property?: Question;
-  storedBefore?: string;
+  storedBefore?: unknown;
 };
-
-function storedText(property: Question | undefined) {
-  return property && String(property.value ?? "");
-}
 
 function openField(creator: SurveyCreatorModel | undefined) {
   const field = fieldInUse();
@@ -78,9 +92,19 @@ function openField(creator: SurveyCreatorModel | undefined) {
   const before = textOf(field);
   if (field.matches(TITLE_FIELD)) return { field, before };
   const property = creator && propertyOf(field, creator);
-  return property && isStoredOnLeaving(property)
-    ? { field, before, property, storedBefore: storedText(property) }
+  return property && TEXT_PROPERTIES.includes(property.getType())
+    ? { field, before, property, storedBefore: storedIn(property) }
     : undefined;
+}
+
+/** Whether the property's field holds text that is not stored. */
+function isUnstored(text: string, open: OpenField, property: Question) {
+  // Most properties are stored with each key. An expression changes that while it is typed: with
+  // each key as long as it has an error, on leaving once it is valid.
+  if (property.isInputTextUpdate) return false;
+  const stored = storedIn(property);
+  const isUntouched = text === open.before && stored === open.storedBefore;
+  return !isUntouched && !isSameText(stored, text);
 }
 
 /** Follows the field in use, and whether it holds text that the Creator has not stored yet. */
@@ -92,12 +116,9 @@ class TypedText {
   readonly isTypingNow = () => {
     // A field that is gone from the page has no text to take.
     if (!this.open || this.open.field !== document.activeElement) return false;
-    const { field, before, property, storedBefore } = this.open;
+    const { field, before, property } = this.open;
     const text = textOf(field);
-    // Enter also stores a property, while its field keeps the focus.
-    const stored = storedText(property);
-    const isUntouched = text === before && stored === storedBefore;
-    return !isUntouched && text !== stored;
+    return property ? isUnstored(text, this.open, property) : text !== before;
   };
 
   readonly watch = (changed: () => void) => {
@@ -111,13 +132,21 @@ class TypedText {
     return () => watching.abort();
   };
 
+  /** Whether the field followed last still has the focus: not while another window is in front. */
+  private isStillOpen() {
+    return (
+      !!this.open && this.open.field === fieldInUse() && document.hasFocus()
+    );
+  }
+
   private enter(changed: () => void) {
-    this.open = openField(this.creator());
+    // The Creator returns to a title it refuses: that is still the text the author typed.
+    if (!this.isStillOpen()) this.open = openField(this.creator());
     changed();
   }
 
   private leave(changed: () => void) {
-    this.open = undefined;
+    if (!this.isStillOpen()) this.open = undefined;
     // The Creator hands the text over a moment later; "Saved" must not show in between.
     setTimeout(changed);
   }

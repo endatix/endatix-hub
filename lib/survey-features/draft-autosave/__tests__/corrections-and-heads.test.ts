@@ -206,6 +206,33 @@ describe("the reason of a refused save", () => {
     expect(messages).not.toContain(REASON);
   });
 
+  it("is the last one when a waiting correction is refused in turn", async () => {
+    // Arrange
+    const { controller, ports } = editor();
+    const answer = Promise.withResolvers<WriteResult>();
+    ports.send
+      .mockReturnValueOnce(answer.promise)
+      .mockResolvedValueOnce({ kind: "rejected", message: "Still wrong" });
+    controller.edit('{"bad":1}');
+    const saving = controller.flush();
+    await vi.waitFor(() => expect(ports.send).toHaveBeenCalledOnce());
+    controller.edit('{"bad":2}');
+    void controller.flush();
+
+    // Act
+    answer.resolve({ kind: "rejected", message: REASON });
+    await saving;
+    await controller.resume();
+
+    // Assert
+    expect(ports.send).toHaveBeenCalledTimes(2);
+    expect(controller.refusal).toBe("Still wrong");
+    expect(ports.change.mock.lastCall?.[0]).toMatchObject({
+      status: "error",
+      message: "Still wrong",
+    });
+  });
+
   it("gives way to the size when the correction is too large to send", async () => {
     // Arrange
     const { controller, ports, shown } = await refused();

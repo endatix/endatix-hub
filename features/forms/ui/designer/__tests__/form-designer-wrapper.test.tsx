@@ -10,7 +10,12 @@ import {
   within,
 } from "@testing-library/react";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
-import type { Question, QuestionMatrixDynamicModel } from "survey-core";
+import type {
+  Question,
+  QuestionMatrixDynamicModel,
+  SurveyModel,
+} from "survey-core";
+import { Survey } from "survey-react-ui";
 import type {
   SurveyCreatorModel,
   TabJsonEditorBasePlugin,
@@ -870,6 +875,8 @@ describe("a form too large to save", () => {
 });
 
 describe("text still being typed on the canvas", () => {
+  const PIXEL =
+    "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
   /** The Creator's inline editor of a title; the canvas itself is mocked. */
   function titleField(text = "Draft") {
     const editor = document.createElement("span");
@@ -882,25 +889,48 @@ describe("text still being typed on the canvas", () => {
     document.getElementById("creator")!.append(editor);
     return field;
   }
-  /** The side panel's input for a property of the question. */
-  function propertyField(property: string) {
-    creator().selectElement(creator().survey.getQuestionByName("q"));
-    return inputOf(creator().propertyGrid.getQuestionByName(property));
+  /** Fields as SurveyJS renders them for the side panel and the Translations tab; the canvas itself is mocked. */
+  function renderFields(fields: SurveyModel) {
+    const container = document.createElement("div");
+    document.getElementById("creator")!.append(container);
+    render(<Survey model={fields} />, { container });
   }
-  /** The input as the Creator renders it. */
-  function inputOf(question: Question) {
-    const field = document.createElement("input");
-    field.id = question.inputId;
-    field.value = question.value ?? "";
-    document.getElementById("creator")!.append(field);
-    return field;
+  /** The side panel's field for a property of the question, or of the form. */
+  function propertyField(property: string, of = "question") {
+    const { survey } = creator();
+    creator().selectElement(
+      of === "form" ? survey : survey.getAllQuestions()[0],
+    );
+    const { propertyGrid } = creator();
+    const question = propertyGrid.getQuestionByName(property);
+    // Each category of the side panel is a page.
+    propertyGrid.currentPage = question.page;
+    renderFields(propertyGrid);
+    return document
+      .getElementById(question.renderedId)!
+      .querySelector<HTMLInputElement>(
+        "input:not([type='file'], [type='color']), textarea",
+      )!;
   }
+  async function openTranslations() {
+    const { translation } = SURVEY_CREATOR_BUILT_IN_TAB;
+    await act(async () => {
+      creator().activeTab = translation;
+    });
+    return creator().getPlugin<TabTranslationPlugin>(translation).model;
+  }
+  const inputOf = (question: Question) =>
+    document.getElementById(question.inputId) as HTMLInputElement;
   const type = (field: HTMLElement, text: string) =>
     act(async () => {
-      if (field instanceof HTMLInputElement) field.value = text;
-      else field.textContent = text;
+      if ("value" in field)
+        return void fireEvent.input(field, { target: { value: text } });
+      field.textContent = text;
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
+  /** Letting go of Enter stores the text of a field that still has the focus. */
+  const storeWithEnter = (field: HTMLElement) =>
+    act(async () => void fireEvent.keyUp(field, { keyCode: 13 }));
   const focus = (field: HTMLElement) => act(async () => field.focus());
 
   it("is not saved, and closing the tab asks first, until the Creator takes it", async () => {
@@ -970,6 +1000,48 @@ describe("text still being typed on the canvas", () => {
     watcher.disconnect();
   });
 
+  it("still counts when the Creator refuses it and returns to the field", async () => {
+    // Arrange
+    await open();
+    const field = titleField();
+    field.addEventListener("blur", () => field.focus(), { once: true });
+    await focus(field);
+    await type(field, "");
+
+    // Act
+    await act(async () => field.blur());
+
+    // Assert
+    expect(document.activeElement).toBe(field);
+    expect(leavingAsks()).toBe(true);
+    await type(field, "Another");
+    expect(leavingAsks()).toBe(true);
+  });
+
+  it("is taken when the window loses focus, and counts again after the author returns", async () => {
+    // Arrange
+    await open();
+    const field = propertyField("name");
+    await focus(field);
+    await type(field, "renamed");
+    expect(leavingAsks()).toBe(true);
+    const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+
+    // Act: the field stays the active element while another window is in front.
+    await act(async () => void fireEvent.focusOut(field));
+
+    // Assert
+    expect(document.activeElement).toBe(field);
+    await autosave();
+    expect(savedSurveys()[0].pages[0].elements[0].name).toBe("renamed");
+    expect(leavingAsks()).toBe(false);
+    hasFocus.mockReturnValue(true);
+    await act(async () => void fireEvent.focusIn(field));
+    await isSaved();
+    await type(field, "again");
+    expect(leavingAsks()).toBe(true);
+  });
+
   it("no longer counts once its field is gone from the page", async () => {
     // Arrange
     await open();
@@ -1021,32 +1093,99 @@ describe("text still being typed on the canvas", () => {
     expect(leavingAsks()).toBe(true);
   });
 
-  it("counts when a side panel field goes back to its first text after Enter stored another", async () => {
+  it("counts in an expression that became valid while it was typed", async () => {
     // Arrange
     await open();
-    const field = propertyField("name");
+    const field = propertyField("visibleIf");
     await focus(field);
-    await type(field, "renamed");
-    await act(async () => {
-      creator().survey.getQuestionByName("q").name = "renamed";
-    });
+    await type(field, "{q} = ");
+    await act(async () => field.blur());
+    await focus(field);
+    await type(field, "{q} = 1");
     await autosave();
+    expect(savedSurveys().at(-1).pages[0].elements[0].visibleIf).toBe(
+      "{q} = 1",
+    );
     expect(leavingAsks()).toBe(false);
 
     // Act
-    await type(field, "q");
+    await type(field, "{q} = 12");
 
     // Assert
     await screen.findByText("Not saved yet");
     expect(leavingAsks()).toBe(true);
   });
 
+  it("counts in the link of an image, and not on a click into an uploaded one", async () => {
+    // Arrange
+    const jsonData = JSON.stringify({ ...survey("Draft"), logo: PIXEL });
+    await open({ draft: { ...opened, jsonData } });
+    const field = propertyField("logo", "form");
+    expect(field.value).toBe("");
+    await focus(field);
+    await isSaved();
+    expect(leavingAsks()).toBe(false);
+
+    // Act
+    await type(field, "https://example.invalid/logo.png");
+
+    // Assert
+    await screen.findByText("Not saved yet");
+    expect(leavingAsks()).toBe(true);
+    await act(async () => field.blur());
+    await autosave();
+    expect(savedSurveys().at(-1).logo).toBe("https://example.invalid/logo.png");
+    expect(leavingAsks()).toBe(false);
+  });
+
+  it("counts in a colour", async () => {
+    // Arrange
+    const map = { type: "imagemap", name: "q" };
+    const jsonData = JSON.stringify({ elements: [map] });
+    await open({ draft: { ...opened, jsonData } });
+    const field = propertyField("idleFillColor");
+    await focus(field);
+    await isSaved();
+
+    // Act
+    await type(field, "#ff0000");
+
+    // Assert
+    expect(leavingAsks()).toBe(true);
+    await act(async () => field.blur());
+    await autosave();
+    expect(leavingAsks()).toBe(false);
+  });
+
+  it.each(["05", "5.0"])(
+    "no longer counts once Enter stored the number %s, until it is typed back",
+    async (text) => {
+      // Arrange
+      await open();
+      const field = propertyField("maxLength");
+      await focus(field);
+      await type(field, text);
+      expect(leavingAsks()).toBe(true);
+
+      // Act
+      await storeWithEnter(field);
+      await autosave();
+
+      // Assert
+      expect(savedSurveys()[0].pages[0].elements[0].maxLength).toBe(5);
+      await isSaved();
+      expect(leavingAsks()).toBe(false);
+      await type(field, "");
+      expect(leavingAsks()).toBe(true);
+    },
+  );
+
   it("counts in the value of a choice", async () => {
     // Arrange
     const choice = { type: "dropdown", name: "q", choices: ["a", "b"] };
     const jsonData = JSON.stringify({ elements: [choice] });
     await open({ draft: { ...opened, jsonData } });
-    creator().selectElement(creator().survey.getQuestionByName("q"));
+    propertyField("choices");
     const choices = creator().propertyGrid.getQuestionByName(
       "choices",
     ) as QuestionMatrixDynamicModel;
@@ -1066,12 +1205,8 @@ describe("text still being typed on the canvas", () => {
   it("counts in a translation", async () => {
     // Arrange
     await open();
-    await act(async () => {
-      creator().activeTab = SURVEY_CREATOR_BUILT_IN_TAB.translation;
-    });
-    const { stringsSurvey } = creator().getPlugin<TabTranslationPlugin>(
-      SURVEY_CREATOR_BUILT_IN_TAB.translation,
-    ).model;
+    const { stringsSurvey } = await openTranslations();
+    renderFields(stringsSurvey);
     const text = stringsSurvey
       .getAllQuestions()
       .flatMap((question) => question.getNestedQuestions())
@@ -1088,14 +1223,35 @@ describe("text still being typed on the canvas", () => {
     expect(leavingAsks()).toBe(true);
   });
 
+  it("does not build the translations of other questions for a click", async () => {
+    // Arrange
+    const choice = (name: string) => ({
+      type: "dropdown",
+      name,
+      choices: [{ value: 1, text: "One" }],
+    });
+    const jsonData = JSON.stringify({ elements: [choice("q"), choice("r")] });
+    await open({ draft: { ...opened, jsonData } });
+    const { stringsSurvey } = await openTranslations();
+    const search = document.createElement("input");
+    document.getElementById("creator")!.append(search);
+    const listed = stringsSurvey
+      .getAllQuestions()
+      .map((question) => vi.spyOn(question, "getNestedQuestions"));
+    expect(listed.length).toBeGreaterThan(1);
+
+    // Act & Assert
+    await focus(search);
+    for (const list of listed) expect(list).not.toHaveBeenCalled();
+  });
+
   it("does not count where nothing waits for the field to lose focus", async () => {
     // Arrange
     await open();
     const search = document.createElement("input");
     document.getElementById("creator")!.append(search);
 
-    const stored = ["title", "placeholder"].map((name) => propertyField(name));
-    for (const field of [search, ...stored]) {
+    for (const field of [search, propertyField("placeholder")]) {
       // Act
       await focus(field);
       await type(field, "7");
