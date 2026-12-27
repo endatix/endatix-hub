@@ -8,7 +8,8 @@ const EMBED_SCRIPT_PATH = withBasePath("/embed/v1/embed.js");
 const siteOrigin = (): string => globalThis.window?.location.origin ?? "";
 
 export function getShareUrl(formId: string): string {
-  return `${siteOrigin()}${withBasePath(`/share/${encodeURIComponent(formId)}`)}`;
+  const path = withBasePath(`/share/${encodeURIComponent(formId)}`);
+  return `${siteOrigin()}${path}`;
 }
 
 export function getEmbedCode(

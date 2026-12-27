@@ -59,6 +59,7 @@ describe("the changes route", () => {
     expect(body.draft).toEqual({ version: "8" });
     expect(body.changes.pages[0].rows).toEqual([
       {
+        key: "changed /title",
         kind: "changed",
         subject: "",
         property: "title",
