@@ -2,15 +2,16 @@
 
 import { TEXT_DIFF_FRAME, TextHunks } from "@/components/text-diff/text-hunks";
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
+import type { DesignerOwner } from "../../edit-draft/designer-access.server";
 import { useDraftChanges } from "../use-draft-changes";
 import { ChangesNotLoaded, OtherDraftNote } from "./changes-notes";
 
 /** The same changes as lines of JSON, for a reader who wants every detail. */
 export function JsonChangeLines({
-  formId,
+  owner,
   draft,
-}: Readonly<{ formId: string; draft: DraftObservation }>) {
-  const { state, readAgain } = useDraftChanges(formId, "json", draft);
+}: Readonly<{ owner: DesignerOwner; draft: DraftObservation }>) {
+  const { state, readAgain } = useDraftChanges(owner, "json", draft);
   if (state.step === "loading") return <output>Loading the JSON…</output>;
   if (state.step === "failed")
     return <ChangesNotLoaded message={state.message} onReadAgain={readAgain} />;

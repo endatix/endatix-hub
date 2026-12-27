@@ -1,10 +1,12 @@
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import { withBasePath } from "@/lib/hosting";
+import type { DesignerOwner } from "../edit-draft/designer-access.server";
+import { ownerHeaders } from "../edit-draft/owner-headers";
 import { MAX_UNKNOWN_READS, pause, POLL_MS } from "./publish-draft";
 
 type CheckRequest = {
-  formId: string;
+  owner: DesignerOwner;
   draft: DraftObservation;
   /** Checks a draft again that was checked before. */
   refresh?: boolean;
@@ -30,12 +32,13 @@ async function requestRun(
 export async function checkDraft(
   request: CheckRequest,
 ): Promise<FormPublication | undefined> {
-  const { formId, draft, refresh, signal } = request;
-  const url = withBasePath(`/api/hub/v0/forms/${formId}/check-run`);
+  const { owner, draft, refresh, signal } = request;
+  const url = withBasePath(`/api/hub/v0/forms/${owner.formId}/check-run`);
+  const headers = ownerHeaders(owner);
   const { version, baselineToken } = draft;
   let run = await requestRun(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify({ version, baselineToken, refresh }),
     signal,
   });
@@ -46,7 +49,7 @@ export async function checkDraft(
   while (run && !run.completedAt && unknown < MAX_UNKNOWN_READS) {
     await pause(POLL_MS, signal);
     if (signal.aborted) return undefined;
-    const read = await requestRun(`${url}?id=${run.id}`, { signal });
+    const read = await requestRun(`${url}?id=${run.id}`, { headers, signal });
     if (read === null) return undefined;
     unknown = read ? 0 : unknown + 1;
     run = read ?? run;
