@@ -168,10 +168,9 @@ export default function SurveyComponent({
     useSubmissionQueue(formId, runtimeToken, page);
   useCheckOnReturn({
     formId,
-    getShown: page.getShown,
+    page,
     isCompletingRef: submissionUpdateGuard,
     waitForInFlightPartial,
-    onEnded: page.onEnded,
   });
 
   const { registerStorageHandlers, isStorageReady } = useStorageWithSurvey({

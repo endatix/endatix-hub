@@ -76,6 +76,38 @@ describe("SurveyComponent when its response can't be continued", () => {
     }
   });
 
+  it.each([
+    ["the check on return", async () => comeBack()],
+    [
+      "a refused save",
+      async () => {
+        hub.replies.save = refused("submission_token_invalid");
+        act(() => model().setValue("name", "Ada"));
+        await screen.findByRole("group", { name: /has expired/ });
+      },
+    ],
+  ])("asks no more once %s ended it, and leaves the focus", async (_, end) => {
+    // Arrange
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    await openPage(RESPONSE);
+    hub.replies.state = { body: { code: "submission_token_invalid" } };
+    await end();
+    const asked = sentTo("state").length;
+    const ended = screen.getByRole("group", { name: /has expired/ });
+    const button = screen.getByRole("button", { name: "Start a new response" });
+
+    for (const focused of [ended, button]) {
+      focused.focus();
+
+      // Act
+      await comeBack();
+
+      // Assert
+      expect(document.activeElement).toBe(focused);
+    }
+    expect(sentTo("state")).toHaveLength(asked);
+  });
+
   it("asks at most once a minute, and not again for the page load", async () => {
     // Arrange
     await openPage(RESPONSE);

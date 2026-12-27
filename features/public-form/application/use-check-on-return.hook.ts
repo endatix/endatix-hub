@@ -1,30 +1,29 @@
 import { useEffect, type RefObject } from "react";
-import { checkResponse, type ResponseEnd } from "./response-end";
-import type { ShownResponse } from "./shown-response";
+import { checkResponse, type ResponsePage } from "./response-end";
 
 const MIN_INTERVAL_MS = 60_000;
 
 type CheckOnReturn = {
   formId: string;
-  getShown: () => ShownResponse | undefined;
+  /** Without its `onEnded` it has nothing to show for an ended response, and no check runs. */
+  page: ResponsePage;
   /** The survey is being completed, or is complete. */
   isCompletingRef: RefObject<boolean>;
   waitForInFlightPartial: () => Promise<void>;
-  /** Absent when the page has nothing to show for an ended response: no check runs. */
-  onEnded?: (end: ResponseEnd) => void;
 };
 
 /**
- * Checks the response when the person returns to the page, at most once a minute and never on a timer.
+ * Checks the response when the person returns to the page, at most once a minute, never on a timer, and no
+ * more once it has ended.
  * `online` is there for a computer that wakes: the check it starts with often has no connection yet.
  */
 export function useCheckOnReturn({
   formId,
-  getShown,
+  page,
   isCompletingRef,
   waitForInFlightPartial,
-  onEnded,
 }: CheckOnReturn): void {
+  const { getShown, onEnded, isEnded } = page;
   useEffect(() => {
     if (!onEnded) {
       return;
@@ -37,6 +36,7 @@ export function useCheckOnReturn({
     const canCheck = () =>
       document.visibilityState === "visible" &&
       !isCompletingRef.current &&
+      !isEnded?.() &&
       getShown() !== undefined &&
       Date.now() - checkedAt >= MIN_INTERVAL_MS;
 
@@ -61,6 +61,7 @@ export function useCheckOnReturn({
       const isStillShown =
         isActive &&
         !isCompletingRef.current &&
+        !isEnded?.() &&
         getShown()?.submissionId === shown.submissionId;
       if (end && isStillShown) {
         onEnded(end);
@@ -78,5 +79,12 @@ export function useCheckOnReturn({
       window.removeEventListener("focus", handleReturn);
       window.removeEventListener("online", handleReturn);
     };
-  }, [formId, getShown, isCompletingRef, waitForInFlightPartial, onEnded]);
+  }, [
+    formId,
+    getShown,
+    isEnded,
+    isCompletingRef,
+    waitForInFlightPartial,
+    onEnded,
+  ]);
 }
