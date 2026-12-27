@@ -36,8 +36,10 @@ export function useDisclosure() {
 const count = (total: number) =>
   `${total.toLocaleString("en-US")} ${total === 1 ? "change" : "changes"}`;
 
-const summaryOf = ({ isListed, total }: DraftChanges) =>
-  isListed ? (total === 0 ? "No changes" : count(total)) : "Not listed";
+function summaryOf({ isListed, total }: DraftChanges) {
+  if (!isListed) return "Not listed";
+  return total === 0 ? "No changes" : count(total);
+}
 
 function ListNotes({
   changes: { isListed, total, shown },

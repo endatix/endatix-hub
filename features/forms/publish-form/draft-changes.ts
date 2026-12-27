@@ -39,9 +39,10 @@ const TAG = /<\/?[a-z][^<>]*>/gi;
 /** `undefined` for anything that is not one value. */
 function textOf(value: unknown): string | undefined {
   const text = isItem(value) ? value.default : value;
-  if (text === undefined || text === null || typeof text === "object")
-    return undefined;
-  return String(text);
+  if (typeof text === "string") return text;
+  return typeof text === "number" || typeof text === "boolean"
+    ? String(text)
+    : undefined;
 }
 
 /** A text without its markup, as a reader sees it. */

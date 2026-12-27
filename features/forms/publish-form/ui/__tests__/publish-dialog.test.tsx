@@ -501,7 +501,7 @@ describe("a publish that is already running", () => {
     await press("Publish");
 
     // Assert
-    await screen.findByText("v5 is live");
+    expect(await screen.findByText("v5 is live")).toBeTruthy();
   });
 });
 
