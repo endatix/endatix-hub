@@ -177,33 +177,53 @@ class FormTokenCookieStore {
     }
   }
 
-  /** Writes the cookie, without the forms saved the longest ago when it is too large. Never without the newest. */
-  private writeContent(content: CookieContent, responses: Responses): void {
+  /**
+   * Writes the cookie, without the forms saved the longest ago when it is too large. Never without `saved`,
+   * the form just written, or else the newest.
+   */
+  private writeContent(
+    content: CookieContent,
+    responses: Responses,
+    saved?: string,
+  ): void {
     const { [RESPONSES_KEY]: _previous, ...tokens } = content;
-    let cookie = this.toCookie(tokens, responses);
-    for (const formId of Object.keys(tokens).slice(0, -1)) {
-      if (stringifyCookie(cookie).length < COOKIE_BYTES_LIMIT) break;
-      delete tokens[formId];
-      cookie = this.toCookie(tokens, responses);
-    }
-
-    const { name, value, ...options } = cookie;
+    const kept = this.newestThatFit(tokens, responses, saved);
+    const { name, value, ...options } = this.toCookie(
+      contentText(kept, responses),
+    );
     this.cookieStore.set(name, value, options);
   }
 
-  private toCookie(
-    tokens: Record<string, unknown>,
+  /** Trims the cookie in one pass, from the newest form to the oldest. */
+  private newestThatFit(
+    tokens: CookieContent,
     responses: Responses,
-  ): ResponseCookie {
-    const kept = responsesText(tokens, responses);
-    const next = kept ? { ...tokens, [RESPONSES_KEY]: kept } : tokens;
-    const isEmpty = Object.keys(next).length === 0;
+    saved?: string,
+  ): CookieContent {
+    const entries = Object.entries(tokens);
+    // A short ID comes first in an object, also when it was written last.
+    const newest = entries.findLast(([id]) => id === saved) ?? entries.at(-1);
+    const older = entries.filter((entry) => entry !== newest);
+    const finished = responsesText({}, responses);
+    const withoutForms = JSON.stringify({ [RESPONSES_KEY]: finished });
+    let size = stringifyCookie(this.toCookie(withoutForms)).length;
+    if (newest) size += sizeOf(newest, responses);
 
+    let dropped = older.length;
+    while (dropped > 0) {
+      size += sizeOf(older[dropped - 1], responses);
+      if (size >= COOKIE_BYTES_LIMIT) break;
+      dropped--;
+    }
+    return Object.fromEntries(newest ? [...older.slice(dropped), newest] : []);
+  }
+
+  private toCookie(value: string): ResponseCookie {
     return {
       name: this.COOKIE_CONFIG.name,
-      value: isEmpty ? "" : JSON.stringify(next),
+      value,
       ...this.getBaseCookieOptions(),
-      ...(isEmpty ? { maxAge: 0 } : { expires: this.getExpires() }),
+      ...(value ? { expires: this.getExpires() } : { maxAge: 0 }),
     };
   }
 
@@ -218,7 +238,7 @@ class FormTokenCookieStore {
       // Written again at the end: the order says which form was saved last.
       delete content[formId];
       if (submissionId) responses.byTokenEnd.set(endOf(token), submissionId);
-      this.writeContent({ ...content, [formId]: token }, responses);
+      this.writeContent({ ...content, [formId]: token }, responses, formId);
 
       return Result.success(void 0);
     } catch (error) {
@@ -251,12 +271,30 @@ function endOf(token: string): string {
   return token.slice(-8);
 }
 
+/** The cookie's value; empty when there is nothing to remember. */
+function contentText(tokens: CookieContent, responses: Responses): string {
+  const kept = responsesText(tokens, responses);
+  const content = kept ? { ...tokens, [RESPONSES_KEY]: kept } : tokens;
+  return Object.keys(content).length > 0 ? JSON.stringify(content) : "";
+}
+
+/** Bytes of a value in the cookie, without its braces or quotes. */
+const encodedLength = (value: unknown) =>
+  encodeURIComponent(JSON.stringify(value).slice(1, -1)).length;
+
+/** The bytes that one form takes in the cookie: its token, its response, and the comma. */
+function sizeOf([formId, token]: [string, unknown], responses: Responses) {
+  const entry = { [formId]: token };
+  const response = responsesText(entry, { ...responses, finished: [] });
+  return encodedLength(entry) + encodedLength(response) + "%2C".length;
+}
+
 /**
  * The responses as one text, "id.tokenEnd*id.tokenEnd~finished*finished": the cookie is sent URL-encoded,
  * where a quote or a comma takes three bytes and these separators one. Only for the tokens still there.
  */
 function responsesText(
-  tokens: Record<string, unknown>,
+  tokens: CookieContent,
   { byTokenEnd, finished }: Responses,
 ): string {
   const ends = Object.values(tokens).map((token) => endOf(String(token)));
@@ -278,7 +316,7 @@ function responsesOf(content: CookieContent): Responses {
       return [entry.slice(dot + 1), entry.slice(0, dot)];
     }),
   );
-  return { byTokenEnd, finished: listOf(finished) };
+  return { byTokenEnd, finished: listOf(finished).slice(-FINISHED_LIMIT) };
 }
 
 function listOf(text: string): string[] {

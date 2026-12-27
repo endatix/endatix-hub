@@ -1,6 +1,6 @@
 import { ResponseCookies } from "next/dist/compiled/@edge-runtime/cookies";
 import type { ReadonlyRequestCookies } from "next/dist/server/web/spec-extension/adapters/request-cookies";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Result } from "@/lib/result";
 import { FormTokenCookieStore } from "../cookie-store";
 
@@ -193,5 +193,68 @@ describe("FormTokenCookieStore: a cookie the browser takes", () => {
     expect(header.length).toBeLessThan(BROWSER_LIMIT);
     expect(browser().getToken(formId(40))).toEqual(Result.success(token(40)));
     expect(browser().isFinished(formId(10))).toBe(true);
+  });
+
+  it("trims the cookie in one pass", () => {
+    // Arrange
+    const small = Array.from({ length: 1400 }, (_, n) => [`a${n}`, "x"]);
+    cookie = JSON.stringify(Object.fromEntries(small));
+    const written = cookie.length;
+    const encode = vi.fn(encodeURIComponent);
+    vi.stubGlobal("encodeURIComponent", encode);
+
+    // Act
+    open(1);
+
+    // Assert
+    const encoded = encode.mock.calls.map(([text]) => String(text).length);
+    const total = encoded.reduce((sum, length) => sum + length, 0);
+    expect(total).toBeLessThan(3 * written);
+    expect(header.length).toBeLessThan(BROWSER_LIMIT);
+    expect(header.length).toBeGreaterThan(BROWSER_LIMIT - 100);
+    expect(browser().getToken(formId(1))).toEqual(Result.success(token(1)));
+    expect(Result.isSuccess(browser().getToken("a1399"))).toBe(true);
+    expect(Result.isError(browser().getToken("a0"))).toBe(true);
+  });
+
+  it("keeps every form of a cookie that an earlier Hub version wrote", () => {
+    // Arrange: that version stored the tokens alone.
+    const tokens = Array.from({ length: 22 }, (_, n) => [formId(n), token(n)]);
+    cookie = JSON.stringify(Object.fromEntries(tokens));
+
+    // Act
+    open(22);
+
+    // Assert
+    for (let n = 0; n <= 22; n++) {
+      expect(browser().getToken(formId(n))).toEqual(Result.success(token(n)));
+    }
+  });
+
+  it("never drops the form just saved, also one with a short ID", () => {
+    // Arrange
+    for (let n = 1; n <= 40; n++) open(n);
+
+    // Act
+    browser().setToken({ formId: "7", token: token(7), submissionId: "70" });
+
+    // Assert
+    expect(header.length).toBeLessThan(BROWSER_LIMIT);
+    expect(browser().getSubmissionId("7")).toBe("70");
+    expect(Result.isSuccess(browser().getToken(formId(40)))).toBe(true);
+  });
+
+  it("keeps ten finished responses of a cookie that names more", () => {
+    // Arrange
+    const finished = Array.from({ length: 600 }, (_, n) => String(n));
+    cookie = JSON.stringify({ $: `~${finished.join("*")}` });
+
+    // Act
+    for (let n = 1; n <= 20; n++) open(n);
+
+    // Assert
+    expect(Result.isSuccess(browser().getToken(formId(1)))).toBe(true);
+    expect(browser().isFinished("599")).toBe(true);
+    expect(browser().isFinished("589")).toBe(false);
   });
 });
