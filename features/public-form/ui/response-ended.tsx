@@ -114,6 +114,8 @@ export function ResponseEnded({
   const heading = respondentString(model, title);
   const message = notes.map((key) => respondentString(model, key));
 
+  const signInTarget = isEmbed ? "_top" : undefined;
+
   // The page load starts over by itself: it shows the response this browser holds now, or an empty form.
   const startAgain = () => {
     if (carriesAnswers) keepAnswers(formId, respondentKey, model);
@@ -141,7 +143,7 @@ export function ResponseEnded({
           <a
             className={publicStatusClassNames.action}
             href={signInHref()}
-            {...(isEmbed ? { target: "_top" } : {})}
+            target={signInTarget}
           >
             {respondentString(model, action)}
           </a>

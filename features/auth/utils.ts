@@ -15,7 +15,7 @@ function normalizeReturnUrl(returnUrl: string | undefined): string {
 
 /** Read the way a browser does: it takes a backslash for a slash and leaves out tabs. */
 function isOwnAddress(path: string): boolean {
-  const own = "http://hub.invalid";
+  const own = "https://hub.invalid";
   return URL.canParse(path, own) && new URL(path, own).origin === own;
 }
 
