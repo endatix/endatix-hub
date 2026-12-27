@@ -43,7 +43,6 @@ async function renderDesigner() {
         formId="1"
         loaded={{} as never}
         formName="Visit"
-        onSaveDraft={vi.fn()}
         onAssistantAnswer={vi.fn()}
         readDefinition={() => Result.success("{}")}
       />,
