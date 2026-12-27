@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { ApiResult, EndatixApi, Submission } from "@/lib/endatix-api";
 import { FormTokenCookieStore } from "../infrastructure/cookie-store";
 import { Result } from "@/lib/result";
@@ -10,6 +11,10 @@ export type GetPartialSubmissionQuery = {
   urlToken?: string;
 };
 
+/**
+ * The submission a token resumes, read with the request's `auth()` credential: a private form's
+ * definition comes back only to a signed-in respondent.
+ */
 export const getPartialSubmissionUseCase = async ({
   formId,
   tokenStore,
@@ -35,7 +40,7 @@ export const getPartialSubmissionUseCase = async ({
     token = tokenResult.value;
   }
 
-  const endatixApi = new EndatixApi();
+  const endatixApi = new EndatixApi((await auth())?.accessToken);
   const submissionResult = await endatixApi.submissions.public.getByToken(
     formId,
     token,
