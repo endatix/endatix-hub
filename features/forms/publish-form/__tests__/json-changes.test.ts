@@ -71,7 +71,7 @@ describe("the JSON changes", () => {
     expect(changes.hunks.flatMap(({ lines }) => lines)).toHaveLength(MAX_LINES);
   });
 
-  it("compares a 1 MB survey in seconds", () => {
+  it("holds the Hub for well under a second for a 1 MB survey that changed everywhere", () => {
     // Arrange
     const survey = (title: string) =>
       JSON.stringify(
@@ -83,7 +83,7 @@ describe("the JSON changes", () => {
     jsonChanges({ publishedJson: survey("Old"), draftJson: survey("New") });
 
     // Assert
-    expect(performance.now() - from).toBeLessThan(4000);
+    expect(performance.now() - from).toBeLessThan(1000);
   });
 
   it("gives up on two surveys that have little in common", () => {

@@ -11,7 +11,8 @@ const LIMITS = {
   context: 3,
   maxEditLength: 4000,
   maxLines: 500_000,
-  timeout: 1000,
+  /** Milliseconds. The comparison blocks every other request of this Hub. */
+  timeout: 300,
 };
 const formatting = { insertSpaces: true, tabSize: 2, eol: "\n" };
 
