@@ -43,7 +43,7 @@ function renderPieSegmentLabel(props: PieLabelRenderProps) {
         props.textAnchor as "end" | "start" | "middle" | "inherit" | undefined
       }
       dominantBaseline={props.dominantBaseline}
-      fill="hsla(var(--foreground))"
+      fill="var(--foreground)"
     >
       {value.toLocaleString()}
     </text>
