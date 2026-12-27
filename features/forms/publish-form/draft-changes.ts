@@ -111,7 +111,12 @@ function labelOf(node: unknown, segment: string): string {
 }
 
 /** Their members need no more than a name. */
-const PLAIN_LISTS = new Set(["pages", "elements", "templateElements"]);
+const PLAIN_LISTS = new Set([
+  "pages",
+  "elements",
+  "templateElements",
+  "choices",
+]);
 
 /** The path's pages, questions and choices by their titles, and the setting below them. */
 function locate(survey: unknown, path: string) {

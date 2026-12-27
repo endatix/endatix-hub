@@ -112,7 +112,7 @@ describe("the changes an author reads before publishing", () => {
       rows: [
         {
           kind: "changed",
-          subject: "q › choices › One",
+          subject: "q › One",
           property: "text › default",
           before: "1",
           after: "One",
@@ -185,7 +185,7 @@ describe("the changes an author reads before publishing", () => {
     const [row] = rowOf({ kind: "added", path }, survey).rows;
 
     // Assert
-    expect(row.subject).toBe("city › choices › Mine");
+    expect(row.subject).toBe("city › Mine");
   });
 
   it.each([
