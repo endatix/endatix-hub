@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { jsonChanges, MAX_LINES } from "../json-changes.server";
+import { describe, expect, it, vi } from "vitest";
+import { jsonChanges, MAX_LENGTH, MAX_LINES } from "../json-changes.server";
 
 const linesOf = (publishedJson?: string, draftJson?: string) =>
   jsonChanges({ publishedJson, draftJson })!.hunks.flatMap(
@@ -85,6 +85,38 @@ describe("the JSON changes", () => {
     // Assert
     expect(performance.now() - from).toBeLessThan(1000);
   });
+
+  it.each([
+    ["the first text", [0, 301]],
+    ["both texts", [0, 200, 301]],
+  ])("gives up when indenting %s took all the time", (_, times) => {
+    // Arrange
+    const now = vi.spyOn(performance, "now").mockReturnValue(times.at(-1)!);
+    times.forEach((time) => now.mockReturnValueOnce(time));
+
+    // Act
+    const changes = jsonChanges({ publishedJson: "[1]", draftJson: "[2]" });
+
+    // Assert
+    expect(changes).toBeUndefined();
+  });
+
+  it.each(["publishedJson", "draftJson"])(
+    "does not start on a %s that is too long",
+    (side) => {
+      // Arrange
+      const texts = { publishedJson: "[1]", draftJson: "[2]" };
+
+      // Act
+      const changes = jsonChanges({
+        ...texts,
+        [side]: JSON.stringify("x".repeat(MAX_LENGTH)),
+      });
+
+      // Assert
+      expect(changes).toBeUndefined();
+    },
+  );
 
   it("gives up on two surveys that have little in common", () => {
     // Arrange

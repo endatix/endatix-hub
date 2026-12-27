@@ -7,12 +7,14 @@ import type { DraftComparison } from "@/lib/endatix-api/forms/draft-types";
 
 /** More lines than an author reads, few enough to open at once. */
 export const MAX_LINES = 2000;
+/** Characters of one survey. Nothing can stop the indenting of a text once it runs. */
+export const MAX_LENGTH = 5_000_000;
+/** Milliseconds for indenting and comparing. They block every other request of this Hub. */
+const TIME = 300;
 const LIMITS = {
   context: 3,
   maxEditLength: 4000,
   maxLines: 500_000,
-  /** Milliseconds. The comparison blocks every other request of this Hub. */
-  timeout: 300,
 };
 const formatting = { insertSpaces: true, tabSize: 2, eol: "\n" };
 
@@ -62,13 +64,25 @@ function cut(hunks: readonly TextHunk[]): JsonChanges {
   return { hunks: kept, isCut: left < 0 };
 }
 
-/** The changed lines of both surveys as indented JSON; `undefined` when too much changed to compare them by line. */
+const isTooLong = (json = "") => json.length > MAX_LENGTH;
+
+/**
+ * The changed lines of both surveys as indented JSON; `undefined` when they are too long, or too much changed, to
+ * compare them by line in time.
+ */
 export function jsonChanges({
   publishedJson,
   draftJson,
 }: Pick<DraftComparison, "publishedJson" | "draftJson">):
   | JsonChanges
   | undefined {
-  const patch = linePatch(indented(publishedJson), indented(draftJson), LIMITS);
+  if (isTooLong(publishedJson) || isTooLong(draftJson)) return undefined;
+  const end = performance.now() + TIME;
+  const published = indented(publishedJson);
+  if (performance.now() >= end) return undefined;
+  const draft = indented(draftJson);
+  const timeout = end - performance.now();
+  if (timeout <= 0) return undefined;
+  const patch = linePatch(published, draft, { ...LIMITS, timeout });
   return patch && cut(patch.hunks);
 }
