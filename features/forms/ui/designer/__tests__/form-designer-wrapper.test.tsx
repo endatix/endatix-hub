@@ -1300,7 +1300,8 @@ describe("text still being typed on the canvas", () => {
 
       // Assert
       await isSaved();
-      expect(leavingAsks()).toBe(false);
+      // The question goes a moment after the text says so.
+      await waitFor(() => expect(leavingAsks()).toBe(false));
     }
   });
 });
