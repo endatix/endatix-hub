@@ -39,7 +39,7 @@ describe("openTestSubmissionAction", () => {
     expect(JSON.parse(value)).toEqual({
       "9": "other",
       [FORM_ID]: "test-token",
-      $: { ids: { [FORM_ID]: ["21", "st-token"] }, finished: [] },
+      $: "21.st-token~",
     });
     expect(options).toMatchObject({ httpOnly: true, sameSite: "strict" });
   });
