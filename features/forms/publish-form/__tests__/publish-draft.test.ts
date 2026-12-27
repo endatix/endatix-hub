@@ -51,7 +51,11 @@ describe("publishDraft", () => {
     const outcome = await outcomeOf();
 
     // Assert
-    expect(outcome).toEqual({ kind: "ended", run: ended });
+    expect(outcome).toEqual({
+      kind: "ended",
+      run: ended,
+      startedHere: true,
+    });
     expect(read).toHaveBeenCalledTimes(2);
     expect(Date.now() - from).toBe(4000);
   });
@@ -72,7 +76,7 @@ describe("publishDraft", () => {
 
     // Assert
     expect(start.mock.calls).toEqual([
-      ["42", { version: "0", baselineToken: "b" }, []],
+      ["42", { version: "0", baselineToken: "b" }, [], undefined],
     ]);
   });
 
@@ -97,12 +101,13 @@ describe("publishDraft", () => {
     const from = Date.now();
 
     // Act
-    const outcome = await outcomeOf({ proofs });
+    const outcome = await outcomeOf({ proofs, note: "n" });
 
     // Assert
-    expect(outcome.kind).toBe("ended");
+    // The lost start may have made this run.
+    expect(outcome).toMatchObject({ kind: "ended", startedHere: false });
     expect(start.mock.calls).toEqual(
-      Array.from({ length: 3 }, () => ["42", { version: "8" }, proofs]),
+      Array.from({ length: 3 }, () => ["42", { version: "8" }, proofs, "n"]),
     );
     expect(Date.now() - from).toBe(7000 + 2000 + 2000);
   });

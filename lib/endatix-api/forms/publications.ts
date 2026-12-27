@@ -84,6 +84,16 @@ export class FormPublications {
     return checked(run, formPublicationSchema, "latest check");
   }
 
+  /** The form's unfinished publication; `null` when it has none. An API older than this route answers 404. */
+  async running(formId: string): Promise<ApiResult<FormPublication | null>> {
+    const form = validateEndatixId(formId, "formId");
+    if (Result.isError(form)) return ApiResult.validationError(form.message);
+    const read = await this.api.get<unknown>(
+      `/forms/${form.value}/publications/running`,
+    );
+    return checked(read, formPublicationSchema.nullable(), "publication");
+  }
+
   /** One publication or check run, by the id its start returned. */
   async get(
     formId: string,
