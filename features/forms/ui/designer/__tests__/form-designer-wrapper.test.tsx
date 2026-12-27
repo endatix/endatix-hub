@@ -1021,6 +1021,26 @@ describe("text still being typed on the canvas", () => {
     expect(leavingAsks()).toBe(true);
   });
 
+  it("counts when a side panel field goes back to its first text after Enter stored another", async () => {
+    // Arrange
+    await open();
+    const field = propertyField("name");
+    await focus(field);
+    await type(field, "renamed");
+    await act(async () => {
+      creator().survey.getQuestionByName("q").name = "renamed";
+    });
+    await autosave();
+    expect(leavingAsks()).toBe(false);
+
+    // Act
+    await type(field, "q");
+
+    // Assert
+    await screen.findByText("Not saved yet");
+    expect(leavingAsks()).toBe(true);
+  });
+
   it("counts in the value of a choice", async () => {
     // Arrange
     const choice = { type: "dropdown", name: "q", choices: ["a", "b"] };

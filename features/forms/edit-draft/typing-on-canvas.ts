@@ -61,7 +61,16 @@ function isStoredOnLeaving(property: Question) {
 }
 
 /** A field whose text the Creator takes on leaving, and what it held when it got focus. */
-type OpenField = { field: Element; before: string; property?: Question };
+type OpenField = {
+  field: Element;
+  before: string;
+  property?: Question;
+  storedBefore?: string;
+};
+
+function storedText(property: Question | undefined) {
+  return property && String(property.value ?? "");
+}
 
 function openField(creator: SurveyCreatorModel | undefined) {
   const field = fieldInUse();
@@ -70,7 +79,7 @@ function openField(creator: SurveyCreatorModel | undefined) {
   if (field.matches(TITLE_FIELD)) return { field, before };
   const property = creator && propertyOf(field, creator);
   return property && isStoredOnLeaving(property)
-    ? { field, before, property }
+    ? { field, before, property, storedBefore: storedText(property) }
     : undefined;
 }
 
@@ -83,11 +92,12 @@ class TypedText {
   readonly isTypingNow = () => {
     // A field that is gone from the page has no text to take.
     if (!this.open || this.open.field !== document.activeElement) return false;
-    const { field, before, property } = this.open;
+    const { field, before, property, storedBefore } = this.open;
     const text = textOf(field);
-    if (text === before) return false;
     // Enter also stores a property, while its field keeps the focus.
-    return !property || text !== String(property.value ?? "");
+    const stored = storedText(property);
+    const isUntouched = text === before && stored === storedBefore;
+    return !isUntouched && text !== stored;
   };
 
   readonly watch = (changed: () => void) => {
