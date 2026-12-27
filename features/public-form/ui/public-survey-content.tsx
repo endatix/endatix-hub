@@ -1,4 +1,5 @@
 import { getClientStorageConfig } from "@/features/asset-storage/server";
+import { respondentKey } from "@/features/public-form/application/respondent-key.server";
 import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
 import type { PublicSurveyRuntimeProps } from "@/features/public-form/types";
 import { EmbedHeightReporter } from "@/features/public-form/ui/embed-height-reporter";
@@ -27,7 +28,7 @@ type LoadedPage = Extract<
 /** The props sent to the client, field by field: nothing new crosses to the browser by default. */
 function toSurveyRuntime(
   page: LoadedPage,
-  request: PublicSurveyContentProps,
+  request: PublicSurveyContentProps & { respondentKey?: string },
 ): PublicSurveyRuntimeProps {
   return {
     activeDefinition: page.activeDefinition,
@@ -125,6 +126,7 @@ export async function PublicSurveyContent({
     formId,
     urlToken,
     variant,
+    respondentKey: await respondentKey(formId),
   });
 
   return (

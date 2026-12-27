@@ -31,7 +31,11 @@ export async function openTestSubmissionAction(
   if (Result.isError(opened)) return opened;
 
   const store = new FormTokenCookieStore(await cookies());
-  const stored = store.setToken({ formId, token: opened.value.token });
+  const stored = store.setToken({
+    formId,
+    token: opened.value.token,
+    submissionId: opened.value.submissionId,
+  });
   if (Result.isError(stored)) return stored;
   return Result.success({ url: withBasePath(`/share/${formId}`) });
 }

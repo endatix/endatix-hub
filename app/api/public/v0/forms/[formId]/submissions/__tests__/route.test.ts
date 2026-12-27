@@ -66,6 +66,7 @@ describe("POST /api/public/v0/forms/[formId]/submissions", () => {
       submissionData,
       mockTokenStore,
       undefined,
+      undefined,
     );
   });
 

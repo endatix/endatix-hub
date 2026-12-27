@@ -63,6 +63,7 @@ describe("submitFormOperation with a personalized link's cookie access token", (
     expect(tokenStore.setToken).toHaveBeenCalledWith({
       formId: "form-1",
       token: LINK_TOKEN,
+      submissionId: "submission-123",
     });
     expect(ApiResult.isSuccess(result)).toBe(true);
   });

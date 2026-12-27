@@ -1,5 +1,6 @@
 // constants, not the barrel: the barrel loads survey-core and registers the trigger class.
 import { SCREEN_OUT_OUTCOME } from "@/lib/survey-features/screen-out/constants";
+import { ShownResponseSchema } from "@/features/public-form/application/shown-response";
 import { z } from "zod";
 
 const SubmissionDataSchema = z.object({
@@ -14,6 +15,7 @@ const SubmissionDataSchema = z.object({
 export const SubmitPublicFormRequestSchema = z.object({
   submissionData: SubmissionDataSchema,
   urlToken: z.string().optional(),
+  shown: ShownResponseSchema.optional(),
 });
 
 export type SubmitPublicFormRequest = z.infer<

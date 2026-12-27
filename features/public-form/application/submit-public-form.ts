@@ -2,6 +2,7 @@ import type { SubmissionData } from "@/features/submissions/types";
 import { ApiResult } from "@/lib/endatix-api";
 import { mapResponseToApiError } from "@/lib/endatix-api/shared/http-error-mapper";
 import { withBasePath } from "@/lib/hosting";
+import type { ShownResponse } from "./shown-response";
 import type {
   SubmissionOperation,
   SubmissionOperationResult,
@@ -15,16 +16,18 @@ export type SubmissionCallMessages = { network: string; parse: string };
  * @param formId - The ID of the form.
  * @param submissionData - The submission data.
  * @param urlToken - The URL token.
+ * @param shown - The response the page shows, when it has one.
  * @returns The submission operation result.
  */
 export async function submitPublicForm(
   formId: string,
   submissionData: SubmissionData,
   urlToken?: string,
+  shown?: ShownResponse,
 ): Promise<SubmissionOperationResult> {
   return postSubmissionOperation(
     `/api/public/v0/forms/${encodeURIComponent(formId)}/submissions`,
-    { submissionData, urlToken },
+    { submissionData, urlToken, shown },
     {
       network: "Network error while submitting form.",
       parse: "Failed to parse submission response.",
@@ -44,18 +47,27 @@ export async function postSubmissionOperation(
   messages: SubmissionCallMessages,
 ): Promise<SubmissionOperationResult> {
   const endpoint = withBasePath(path);
+  // Read before the call: a connection lost later may have carried it.
+  const isUnsent = !navigator.onLine;
   const response = await send(endpoint, body);
-  return toOperationResult(response, { endpoint, method: "POST" }, messages);
+  return toOperationResult(
+    response,
+    { endpoint, method: "POST", isUnsent },
+    messages,
+  );
 }
+
+type CallDetails = { endpoint: string; method: string };
 
 function toOperationResult(
   response: Response | Error,
-  details: { endpoint: string; method: string },
+  { isUnsent, ...details }: CallDetails & { isUnsent: boolean },
   messages: SubmissionCallMessages,
 ): Promise<SubmissionOperationResult> | SubmissionOperationResult {
   if (response instanceof Error) {
     return ApiResult.networkError(messages.network, {
       ...details,
+      ...(isUnsent && { isUnsent }),
       details: response.message,
     });
   }
@@ -86,7 +98,7 @@ async function send(
 
 async function readOperation(
   response: Response,
-  details: { endpoint: string; method: string },
+  details: CallDetails,
   parseMessage: string,
 ): Promise<SubmissionOperationResult> {
   try {
