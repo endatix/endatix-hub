@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { verifiedCheckpoints } from "@endatix/survey-journal/replay";
 import {
   act,
+  cleanup,
   configure,
   fireEvent,
   render,
@@ -35,7 +36,10 @@ import {
 import { toast } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { readDraftAction } from "@/features/forms/edit-draft/read-draft.action";
-import { forgetUnsavedForTests } from "@/features/forms/edit-draft/open-autosave";
+import {
+  earlierSave,
+  forgetUnsavedForTests,
+} from "@/features/forms/edit-draft/open-autosave";
 import { saveDraftAction } from "@/features/forms/edit-draft/save-draft.action";
 import {
   readPublicationAction,
@@ -2893,6 +2897,76 @@ describe("a draft saved elsewhere", () => {
       pages: [{ elements: [{ name: "q", title: "Next" }] }],
     });
     expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  describe("that Publish finds, with nothing left to save", () => {
+    const STILL_HERE = expect.stringContaining("This tab keeps them");
+    async function publishMeetsConflict() {
+      const { unmount } = await open();
+      start.mockResolvedValueOnce({ kind: "stale", head: theirs });
+      await publish();
+      await conflictDialog();
+      return async () => {
+        unmount();
+        await wait(0);
+      };
+    }
+    async function comeBackToChange() {
+      const leave = await publishMeetsConflict();
+      await retitle("Edited last");
+      await leave();
+      expect(vi.mocked(toast.error).mock.calls).toEqual([[STILL_HERE]]);
+      expect(leavingAsks()).toBe(true);
+      render(designer({}));
+      await conflictDialog();
+      await waitFor(() => expect(creator().survey.title).toBe("Edited last"));
+    }
+
+    it("keeps a last change in the tab, and my version saves it", async () => {
+      // Arrange
+      await comeBackToChange();
+
+      // Act
+      await press("Save my version");
+
+      // Assert
+      await isSaved();
+      expect(savedSurveys().at(-1)).toEqual(survey("Edited last"));
+      expect(creator().survey.title).toBe("Edited last");
+    });
+
+    it.each(["Save my version", "Load the saved draft"])(
+      "leaves nothing behind in the tab after %s",
+      async (choice) => {
+        // Arrange
+        await comeBackToChange();
+        await press(choice);
+        await isSaved();
+
+        // Act
+        cleanup();
+        await wait(0);
+
+        // Assert
+        expect(earlierSave(scope)).toBeUndefined();
+        expect(leavingAsks()).toBe(false);
+      },
+    );
+
+    it("keeps nothing when the last change was undone", async () => {
+      // Arrange
+      const leave = await publishMeetsConflict();
+      await retitle("Edited last");
+      await retitle("Draft");
+
+      // Act
+      await leave();
+
+      // Assert
+      expect(toast.error).not.toHaveBeenCalled();
+      expect(earlierSave(scope)).toBeUndefined();
+      expect(leavingAsks()).toBe(false);
+    });
   });
 
   it("saves JSON typed as the dialog opened once the author keeps it", async () => {
