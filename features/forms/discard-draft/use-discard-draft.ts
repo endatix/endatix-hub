@@ -12,6 +12,7 @@ import { toast } from "@/components/ui/toast";
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { GuardedDiscard } from "@/lib/endatix-api/forms/drafts";
+import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import { Result } from "@/lib/result";
 import type {
   DiscardResult,
@@ -32,6 +33,10 @@ const PUBLISHING_UNSURE =
   "This form is being published. Check the draft once that has ended.";
 const OFFLINE = "You are offline. Try again once you are back online.";
 const NOT_SHOWN = "The draft could not be shown here.";
+const NOT_CHECKED =
+  "Could not check whether this form is being published. Try again.";
+/** Only a small read. */
+const CHECKED_WITHIN_MS = 10_000;
 const UNSAVED =
   "The draft has a change that is not saved yet. Try again once it is.";
 
@@ -82,10 +87,31 @@ function viewOf(read: Result<FormDraft>, own: FormDraft): DiscardView {
   return { step: "asking", head };
 }
 
+/** `late`: the lookup got no answer in time. */
+type RunningPublication = FormPublication | null | "late";
+
+/**
+ * Looks for a running publication, and gives up on a slow answer. `null` also stands for a lookup that
+ * failed: the discard then goes ahead, since the API itself refuses it while the form is published.
+ */
+function useTimelyLookup(formId: string) {
+  const { find, forget } = useRunningPublication(formId);
+  return useCallback(async () => {
+    const running = await inTime<RunningPublication>(
+      find(),
+      CHECKED_WITHIN_MS,
+      "late",
+    );
+    if (running === "late") forget();
+    return running;
+  }, [find, forget]);
+}
+
 /** Why a yes cannot be carried out any more. */
-function stoppedBy(controller: DraftAutosave, isPublishing: boolean) {
+function stoppedBy(controller: DraftAutosave, running: RunningPublication) {
   if (!navigator.onLine) return OFFLINE;
-  if (isPublishing) return PUBLISHING;
+  if (running === "late") return NOT_CHECKED;
+  if (running) return PUBLISHING;
   return controller.hasLocalWork ? UNSAVED : undefined;
 }
 
@@ -164,14 +190,24 @@ export function useDiscardDraft({
 }: DiscardOptions) {
   const { view, show, settle } = useDiscardView(isShown);
   const send = useSend(owner, onHubUpdated);
-  const { find: findRunning } = useRunningPublication(owner.formId);
-  /** The latest opening: an answer to an earlier one is dropped. */
+  const findRunning = useTimelyLookup(owner.formId);
+  /** The latest opening: an answer to an earlier one is dropped, also once the author has left. */
   const opening = useRef(0);
+  const endTurn = useCallback(() => {
+    opening.current++;
+  }, []);
+  useEffect(() => endTurn, [endTurn]);
 
   const read = useCallback(
     () =>
-      readDraft().catch((error) =>
-        Result.error<FormDraft>(isHubUpdated(error) ? HUB_UPDATED : UNREADABLE),
+      inTime(
+        readDraft().catch((error) =>
+          Result.error<FormDraft>(
+            isHubUpdated(error) ? HUB_UPDATED : UNREADABLE,
+          ),
+        ),
+        SENT_WITHIN_MS,
+        Result.error<FormDraft>(UNREADABLE),
       ),
     [readDraft],
   );
@@ -184,13 +220,15 @@ export function useDiscardDraft({
     // The draft on screen can lack the live version's token: a save's answer has none.
     const [saved, running] = await Promise.all([read(), findRunning()]);
     if (mine !== opening.current) return;
-    show(running ? failed(PUBLISHING) : viewOf(saved, own));
+    // Without an answer in time the author can still be asked: a yes looks again.
+    const isPublishing = running !== null && running !== "late";
+    show(isPublishing ? failed(PUBLISHING) : viewOf(saved, own));
   }, [read, findRunning, latest, show]);
 
   const close = useCallback(() => {
-    opening.current++;
+    endTurn();
     show({ step: "closed" });
-  }, [show]);
+  }, [endTurn, show]);
   const stopAsking = useEffectEvent(close);
   useEffect(() => {
     if (isPaused) stopAsking();
@@ -199,7 +237,11 @@ export function useDiscardDraft({
   const discard = async (head: FormDraft, autosave: DraftAutosave) => {
     const liveTarget = liveTargetOf(head);
     if (!liveTarget) return show(failed(NO_LIVE));
-    const problem = stoppedBy(autosave, !!(await findRunning()));
+    const mine = opening.current;
+    const running = await findRunning();
+    // The author has left, or has a conflict to settle first.
+    if (mine !== opening.current) return;
+    const problem = stoppedBy(autosave, running);
     if (problem) return show(failed(problem));
     const result = await autosave.discard(head, (observed) =>
       send({ ...observed, liveTarget }),
@@ -230,8 +272,7 @@ export function useDiscardDraft({
     const isOnCanvas = await controller
       ?.refreshPublishedHead(saved.value)
       .catch(() => false);
-    if (isOnCanvas === false)
-      return show({ step: "unconfirmed", message: NOT_SHOWN });
+    if (isOnCanvas === false) return show(failed(NOT_SHOWN));
     settle();
     close();
   };
