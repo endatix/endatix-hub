@@ -248,6 +248,77 @@ describe("discarding the unpublished changes", () => {
     expect(controller.savedHead).toEqual(reset);
   });
 
+  describe("after its answer was lost", () => {
+    const loseAnswer = async () => {
+      discard.mockRejectedValue(new TypeError("Failed to fetch"));
+      await ask();
+      await press("Discard changes");
+    };
+    const saysNothingWasDiscarded = () =>
+      screen.queryByText(/not discarded|nothing was discarded/);
+
+    it.each([
+      [
+        "the draft cannot be read",
+        () => readDraft.mockRejectedValue(new Error("offline")),
+      ],
+      [
+        "a publication runs",
+        () => findRunning.mockResolvedValue({ id: "7", status: "committing" }),
+      ],
+      [
+        "someone saved since",
+        () => readDraft.mockResolvedValue(Result.success(theirs)),
+      ],
+    ])("does not say that nothing was discarded when %s", async (_, change) => {
+      // Arrange
+      await loseAnswer();
+      change();
+
+      // Act
+      await press("Check the draft");
+
+      // Assert
+      expect(screen.getByText(/may or may not/)).toBeTruthy();
+      expect(saysNothingWasDiscarded()).toBeNull();
+    });
+
+    it("still does not know when the draft it found cannot be loaded, also after it was closed", async () => {
+      // Arrange
+      await loseAnswer();
+      readDraft.mockResolvedValue(Result.success(reset));
+      await press("Check the draft");
+      readDraft.mockRejectedValue(new Error("offline"));
+
+      // Act
+      await press("Load the saved draft");
+
+      // Assert
+      expect(screen.getByText(/may or may not/)).toBeTruthy();
+      await press("Close");
+      await openMenu();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("menuitem"));
+      });
+      expect(screen.getByText(/may or may not/)).toBeTruthy();
+      expect(saysNothingWasDiscarded()).toBeNull();
+    });
+
+    it("asks again once the draft turns out to be unchanged", async () => {
+      // Arrange
+      await loseAnswer();
+
+      // Act
+      await press("Check the draft");
+
+      // Assert
+      expect(button("Discard changes")).toBeTruthy();
+      discard.mockResolvedValue({ kind: "error", message: "Refused." });
+      await press("Discard changes");
+      expect(saysNothingWasDiscarded()).toBeTruthy();
+    });
+  });
+
   it("does not discard an edit that is not saved yet", async () => {
     // Arrange
     await ask();

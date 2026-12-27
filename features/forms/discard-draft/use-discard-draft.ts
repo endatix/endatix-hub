@@ -19,7 +19,10 @@ import { PUBLISHING } from "./discard-refused";
 
 const UNREADABLE = "Could not read the draft. Try again.";
 const NO_LIVE = "This form has no live version to go back to.";
+const PUBLISHING_UNSURE =
+  "This form is being published. Check the draft once that has ended.";
 const OFFLINE = "You are offline. Try again once you are back online.";
+const NOT_SHOWN = "The draft could not be shown here.";
 const UNSAVED =
   "The draft has a change that is not saved yet. Try again once it is.";
 
@@ -29,9 +32,9 @@ export type DiscardView =
   | { step: "asking"; head: FormDraft }
   | { step: "discarding"; head: FormDraft }
   /** The draft or the live form is not the one this designer read: someone saved or published it. */
-  | { step: "moved"; head: FormDraft; isLoading?: boolean }
-  /** The server may have discarded the changes, but its answer did not arrive. */
-  | { step: "unconfirmed" }
+  | { step: "moved"; head: FormDraft; isLoading?: boolean; isUnsure?: boolean }
+  /** The server may have discarded the changes, but its answer did not arrive. `message`: why that is still not known. */
+  | { step: "unconfirmed"; message?: string; isOutdated?: boolean }
   /** Nothing was discarded. `isOutdated`: only a page reload helps. */
   | { step: "failed"; message: string; isOutdated?: boolean };
 
@@ -103,17 +106,37 @@ function useSend(owner: DesignerOwner, onHubUpdated: () => void) {
   );
 }
 
+/** The same step, without the claim that nothing was discarded. */
+function unsureOf(view: DiscardView): DiscardView {
+  if (view.step === "moved") return { ...view, isUnsure: true };
+  if (view.step !== "failed") return view;
+  const { message, isOutdated } = view;
+  return {
+    step: "unconfirmed",
+    message: message === PUBLISHING ? PUBLISHING_UNSURE : message,
+    isOutdated,
+  };
+}
+
 /** The dialog's step; `isShown` tells what must wait until it is closed. */
 function useDiscardView(isShown: RefObject<boolean>) {
   const [view, setView] = useState<DiscardView>({ step: "closed" });
+  /** An earlier discard may have gone through. It stays so until the draft was read, also in a dialog opened again. */
+  const isUnsure = useRef(false);
   const show = useCallback(
     (next: DiscardView) => {
       isShown.current = next.step !== "closed";
-      setView(next);
+      if (next.step === "unconfirmed") isUnsure.current = true;
+      // The draft is still the one on screen: nothing was discarded.
+      if (next.step === "asking") isUnsure.current = false;
+      setView(isUnsure.current ? unsureOf(next) : next);
     },
     [isShown],
   );
-  return { view, show };
+  const settle = useCallback(() => {
+    isUnsure.current = false;
+  }, []);
+  return { view, show, settle };
 }
 
 /** Takes the draft back to the live form, once the author has said yes to it. */
@@ -125,7 +148,7 @@ export function useDiscardDraft({
   readDraft,
   onHubUpdated,
 }: DiscardOptions) {
-  const { view, show } = useDiscardView(isShown);
+  const { view, show, settle } = useDiscardView(isShown);
   const send = useSend(owner, onHubUpdated);
   const { find: findRunning } = useRunningPublication(owner.formId);
   /** The latest opening: an answer to an earlier one is dropped. */
@@ -174,7 +197,7 @@ export function useDiscardDraft({
     if (view.step !== "asking" || !controller) return;
     show({ step: "discarding", head: view.head });
     await discard(view.head, controller).catch(() =>
-      show({ step: "unconfirmed" }),
+      show({ step: "unconfirmed", message: NOT_SHOWN }),
     );
   };
 
@@ -187,6 +210,7 @@ export function useDiscardDraft({
     if (mine !== opening.current) return;
     if (Result.isError(saved)) return show(failed(saved.message));
     await controller?.refreshPublishedHead(saved.value);
+    settle();
     close();
   };
 
