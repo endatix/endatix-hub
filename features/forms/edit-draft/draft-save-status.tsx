@@ -41,7 +41,7 @@ function DownloadCopy({ controller, commitText }: Readonly<DownloadCopyProps>) {
     const problem = commitText();
     if (problem) toast.error(problem);
     downloadText(
-      controller.localDocument,
+      controller.onScreen,
       "local-form-draft.json",
       "application/json",
     );

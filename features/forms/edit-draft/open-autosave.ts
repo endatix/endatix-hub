@@ -112,11 +112,75 @@ function retryLater(resume: () => void) {
   };
 }
 
+/** A save whose content is only read when it is sent. */
+function readWhenSent(read: () => DraftWrite): DraftWrite {
+  return {
+    get version() {
+      return read().version;
+    },
+    get baselineToken() {
+      return read().baselineToken;
+    },
+    get jsonData() {
+      return read().jsonData;
+    },
+    get batch() {
+      return read().batch;
+    },
+  };
+}
+
+/** Sends saves, and knows whether one of them has no answer yet. */
+function actionCalls(owner: DesignerOwner) {
+  let unanswered = 0;
+  return {
+    hasUnanswered: () => unanswered > 0,
+    async send(request: DraftWrite) {
+      unanswered++;
+      try {
+        return await saveDraftAction(owner, request);
+      } finally {
+        unanswered--;
+      }
+    },
+  };
+}
+
+/**
+ * Lets one save at most wait behind one that has no answer. Next sends a page's server actions one
+ * after another, and reads their arguments when their turn comes: a later save joins the waiting one,
+ * which then sends the newest.
+ */
+function oneWaiting(owner: DesignerOwner) {
+  type Waiting = { request: DraftWrite; answer: Promise<DraftSaveReply> };
+  const calls = actionCalls(owner);
+  let waiting: Waiting | undefined;
+  return (request: DraftWrite) => {
+    if (waiting) {
+      waiting.request = request;
+      return waiting.answer;
+    }
+    if (!calls.hasUnanswered()) return calls.send(request);
+    const next = { request } as Waiting;
+    const leave = () => {
+      if (waiting === next) waiting = undefined;
+    };
+    waiting = next;
+    const content = readWhenSent(() => {
+      leave();
+      return next.request;
+    });
+    next.answer = calls.send(content).finally(leave);
+    return next.answer;
+  };
+}
+
 /** Sends one save, and answers it within the limit. */
 function sender(owner: DesignerOwner, savedHead: () => FormDraft) {
   const tries = savedByAnyTry();
+  const send = oneWaiting(owner);
   return async (request: DraftWrite): Promise<WriteResult> => {
-    const answer = saveDraftAction(owner, request).catch(outdated);
+    const answer = send(request).catch(outdated);
     const reply = await inTime(
       tries(request, answer),
       SAVED_WITHIN_MS,
@@ -137,8 +201,10 @@ function listen(resume: () => void, isKept: () => boolean) {
   // Back online, or back in this tab after signing in from another one.
   for (const event of ["online", "offline", "focus"])
     window.addEventListener(event, resume, { signal });
-  const ask = (event: Event) => {
-    if (isKept()) event.preventDefault();
+  const ask = (event: BeforeUnloadEvent) => {
+    if (!isKept()) return;
+    event.preventDefault();
+    event.returnValue = ""; // Required for older browsers
   };
   window.addEventListener("beforeunload", ask, { signal });
   return listening;

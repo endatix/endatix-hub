@@ -62,6 +62,10 @@ export class DraftAutosave {
   get localDocument() {
     return this.core.localDocument;
   }
+  /** What the author last saw on the canvas: also a change that came while editing was paused, and is not queued. */
+  get onScreen() {
+    return this.core.refusedEdit ?? this.core.localDocument;
+  }
   get isSaved() {
     return this.core.isSaved;
   }
