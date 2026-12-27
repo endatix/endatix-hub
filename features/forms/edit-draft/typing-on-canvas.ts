@@ -143,12 +143,16 @@ class TypedText {
   private enter(changed: () => void) {
     // The Creator returns to a title it refuses: that is still the text the author typed.
     if (!this.isStillOpen()) this.open = openField(this.creator());
-    changed();
+    this.afterCreator(changed);
   }
 
   private leave(changed: () => void) {
     if (!this.isStillOpen()) this.open = undefined;
-    // The Creator hands the text over a moment later; "Saved" must not show in between.
+    this.afterCreator(changed);
+  }
+
+  /** The Creator hands over the text of the field just left a moment later; "Saved" must not show in between. */
+  private afterCreator(changed: () => void) {
     setTimeout(changed);
   }
 }

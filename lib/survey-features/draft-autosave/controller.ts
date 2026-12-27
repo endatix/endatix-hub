@@ -16,6 +16,7 @@ import {
 import type { LocalEdit } from "./journal-batch";
 import { refreshPublishedHead } from "./published-head";
 import { queueEdit, resolvedQueue, unseenRecords } from "./queue-edit";
+import { sameSurvey } from "./same-survey";
 import { SaveLoop } from "./save-loop";
 
 export type {
@@ -71,7 +72,7 @@ export class DraftAutosave {
     const { hasLocalWork, refusedEdit, localDocument } = this.core;
     if (hasLocalWork || refusedEdit === undefined) return hasLocalWork;
     // The canvas also hands over what is saved already, such as after an undo.
-    return canonicalSurvey(refusedEdit) !== canonicalSurvey(localDocument);
+    return !sameSurvey(refusedEdit, localDocument);
   }
   get isSaved() {
     return this.core.isSaved;

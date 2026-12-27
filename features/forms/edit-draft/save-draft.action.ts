@@ -20,7 +20,7 @@ import {
   movedDraft,
   type DesignerOwner,
 } from "./designer-access.server";
-import { sameSurvey } from "./same-survey";
+import { sameSurvey } from "@/lib/survey-features/draft-autosave/same-survey";
 
 /** An autosave's reply names the new version without its survey; the designer already holds that. */
 export type DraftSaveReply =

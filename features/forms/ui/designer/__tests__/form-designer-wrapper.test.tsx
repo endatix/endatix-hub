@@ -980,6 +980,8 @@ describe("text still being typed on the canvas", () => {
     // Arrange
     await open();
     const field = titleField();
+    const button = document.createElement("button");
+    document.getElementById("creator")!.append(button);
     await focus(field);
     await type(field, "Typed");
     const status = await screen.findByText("Not saved yet");
@@ -996,7 +998,7 @@ describe("text still being typed on the canvas", () => {
     });
 
     // Act: without `act`, which would render everything at once.
-    field.blur();
+    button.focus();
     await waitFor(() => expect(shown).not.toEqual([]));
 
     // Assert
