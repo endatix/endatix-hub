@@ -238,15 +238,13 @@ export default function FormEditorWithChat({
     }
   };
 
-  const handleResize = (panelSize: {
-    asPercentage: number;
-    inPixels: number;
-  }) => {
+  const handleResize = (panelSize: { inPixels: number }) => {
     if (panelSize.inPixels > 300 && isCollapsed === false) {
       toggleCollapse();
       return;
     }
-    setIsCollapsed(panelSize.asPercentage <= 4);
+    // Not from the size: the browser rounds a collapsed 4% strip to 4.001% at some widths.
+    setIsCollapsed(chatPanelRef.current?.isCollapsed() ?? false);
   };
 
   return (
