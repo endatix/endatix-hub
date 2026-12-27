@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
 import { checkShownResponse } from "@/features/public-form/use-cases/check-shown-response/check-shown-response.use-case";
 import { ApiResult, EndatixApi, ERROR_CODE } from "@/lib/endatix-api";
+import { Result } from "@/lib/result";
 import { openSubmissionOperation } from "../open-submission-operation";
 import { stateAfterSave } from "../response-end";
 import { submitFormOperation } from "../submit-form-operation";
@@ -44,7 +45,7 @@ const shown = (submissionId: string, isKept = true) => ({
   submissionId,
   isKept,
 });
-const save = (on?: ReturnType<typeof shown>, data = {}) =>
+const save = (on?: ReturnType<typeof shown> | null, data = {}) =>
   submitFormOperation(
     FORM,
     { isComplete: false, ...data },
@@ -294,5 +295,108 @@ describe("the check", () => {
     // Act & Assert
     expect(await check(shown("1"))).toEqual(ApiResult.success({}));
     expect(api.getByToken).not.toHaveBeenCalled();
+  });
+});
+
+describe("a page that shows no response", () => {
+  const NONE = null;
+
+  beforeEach(() => {
+    holdsNothing();
+    vi.mocked(EndatixApi).mockImplementation(function () {
+      return { submissions: { public: api } } as never;
+    });
+    api.updateByToken.mockResolvedValue(response("1"));
+    api.getByToken.mockResolvedValue(response("1"));
+    api.create.mockResolvedValue(response("9"));
+  });
+
+  it("starts one with its first save", async () => {
+    // Act
+    const result = await save(NONE);
+
+    // Assert
+    expect(result).toMatchObject({ data: { submissionId: "9" } });
+    expect(api.getByToken).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "does not save into the one another tab opened (complete: %s)",
+    async (isComplete) => {
+      // Arrange
+      store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
+
+      // Act
+      const result = await save(NONE, { isComplete });
+
+      // Assert
+      expect(codeOf(result)).toBe(ERROR_CODE.SUBMISSION_REPLACED);
+      expect(api.updateByToken).not.toHaveBeenCalled();
+      expect(api.create).not.toHaveBeenCalled();
+      expect(Result.isSuccess(store().getToken(FORM))).toBe(true);
+    },
+  );
+
+  it("does not save into the one of a personalized link", async () => {
+    // Arrange
+    store().setToken({ formId: FORM, token: "1.9999999999.rw.signature" });
+
+    // Act
+    const result = await save(NONE);
+
+    // Assert
+    expect(codeOf(result)).toBe(ERROR_CODE.SUBMISSION_REPLACED);
+    expect(api.updateByAccessToken).not.toHaveBeenCalled();
+  });
+
+  it("starts one when the kept one can't be continued", async () => {
+    // Arrange
+    store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
+    api.getByToken.mockResolvedValue(refused);
+    api.updateByToken.mockResolvedValue(refused);
+
+    // Act
+    const result = await save(NONE);
+
+    // Assert
+    expect(result).toMatchObject({ data: { submissionId: "9" } });
+  });
+
+  it("starts one when the kept one was finished elsewhere and can still be read", async () => {
+    // Arrange
+    store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
+    api.getByToken.mockResolvedValue(response("1", { isComplete: true }));
+
+    // Act
+    const result = await save(NONE);
+
+    // Assert
+    expect(result).toMatchObject({ data: { submissionId: "9" } });
+    expect(api.updateByToken).not.toHaveBeenCalled();
+  });
+
+  it("saves nothing while the kept one can't be read", async () => {
+    // Arrange
+    store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
+    api.getByToken.mockResolvedValue(ApiResult.serverError("Down"));
+
+    // Act
+    const result = await save(NONE);
+
+    // Assert
+    expect(ApiResult.isError(result)).toBe(true);
+    expect(api.updateByToken).not.toHaveBeenCalled();
+    expect(api.create).not.toHaveBeenCalled();
+  });
+
+  it("saves as before for a page from an older Hub version, which names none", async () => {
+    // Arrange
+    store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
+
+    // Act
+    const result = await save();
+
+    // Assert
+    expect(result).toMatchObject({ data: { submissionId: "1" } });
   });
 });
