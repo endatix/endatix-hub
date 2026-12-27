@@ -58,6 +58,23 @@ describe("FormTokenCookieStore: which response a token belongs to", () => {
     expect(store.getSubmissionId("42")).toBeUndefined();
   });
 
+  it("reads a cookie with the responses in an unknown form", () => {
+    // Arrange
+    cookie = JSON.stringify({
+      "42": "a1",
+      $: { ids: { "42": ["1", "a1"] }, finished: ["7"] },
+    });
+
+    // Act & Assert
+    expect(store.getToken("42")).toEqual(Result.success("a1"));
+    expect(store.getSubmissionId("42")).toBeUndefined();
+    expect(store.isFinished("7")).toBe(false);
+    expect(
+      store.setToken({ formId: "43", token: "b2", submissionId: "2" }),
+    ).toEqual(Result.success(void 0));
+    expect(store.getSubmissionId("43")).toBe("2");
+  });
+
   it("keeps the other forms' tokens when a response is finished", () => {
     // Arrange
     store.setToken({ formId: "42", token: "a1", submissionId: "1" });
@@ -123,32 +140,42 @@ describe("FormTokenCookieStore: a cookie the browser takes", () => {
     cookie = undefined;
   });
 
-  it("keeps the newest of 25 unfinished forms, which can be saved and submitted", () => {
+  it("holds more than 25 forms with the response of each", () => {
     // Act
-    for (let n = 1; n <= 25; n++) open(n);
+    for (let n = 1; n <= 28; n++) open(n);
+
+    // Assert
+    for (let n = 1; n <= 28; n++) {
+      expect(browser().getSubmissionId(formId(n))).toBe(formId(n + 1000));
+    }
+  });
+
+  it("keeps the newest of 40 unfinished forms, which can be saved and submitted", () => {
+    // Act
+    for (let n = 1; n <= 40; n++) open(n);
 
     // Assert
     expect(header.length).toBeLessThan(BROWSER_LIMIT);
-    expect(browser().getToken(formId(25))).toEqual(Result.success(token(25)));
-    expect(browser().getSubmissionId(formId(25))).toBe(formId(1025));
+    expect(browser().getToken(formId(40))).toEqual(Result.success(token(40)));
+    expect(browser().getSubmissionId(formId(40))).toBe(formId(1040));
     expect(Result.isError(browser().getToken(formId(1)))).toBe(true);
     expect(browser().getSubmissionId(formId(1))).toBeUndefined();
 
     // Act
-    browser().finish(formId(25), formId(1025));
+    browser().finish(formId(40), formId(1040));
 
     // Assert
-    expect(browser().isFinished(formId(1025))).toBe(true);
-    expect(Result.isSuccess(browser().getToken(formId(24)))).toBe(true);
+    expect(browser().isFinished(formId(1040))).toBe(true);
+    expect(Result.isSuccess(browser().getToken(formId(39)))).toBe(true);
   });
 
   it("drops the form that was saved the longest ago, not the one opened first", () => {
     // Arrange
-    for (let n = 1; n <= 15; n++) open(n);
+    for (let n = 1; n <= 25; n++) open(n);
     open(1);
 
     // Act
-    for (let n = 16; n <= 25; n++) open(n);
+    for (let n = 26; n <= 40; n++) open(n);
 
     // Assert
     expect(Result.isSuccess(browser().getToken(formId(1)))).toBe(true);

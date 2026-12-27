@@ -18,7 +18,7 @@ import {
   Copy,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SurveyModel } from "survey-core";
 import { respondentString, type HubStringKey } from "./respondent-strings";
 import type { EndedResponse } from "./use-response-page.hook";
@@ -84,7 +84,7 @@ export function ResponseEnded({
   limitOnePerUser,
   onSeen,
 }: Readonly<ResponseEndedProps>) {
-  const screenRef = useScreenFocus(onSeen);
+  const { screenRef, takesFocus } = useScreenFocus(onSeen);
   const { icon, title, action } = SCREENS[screenOf(ended)];
   const carriesAnswers =
     ended.end === "expired" &&
@@ -96,6 +96,9 @@ export function ResponseEnded({
     ...startNotes({ ended, model, isLimited, carriesAnswers }),
   ];
 
+  const heading = respondentString(model, title);
+  const message = notes.map((key) => respondentString(model, key));
+
   // The page load starts over by itself: it shows the response this browser holds now, or an empty form.
   const startAgain = () => {
     if (carriesAnswers) keepAnswers(formId, model);
@@ -103,12 +106,20 @@ export function ResponseEnded({
   };
 
   return (
-    <div ref={screenRef} role="alert" tabIndex={-1} style={{ outline: "none" }}>
+    <div
+      ref={screenRef}
+      // Announced once: by the focus, which reads the label, or else as an alert.
+      {...(takesFocus
+        ? { role: "group", "aria-label": [heading, ...message].join(" ") }
+        : { role: "alert" })}
+      tabIndex={-1}
+      style={{ outline: "none" }}
+    >
       <PublicStatusPage
         icon={icon}
         layout={isEmbed ? "embed" : "page"}
-        message={notes.map((key) => respondentString(model, key))}
-        title={respondentString(model, title)}
+        message={message}
+        title={heading}
         tone="neutral"
       >
         <button
@@ -162,10 +173,11 @@ function startNotes({
 function useScreenFocus(onSeen: () => void) {
   const screenRef = useRef<HTMLDivElement>(null);
   const onSeenRef = useRef(onSeen);
+  const [takesFocus] = useState(() => document.hasFocus());
   useEffect(() => {
-    if (!document.hasFocus()) return;
+    if (!takesFocus) return;
     screenRef.current?.focus({ preventScroll: true });
     onSeenRef.current();
-  }, []);
-  return screenRef;
+  }, [takesFocus]);
+  return { screenRef, takesFocus };
 }

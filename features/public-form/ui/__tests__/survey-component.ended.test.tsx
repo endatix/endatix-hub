@@ -51,6 +51,31 @@ describe("SurveyComponent when its response can't be continued", () => {
     expect(screen.getByRole("alert").textContent).toMatch(/it starts empty/);
   });
 
+  it.each([
+    { hasFocus: true, how: "by the focus alone when the page has it" },
+    {
+      hasFocus: false,
+      how: "as an alert when the page does not have the focus",
+    },
+  ])("announces the screen once: $how", async ({ hasFocus }) => {
+    // Arrange
+    vi.mocked(document.hasFocus).mockReturnValue(hasFocus);
+    await openPage(RESPONSE);
+    hub.replies.state = { body: { code: "submission_token_invalid" } };
+
+    // Act
+    await comeBack();
+
+    // Assert
+    const group = screen.queryByRole("group", { name: /has expired/ });
+    expect(group !== null && document.activeElement === group).toBe(hasFocus);
+    expect(screen.queryAllByRole("alert")).toHaveLength(hasFocus ? 0 : 1);
+    if (group) {
+      const text = screen.getAllByRole("paragraph")[0].textContent;
+      expect(group.getAttribute("aria-label")).toContain(text);
+    }
+  });
+
   it("asks at most once a minute, and not again for the page load", async () => {
     // Arrange
     await openPage(RESPONSE);

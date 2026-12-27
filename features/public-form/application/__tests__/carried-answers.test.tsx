@@ -1,4 +1,4 @@
-import { SurveyModel } from "survey-core";
+import { ComponentCollection, SurveyModel } from "survey-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyAnswers,
@@ -155,6 +155,73 @@ describe("carried answers", () => {
 
     // Assert
     expect(to.data).toEqual(data);
+  });
+
+  it("keeps the rows of a repeating panel or a matrix with the fields name and content", () => {
+    // Arrange
+    const fields = ["name", "content"];
+    const elements = [
+      {
+        type: "paneldynamic",
+        name: "contacts",
+        templateElements: fields.map((name) => ({ type: "text", name })),
+      },
+      {
+        type: "paneldynamic",
+        name: "teams",
+        templateElements: [
+          {
+            type: "matrixdynamic",
+            name: "notes",
+            columns: fields.map((name) => ({ name, cellType: "text" })),
+          },
+        ],
+      },
+    ];
+    const rows = [{ name: "Ada", content: "Call back" }];
+    const data = { contacts: rows, teams: [{ notes: rows }] };
+    const from = survey(elements, data);
+    const to = survey(elements);
+
+    // Act
+    carry(from, to);
+
+    // Assert
+    expect(to.data).toEqual(data);
+    expect(hasUploads(from)).toBe(false);
+  });
+
+  it("leaves out a file in a custom question, whose own fields the form does not list", () => {
+    // Arrange
+    ComponentCollection.Instance.add({
+      name: "claim",
+      elementsJSON: [
+        { type: "text", name: "reason" },
+        { type: "file", name: "receipt" },
+      ],
+    });
+    const elements = [
+      { type: "claim", name: "claim" },
+      {
+        type: "paneldynamic",
+        name: "claims",
+        templateElements: [{ type: "claim", name: "one" }],
+      },
+    ];
+    const claim = { reason: "Late", receipt: FILE };
+    const from = survey(elements, { claim, claims: [{ one: claim }] });
+    const to = survey(elements);
+
+    // Act
+    carry(from, to);
+    ComponentCollection.Instance.remove("claim");
+
+    // Assert
+    expect(to.data).toEqual({
+      claim: { reason: "Late" },
+      claims: [{ one: { reason: "Late" } }],
+    });
+    expect(hasUploads(from)).toBe(true);
   });
 
   it("uses the answers once, and only for their form", () => {

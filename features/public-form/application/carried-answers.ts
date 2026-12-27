@@ -8,6 +8,8 @@ import {
 
 /** Uploads belong to the response they were made in. */
 const UPLOAD_TYPES = new Set(["file", "signaturepad", "audiorecorder"]);
+/** Their rows can look like files: a form may name its fields "name" and "content". */
+const ROW_TYPES = new Set(["paneldynamic", "matrixdynamic"]);
 
 type DynamicPanel = Question & { panels?: PanelModel[] };
 type CarriedAnswer = { type: string; value: unknown; comment?: unknown };
@@ -20,7 +22,7 @@ const storageKey = (formId: string) => `endatix-carried-answers:${formId}`;
 
 /** Whether the person gave an answer that `keepAnswers` leaves out. */
 export function hasUploads(model: SurveyModel): boolean {
-  const names = uploadNames(model);
+  const names = answerNames(model);
   return model.getAllQuestions().some((question) => {
     const value = model.data[question.getValueName()];
     return (
@@ -47,7 +49,7 @@ export function keepAnswers(formId: string, model: SurveyModel): void {
 }
 
 function answersToKeep(model: SurveyModel): CarriedAnswers {
-  const names = uploadNames(model);
+  const names = answerNames(model);
   const answers: CarriedAnswers = {};
   for (const question of model.getAllQuestions()) {
     const name = question.getValueName();
@@ -185,25 +187,31 @@ function hasLateChoices(question: Question): boolean {
 }
 
 function isUploadAnswer(type: string, value: unknown): boolean {
-  return UPLOAD_TYPES.has(type) || isFileAnswer(value);
+  return (
+    UPLOAD_TYPES.has(type) || (!ROW_TYPES.has(type) && isFileAnswer(value))
+  );
 }
 
-/** The names of all upload questions, also those in panels and rows the model builds later. */
-function uploadNames(model: SurveyModel): ReadonlySet<string> {
-  const names = new Set<string>();
+type AnswerNames = { uploads: Set<string>; rows: Set<string> };
+
+/** The names of all questions with uploads or rows, also those in panels and rows the model builds later. */
+function answerNames(model: SurveyModel): AnswerNames {
+  const names: AnswerNames = { uploads: new Set(), rows: new Set() };
   const visit = (node: unknown): void => {
     if (typeof node !== "object" || node === null) return;
     const { type, cellType, name, valueName } = node as Record<string, unknown>;
+    const answerName = String(valueName ?? name);
     if (UPLOAD_TYPES.has(String(type)) || UPLOAD_TYPES.has(String(cellType))) {
-      names.add(String(valueName ?? name));
+      names.uploads.add(answerName);
     }
+    if (ROW_TYPES.has(String(type))) names.rows.add(answerName);
     for (const child of Object.values(node)) visit(child);
   };
   visit(model.toJSON());
   return names;
 }
 
-function withoutUploads(value: unknown, names: ReadonlySet<string>): unknown {
+function withoutUploads(value: unknown, names: AnswerNames): unknown {
   if (Array.isArray(value)) {
     return value.map((item) => withoutUploads(item, names));
   }
@@ -213,7 +221,11 @@ function withoutUploads(value: unknown, names: ReadonlySet<string>): unknown {
 
   return Object.fromEntries(
     Object.entries(value)
-      .filter(([name, answer]) => !names.has(name) && !isFileAnswer(answer))
+      .filter(
+        ([name, answer]) =>
+          !names.uploads.has(name) &&
+          (names.rows.has(name) || !isFileAnswer(answer)),
+      )
       .map(([name, answer]) => [name, withoutUploads(answer, names)]),
   );
 }

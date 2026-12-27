@@ -3,10 +3,11 @@ import type { FormTokenCookieStore } from "@/features/public-form/infrastructure
 import { ApiResult, ERROR_CODE } from "@/lib/endatix-api";
 import { getErrorMessageWithFallback } from "@/lib/endatix-api/shared/error-codes";
 import { Result } from "@/lib/result";
+import { createEndatixIdSchema } from "@/lib/utils/type-validators";
 
 /** The response a page shows, as the page names it: by ID, never by token. */
 export const ShownResponseSchema = z.object({
-  submissionId: z.string().regex(/^\d{1,19}$/),
+  submissionId: createEndatixIdSchema("submissionId"),
   /**
    * The cookie held this response before. An embed whose browser drops the cookie never sees that, so a
    * missing cookie says nothing there.

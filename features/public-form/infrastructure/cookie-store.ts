@@ -25,16 +25,14 @@ const COOKIE_BYTES_LIMIT = 4096;
 
 type Responses = {
   /**
-   * The response of each form's token, with the end of that token. A Hub version from before this field
-   * changes the token and leaves the response, so a different end means that the response is unknown.
+   * The response of each token, by the end of the token. A Hub version from before this field changes a
+   * form's token and leaves this as it is, so a token that is not in here has an unknown response.
    */
-  ids: Record<string, [submissionId: string, tokenEnd: string]>;
+  byTokenEnd: Map<string, string>;
   finished: string[];
 };
 
-type CookieContent = Record<string, unknown> & {
-  [RESPONSES_KEY]?: Partial<Responses>;
-};
+type CookieContent = Record<string, unknown>;
 
 type CookieConfig = {
   readonly name: string;
@@ -102,7 +100,7 @@ class FormTokenCookieStore {
   }
 
   public getToken(formId: string): Result<string> {
-    if (!formId) {
+    if (!formId || formId === RESPONSES_KEY) {
       return Result.error("FormId is required");
     }
 
@@ -143,8 +141,7 @@ class FormTokenCookieStore {
     if (Result.isError(token)) return undefined;
     if (isAccessToken(token.value)) return token.value.split(".")[0];
 
-    const [submissionId, tokenEnd] = this.readResponses().ids[formId] ?? [];
-    return tokenEnd === endOf(token.value) ? submissionId : undefined;
+    return this.readResponses().byTokenEnd.get(endOf(token.value));
   }
 
   /** Whether this browser finished the response, from any tab. */
@@ -156,14 +153,11 @@ class FormTokenCookieStore {
   public finish(formId: string, submissionId: string): Result<void> {
     try {
       const content = this.readContent();
-      const { ids, finished } = responsesOf(content);
+      const responses = responsesOf(content);
       delete content[formId];
-      delete ids[formId];
-      const others = finished.filter((id) => id !== submissionId);
-      this.writeContent(content, {
-        ids,
-        finished: [...others, submissionId].slice(-FINISHED_LIMIT),
-      });
+      const others = responses.finished.filter((id) => id !== submissionId);
+      responses.finished = [...others, submissionId].slice(-FINISHED_LIMIT);
+      this.writeContent(content, responses);
       return Result.success(void 0);
     } catch (error) {
       return failure("Failed to finish response", error);
@@ -186,13 +180,11 @@ class FormTokenCookieStore {
   /** Writes the cookie, without the forms saved the longest ago when it is too large. Never without the newest. */
   private writeContent(content: CookieContent, responses: Responses): void {
     const { [RESPONSES_KEY]: _previous, ...tokens } = content;
-    const ids = { ...responses.ids };
-    let cookie = this.toCookie(tokens, { ...responses, ids });
+    let cookie = this.toCookie(tokens, responses);
     for (const formId of Object.keys(tokens).slice(0, -1)) {
       if (stringifyCookie(cookie).length < COOKIE_BYTES_LIMIT) break;
       delete tokens[formId];
-      delete ids[formId];
-      cookie = this.toCookie(tokens, { ...responses, ids });
+      cookie = this.toCookie(tokens, responses);
     }
 
     const { name, value, ...options } = cookie;
@@ -203,13 +195,9 @@ class FormTokenCookieStore {
     tokens: Record<string, unknown>,
     responses: Responses,
   ): ResponseCookie {
-    const isEmpty =
-      Object.keys(tokens).length === 0 && responses.finished.length === 0;
-    const isRemembering =
-      Object.keys(responses.ids).length > 0 || responses.finished.length > 0;
-    const next = isRemembering
-      ? { ...tokens, [RESPONSES_KEY]: responses }
-      : tokens;
+    const kept = responsesText(tokens, responses);
+    const next = kept ? { ...tokens, [RESPONSES_KEY]: kept } : tokens;
+    const isEmpty = Object.keys(next).length === 0;
 
     return {
       name: this.COOKIE_CONFIG.name,
@@ -226,12 +214,11 @@ class FormTokenCookieStore {
 
     try {
       const content = this.readContent();
-      const { ids, finished } = responsesOf(content);
+      const responses = responsesOf(content);
       // Written again at the end: the order says which form was saved last.
       delete content[formId];
-      delete ids[formId];
-      if (submissionId) ids[formId] = [submissionId, endOf(token)];
-      this.writeContent({ ...content, [formId]: token }, { ids, finished });
+      if (submissionId) responses.byTokenEnd.set(endOf(token), submissionId);
+      this.writeContent({ ...content, [formId]: token }, responses);
 
       return Result.success(void 0);
     } catch (error) {
@@ -250,10 +237,8 @@ class FormTokenCookieStore {
         return Result.success(void 0);
       }
 
-      const { ids, finished } = responsesOf(content);
       delete content[formId];
-      delete ids[formId];
-      this.writeContent(content, { ids, finished });
+      this.writeContent(content, responsesOf(content));
 
       return Result.success(void 0);
     } catch (error) {
@@ -266,12 +251,38 @@ function endOf(token: string): string {
   return token.slice(-8);
 }
 
+/**
+ * The responses as one text, "id.tokenEnd*id.tokenEnd~finished*finished": the cookie is sent URL-encoded,
+ * where a quote or a comma takes three bytes and these separators one. Only for the tokens still there.
+ */
+function responsesText(
+  tokens: Record<string, unknown>,
+  { byTokenEnd, finished }: Responses,
+): string {
+  const ends = Object.values(tokens).map((token) => endOf(String(token)));
+  const open = ends
+    .filter((end) => byTokenEnd.has(end))
+    .map((end) => `${byTokenEnd.get(end)}.${end}`);
+  return open.length + finished.length > 0
+    ? `${open.join("*")}~${finished.join("*")}`
+    : "";
+}
+
 function responsesOf(content: CookieContent): Responses {
-  const responses = content[RESPONSES_KEY];
-  return {
-    ids: { ...responses?.ids },
-    finished: [...(responses?.finished ?? [])],
-  };
+  const text = content[RESPONSES_KEY];
+  const [open = "", finished = ""] =
+    typeof text === "string" ? text.split("~") : [];
+  const byTokenEnd = new Map(
+    listOf(open).map((entry) => {
+      const dot = entry.indexOf(".");
+      return [entry.slice(dot + 1), entry.slice(0, dot)];
+    }),
+  );
+  return { byTokenEnd, finished: listOf(finished) };
+}
+
+function listOf(text: string): string[] {
+  return text ? text.split("*") : [];
 }
 
 function failure(what: string, error: unknown): Result<void> {

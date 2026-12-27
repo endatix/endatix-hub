@@ -177,6 +177,27 @@ describe("the response a page shows", () => {
     expect(codeOf(await save(shown("1", false)))).toBeUndefined();
   });
 
+  it("is refused like an expired one when its token was dropped, but not when it was only opened", async () => {
+    // Arrange
+    for (let n = 1; n <= 40; n++) {
+      store().setToken({
+        formId: `158667503930913${String(n).padStart(4, "0")}`,
+        token: String(n).padStart(64, "f"),
+        submissionId: String(n),
+      });
+    }
+
+    // Act
+    const saved = await save(shown("1", true));
+    const opened = await save(shown("1", false));
+
+    // Assert
+    expect(saved).toMatchObject({
+      error: { errorCode: ERROR_CODE.SUBMISSION_TOKEN_INVALID },
+    });
+    expect(opened).toMatchObject({ data: { submissionId: "9" } });
+  });
+
   it("is saved, not refused, when another form's reply dropped it from the cookie", async () => {
     // Arrange: both opens were sent with the same empty cookie, and the other form's reply came last.
     holdsNothing();

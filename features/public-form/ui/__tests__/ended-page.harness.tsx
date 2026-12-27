@@ -107,11 +107,11 @@ export function stubPage() {
   vi.useFakeTimers({ toFake: ["Date"] });
   // As on a real page: only then would the browser be trusted to keep the cookie.
   vi.stubGlobal("isSecureContext", true);
+  // The screen is an alert only on a page without the focus.
+  vi.spyOn(document, "hasFocus").mockReturnValue(false);
   sessionStorage.clear();
   hub.sent = [];
   hub.replies = { open: ok(), save: ok(), state: { body: {} } };
-  vi.mocked(reloadPage).mockReset();
-  trackException.mockReset();
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     const name = String(url).match(/submissions(?:\/(\w+))?/)?.[1] ?? "save";
     hub.sent.push({
@@ -126,8 +126,6 @@ export function stubPage() {
 
 export function restorePage() {
   vi.useRealTimers();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
 }
 // The mocks: a test that imports `reloadPage` itself may get the real one.
