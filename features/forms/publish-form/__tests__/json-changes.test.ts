@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { jsonChanges, MAX_LINES } from "../json-changes.server";
 
 const linesOf = (publishedJson?: string, draftJson?: string) =>
@@ -71,7 +71,7 @@ describe("the JSON changes", () => {
     expect(changes.hunks.flatMap(({ lines }) => lines)).toHaveLength(MAX_LINES);
   });
 
-  it("compares a 1 MB survey in seconds", () => {
+  it("holds the Hub for well under a second for a 1 MB survey that changed everywhere", () => {
     // Arrange
     const survey = (title: string) =>
       JSON.stringify(
@@ -83,8 +83,73 @@ describe("the JSON changes", () => {
     jsonChanges({ publishedJson: survey("Old"), draftJson: survey("New") });
 
     // Assert
-    expect(performance.now() - from).toBeLessThan(4000);
+    expect(performance.now() - from).toBeLessThan(1000);
   });
+
+  it.each([
+    ["the first text", [0, 301]],
+    ["both texts", [0, 200, 301]],
+  ])("gives up when indenting %s took all the time", (_, times) => {
+    // Arrange
+    const now = vi.spyOn(performance, "now").mockReturnValue(times.at(-1)!);
+    times.forEach((time) => now.mockReturnValueOnce(time));
+
+    // Act
+    const changes = jsonChanges({ publishedJson: "[1]", draftJson: "[2]" });
+
+    // Assert
+    expect(changes).toBeUndefined();
+  });
+
+  it.each([
+    { levels: 64, isCompared: true },
+    { levels: 65, isCompared: false },
+  ])(
+    "compares $levels nested levels: $isCompared",
+    ({ levels, isCompared }) => {
+      // Arrange
+      const nested = (value: number) =>
+        `${"[".repeat(levels)}"[", ${value}${"]".repeat(levels)}`;
+
+      // Act
+      const changes = jsonChanges({
+        publishedJson: nested(1),
+        draftJson: nested(2),
+      });
+
+      // Assert
+      expect(changes !== undefined).toBe(isCompared);
+    },
+  );
+
+  it("still compares a survey of 900,000 characters", () => {
+    // Arrange
+    const survey = (title: string) =>
+      JSON.stringify({ title, text: "x".repeat(900_000) });
+
+    // Act
+    const lines = linesOf(survey("Old"), survey("New"));
+
+    // Assert
+    expect(lines).toContain('+  "title": "New",');
+  });
+
+  it.each(["publishedJson", "draftJson"])(
+    "does not start on a %s that is too long",
+    (side) => {
+      // Arrange
+      const texts = { publishedJson: "[1]", draftJson: "[2]" };
+
+      // Act
+      const changes = jsonChanges({
+        ...texts,
+        [side]: JSON.stringify("x".repeat(1_000_000)),
+      });
+
+      // Assert
+      expect(changes).toBeUndefined();
+    },
+  );
 
   it("gives up on two surveys that have little in common", () => {
     // Arrange

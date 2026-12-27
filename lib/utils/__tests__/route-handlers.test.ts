@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { ApiResult } from "@/lib/endatix-api/shared/api-result";
-import { toUpstreamFileResponse } from "../route-handlers";
+import { toApiResponse, toUpstreamFileResponse } from "../route-handlers";
+
+describe("toApiResponse", () => {
+  it("passes the API's support reference with the error", async () => {
+    // Arrange
+    const details = { statusCode: 503, traceId: "00-plan-ref" };
+
+    // Act
+    const response = toApiResponse(ApiResult.serverError("Busy.", details));
+
+    // Assert
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      detail: "Busy.",
+      status: 503,
+      traceId: "00-plan-ref",
+    });
+  });
+});
 
 describe("toUpstreamFileResponse", () => {
   it("does not promote a partial attachment response to a complete file", () => {
