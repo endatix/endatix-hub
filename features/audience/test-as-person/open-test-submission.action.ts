@@ -3,7 +3,7 @@
 import { cookies } from "next/headers";
 import { Permissions } from "@/features/auth/authorization";
 import { FormTokenCookieStore } from "@/features/public-form/server";
-import { explainNeverPublished } from "@/lib/endatix-api/forms/explain-never-published";
+import { explainNeverPublished } from "../shared/explain-never-published";
 import { withBasePath } from "@/lib/hosting";
 import { Result } from "@/lib/result";
 import { withHubAudienceApi } from "../shared/with-hub-audience-api.server";

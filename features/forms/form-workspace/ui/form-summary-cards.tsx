@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import type { Form } from "@/types";
 import { formatRelativeOrCompactDateTime } from "@/lib/date-utils";
 import { isNeverPublished } from "@/lib/forms/is-never-published";
+import { formRoutes } from "@/lib/routes/form-routes";
 
 function submissionsCard(form: Form, pending: boolean) {
   const count = form.submissionsCount ?? 0;
@@ -38,7 +39,7 @@ function statusOf(form: Form) {
 
 function statusCard(form: Form, settings: Route, pending: boolean) {
   const status = statusOf(form);
-  const designer = `/forms/${form.id}/design` as Route;
+  const designer = formRoutes.designer(form.id);
   return (
     <StatCard
       pending={pending}
@@ -62,7 +63,7 @@ const VISIBILITY = Object.freeze({
     icon: Lock,
     label: "Private",
     detail: "Only respondents you give access",
-    beforePublish: "Only respondents you give access",
+    beforePublish: "Only respondents you give access, once published",
   },
 });
 
@@ -115,7 +116,7 @@ export function FormSummaryCards({
   pending = false,
   className,
 }: Readonly<FormSummaryCardsProps>) {
-  const settings = `/forms/${form.id}/settings` as Route;
+  const settings = formRoutes.settings(form.id);
   return (
     <div className={cn("grid-card-list [--grid-card-min:200px]", className)}>
       {submissionsCard(form, pending)}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { EndatixApi } from "../../endatix-api";
-import { ApiResult } from "../../shared/api-result";
+import type { EndatixApi } from "@/lib/endatix-api/endatix-api";
+import { ApiResult } from "@/lib/endatix-api/shared/api-result";
 import { explainNeverPublished } from "../explain-never-published";
 
 const refused = ApiResult.notFoundError<string>("Form not found.");

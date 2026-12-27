@@ -9,7 +9,7 @@ import {
   supportsTestLinks,
 } from "@/lib/endatix-api/audience/test-links";
 import type { AudiencePerson } from "@/lib/endatix-api/audience/types";
-import { explainNeverPublished } from "@/lib/endatix-api/forms/explain-never-published";
+import { explainNeverPublished } from "../shared/explain-never-published";
 import { ApiResult } from "@/lib/endatix-api/shared/api-result";
 import { Result, toResult } from "@/lib/result";
 import {

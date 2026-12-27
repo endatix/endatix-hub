@@ -6,7 +6,7 @@ import type {
   MintedTestLink,
   MintTestLinksRequest,
 } from "@/lib/endatix-api/audience/types";
-import { explainNeverPublished } from "@/lib/endatix-api/forms/explain-never-published";
+import { explainNeverPublished } from "../shared/explain-never-published";
 import { Result, toResult } from "@/lib/result";
 import { requireAudienceAccess } from "../shared/require-audience-api.server";
 import { TEST_LINK_PERMISSIONS } from "../shared/test-link-access.server";

@@ -1,6 +1,6 @@
 import { isNeverPublished } from "@/lib/forms/is-never-published";
-import type { EndatixApi } from "../endatix-api";
-import { ApiErrorType, ApiResult } from "../shared/api-result";
+import type { EndatixApi } from "@/lib/endatix-api/endatix-api";
+import { ApiErrorType, ApiResult } from "@/lib/endatix-api/shared/api-result";
 
 const PUBLISH_FIRST =
   "This form is not published yet. Publish it first, then you can test it.";

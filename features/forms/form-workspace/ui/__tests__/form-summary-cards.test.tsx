@@ -50,3 +50,21 @@ describe("FormSummaryCards status", () => {
     );
   });
 });
+
+describe("FormSummaryCards visibility", () => {
+  it.each([
+    [true, "2026-12-20T10:00:00Z", "Anyone with the link can respond"],
+    [true, null, "Anyone with the link, once published"],
+    [false, "2026-12-20T10:00:00Z", "Only respondents you give access"],
+    [false, null, "Only respondents you give access, once published"],
+  ])(
+    "of a form with isPublic %s, published at %s, reads %s",
+    (isPublic, publishedAt, detail) => {
+      // Arrange & Act
+      render(<FormSummaryCards form={{ ...FORM, isPublic, publishedAt }} />);
+
+      // Assert
+      expect(screen.getByText(detail)).toBeDefined();
+    },
+  );
+});
