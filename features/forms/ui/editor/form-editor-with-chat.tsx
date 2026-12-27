@@ -238,21 +238,19 @@ export default function FormEditorWithChat({
     }
   };
 
-  const handleResize = (panelSize: {
-    asPercentage: number;
-    inPixels: number;
-  }) => {
+  const handleResize = (panelSize: { inPixels: number }) => {
     if (panelSize.inPixels > 300 && isCollapsed === false) {
       toggleCollapse();
       return;
     }
-    setIsCollapsed(panelSize.asPercentage <= 4);
+    // Not from the size: the browser rounds a collapsed 4% strip to 4.001% at some widths.
+    setIsCollapsed(chatPanelRef.current?.isCollapsed() ?? false);
   };
 
   return (
     <div className="flex flex-1 overflow-hidden">
       <ResizablePanelGroup orientation="horizontal" className="flex-1">
-        <ResizablePanel defaultSize={70}>
+        <ResizablePanel defaultSize="70%">
           <FormEditorContainer
             formId={formId}
             loaded={loaded}
@@ -274,10 +272,10 @@ export default function FormEditorWithChat({
         <ResizableHandle />
         <ResizablePanel
           panelRef={chatPanelRef}
-          defaultSize={30}
-          minSize={30}
+          defaultSize="30%"
+          minSize="30%"
           collapsible={true}
-          collapsedSize={4}
+          collapsedSize="4%"
           onResize={(panelSize) => handleResize(panelSize)}
           className="transition-all duration-300 ease-in-out"
         >
