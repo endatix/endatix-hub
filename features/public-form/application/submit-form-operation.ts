@@ -1,5 +1,6 @@
 import { getPostHog } from "@/features/analytics/posthog/server/node-client";
 import { getSession } from "@/features/auth";
+import { explainClosedForm } from "@/features/public-form/application/explain-closed-form";
 import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
 import { collectionDisposition } from "@/features/submissions/domain";
 import { SubmissionData } from "@/features/submissions/types";
@@ -164,7 +165,7 @@ async function updateExistingSubmissionViaToken(
   syncCookies: boolean,
 ): Promise<SubmissionOperationResult> {
   const endatix = new EndatixApi(await getSession());
-  const updateResult = isAccessToken(token)
+  const answer = isAccessToken(token)
     ? await endatix.submissions.public.updateByAccessToken(
         formId,
         token,
@@ -175,6 +176,11 @@ async function updateExistingSubmissionViaToken(
         token,
         submissionData,
       );
+  const updateResult = await explainClosedForm(
+    endatix,
+    { formId, token },
+    answer,
+  );
 
   if (ApiResult.isError(updateResult)) {
     const recoverable =
@@ -258,6 +264,10 @@ async function createSubmission(
     formId,
     submissionData,
     tokenStore,
-    await endatix.submissions.public.create(formId, submissionData),
+    await explainClosedForm(
+      endatix,
+      { formId },
+      await endatix.submissions.public.create(formId, submissionData),
+    ),
   );
 }

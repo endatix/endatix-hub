@@ -16,16 +16,16 @@ describe("form access", () => {
       copied: "Link copied. Only people in your organization can open it",
     },
     {
-      name: "off",
+      name: "closed",
       access: { isPublic: true, isEnabled: false },
-      who: "This form is off, so no one can open it.",
-      copied: "Link copied. This form is off",
+      who: "This form is closed, so no one can open it.",
+      copied: "Link copied. This form is closed",
     },
     {
-      name: "off and private",
+      name: "closed and private",
       access: { isPublic: false, isEnabled: false },
-      who: "This form is off, so no one can open it.",
-      copied: "Link copied. This form is off",
+      who: "This form is closed, so no one can open it.",
+      copied: "Link copied. This form is closed",
     },
     {
       name: "not published yet",
@@ -36,8 +36,8 @@ describe("form access", () => {
     {
       name: "off and not published yet",
       access: { isPublic: true, isEnabled: false, publishedAt: null },
-      who: "This form is off, so no one can open it.",
-      copied: "Link copied. This form is off",
+      who: "This form is not published yet, so no one can open it. Publish it from the designer.",
+      copied: "Link copied. This form is not published yet",
     },
     {
       name: "published",

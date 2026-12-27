@@ -7,6 +7,8 @@ import { surveyLocalization, type SurveyModel } from "survey-core";
 const HUB_STRINGS = {
   hubSecurityCheckFailed:
     "We couldn't run the security check. Disable content blockers and try again.",
+  hubAnswersKept:
+    "Your answers are still on this page. Try again when the form is open.",
 } as const;
 
 type HubStringKey = keyof typeof HUB_STRINGS;

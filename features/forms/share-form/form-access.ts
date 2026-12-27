@@ -27,10 +27,10 @@ type FormAccessDescription = {
   copiedNote?: string;
 };
 
-const OFF: FormAccessDescription = {
+const CLOSED: FormAccessDescription = {
   icon: Power,
-  text: "This form is off, so no one can open it.",
-  copiedNote: "This form is off",
+  text: "This form is closed, so no one can open it.",
+  copiedNote: "This form is closed",
 };
 const NOT_PUBLISHED: FormAccessDescription = {
   icon: CircleDashed,
@@ -47,14 +47,14 @@ const PRIVATE: FormAccessDescription = {
   copiedNote: "Only people in your organization can open it",
 };
 
-/** The form is on, and only its first publish is missing: no setting opens it. */
+/** The first publish is missing: no setting opens the form. */
 export const waitsForPublish = (access: FormAccess): boolean =>
-  access.isEnabled && isNeverPublished(access);
+  isNeverPublished(access);
 
-/** Off wins: a public form that is off opens for no one. */
+/** Closed wins over public: a closed form opens for no one. */
 export function describeFormAccess(access: FormAccess): FormAccessDescription {
-  if (!access.isEnabled) return OFF;
   if (waitsForPublish(access)) return NOT_PUBLISHED;
+  if (!access.isEnabled) return CLOSED;
   return access.isPublic ? PUBLIC : PRIVATE;
 }
 

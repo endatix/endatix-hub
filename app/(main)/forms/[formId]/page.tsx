@@ -1,4 +1,6 @@
 import { authorization } from "@/features/auth/authorization";
+import { mayCloseForm } from "@/features/forms/close-form/may-close-form.server";
+import { CloseOrOpenForm } from "@/features/forms/close-form/ui/close-or-open-form";
 import { FormWorkspaceHeader } from "@/features/forms/form-workspace";
 import { loadWorkspaceForm } from "@/features/forms/form-workspace/load-workspace-form.server";
 import { FormLoadError } from "@/features/forms/form-workspace/ui/form-load-error";
@@ -17,15 +19,19 @@ export default async function FormOverviewPage({ params }: Readonly<Params>) {
   const form = await loadWorkspaceForm(formId, "overview");
   if (Result.isError(form)) return <FormLoadError result={form} />;
 
-  return <FormOverview form={form.value} />;
+  const mayClose = await mayCloseForm(form.value);
+  return <FormOverview form={form.value} mayClose={mayClose} />;
 }
 
-function FormOverview({ form }: Readonly<{ form: Form }>) {
+type OverviewProps = { form: Form; mayClose: boolean };
+
+function FormOverview({ form, mayClose }: Readonly<OverviewProps>) {
   return (
     <div className="container py-6">
       <FormWorkspaceHeader
         title={form.name}
         description={form.description}
+        actions={mayClose ? <CloseOrOpenForm form={form} /> : null}
       />
       <FormSummaryCards form={form} className="[--grid-card-min:260px]" />
     </div>

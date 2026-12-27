@@ -1,0 +1,64 @@
+import { describe, expect, it, vi } from "vitest";
+import type { EndatixApi } from "@/lib/endatix-api";
+import { ApiResult } from "@/lib/endatix-api/shared/api-result";
+import { explainClosedForm } from "../explain-closed-form";
+
+const NOT_FOUND = ApiResult.httpStatusError<string>(404, "Form not found");
+const CLOSED = ApiResult.httpStatusError(
+  403,
+  "It is not taking responses at the moment.",
+  "form_unavailable",
+  { statusCode: 403, problemTitle: "This survey is closed" },
+);
+
+function apiAnswering(access: ApiResult<unknown>) {
+  const getPublicFormAccess = vi.fn().mockResolvedValue(access);
+  const api = { forms: { getPublicFormAccess } } as unknown as EndatixApi;
+  return { api, getPublicFormAccess };
+}
+
+describe("explainClosedForm", () => {
+  it("says that the form is closed when the access check does", async () => {
+    // Arrange
+    const { api } = apiAnswering(CLOSED);
+
+    // Act
+    const answer = await explainClosedForm(api, { formId: "7" }, NOT_FOUND);
+
+    // Assert
+    expect(ApiResult.isError(answer) && answer.error).toMatchObject({
+      message:
+        "This survey is closed. It is not taking responses at the moment.",
+      errorCode: "form_unavailable",
+    });
+  });
+
+  it.each([
+    ["the access check finds no form either", NOT_FOUND],
+    ["the form can be opened", ApiResult.success({})],
+  ])("keeps the first answer when %s", async (_, access) => {
+    // Arrange
+    const { api } = apiAnswering(access);
+
+    // Act
+    const answer = await explainClosedForm(api, { formId: "7" }, NOT_FOUND);
+
+    // Assert
+    expect(answer).toBe(NOT_FOUND);
+  });
+
+  it.each([
+    ["a saved response", ApiResult.success("saved")],
+    ["another failure", ApiResult.validationError<string>("Bad data")],
+  ])("asks nothing after %s", async (_, first) => {
+    // Arrange
+    const { api, getPublicFormAccess } = apiAnswering(CLOSED);
+
+    // Act
+    const answer = await explainClosedForm(api, { formId: "7" }, first);
+
+    // Assert
+    expect(answer).toBe(first);
+    expect(getPublicFormAccess).not.toHaveBeenCalled();
+  });
+});
