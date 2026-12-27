@@ -39,10 +39,32 @@ interface ShareLinkRowProps {
   title: string;
   description: ReactNode;
   value: string;
-  copyLabel: string;
+  /** Names the small copy icon in the field; without it `actions` holds the copy button. */
+  copyLabel?: string;
   className?: string;
   actions?: ReactNode;
   footer?: ReactNode;
+}
+
+function LinkField({
+  title,
+  value,
+  copyLabel,
+}: Readonly<Pick<ShareLinkRowProps, "title" | "value" | "copyLabel">>) {
+  return (
+    <div className="relative min-w-0 flex-1">
+      <Input
+        readOnly
+        value={value}
+        aria-label={title}
+        className={cn(
+          "truncate bg-surface-container-lowest font-mono text-xs",
+          copyLabel && "pr-10",
+        )}
+      />
+      {copyLabel && <CopyToClipboard copyValue={value} label={copyLabel} />}
+    </div>
+  );
 }
 
 export function ShareLinkRow({
@@ -65,14 +87,7 @@ export function ShareLinkRow({
       <ShareLinkRowHeader icon={icon} title={title} description={description} />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative min-w-0 flex-1">
-          <Input
-            readOnly
-            value={value}
-            className="truncate bg-surface-container-lowest pr-10 font-mono text-xs"
-          />
-          <CopyToClipboard copyValue={value} label={copyLabel} />
-        </div>
+        <LinkField title={title} value={value} copyLabel={copyLabel} />
         {actions && (
           <div className="flex shrink-0 items-center gap-2">{actions}</div>
         )}
