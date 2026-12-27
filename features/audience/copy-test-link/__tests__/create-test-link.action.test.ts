@@ -35,8 +35,10 @@ const getParticipant = vi.fn();
 const openTestSubmission = vi.fn();
 const createAccessToken = vi.fn();
 const deleteSubmission = vi.fn();
+const getForm = vi.fn();
 
 const api = {
+  forms: { get: getForm },
   audience: {
     getParticipant,
     openTestSubmission,
@@ -76,6 +78,9 @@ describe("createTestLinkAction on an API with the test links route", () => {
     grant(Permissions.Forms.Test, Permissions.Forms.Edit);
     supportsTestLinks.mockResolvedValue(true);
     mintTestLinks.mockResolvedValue(minted("signed.token"));
+    getForm.mockResolvedValue(
+      ApiResult.success({ publishedAt: "2026-10-01T10:00:00Z" }),
+    );
   });
 
   it("asks the route for one run for this participant and returns its link", async () => {
@@ -137,6 +142,17 @@ describe("createTestLinkAction on an API with the test links route", () => {
       "The participant is not on this form.",
     );
     expect(openTestSubmission).not.toHaveBeenCalled();
+  });
+
+  it("says to publish first when the 404 is for a form nobody has published", async () => {
+    mintTestLinks.mockResolvedValue(ApiResult.notFoundError("Form not found."));
+    getForm.mockResolvedValue(ApiResult.success({ publishedAt: null }));
+
+    const result = await createTestLinkAction(FORM_ID, PERSON, SEVEN_DAYS);
+
+    expect(Result.isError(result) && result.message).toBe(
+      "This form is not published yet. Publish it first, then you can test it.",
+    );
   });
 
   it("fails without opening more when the route returns no link", async () => {

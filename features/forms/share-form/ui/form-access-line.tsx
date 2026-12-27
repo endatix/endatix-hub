@@ -1,6 +1,10 @@
 import type { Route } from "next";
 import { TextLink } from "@/components/common/text-link";
-import { describeFormAccess, type FormAccess } from "../form-access";
+import {
+  describeFormAccess,
+  waitsForPublish,
+  type FormAccess,
+} from "../form-access";
 
 type FormAccessLineProps = {
   access: FormAccess | null;
@@ -18,6 +22,7 @@ export function FormAccessLine({
 }: Readonly<FormAccessLineProps>) {
   if (!access) return null;
   const { icon: Icon, text } = describeFormAccess(access);
+  const changeHref = waitsForPublish(access) ? undefined : settingsHref;
   return (
     <div className="flex items-start gap-2 text-sm">
       <Icon
@@ -26,9 +31,9 @@ export function FormAccessLine({
       />
       <p>
         {text}{" "}
-        {settingsHref ? (
+        {changeHref ? (
           <TextLink
-            href={settingsHref}
+            href={changeHref}
             onClick={onNavigate}
             className="underline"
           >

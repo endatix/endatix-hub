@@ -12,7 +12,11 @@ export async function loadFormShare(formId: string): Promise<FormShare> {
   ]);
   return {
     access: form.success
-      ? { isPublic: form.data.isPublic, isEnabled: form.data.isEnabled }
+      ? {
+          isPublic: form.data.isPublic,
+          isEnabled: form.data.isEnabled,
+          publishedAt: form.data.publishedAt,
+        }
       : null,
     settingsHref: edit.success ? formRoutes.settings(formId) : undefined,
   };

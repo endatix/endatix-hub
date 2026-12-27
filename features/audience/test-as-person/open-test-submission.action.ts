@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { Permissions } from "@/features/auth/authorization";
 import { FormTokenCookieStore } from "@/features/public-form/server";
+import { explainNeverPublished } from "@/lib/endatix-api/forms/explain-never-published";
 import { withBasePath } from "@/lib/hosting";
 import { Result } from "@/lib/result";
 import { withHubAudienceApi } from "../shared/with-hub-audience-api.server";
@@ -25,7 +26,12 @@ export async function openTestSubmissionAction(
   membershipId: string,
 ): Promise<Result<OpenedTestSubmissionLink>> {
   const opened = await withHubAudienceApi(
-    (api) => api.audience.openTestSubmission(formId, membershipId),
+    async (api) =>
+      explainNeverPublished(
+        api,
+        formId,
+        await api.audience.openTestSubmission(formId, membershipId),
+      ),
     OPEN_LOG,
   );
   if (Result.isError(opened)) return opened;

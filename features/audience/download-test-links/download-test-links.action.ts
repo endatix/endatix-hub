@@ -6,6 +6,7 @@ import type {
   MintedTestLink,
   MintTestLinksRequest,
 } from "@/lib/endatix-api/audience/types";
+import { explainNeverPublished } from "@/lib/endatix-api/forms/explain-never-published";
 import { Result, toResult } from "@/lib/result";
 import { requireAudienceAccess } from "../shared/require-audience-api.server";
 import { TEST_LINK_PERMISSIONS } from "../shared/test-link-access.server";
@@ -50,8 +51,9 @@ export async function downloadTestLinksAction(
   const mint = await checkAllPermissions(TEST_LINK_PERMISSIONS);
   if (!mint.success) return Result.error(NO_ACCESS);
 
+  const answer = await mintTestLinks(api, formId, withinRange(request));
   const minted = toResult(
-    await mintTestLinks(api, formId, withinRange(request)),
+    await explainNeverPublished(api, formId, answer),
     LOG,
   );
   if (Result.isError(minted)) return minted;

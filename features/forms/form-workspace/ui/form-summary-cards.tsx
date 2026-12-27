@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { cn } from "@/lib/utils";
 import type { Form } from "@/types";
 import { formatRelativeOrCompactDateTime } from "@/lib/date-utils";
+import { isNeverPublished } from "@/lib/forms/is-never-published";
 
 function submissionsCard(form: Form, pending: boolean) {
   const count = form.submissionsCount ?? 0;
@@ -20,21 +21,32 @@ function submissionsCard(form: Form, pending: boolean) {
   );
 }
 
+const STATUS = Object.freeze({
+  on: { tone: "on", label: "Enabled", detail: "Accepting submissions" },
+  off: { tone: "off", label: "Disabled", detail: "Not accepting submissions" },
+  notPublished: {
+    tone: "attention",
+    label: "Not published yet",
+    detail: "Publish it to accept submissions",
+  },
+} as const);
+
+function statusOf(form: Form) {
+  if (!form.isEnabled) return STATUS.off;
+  return isNeverPublished(form) ? STATUS.notPublished : STATUS.on;
+}
+
 function statusCard(form: Form, settings: Route, pending: boolean) {
-  const on = form.isEnabled;
+  const status = statusOf(form);
+  const designer = `/forms/${form.id}/design` as Route;
   return (
     <StatCard
       pending={pending}
       icon={Power}
       label="Status"
-      value={
-        <StatusBadge
-          tone={on ? "on" : "off"}
-          label={on ? "Enabled" : "Disabled"}
-        />
-      }
-      detail={on ? "Accepting submissions" : "Not accepting submissions"}
-      href={settings}
+      value={<StatusBadge tone={status.tone} label={status.label} />}
+      detail={status.detail}
+      href={status === STATUS.notPublished ? designer : settings}
     />
   );
 }
