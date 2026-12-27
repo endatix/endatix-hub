@@ -260,6 +260,8 @@ describe("SurveyComponent when its response can't be continued", () => {
     // Arrange
     render(page(RESPONSE, options));
     await screen.findByTestId("survey");
+    // The page listens to the survey only after it shows, and a link's page sends no open to wait for.
+    await waitFor(() => expect(model().onComplete.isEmpty).toBe(false));
     hub.replies.save = refused(code);
 
     // Act
@@ -399,8 +401,7 @@ describe("SurveyComponent when its response can't be continued", () => {
 
   it("promises no carried answers when one person may give one response", async () => {
     // Arrange
-    render(page(RESPONSE, { limitOnePerUser: true }));
-    await screen.findByTestId("survey");
+    await openPage(RESPONSE, { limitOnePerUser: true });
     hub.replies.save = refused("submission_token_invalid");
 
     // Act
@@ -423,8 +424,7 @@ describe("SurveyComponent when its response can't be continued", () => {
     async (options) => {
       // Arrange
       window.history.replaceState(null, "", "/share/42?src=partner&n=1");
-      render(page(RESPONSE, options));
-      await screen.findByTestId("survey");
+      await openPage(RESPONSE, options);
       hub.replies.save = refused("submission_sign_in_required");
 
       // Act
