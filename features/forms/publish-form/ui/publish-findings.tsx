@@ -1,48 +1,118 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DialogFooter } from "@/components/ui/dialog";
 import type { PublicationFinding } from "@/lib/endatix-api/forms/publication-types";
+import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { cn } from "@/lib/utils";
+import { groupFindings, type FindingGroup } from "../finding-groups";
 import { findingLocation } from "../finding-location";
 
-function Finding({ finding }: Readonly<{ finding: PublicationFinding }>) {
-  const where = findingLocation(finding.path);
+/** More places than an author goes through at once. */
+const FIRST_PLACES = 5;
+
+type Going = {
+  questionLink: QuestionLinks;
+  /** Leaves the dialog for the canvas. */
+  onGoTo: (go: () => void) => void;
+};
+
+function Place({
+  path,
+  questionLink,
+  onGoTo,
+}: Readonly<{ path: PublicationFinding["path"] } & Going>) {
+  const where = findingLocation(path);
+  if (!where) return null;
+  const go = path.element ? questionLink(path.element) : undefined;
   return (
-    <span className="flex min-w-0 flex-col gap-0.5">
-      <span className="wrap-anywhere">{finding.message}</span>
-      {where && (
-        <span className="text-xs wrap-anywhere text-muted-foreground">
-          {where}
-        </span>
+    <li className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+      <span className="min-w-0 wrap-anywhere">{where}</span>
+      {go && (
+        <Button
+          variant="link"
+          size="sm"
+          className="h-6 shrink-0 px-0 text-xs"
+          onClick={() => onGoTo(go)}
+        >
+          Go to question<span className="sr-only">: {where}</span>
+        </Button>
       )}
-    </span>
+    </li>
   );
 }
+
+function Places({
+  findings,
+  ...going
+}: Readonly<Pick<FindingGroup, "findings"> & Going>) {
+  const [isAll, setIsAll] = useState(false);
+  const shown = isAll ? findings : findings.slice(0, FIRST_PLACES);
+  return (
+    <>
+      <ul className="flex flex-col gap-1">
+        {shown.map(({ key, path }) => (
+          <Place key={key} path={path} {...going} />
+        ))}
+      </ul>
+      {shown.length < findings.length && (
+        <Button
+          variant="link"
+          size="sm"
+          className="h-6 self-start px-0 text-xs"
+          onClick={() => setIsAll(true)}
+        >
+          Show all {findings.length} places
+        </Button>
+      )}
+    </>
+  );
+}
+
+type FindingListProps = {
+  title: string;
+  isBlocking?: boolean;
+  groups: FindingGroup[];
+  /** Without it the author can't accept them. */
+  acceptance?: {
+    accepted: ReadonlySet<string>;
+    accept: (id: string, isAccepted: boolean) => void;
+  };
+} & Going;
 
 function FindingList({
   title,
   isBlocking = false,
-  findings,
-  children,
-}: Readonly<{
-  title: string;
-  isBlocking?: boolean;
-  findings: PublicationFinding[];
-  children: (finding: PublicationFinding) => ReactNode;
-}>) {
-  if (findings.length === 0) return null;
+  groups,
+  acceptance,
+  ...going
+}: Readonly<FindingListProps>) {
+  if (groups.length === 0) return null;
   return (
     <section>
       <h3 className={cn("mb-2 font-medium", isBlocking && "text-destructive")}>
         {title}
       </h3>
       <ul className="flex flex-col gap-2">
-        {findings.map((finding) => (
-          <li key={finding.key} className="rounded-md border p-3">
-            {children(finding)}
+        {groups.map(({ id, message, findings }) => (
+          <li key={id} className="flex flex-col gap-2 rounded-md border p-3">
+            {acceptance ? (
+              <label className="flex cursor-pointer items-start gap-3">
+                <Checkbox
+                  className="mt-0.5"
+                  checked={acceptance.accepted.has(id)}
+                  onCheckedChange={(checked) =>
+                    acceptance.accept(id, checked === true)
+                  }
+                />
+                <span className="min-w-0 wrap-anywhere">{message}</span>
+              </label>
+            ) : (
+              <p className="wrap-anywhere">{message}</p>
+            )}
+            <Places findings={findings} {...going} />
           </li>
         ))}
       </ul>
@@ -57,56 +127,49 @@ type PublishFindingsProps = {
   onCancel: () => void;
   onCheckAgain: () => void;
   onPublishAnyway: (accepted: PublicationFinding[]) => void;
-};
+  questionLinks: () => QuestionLinks;
+} & Pick<Going, "onGoTo">;
 
-/** The findings that stopped a publish. Blocking ones need an edit; every warning needs its own yes. */
+/** The findings that stopped a publish. Blocking ones need an edit; every kind of warning needs its own yes. */
 export function PublishFindings({
   findings,
   isOutdated,
+  questionLinks,
+  onGoTo,
   onCancel,
   onCheckAgain,
   onPublishAnyway,
 }: Readonly<PublishFindingsProps>) {
   const [accepted, setAccepted] = useState<ReadonlySet<string>>(new Set());
-  const blocking = findings.filter((finding) => finding.blocking);
-  const warnings = findings.filter((finding) => !finding.blocking);
+  const [questionLink] = useState(questionLinks);
+  const groups = groupFindings(findings);
+  const blocking = groups.filter(({ isBlocking }) => isBlocking);
+  const warnings = groups.filter(({ isBlocking }) => !isBlocking);
   const canAccept = blocking.length === 0 && !isOutdated;
-  const accept = (key: string, isAccepted: boolean) =>
-    setAccepted((keys) => {
-      const next = new Set(keys);
-      if (isAccepted) next.add(key);
-      else next.delete(key);
+  const accept = (id: string, isAccepted: boolean) =>
+    setAccepted((ids) => {
+      const next = new Set(ids);
+      if (isAccepted) next.add(id);
+      else next.delete(id);
       return next;
     });
+  const going = { questionLink, onGoTo };
 
   return (
     <>
-      <div className="flex max-h-[50vh] flex-col gap-4 overflow-y-auto text-sm">
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto text-sm">
         <FindingList
           title="Fix before publishing"
           isBlocking
-          findings={blocking}
-        >
-          {(finding) => <Finding finding={finding} />}
-        </FindingList>
-        <FindingList title="Warnings" findings={warnings}>
-          {(finding) =>
-            canAccept ? (
-              <label className="flex cursor-pointer items-start gap-3">
-                <Checkbox
-                  className="mt-0.5"
-                  checked={accepted.has(finding.key)}
-                  onCheckedChange={(checked) =>
-                    accept(finding.key, checked === true)
-                  }
-                />
-                <Finding finding={finding} />
-              </label>
-            ) : (
-              <Finding finding={finding} />
-            )
-          }
-        </FindingList>
+          groups={blocking}
+          {...going}
+        />
+        <FindingList
+          title="Warnings"
+          groups={warnings}
+          acceptance={canAccept ? { accepted, accept } : undefined}
+          {...going}
+        />
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onCancel}>
@@ -115,8 +178,8 @@ export function PublishFindings({
         {isOutdated && <Button onClick={onCheckAgain}>Check again</Button>}
         {canAccept && (
           <Button
-            disabled={warnings.some(({ key }) => !accepted.has(key))}
-            onClick={() => onPublishAnyway(warnings)}
+            disabled={warnings.some(({ id }) => !accepted.has(id))}
+            onClick={() => onPublishAnyway(findings)}
           >
             Publish anyway
           </Button>
