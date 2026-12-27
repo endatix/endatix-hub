@@ -12,6 +12,7 @@ import type {
 } from "@/lib/survey-features/draft-autosave/controller";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "../edit-draft/designer-access.server";
+import { rememberDraft } from "../edit-draft/newest-draft";
 import { useRunningPublication } from "../publish-form/use-running-publication";
 import { discardDraftAction } from "./discard-draft.action";
 import { PUBLISHING } from "./discard-refused";
@@ -86,12 +87,18 @@ function viewAfter(result: Exclude<DiscardResult, { kind: "saved" }>) {
 /** Sends a yes to the server; a page older than the Hub says so for good. */
 function useSend(owner: DesignerOwner, onHubUpdated: () => void) {
   return useCallback(
-    (reviewed: GuardedDiscard): Promise<DiscardResult> =>
-      discardDraftAction(owner, reviewed).catch((error) => {
+    async (reviewed: GuardedDiscard): Promise<DiscardResult> => {
+      try {
+        const result = await discardDraftAction(owner, reviewed);
+        // Also when the author has left meanwhile: Back would show the page as first read, with the discarded changes.
+        if (result.kind === "saved") rememberDraft(owner.scope, result.head);
+        return result;
+      } catch (error) {
         if (!isHubUpdated(error)) throw error;
         onHubUpdated();
         return { kind: "outdated", message: HUB_UPDATED };
-      }),
+      }
+    },
     [owner, onHubUpdated],
   );
 }

@@ -41,6 +41,7 @@ import {
 } from "@/features/themes/manage-theme-editor";
 import { updateFormThemeAction } from "@/features/themes/update-form-theme";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import type { DiscardResult } from "@/lib/survey-features/draft-autosave/controller";
 import type {
   FormPublication,
   PublicationFinding,
@@ -3799,6 +3800,58 @@ describe("discarding the unpublished changes", () => {
     await retitle("Next");
     await autosave();
     expect(save.mock.calls.at(-1)?.[1].version).toBe("4");
+  });
+
+  it.each(["before", "after"])(
+    "shows the live form when the author left while it ran, and it ended %s they came back",
+    async (when) => {
+      // Arrange
+      const answer = Promise.withResolvers<DiscardResult>();
+      vi.mocked(discardDraftAction).mockReturnValue(answer.promise);
+      const end = () =>
+        act(async () => answer.resolve({ kind: "saved", head: reset }));
+      const view = await open({ draft: published });
+      await askToDiscard();
+      await press("Discard changes");
+      view.unmount();
+      if (when === "before") await end();
+
+      // Act
+      render(designer({ draft: published }));
+      if (when === "after") await end();
+
+      // Assert
+      await screen.findByText("Canvas");
+      await waitFor(() => expect(creator().survey.title).toBe("Live"));
+      await retitle("Next");
+      await autosave();
+      expect(save.mock.calls.at(-1)?.[1].version).toBe("4");
+    },
+  );
+
+  it("checks the next draft before publishing, not the discarded one", async () => {
+    // Arrange
+    const checked = vi.fn();
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) => {
+      if (url.includes("running-publication"))
+        return Promise.resolve(Response.json(null));
+      if (url.includes("check-run")) checked(JSON.parse(String(init?.body)));
+      return new Promise(() => {});
+    });
+    await open({ draft: published });
+    await press("Publish");
+    await closePublish();
+    await askToDiscard();
+    await press("Discard changes");
+
+    // Act
+    await retitle("Next");
+    await autosave();
+    await press("Publish");
+
+    // Assert
+    const versions = checked.mock.calls.map(([{ version }]) => version);
+    expect(versions).toEqual(["3", "5"]);
   });
 
   it("is off while the JSON tab holds text that is not saved", async () => {
