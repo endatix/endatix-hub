@@ -1,10 +1,7 @@
 import "server-only";
 
 import { Permissions } from "@/features/auth/authorization";
-import {
-  ApiErrorType,
-  type ApiError,
-} from "@/lib/endatix-api/shared/api-result";
+import { ApiResult, type ApiError } from "@/lib/endatix-api/shared/api-result";
 import { Result, toResult } from "@/lib/result";
 import { designerForms } from "../edit-draft/designer-access.server";
 import type { ChangesReply, ChangesView } from "./changes-reply";
@@ -16,27 +13,15 @@ const UNREADABLE = "Could not load the changes.";
 export const isChangesView = (view: string | null): view is ChangesView =>
   view === "list" || view === "json";
 
-/** Any other refusal is the API's own failure. */
-const STATUS_OF: Partial<Record<ApiErrorType, number>> = {
-  [ApiErrorType.ValidationError]: 400,
-  [ApiErrorType.AuthError]: 401,
-  [ApiErrorType.ForbiddenError]: 403,
-  [ApiErrorType.NotFoundError]: 404,
-};
-
-/** Why there is nothing to show. */
-export type RefusedRead = { status: number; detail: string };
-
-function refusedRead(error: ApiError): RefusedRead {
-  const failure = toResult(error, {
+/** A failure of the API is logged, and its own words stay on the server. */
+function refusedRead(refused: ApiError): ApiError {
+  const failure = toResult(refused, {
     fallbackMessage: UNREADABLE,
     logMessage: "Draft comparison failed.",
     loggerName: "forms.publish",
   });
-  return {
-    status: STATUS_OF[error.error.type] ?? 502,
-    detail: Result.isError(failure) ? failure.message : UNREADABLE,
-  };
+  const message = Result.isError(failure) ? failure.message : UNREADABLE;
+  return { ...refused, error: { ...refused.error, message } };
 }
 
 const versionOf = (eTag: string) =>
@@ -46,18 +31,22 @@ const versionOf = (eTag: string) =>
 export async function readChanges(
   formId: string,
   view: ChangesView,
-): Promise<ChangesReply<ChangesView> | RefusedRead> {
+): Promise<ApiResult<ChangesReply<ChangesView>>> {
   const access = await designerForms(
     Permissions.Forms.View,
     "You don't have permission to view this form.",
   );
   if (!("forms" in access))
-    return { status: access.needsSignIn ? 401 : 403, detail: access.message };
+    return access.needsSignIn
+      ? ApiResult.authError(access.message)
+      : ApiResult.forbiddenError(access.message);
   const compared = await access.forms.drafts.compare(formId);
   if (!compared.success) return refusedRead(compared);
   const { eTag, baselineToken } = compared.data;
   const draft = { version: versionOf(eTag), baselineToken };
-  if (view === "json")
-    return { draft, changes: jsonChanges(compared.data) ?? null };
-  return { draft, changes: listChanges(compared.data) };
+  if (view === "json") {
+    const changes = jsonChanges(compared.data) ?? null;
+    return ApiResult.success({ draft, changes });
+  }
+  return ApiResult.success({ draft, changes: listChanges(compared.data) });
 }
