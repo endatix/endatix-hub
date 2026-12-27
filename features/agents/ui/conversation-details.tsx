@@ -1,6 +1,6 @@
 "use client";
 
-import ChatThread from "@/features/forms/ui/chat/chat-thread";
+import { ChatMessages } from "@/features/forms/ui/chat/chat-thread";
 import PreviewFormContainer from "@/features/forms/ui/preview/preview-form-container";
 import { Button } from "@/components/ui/button";
 import {
@@ -71,6 +71,18 @@ export default function ConversationDetails({
       },
     );
   }, [conversation]);
+  const chatMessages = useMemo(
+    () =>
+      conversation.messages
+        .filter(({ role }) => role === "user" || role === "assistant")
+        .toSorted((a, b) => a.sequence - b.sequence)
+        .map(({ id, role, content }) => ({
+          id,
+          content,
+          isAi: role === "assistant",
+        })),
+    [conversation],
+  );
 
   useEffect(() => {
     const checkWidth = () => {
@@ -208,7 +220,7 @@ export default function ConversationDetails({
                 </CollapsibleContent>
               </Collapsible>
               <h3 className="text-l font-bold">Chat History</h3>
-              <ChatThread />
+              <ChatMessages messages={chatMessages} />
             </div>
           )}
         </div>
