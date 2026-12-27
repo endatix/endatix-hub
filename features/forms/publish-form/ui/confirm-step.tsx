@@ -62,7 +62,7 @@ export function ConfirmStep({
           <output id={summary}>
             {summaryOf(check, isChecking, isBlocked)}
           </output>
-          {checkAgain && (!isChecking || check.step === "checked") && (
+          {checkAgain && (
             <Button
               variant="link"
               size="sm"

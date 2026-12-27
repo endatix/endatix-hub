@@ -277,6 +277,28 @@ describe("the check when the dialog opens", () => {
     expect(document.activeElement).toBe(button("Check again"));
   });
 
+  it("keeps the focus while it checks again after no answer", async () => {
+    // Arrange
+    let answer = (_: FormPublication) => {};
+    checkRun.mockRejectedValueOnce(new Response(null, { status: 503 }));
+    checkRun.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await open();
+    await screen.findByText("The draft is checked when you publish.");
+    const again = button("Check again");
+    again.focus();
+
+    // Act
+    await press("Check again");
+
+    // Assert
+    expect(screen.getByText("Checking the draft…")).toBeTruthy();
+    expect(document.activeElement).toBe(again);
+    expect(button("Publish").ariaDisabled).not.toBe("true");
+    await act(async () => answer(checkedRun()));
+    expect(screen.getByText("No problems found.")).toBeTruthy();
+    expect(document.activeElement).toBe(again);
+  });
+
   it("can check a draft without problems again", async () => {
     // Arrange
     checkRun.mockResolvedValueOnce(checkedRun());

@@ -26,7 +26,10 @@ async function resultOf(
     : { step: "checked", findings };
 }
 
-/** Checks the saved draft while the author decides. `isOff`: what they would publish is not saved yet. */
+/**
+ * Checks the saved draft while the author decides. `isOff`: what they would publish is not saved yet. It gives
+ * `checkAgain` once a check of this draft has ended, and keeps it from then on.
+ */
 export function useDraftCheck(
   formId: string,
   { version, baselineToken }: DraftObservation,
@@ -52,5 +55,7 @@ export function useDraftCheck(
   // Until a new answer, the last one about this draft stays in view.
   const isKnown = result?.draft === draft;
   const isChecking = !isKnown || result.tries !== tries;
-  return { check: isKnown ? result.check : UNKNOWN, isChecking, checkAgain };
+  return isKnown
+    ? { check: result.check, isChecking, checkAgain }
+    : { check: UNKNOWN, isChecking };
 }
