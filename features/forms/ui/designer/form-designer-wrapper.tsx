@@ -69,10 +69,10 @@ const NOT_APPLIED =
 
 /** Whether something on screen is not saved. Without the permission to edit, nothing ever is. */
 function hasUnsavedWork(
-  { view, isPaused, blockedBy }: OpenFormDraft,
+  { view, isPaused, blockedBy, isTyping }: OpenFormDraft,
   isJsonModified: boolean,
 ) {
-  return isJsonModified || !!view?.count || isPaused || !!blockedBy;
+  return isJsonModified || isTyping || !!view?.count || isPaused || !!blockedBy;
 }
 
 /** The open draft with the editor it is on: what is unsaved, and what the assistant may replace. */
@@ -221,7 +221,8 @@ function FormDesignerContent({
     canEdit,
     isPublishOpen,
   });
-  const { isUnsaved, settle, commitText, controller, isBlocked } = draft;
+  const { isUnsaved, settle, commitText, controller } = draft;
+  const { isBlocked, isTypingNow } = draft;
   const { hasUnpublishedChanges } = draft.head;
 
   const hasThemeEdits = useRef(false);
@@ -253,18 +254,20 @@ function FormDesignerContent({
     await whenAnswered();
     const problem = await settle();
     // What the author did while the last edit was sent also counts.
-    const isLeft = !!(problem ?? commitText()) || hasThemeEdits.current;
+    const isLeft =
+      !!(problem ?? commitText()) || isTypingNow() || hasThemeEdits.current;
     return !isLeft && !controller?.hasLocalWork && !isUnanswered();
-  }, [whenAnswered, isUnanswered, settle, commitText, controller]);
+  }, [whenAnswered, isUnanswered, settle, commitText, isTypingNow, controller]);
   const risk = useCallback(() => {
     const isStarting = isUnanswered();
     const isLeft =
       !!commitText() ||
       isBlocked() ||
+      isTypingNow() ||
       hasThemeEdits.current ||
       !!controller?.hasLocalWork;
     return { isStarting, isUnsaved: isLeft || !isStarting };
-  }, [isUnanswered, commitText, isBlocked, controller]);
+  }, [isUnanswered, commitText, isBlocked, isTypingNow, controller]);
   const { isLeaving, leave } = useLeaveDesigner({
     isUnsaved: isUnsaved || isThemeUnsaved,
     isStarting,

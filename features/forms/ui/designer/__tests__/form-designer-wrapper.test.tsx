@@ -867,6 +867,190 @@ describe("a form too large to save", () => {
   });
 });
 
+describe("text still being typed on the canvas", () => {
+  /** The Creator's inline editor of a title; the canvas itself is mocked. */
+  function titleField(text = "Draft") {
+    const editor = document.createElement("span");
+    editor.className = "svc-string-editor";
+    const field = document.createElement("span");
+    field.setAttribute("contenteditable", "true");
+    field.tabIndex = 0;
+    field.textContent = text;
+    editor.append(field);
+    document.getElementById("creator")!.append(editor);
+    return field;
+  }
+  /** The side panel's input for a property of the question, as the Creator renders it. */
+  function propertyField(property: string) {
+    creator().selectElement(creator().survey.getQuestionByName("q"));
+    const question = creator().propertyGrid.getQuestionByName(property);
+    const field = document.createElement("input");
+    field.id = question.inputId;
+    field.value = question.value ?? "";
+    document.getElementById("creator")!.append(field);
+    return field;
+  }
+  const type = (field: HTMLElement, text: string) =>
+    act(async () => {
+      if (field instanceof HTMLInputElement) field.value = text;
+      else field.textContent = text;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  const focus = (field: HTMLElement) => act(async () => field.focus());
+
+  it("is not saved, and closing the tab asks first, until the Creator takes it", async () => {
+    // Arrange
+    await open();
+    await isSaved();
+    const field = titleField();
+    await focus(field);
+
+    // Act
+    await type(field, "Typed");
+
+    // Assert
+    await screen.findByText("Not saved yet");
+    expect(screen.queryByText("Saved")).toBeNull();
+    expect(leavingAsks()).toBe(true);
+    await act(async () => {
+      field.blur();
+      creator().survey.title = "Typed";
+    });
+    await autosave();
+    expect(savedSurveys()).toEqual([survey("Typed")]);
+    expect(leavingAsks()).toBe(false);
+  });
+
+  it("counts for nothing when a field is only clicked, or typed back", async () => {
+    // Arrange
+    await open();
+    const field = titleField();
+
+    // Act & Assert
+    await focus(field);
+    await isSaved();
+    expect(leavingAsks()).toBe(false);
+    await type(field, "Draft!");
+    expect(leavingAsks()).toBe(true);
+    await type(field, "Draft");
+    await isSaved();
+    expect(leavingAsks()).toBe(false);
+  });
+
+  it("no longer counts once its field is gone from the page", async () => {
+    // Arrange
+    await open();
+    const field = titleField();
+    await focus(field);
+    await type(field, "Typed");
+    expect(leavingAsks()).toBe(true);
+
+    // Act
+    field.parentElement!.remove();
+    await retitle("Replaced");
+    await autosave();
+
+    // Assert
+    expect(leavingAsks()).toBe(false);
+  });
+
+  it("still counts when the Creator refuses it and returns to the field", async () => {
+    // Arrange
+    await open();
+    const field = titleField();
+    field.addEventListener("blur", () => field.focus(), { once: true });
+    await focus(field);
+    await type(field, "");
+
+    // Act
+    await act(async () => field.blur());
+
+    // Assert
+    expect(document.activeElement).toBe(field);
+    expect(leavingAsks()).toBe(true);
+  });
+
+  it("can be published: the button is not held back by a draft that is live", async () => {
+    // Arrange
+    await open({
+      draft: { ...opened, hasUnpublishedChanges: false },
+    });
+    const isHeldBack = () =>
+      button("Publish").getAttribute("aria-disabled") === "true" ||
+      button("Publish").hasAttribute("disabled");
+    expect(isHeldBack()).toBe(true);
+    const field = titleField();
+    await focus(field);
+
+    // Act
+    await type(field, "Typed");
+
+    // Assert
+    expect(isHeldBack()).toBe(false);
+  });
+
+  it("counts in a side panel field that is stored when it loses focus", async () => {
+    // Arrange
+    await open();
+    const field = propertyField("name");
+    await focus(field);
+    await isSaved();
+
+    // Act
+    await type(field, "renamed");
+
+    // Assert
+    await screen.findByText("Not saved yet");
+    expect(leavingAsks()).toBe(true);
+  });
+
+  it("does not count where nothing waits for the field to lose focus", async () => {
+    // Arrange
+    await open();
+    const search = document.createElement("input");
+    document.getElementById("creator")!.append(search);
+
+    const stored = ["title", "placeholder"].map((name) => propertyField(name));
+    for (const field of [search, ...stored]) {
+      // Act
+      await focus(field);
+      await type(field, "7");
+
+      // Assert
+      await isSaved();
+      expect(leavingAsks()).toBe(false);
+    }
+  });
+});
+
+describe("a form the API refuses", () => {
+  const REASON = "Question 'q' has no type";
+
+  it("keeps showing the API's reason until the form is corrected", async () => {
+    // Arrange
+    save.mockResolvedValueOnce({ kind: "rejected", message: REASON });
+    await open();
+    await retitle("Refused");
+    await sendNow();
+    await screen.findByText(`Not saved. ${REASON}`);
+
+    // Act & Assert
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await screen.findByText(`Not saved. ${REASON}`);
+    await press("Retry");
+    await screen.findByText(`Not saved. ${REASON}`);
+    await publish();
+    await screen.findByText(`Not saved. ${REASON}`);
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(REASON);
+    expect(save).toHaveBeenCalledOnce();
+    await retitle("Corrected");
+    await autosave();
+    expect(savedSurveys().at(-1)).toEqual(survey("Corrected"));
+  });
+});
+
 describe("after an inline image edit", () => {
   it("still saves what SurveyJS does not know once the JSON tab was saved", async () => {
     // Arrange

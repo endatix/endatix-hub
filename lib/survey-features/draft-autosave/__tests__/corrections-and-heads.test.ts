@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { WriteResult } from "../controller";
 import { base, editor } from "./draft-editor-fixture";
 
@@ -104,5 +104,98 @@ it("keeps a newer published badge when an older save is acknowledged late", asyn
   expect(controller.savedHead).toMatchObject({
     version: "9007199254741001",
     activeNumber: 2,
+  });
+});
+
+describe("the reason of a refused save", () => {
+  const REASON = "Question 'q' has no type";
+
+  async function refused() {
+    const session = editor();
+    session.ports.send.mockResolvedValueOnce({
+      kind: "rejected",
+      message: REASON,
+    });
+    session.controller.edit('{"bad":1}');
+    await session.controller.flush();
+    const shown = () => session.ports.change.mock.lastCall?.[0];
+    return { ...session, shown };
+  }
+
+  it("is shown again, without another request, when saving is tried again", async () => {
+    // Arrange
+    const { controller, ports, shown } = await refused();
+
+    // Act
+    await controller.resume();
+
+    // Assert
+    expect(shown()).toMatchObject({ status: "error", message: REASON });
+    expect(controller.refusal).toBe(REASON);
+    expect(ports.send).toHaveBeenCalledOnce();
+  });
+
+  it("is shown again after the browser was offline", async () => {
+    // Arrange
+    const { controller, ports, shown } = await refused();
+    ports.online.mockReturnValue(false);
+    await controller.resume();
+    expect(shown()?.status).toBe("offline");
+    ports.online.mockReturnValue(true);
+
+    // Act
+    await controller.resume();
+
+    // Assert
+    expect(shown()).toMatchObject({ status: "error", message: REASON });
+  });
+
+  it("is shown again when an edit is taken back to the refused survey", async () => {
+    // Arrange
+    const { controller, ports, shown } = await refused();
+    controller.edit('{"other":1}');
+    controller.edit('{"bad":1}');
+
+    // Act
+    await controller.flush();
+
+    // Assert
+    expect(shown()).toMatchObject({ status: "error", message: REASON });
+    expect(ports.send).toHaveBeenCalledOnce();
+  });
+
+  it("is gone once the form is corrected, also when that save fails for another reason", async () => {
+    // Arrange
+    const { controller, ports, shown } = await refused();
+    ports.send
+      .mockResolvedValueOnce({ kind: "error", message: "Server down" })
+      .mockResolvedValueOnce(savedAs("9007199254741010", "{}"));
+
+    // Act
+    controller.edit("{}");
+    await controller.flush();
+
+    // Assert
+    expect(shown()).toMatchObject({ status: "error", message: "Server down" });
+    expect(controller.refusal).toBeUndefined();
+    await controller.resume();
+    expect(shown()?.status).toBe("saved");
+  });
+
+  it("gives way to the size when the correction is too large to send", async () => {
+    // Arrange
+    const { controller, ports, shown } = await refused();
+    controller.edit(JSON.stringify({ title: "x".repeat(21_000_000) }));
+    await controller.flush();
+    expect(shown()?.status).toBe("tooLarge");
+    const { message } = shown()!;
+
+    // Act
+    await controller.resume();
+
+    // Assert
+    expect(shown()).toMatchObject({ status: "tooLarge", message });
+    expect(controller.refusal).toBe(message);
+    expect(ports.send).toHaveBeenCalledOnce();
   });
 });

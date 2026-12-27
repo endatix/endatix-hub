@@ -172,7 +172,7 @@ export class SaveLoop {
     const { queue, heldAfter } = this.core;
     const last = queue.edits.findLast((e) => e.saveNo <= heldAfter)!;
     if (last.jsonData === queue.request?.jsonData) {
-      this.core.show("error", "Correct the rejected document before retrying.");
+      this.core.show("error", queue.rejection);
       return false;
     }
     const { version, baselineToken } = queue.base;
@@ -181,6 +181,7 @@ export class SaveLoop {
     this.core.queue = {
       ...queue,
       rejected: false,
+      rejection: undefined,
       request,
       replacementThrough: last.saveNo,
       sealed,
@@ -243,7 +244,8 @@ export class SaveLoop {
     if (result.kind === "saved") return this.acknowledge(result.head);
     if (result.kind === "stale") return this.reconcile(result, retry);
     if (result.kind === "rejected") {
-      this.core.queue = { ...this.core.queue, rejected: true };
+      const { message: rejection } = result;
+      this.core.queue = { ...this.core.queue, rejected: true, rejection };
       await this.core.keep();
       this.failSave(result.message);
       return false;
