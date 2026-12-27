@@ -4,7 +4,7 @@ import {
   hasBaseline,
   sameObservation,
 } from "@/lib/endatix-api/forms/draft-observation";
-import { DraftCore } from "./draft-core";
+import { DraftCore, NotShownError } from "./draft-core";
 import { DraftDiscard, type DiscardRequest } from "./draft-discard";
 import {
   emptyQueue,
@@ -206,9 +206,12 @@ export class DraftAutosave {
     return this.discards.discard(observed, send);
   }
 
-  /** Settles, never rejects, once no discard runs. */
+  /** Settles, never rejects, once no discard runs and the save it held back was tried. */
   async whenDiscarded() {
-    await this.discards.running?.catch(() => {});
+    const { running } = this.discards;
+    if (!running) return;
+    await running.catch(() => {});
+    await this.flush();
   }
 
   reloadAfterDiscard(reload: () => void, options?: { anyway?: boolean }) {
@@ -224,13 +227,20 @@ export class DraftAutosave {
     this.core.publicationConflict(head, message);
   }
 
-  refreshPublishedHead(head: FormDraft): Promise<void> {
+  /** `false` when the canvas could not show it; the status then says so. */
+  async refreshPublishedHead(head: FormDraft): Promise<boolean> {
     const blocked = () =>
       this.core.editingPaused ||
       this.core.heldAfter !== Infinity ||
       !!this.discards.running ||
       this.discards.unreadableWinner;
-    return refreshPublishedHead(this.core, blocked, head);
+    try {
+      await refreshPublishedHead(this.core, blocked, head);
+      return true;
+    } catch (error) {
+      if (error instanceof NotShownError) return false;
+      throw error;
+    }
   }
 
   reviewHead(reviewed: FormDraft, fresh: FormDraft) {
@@ -351,12 +361,23 @@ export class DraftAutosave {
       await core.keep();
       return;
     }
-    core.queue = next;
     // "Mine" is what is on screen, also when it got there after the pause began.
     const onScreen = keepLocal ? core.refusedEdit : undefined;
-    const dropped = this.leaveConflict();
-    if (onScreen !== undefined) this.edit(onScreen);
-    else if (!keepCanvas || dropped) core.ports.load(core.localDocument);
+    const { droppedEdits, refusedEdit } = core;
+    try {
+      core.install(next, () => {
+        const dropped = this.leaveConflict();
+        if (onScreen !== undefined) this.edit(onScreen);
+        else if (!keepCanvas || dropped) core.ports.load(core.localDocument);
+      });
+    } catch (error) {
+      if (!remote || !(error instanceof NotShownError)) throw error;
+      // The author has to choose again, about the same two surveys.
+      core.publicationConflict(remote, error.message);
+      Object.assign(core, { droppedEdits, refusedEdit });
+      await core.keep();
+      return;
+    }
     core.show("saving");
     await this.flush();
   }

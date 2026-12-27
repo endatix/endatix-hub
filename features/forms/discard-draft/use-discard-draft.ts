@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { toast } from "@/components/ui/toast";
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
@@ -47,6 +54,8 @@ type DiscardOptions = {
   latest: RefObject<FormDraft>;
   /** Whether the dialog is open, also before React renders it. */
   isShown: RefObject<boolean>;
+  /** The author has to settle a conflict first. */
+  isPaused: boolean;
   readDraft: () => Promise<Result<FormDraft>>;
   onHubUpdated: () => void;
 };
@@ -149,6 +158,7 @@ export function useDiscardDraft({
   controller,
   latest,
   isShown,
+  isPaused,
   readDraft,
   onHubUpdated,
 }: DiscardOptions) {
@@ -181,6 +191,10 @@ export function useDiscardDraft({
     opening.current++;
     show({ step: "closed" });
   }, [show]);
+  const stopAsking = useEffectEvent(close);
+  useEffect(() => {
+    if (isPaused) stopAsking();
+  }, [isPaused]);
 
   const discard = async (head: FormDraft, autosave: DraftAutosave) => {
     const liveTarget = liveTargetOf(head);
@@ -213,7 +227,11 @@ export function useDiscardDraft({
     const saved = await read();
     if (mine !== opening.current) return;
     if (Result.isError(saved)) return show(failed(saved.message));
-    await controller?.refreshPublishedHead(saved.value);
+    const isOnCanvas = await controller
+      ?.refreshPublishedHead(saved.value)
+      .catch(() => false);
+    if (isOnCanvas === false)
+      return show({ step: "unconfirmed", message: NOT_SHOWN });
     settle();
     close();
   };

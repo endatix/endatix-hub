@@ -138,6 +138,73 @@ it("never saves over the live form from a canvas that could not show it", async 
   expect(controller.localDocument).toBe(reset.jsonData);
 });
 
+it.each(["refresh", "conflict"])(
+  "keeps the live form safe when the canvas still cannot show it (%s)",
+  async (retry) => {
+    // Arrange
+    const { controller, ports, status } = editor(
+      DraftAutosave.empty(unpublished),
+      unpublished,
+    );
+    ports.load.mockImplementation(() => {
+      throw new Error("The canvas failed.");
+    });
+    ports.send.mockResolvedValue({ kind: "stale", head: reset });
+    const discard = async () => ({ kind: "saved" as const, head: reset });
+    await controller.discard(unpublished, discard).catch(() => {});
+    expect(ports.change.mock.lastCall?.[0].message).toMatch(
+      /could not be shown/,
+    );
+
+    // Act
+    if (retry === "refresh")
+      await controller.refreshPublishedHead(reset).catch(() => {});
+    else {
+      controller.publicationConflict(reset);
+      await controller.resolve(false);
+      expect(status()).toBe("conflict");
+      expect(controller.editingPaused).toBe(true);
+      expect(ports.change.mock.lastCall?.[0].message).toMatch(
+        /could not be shown/,
+      );
+    }
+
+    // Assert
+    expect(controller.savedHead.version).toBe(unpublished.version);
+    controller.edit('{"title":"On the old canvas"}');
+    await controller.flush();
+    for (const [{ version }] of ports.send.mock.calls)
+      expect(version).toBe(unpublished.version);
+    expect(status()).toBe("conflict");
+  },
+);
+
+it("waits for a running discard and for the save it held back", async () => {
+  // Arrange
+  const { controller, ports } = editor(
+    DraftAutosave.empty(unpublished),
+    unpublished,
+  );
+  const answer = Promise.withResolvers<WriteResult>();
+  const discarding = controller.discard(unpublished, () => answer.promise);
+  controller.edit('{"title":"Edit"}');
+  await controller.flush();
+  ports.send.mockResolvedValue({
+    kind: "saved",
+    head: { ...unpublished, jsonData: '{"title":"Edit"}' },
+  });
+
+  // Act
+  const ended = controller.whenDiscarded();
+  answer.resolve({ kind: "offline", message: "No answer." });
+  await ended;
+
+  // Assert
+  expect(ports.send).toHaveBeenCalledOnce();
+  expect(controller.isSaved).toBe(true);
+  await discarding;
+});
+
 it("forgets what was drawn during and after a discard, once the author takes the live form", async () => {
   // Arrange
   const { controller, ports } = editor(

@@ -74,10 +74,11 @@ async function storePublishedHead(core: DraftCore, head: FormDraft) {
   await core.write(next);
   if (core.closed || core.remote) return false;
   if (core.queue !== previous) return true;
-  core.queue = next;
-  // The server can store the same survey as other text; reloading it would drop the undo history.
-  if (!pending && head.contentHash !== previous.base.contentHash)
-    core.ports.load(head.jsonData, "refresh");
+  core.install(next, () => {
+    // The server can store the same survey as other text; reloading it would drop the undo history.
+    if (!pending && head.contentHash !== previous.base.contentHash)
+      core.ports.load(head.jsonData, "refresh");
+  });
   if (!pending && core.status === "error") core.show("saved");
   else core.reshow();
   return false;
