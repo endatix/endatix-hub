@@ -24,6 +24,27 @@ export class PagedListPage {
     await expect(this.rows.first()).toBeVisible();
   }
 
+  /**
+   * The list's search box, ready to type in. The toolbar streams in apart from
+   * the rows, so visible rows do not mean a visible search box. A visible box
+   * still loses keys until React hydrates it, which is when React adds its
+   * props key to the element.
+   */
+  async readySearchBox(label: string): Promise<Locator> {
+    const search = this.page.getByLabel(label);
+    await expect(search).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          search.evaluate((input) =>
+            Object.keys(input).some((key) => key.startsWith("__reactProps$")),
+          ),
+        { message: "the search box must be hydrated before typing" },
+      )
+      .toBe(true);
+    return search;
+  }
+
   rowTexts(): Promise<string[]> {
     return this.rows.allInnerTexts();
   }
