@@ -88,6 +88,7 @@ function Designer() {
   const blockedBy = () =>
     discardBlockedBy({
       head: controller.savedHead,
+      isNeverPublished: false,
       isOnline: navigator.onLine,
       isUnsaved: controller.hasLocalWork,
       isPublishing: false,
@@ -578,6 +579,7 @@ describe("discarding the unpublished changes", () => {
 describe("the menu item", () => {
   const state = {
     head: own,
+    isNeverPublished: false,
     isOnline: true,
     isUnsaved: false,
     isPublishing: false,
@@ -585,6 +587,7 @@ describe("the menu item", () => {
 
   it.each([
     ["has not been published", { head: { ...own, activeNumber: null } }],
+    ["has not been published", { isNeverPublished: true }],
     ["You are offline", { isOnline: false }],
     ["changes are not saved", { isUnsaved: true }],
     ["publishing has ended", { isPublishing: true }],

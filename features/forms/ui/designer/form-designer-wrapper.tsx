@@ -359,6 +359,7 @@ function FormDesignerContent({
                 blockedBy={() =>
                   discardBlockedBy({
                     head: draft.head,
+                    isNeverPublished: publishing.isFirstPublish,
                     isOnline: navigator.onLine,
                     isUnsaved: isUnsaved || !controller.isSaved,
                     isPublishing: isPublishing || isStarting,

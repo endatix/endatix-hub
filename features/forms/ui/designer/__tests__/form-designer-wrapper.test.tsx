@@ -329,6 +329,10 @@ const press = (name: string | RegExp) =>
     fireEvent.click(button(name));
   });
 /** Publishes from the header's button through the confirmation. */
+const openDraftMenu = () =>
+  act(async () => {
+    fireEvent.keyDown(button("Draft actions"), { key: "Enter" });
+  });
 async function publish() {
   await press("Publish");
   await act(async () => {
@@ -3762,6 +3766,50 @@ describe("the first publish of a form", () => {
     await screen.findByText("v3 is live");
   });
 
+  it("offers to discard only once there is a published version to go back to", async () => {
+    // Arrange
+    const discardItem = () => screen.getByRole("menuitem");
+    // As the API does, a save names the live version, which a new form has from the start.
+    let activeNumber = 1;
+    save.mockImplementation(async (_, { version, jsonData }) => ({
+      kind: "saved",
+      head: draftOf(`${Number(version) + 1}`, JSON.parse(jsonData).title, {
+        jsonData,
+        activeNumber,
+      }),
+    }));
+    await openNew();
+    await retitle("Edited");
+    await autosave();
+
+    // Act
+    await openDraftMenu();
+
+    // Assert
+    within(discardItem()).getByText("This form has not been published yet.");
+    expect(discardItem().getAttribute("aria-disabled")).toBe("true");
+    await act(async () => {
+      fireEvent.keyDown(discardItem(), { key: "Escape" });
+    });
+    activeNumber = 2;
+    vi.mocked(readDraftAction).mockImplementation(async () =>
+      Result.success(
+        draftOf("1", "Edited", {
+          activeNumber: start.mock.calls.length ? 2 : 1,
+          hasUnpublishedChanges: !start.mock.calls.length,
+        }),
+      ),
+    );
+    publishEndsWith(live({ draftVersion: "1", definitionNumber: "2" }));
+    await publish();
+    await screen.findByText("Your form is live");
+    await press("Done");
+    await retitle("Edited again");
+    await autosave();
+    await openDraftMenu();
+    expect(discardItem().getAttribute("aria-disabled")).not.toBe("true");
+  });
+
   it("is said in the message when the dialog was closed meanwhile", async () => {
     // Arrange
     await openNew();
@@ -4330,12 +4378,8 @@ describe("discarding the unpublished changes", () => {
   const reset = draftOf("4", "Live", { hasUnpublishedChanges: false });
   const reads = (head: FormDraft) =>
     vi.mocked(readDraftAction).mockResolvedValue(Result.success(head));
-  const openMenu = () =>
-    act(async () => {
-      fireEvent.keyDown(button("Draft actions"), { key: "Enter" });
-    });
   async function askToDiscard() {
-    await openMenu();
+    await openDraftMenu();
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem"));
     });
@@ -4478,7 +4522,7 @@ describe("discarding the unpublished changes", () => {
     await closePublish();
 
     // Act
-    await openMenu();
+    await openDraftMenu();
 
     // Assert
     expect(screen.getByText("Wait until publishing has ended.")).toBeTruthy();
