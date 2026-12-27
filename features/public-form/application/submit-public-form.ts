@@ -40,16 +40,18 @@ export async function submitPublicForm(
  * @param path - The route, without the base path.
  * @param body - The JSON body.
  * @param messages - What a failed call says.
+ * @param signal - Ends the wait for an answer, which then counts as a network error.
  */
 export async function postSubmissionOperation(
   path: string,
   body: unknown,
   messages: SubmissionCallMessages,
+  signal?: AbortSignal,
 ): Promise<SubmissionOperationResult> {
   const endpoint = withBasePath(path);
   // Read before the call: a connection lost later may have carried it.
   const isUnsent = !navigator.onLine;
-  const response = await send(endpoint, body);
+  const response = await send(endpoint, body, signal);
   return toOperationResult(
     response,
     { endpoint, method: "POST", isUnsent },
@@ -84,12 +86,14 @@ function toOperationResult(
 async function send(
   endpoint: string,
   body: unknown,
+  signal?: AbortSignal,
 ): Promise<Response | Error> {
   try {
     return await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal,
     });
   } catch (error) {
     return error instanceof Error ? error : new Error(String(error));

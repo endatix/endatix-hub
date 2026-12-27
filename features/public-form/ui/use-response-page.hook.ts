@@ -56,11 +56,19 @@ function useAskWhetherKept(
   }, [getShown, stateRef, updateState]);
 }
 
+/** The page shows only "Loading..." until then. */
+const OPEN_TIMEOUT_MS = 15_000;
+
 async function openNow(
   formId: string,
   { getShown, onSaved }: Pick<ResponsePage, "getShown" | "onSaved">,
 ): Promise<FirstOpen> {
-  const opened = await openPublicForm(formId);
+  const opened = await openPublicForm(
+    formId,
+    undefined,
+    undefined,
+    AbortSignal.timeout(OPEN_TIMEOUT_MS),
+  );
   if (!ApiResult.isSuccess(opened)) return "failed";
 
   onSaved(opened.data, true);
