@@ -1,25 +1,15 @@
 import "server-only";
 
 import { Permissions } from "@/features/auth/authorization";
-import type { VersionedDraftComparison } from "@/lib/endatix-api/forms/draft-types";
 import {
   ApiErrorType,
   type ApiError,
 } from "@/lib/endatix-api/shared/api-result";
 import { Result, toResult } from "@/lib/result";
 import { designerForms } from "../edit-draft/designer-access.server";
-import type { ChangesReply, ChangesView, ChangesViews } from "./changes-reply";
+import type { ChangesReply, ChangesView } from "./changes-reply";
 import { listChanges } from "./draft-changes";
 import { jsonChanges } from "./json-changes.server";
-
-const viewOf: {
-  [TView in ChangesView]: (
-    comparison: VersionedDraftComparison,
-  ) => ChangesViews[TView];
-} = {
-  list: listChanges,
-  json: (comparison) => jsonChanges(comparison) ?? null,
-};
 
 const UNREADABLE = "Could not load the changes.";
 
@@ -66,8 +56,8 @@ export async function readChanges(
   const compared = await access.forms.drafts.compare(formId);
   if (!compared.success) return refusedRead(compared);
   const { eTag, baselineToken } = compared.data;
-  return {
-    draft: { version: versionOf(eTag), baselineToken },
-    changes: viewOf[view](compared.data),
-  };
+  const draft = { version: versionOf(eTag), baselineToken };
+  if (view === "json")
+    return { draft, changes: jsonChanges(compared.data) ?? null };
+  return { draft, changes: listChanges(compared.data) };
 }
