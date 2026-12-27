@@ -7,10 +7,7 @@ import { initializeCustomQuestions } from "@/lib/questions";
 import { registerAudioQuestion } from "@/lib/questions/audio-recorder";
 import addRandomizeGroupFeature from "@/lib/questions/features/group-randomization";
 import { applyPersonalizationToModel } from "@/lib/personalization/apply-personalization";
-import {
-  applyVariablesToModel,
-  variablesMetadata,
-} from "../application/use-dynamic-variables.hook";
+import { applyVariablesToModel } from "../application/use-dynamic-variables.hook";
 import type { SubmissionData } from "@/features/submissions/types";
 import { questionLoaderModule } from "@/lib/questions/question-loader-module";
 import { customQuestions as customQuestionsList } from "@/customizations/questions/question-registry";
@@ -19,6 +16,7 @@ import {
   applyMissingVariables,
   dropMisfits,
   takeAnswers,
+  variablesOf,
   type CarriedResponse,
 } from "../application/carried-answers";
 import type { ResponsePage } from "../application/response-end";
@@ -230,7 +228,12 @@ function saveOfCarried(
       isComplete: false,
       jsonData: JSON.stringify(model.data),
     }),
-    ...(hasVariables && { metadata: variablesMetadata(model) }),
+    ...(hasVariables && {
+      metadata: JSON.stringify({
+        variables: variablesOf(model),
+        language: model.locale,
+      }),
+    }),
   };
 }
 

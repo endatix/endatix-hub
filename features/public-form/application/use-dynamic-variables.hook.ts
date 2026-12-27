@@ -29,15 +29,6 @@ export const applyVariablesToModel = (model: SurveyModel, metadata: string) => {
   }
 };
 
-/** The metadata of a save: the survey's variables and its language. */
-export function variablesMetadata(model: SurveyModel): string {
-  const variables: DynamicVariables = {};
-  model.getVariableNames().forEach((name) => {
-    variables[name] = model.getVariable(name);
-  });
-  return JSON.stringify({ variables, language: model.locale });
-}
-
 /**
  * Result of the useDynamicVariables hook.
  */

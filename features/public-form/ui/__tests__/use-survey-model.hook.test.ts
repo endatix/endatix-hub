@@ -184,10 +184,11 @@ describe("filling in the answers of an ended response", () => {
     elements: object[],
     answers: Record<string, { type: string; value: unknown }>,
     variables: Record<string, unknown> = {},
+    calculatedValues: object[] = [],
   ) => {
     const kept = JSON.stringify({ answers, variables });
     sessionStorage.setItem("endatix-carried-answers:7", kept);
-    const definition = JSON.stringify({ elements });
+    const definition = JSON.stringify({ elements, calculatedValues });
     const { result } = renderHook(() =>
       useSurveyModel({ formId: "7", definition }),
     );
@@ -430,6 +431,18 @@ describe("filling in the answers of an ended response", () => {
         jsonData: JSON.stringify({ seat: "vip" }),
         metadata: { variables: { src: "1" } },
       });
+    });
+
+    it("saves variables that the next visit can read, without the calculated ones", async () => {
+      // Arrange
+      const total = { name: "total", expression: "{brands}" };
+      const kept = { brands: { type: "checkbox", value: ["a"] } };
+
+      // Act
+      await openWith([BRANDS], kept, { src: "1" }, [total]);
+
+      // Assert
+      expect(saved().metadata.variables).toEqual({ src: "1" });
     });
 
     it("lets a variable in the current link win", async () => {

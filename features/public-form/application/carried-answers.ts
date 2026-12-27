@@ -53,7 +53,7 @@ export function hasAnswersToKeep(model: SurveyModel): boolean {
 export function keepAnswers(formId: string, model: SurveyModel): void {
   const kept: CarriedResponse = {
     answers: answersToKeep(model),
-    variables: variablesToKeep(model),
+    variables: variablesOf(model),
   };
   try {
     sessionStorage.setItem(storageKey(formId), JSON.stringify(kept));
@@ -62,8 +62,8 @@ export function keepAnswers(formId: string, model: SurveyModel): void {
   }
 }
 
-/** Without the calculated ones, which the survey works out again. */
-function variablesToKeep(model: SurveyModel): Record<string, unknown> {
+/** The survey's variables, without the calculated ones, which it works out again. */
+export function variablesOf(model: SurveyModel): Record<string, unknown> {
   const calculated = new Set(
     model.calculatedValues.map(({ name }) => name.toLowerCase()),
   );
