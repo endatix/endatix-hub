@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
 import { webcrypto } from "node:crypto";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import type { DraftWrite } from "@/lib/survey-features/draft-autosave/controller";
+import type {
+  DraftView,
+  DraftWrite,
+} from "@/lib/survey-features/draft-autosave/controller";
+import type { LocalEdit } from "@/lib/survey-features/draft-autosave/journal-batch";
 import { forgetUnsavedForTests, openAutosave } from "../open-autosave";
 import { saveDraftAction, type DraftSaveReply } from "../save-draft.action";
 
 const replay = vi.hoisted(() => ({ isLoaded: false }));
 vi.mock("@endatix/survey-journal/replay", () => {
   replay.isLoaded = true;
-  return { verifiedCheckpoints: vi.fn() };
+  return { verifiedCheckpoints: () => [] };
 });
 vi.mock("../save-draft.action", () => ({ saveDraftAction: vi.fn() }));
 
@@ -18,12 +22,11 @@ const head = {
   jsonData: "{}",
   recordsSinceSnapshot: 0,
   hasUnpublishedChanges: false,
+  baselineToken: "live",
 };
+const change = vi.fn<(view: DraftView) => void>();
 const open = () =>
-  openAutosave({ formId: "42", scope: "s" }, head, {
-    change: vi.fn(),
-    load: vi.fn(),
-  });
+  openAutosave({ formId: "42", scope: "s" }, head, { change, load: vi.fn() });
 
 beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
@@ -108,11 +111,13 @@ describe("a save that hangs", () => {
   }
 
   /** The first save hangs until the designer says so, and the retries begin. */
-  async function hang() {
+  async function hang(records: LocalEdit["records"] = []) {
     const actions = queueActions();
     const { controller, stop } = open();
-    controller.edit(survey("First"));
-    await letPass(LIMIT_MS + 2_000);
+    controller.edit(survey("First"), records);
+    await letPass(2_000);
+    await vi.waitFor(() => expect(actions.sent).toHaveLength(1));
+    await letPass(LIMIT_MS);
     expect(actions.titles()).toEqual(["First"]);
     return { actions, controller, stop };
   }
@@ -146,10 +151,27 @@ describe("a save that hangs", () => {
     expect(controller.savedHead.jsonData).toBe(survey("Latest"));
   });
 
+  it("repeats exactly the save that has no answer, its journal included", async () => {
+    // Arrange
+    const record = { seq: 1, op: "set" } as never;
+    const { actions } = await hang([record]);
+    await letPass(LIMIT_MS);
+
+    // Act
+    await actions.save(0);
+
+    // Assert
+    expect(actions.sent[0].batch?.records).toEqual([record]);
+    expect(actions.sent[0].baselineToken).toBe("live");
+    expect(actions.sent[1]).toEqual(actions.sent[0]);
+  });
+
   it("joins the waiting retry when the author retries by hand", async () => {
     // Arrange
     const { actions, controller } = await hang();
-    await letPass(2 * LIMIT_MS);
+    await letPass(LIMIT_MS + 8_000);
+    expect(change.mock.lastCall![0].status).toBe("offline");
+    expect(actions.waiting()).toBe(1);
 
     // Act
     const isSaved = controller.saveSoFar();
