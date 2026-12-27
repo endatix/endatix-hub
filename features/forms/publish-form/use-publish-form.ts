@@ -123,16 +123,22 @@ type PublishTry = {
   /** The warnings the author accepted. */
   accepted?: PublicationFinding[];
   note: string;
+  /** Nobody has published the form before. */
+  isFirst: boolean;
 };
 
 /** Takes in how a publication ended; `true` when the new version carries the note. */
 function useSettle(options: PublishRunOptions) {
-  const { onEnded, onHubUpdated, isFirstPublish, onFormPublished } = options;
+  const { onEnded, onHubUpdated, onFormPublished } = options;
   const { report, reportStale } = usePublishReport(options);
   return useCallback(
     async (
       outcome: PublishOutcome,
-      { draft, note }: Pick<PublishTry, "draft"> & { note?: string },
+      {
+        draft,
+        note,
+        isFirst,
+      }: Pick<PublishTry, "draft" | "isFirst"> & { note?: string },
       isFollowed = false,
     ) => {
       if (outcome.kind === "stale") {
@@ -144,7 +150,7 @@ function useSettle(options: PublishRunOptions) {
         await onEnded(undefined);
         return report({ step: "alreadyLive", number: head.activeNumber });
       }
-      const next = viewAfter(outcome, draft, note, isFirstPublish);
+      const next = viewAfter(outcome, draft, note, isFirst);
       if ("run" in next && (next.step === "live" || next.run.committedAt))
         onFormPublished();
       if (outcome.kind === "ended")
@@ -153,24 +159,22 @@ function useSettle(options: PublishRunOptions) {
       report({ ...next, isFollowed });
       return next.step === "live" && !!next.isNoteSaved;
     },
-    [
-      reportStale,
-      report,
-      onEnded,
-      onHubUpdated,
-      isFirstPublish,
-      onFormPublished,
-    ],
+    [reportStale, report, onEnded, onHubUpdated, onFormPublished],
   );
 }
 
 /** Publishes one draft, or follows a publication that is already running, and reports the end. */
 function usePublishRun(options: PublishRunOptions) {
-  const { formId, latest, onStarted } = options;
+  const { formId, latest, onStarted, isFirstPublish } = options;
   const { showStatus } = options.dialog;
   const settle = useSettle(options);
   const signal = useUnmountSignal();
-  const publishOne = async ({ draft, accepted = [], note }: PublishTry) => {
+  const publishOne = async ({
+    draft,
+    accepted = [],
+    note,
+    isFirst,
+  }: PublishTry) => {
     const outcome = await publishDraft({
       formId,
       draft,
@@ -180,16 +184,24 @@ function usePublishRun(options: PublishRunOptions) {
       onStarted,
       onStatus: showStatus,
     });
-    return !signal().aborted && settle(outcome, { draft, note });
+    return !signal().aborted && settle(outcome, { draft, note, isFirst });
   };
-  const followOne = async ({ id, status }: FormPublication) => {
-    const draft = latest.current;
+  /** `asked`: the draft as it was when the author opened Publish. */
+  const followOne = async (
+    { id, status }: FormPublication,
+    asked: FormDraft,
+  ) => {
+    // At version 0 the publication itself moves the token of the draft it names.
+    const isSame = asked.version === latest.current.version;
+    const draft = isSame ? asked : latest.current;
     showStatus(status);
     const outcome = await followPublication(
       { formId, signal: signal(), onStatus: showStatus },
       id,
     );
-    if (!signal().aborted) await settle(outcome, { draft }, true);
+    if (!signal().aborted) {
+      await settle(outcome, { draft, isFirst: isFirstPublish }, true);
+    }
   };
   return { publishOne, followOne };
 }
@@ -218,11 +230,16 @@ export function usePublishForm(options: PublishFormOptions) {
   const [note, setNote] = useState("");
   /** Kept for "Try again", which publishes the same draft. */
   const lastYes = useRef<CheckedDraft>(undefined);
-  const run = async (draft: FormDraft, accepted?: PublicationFinding[]) => {
+  const run = async (
+    draft: FormDraft,
+    accepted?: PublicationFinding[],
+    isFirst = isFirstPublish,
+  ) => {
     const isNoteSaved = await publishOne({
       draft,
       accepted,
       note: note.trim(),
+      isFirst,
     });
     if (isNoteSaved) setNote("");
   };
@@ -231,9 +248,10 @@ export function usePublishForm(options: PublishFormOptions) {
   const open = async () => {
     dialog.open();
     if (view.step === "publishing") return;
+    const asked = latest.current;
     if (isFirstPublish) void findColleagues();
     const running = await lookup.find();
-    if (running) await once(() => followOne(running));
+    if (running) await once(() => followOne(running, asked));
   };
 
   /** Publishes what the author confirmed. Every button goes through here: a draft they were not asked about is asked first. */
@@ -241,6 +259,7 @@ export function usePublishForm(options: PublishFormOptions) {
     if (!isConfirmed(view, latest.current, isUnsaved)) return void open();
     lastYes.current = checked;
     lookup.forget();
+    const liveNumber = latest.current.activeNumber;
     void once(async () => {
       begin();
       try {
@@ -248,6 +267,8 @@ export function usePublishForm(options: PublishFormOptions) {
           return await run(
             latest.current,
             acceptedFor(latest.current, checked),
+            // A save can find that a colleague has published the form.
+            isFirstPublish && latest.current.activeNumber === liveNumber,
           );
         dismiss();
       } finally {

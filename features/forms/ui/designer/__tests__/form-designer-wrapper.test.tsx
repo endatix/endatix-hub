@@ -3995,6 +3995,60 @@ describe("the first publish of a form", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("knows the draft that went live while a colleague's publish is still ending", async () => {
+    // Arrange: the draft, with its new token, is read before the running publication.
+    const running = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", (url: string) =>
+      url.includes("running-publication")
+        ? running.promise
+        : new Promise(() => {}),
+    );
+    await openNew();
+    vi.mocked(readDraftAction).mockResolvedValue(Result.success(published));
+    const theirs = live({
+      draftVersion: "0",
+      baselineToken,
+      definitionNumber: "2",
+    });
+    publishEndsWith(theirs);
+    await press("Publish");
+    await screen.findByText("v2 is live");
+
+    // Act
+    await act(async () =>
+      running.resolve(Response.json({ ...theirs, completedAt: null })),
+    );
+
+    // Assert
+    await screen.findByText("Publishing the draft");
+    await screen.findByText(/ is live$/);
+    expect(screen.queryByText("Your draft is not published yet")).toBeNull();
+  });
+
+  it("is over when a colleague published the form while Publish asked about an edit", async () => {
+    // Arrange
+    await openNew();
+    await retitle("Edited");
+    await press("Publish");
+    save.mockImplementation(async (_, { jsonData }) => ({
+      kind: "saved",
+      head: draftOf("1", "Edited", { jsonData, activeNumber: 2 }),
+    }));
+    publishEndsWith(live({ draftVersion: "1", definitionNumber: "3" }));
+
+    // Act
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Publish",
+        }),
+      );
+    });
+
+    // Assert
+    await screen.findByText("v3 is live");
+  });
+
   it("asks about edits made since a colleague published the form", async () => {
     // Arrange
     save.mockReturnValue(new Promise(() => {}));
