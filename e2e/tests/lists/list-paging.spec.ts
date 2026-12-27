@@ -84,14 +84,16 @@ test.describe("Paged lists", () => {
     page,
   }) => {
     // Arrange
-    await page.goto("/settings/organization/users");
-    const search = page.getByLabel(
+    const pagedList = new PagedListPage(page, TABLE_ROWS);
+    await pagedList.open("/settings/organization/users");
+    const search = await pagedList.readySearchBox(
       "Search organization users by name or email",
     );
 
     // Act
     await search.pressSequentially("zz-no-match", { delay: 120 });
     await expect(page).toHaveURL(/search=zz-no-match/);
+    await expect(pagedList.rows).toHaveText([/No users match/]);
 
     // Assert
     await expect(search).toBeFocused();

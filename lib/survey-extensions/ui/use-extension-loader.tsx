@@ -169,6 +169,16 @@ async function loadSingleExtension(ext: ExtensionDefinition) {
   return promise;
 }
 
+/** Loads extensions for a model that no component renders. Returns what binds them to it. */
+export async function loadExtensions(
+  extensions: ReadonlyArray<ExtensionDefinition>,
+): Promise<(model: Model, deps: ExtensionRuntimeDeps) => void> {
+  initializeStaticExtensions([...extensions]);
+  await Promise.all(extensions.map((each) => loadSingleExtension(each)));
+  return (model, deps) =>
+    notifyExtensions(extensions, deps, (mod) => mod.onModelReady?.(model, deps));
+}
+
 export function useExtensionLoader({
   allExtensions,
   extensionIdsToLoad,

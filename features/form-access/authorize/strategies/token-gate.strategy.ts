@@ -124,5 +124,5 @@ export async function tokenGateStrategy(
     canViewFiles: true,
     canUploadFiles: true,
     canDeleteFiles: true,
-  }));
+  }, submissionResult.data.formDefinition));
 }
