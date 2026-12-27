@@ -8,7 +8,10 @@ const KINDS = {
   moved: { label: "Moved", variant: "secondary" },
 } as const;
 
-function Texts({ before, after }: Pick<ChangeRow, "before" | "after">) {
+function Texts({
+  before,
+  after,
+}: Readonly<Pick<ChangeRow, "before" | "after">>) {
   if (before === undefined && after === undefined) return null;
   return (
     <span className="block text-muted-foreground">
