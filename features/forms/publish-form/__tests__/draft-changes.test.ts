@@ -229,6 +229,7 @@ describe("the changes an author reads before publishing", () => {
 
     // Assert
     expect(row).toEqual({
+      key: `changed ${title}`,
       kind: "changed",
       subject: "City",
       property: "title",
@@ -265,6 +266,28 @@ describe("the changes an author reads before publishing", () => {
     // Assert
     expect({ total, shown }).toEqual({ total: MAX_ROWS + 5, shown: MAX_ROWS });
     expect(pages[0].rows).toHaveLength(MAX_ROWS);
+  });
+
+  it("keeps two changes that read the same apart", () => {
+    // Arrange
+    const twins = [
+      { type: "text", name: "a", title: "City" },
+      { type: "text", name: "b", title: "City" },
+    ];
+    const draft = { pages: [{ name: "p1", elements: twins }] };
+
+    // Act
+    const { rows } = list(
+      twins.map(({ name }) => ({
+        kind: "added",
+        path: `/pages/name:p1/elements/name:${name}`,
+      })),
+      draft,
+    ).pages[0];
+
+    // Assert
+    expect(rows.map(({ subject }) => subject)).toEqual(["City", "City"]);
+    expect(new Set(rows.map(({ key }) => key)).size).toBe(2);
   });
 
   it("says that changes cannot be listed when the API only names the root", () => {
