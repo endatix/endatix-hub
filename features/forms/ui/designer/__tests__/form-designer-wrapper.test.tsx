@@ -937,6 +937,34 @@ describe("text still being typed on the canvas", () => {
     expect(leavingAsks()).toBe(false);
   });
 
+  it("does not show as saved between leaving the field and saving", async () => {
+    // Arrange
+    await open();
+    const field = titleField();
+    await focus(field);
+    await type(field, "Typed");
+    const status = await screen.findByText("Not saved yet");
+    const shown: string[] = [];
+    const watcher = new MutationObserver(() =>
+      shown.push(status.textContent ?? ""),
+    );
+    watcher.observe(status, { characterData: true, subtree: true });
+    // As the Creator does when the click that leaves the field adds a question.
+    field.addEventListener("blur", () => {
+      setTimeout(() => {
+        creator().survey.title = "Typed";
+      });
+    });
+
+    // Act: without `act`, which would render everything at once.
+    field.blur();
+    await waitFor(() => expect(shown).not.toEqual([]));
+
+    // Assert
+    expect(shown[0]).toBe("Saving…");
+    watcher.disconnect();
+  });
+
   it("no longer counts once its field is gone from the page", async () => {
     // Arrange
     await open();

@@ -59,7 +59,8 @@ function watchTyping(changed: () => void) {
     // The field stays the active one when the whole window loses focus, though its text is stored then.
     const isReturnedTo = target === fieldInUse() && document.hasFocus();
     if (!isReturnedTo) untouched.delete(target as Element);
-    changed();
+    // The Creator hands the text over a moment later; "Saved" must not show in between.
+    setTimeout(changed);
   };
   // On the window, so the Creator has handled the event first: it rewrites a formatted title on focus.
   window.addEventListener("focusin", enter, { signal });
