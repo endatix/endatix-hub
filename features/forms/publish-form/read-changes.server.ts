@@ -1,14 +1,14 @@
 import "server-only";
 
 import { Permissions } from "@/features/auth/authorization";
-import { ApiResult, type ApiError } from "@/lib/endatix-api/shared/api-result";
-import { toResult } from "@/lib/result";
+import { ApiResult } from "@/lib/endatix-api/shared/api-result";
 import {
   designerForms,
   type Refused,
 } from "../edit-draft/designer-access.server";
 import type { ChangesReply, ChangesView } from "./changes-reply";
 import { listChanges } from "./draft-changes";
+import { failedRead } from "./failed-read.server";
 import { jsonChanges } from "./json-changes.server";
 
 export const isChangesView = (view: string | null): view is ChangesView =>
@@ -18,15 +18,6 @@ const refusedAccess = ({ message, needsSignIn }: Refused): ApiResult<never> =>
   needsSignIn
     ? ApiResult.authError(message)
     : ApiResult.forbiddenError(message);
-
-/** Logs the failure, unless it is one to expect. */
-function refusedRead(refused: ApiError): ApiError {
-  toResult(refused, {
-    logMessage: "Draft comparison failed.",
-    loggerName: "forms.publish",
-  });
-  return refused;
-}
 
 const versionOf = (eTag: string) =>
   eTag.replace(/^W\//, "").replaceAll('"', "");
@@ -42,7 +33,8 @@ export async function readChanges(
   );
   if (!("forms" in access)) return refusedAccess(access);
   const compared = await access.forms.drafts.compare(formId);
-  if (!compared.success) return refusedRead(compared);
+  if (!compared.success)
+    return failedRead(compared, "Draft comparison failed.");
   const { eTag, baselineToken } = compared.data;
   const draft = { version: versionOf(eTag), baselineToken };
   const changes =

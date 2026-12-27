@@ -156,6 +156,22 @@ describe("the changes route", () => {
     expect(TelemetryLogger.error).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["an answer that is no comparison", undefined],
+    ["an answer that is no JSON", { statusCode: 200 }],
+  ])("answers 502 for %s", async (_, details) => {
+    // Arrange
+    compare.mockResolvedValue(ApiResult.jsonParseError("Unreadable.", details));
+
+    // Act
+    const response = await get("list");
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect((await response.json()).detail).toBe("Unreadable.");
+    expect(TelemetryLogger.error).toHaveBeenCalledOnce();
+  });
+
   it("refuses a view it does not have", async () => {
     // Act
     const response = await get("all");
