@@ -3,33 +3,25 @@
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DisabledButton } from "@/components/ui/disabled-button";
 import { ArrowLeftIcon } from "lucide-react";
-import {
-  SurveyDesignSaveButton,
-  SurveyDesignStatusBadge,
-} from "@/lib/survey-features/survey-design/ui";
 import { FormEditorHeaderState } from "./use-form-editor-header.hook";
 import FormPublicStatus from "./form-public-status";
 
 interface FormEditorHeaderProps extends FormEditorHeaderState {
-  isCurrentThemeModified: boolean;
   isPublic?: boolean;
   /** The saved draft differs from the live form. */
   hasUnpublishedChanges: boolean;
   canEdit: boolean;
+  /** Whether the edits are saved. */
+  saveStatus: ReactNode;
+  /** Shown only while the theme has a change that is not saved. */
+  themeAction: ReactNode;
   publishAction: ReactNode;
-  /** Names where Back goes ("Back to Participants"); it does not save. */
+  /** Names where Back goes ("Back to Participants"). */
   backLabel: string;
-}
-
-/** Gives way to the badge about the work in progress. */
-function UnpublishedBadge({
-  isShown,
-  isBusy,
-}: Readonly<{ isShown: boolean; isBusy: boolean }>) {
-  if (!isShown || isBusy) return null;
-  return <Badge variant="outline">Unpublished changes</Badge>;
+  onBack: () => void;
+  /** The last edits are being saved before the designer closes. */
+  isLeaving: boolean;
 }
 
 type FormNameProps = Pick<
@@ -75,85 +67,40 @@ function FormName({
 }
 
 export default function FormEditorHeader({
-  isEditingName,
-  name,
-  inputRef,
-  isPending,
-  isSaving,
-  hasUnsavedChanges,
-  hasJsonErrors,
-  isOnJsonTab,
-  isJsonModified,
-  showSavedSuccess,
-  isCurrentThemeModified,
   isPublic,
   hasUnpublishedChanges,
   canEdit,
+  saveStatus,
+  themeAction,
   publishAction,
   backLabel,
-  handleSaveAndGoBack,
-  handleKeyDown,
-  saveFormHandler,
-  clearSavedSuccess,
-  setIsEditingName,
-  setName,
-}: FormEditorHeaderProps) {
-  const saveDisabled = isPending || isSaving || hasJsonErrors;
-  const showInvalidJson = isOnJsonTab && hasJsonErrors;
-  const showUnsavedChanges =
-    !hasJsonErrors && (hasUnsavedChanges || isCurrentThemeModified);
+  onBack,
+  isLeaving,
+  ...nameProps
+}: Readonly<FormEditorHeaderProps>) {
   return (
-    <div className="sticky top-0 z-50 mt-0 flex w-full items-center justify-between border-border/40 bg-background/95 px-6 pt-4 pb-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="flex w-full items-center gap-6">
+    <div className="sticky top-0 z-50 mt-0 flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 border-border/40 bg-background/95 px-6 pt-4 pb-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 md:flex-nowrap">
+      <div className="flex min-w-0 items-center gap-6">
         <Button
           variant="ghost"
           size="icon-lg"
           aria-label={backLabel}
           title={backLabel}
-          onClick={handleSaveAndGoBack}
-          disabled={isSaving}
+          onClick={onBack}
+          disabled={isLeaving}
         >
           <ArrowLeftIcon />
         </Button>
 
-        <FormName
-          isEditingName={isEditingName}
-          name={name}
-          inputRef={inputRef}
-          handleKeyDown={handleKeyDown}
-          setIsEditingName={setIsEditingName}
-          setName={setName}
-          canEdit={canEdit}
-        />
+        <FormName {...nameProps} canEdit={canEdit} />
         <FormPublicStatus isPublic={isPublic} />
       </div>
-      <div className="flex items-center gap-2">
-        <SurveyDesignStatusBadge
-          isOnJsonTab={isOnJsonTab}
-          isJsonModified={isJsonModified}
-          hasJsonErrors={showInvalidJson}
-          hasUnsavedChanges={showUnsavedChanges}
-          isSaving={isSaving}
-          showSavedSuccess={showSavedSuccess}
-          onSavedSuccessDismiss={clearSavedSuccess}
-        />
-        <UnpublishedBadge
-          isShown={hasUnpublishedChanges}
-          isBusy={showUnsavedChanges || hasJsonErrors || isSaving}
-        />
-        {canEdit ? (
-          <SurveyDesignSaveButton
-            disabled={saveDisabled}
-            onClick={saveFormHandler}
-            label="Save"
-            isPending={isSaving}
-            savingLabel="Saving..."
-          />
-        ) : (
-          <DisabledButton tooltip="You don't have permission to edit this form.">
-            Save
-          </DisabledButton>
+      <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap">
+        {canEdit ? saveStatus : <Badge variant="outline">View only</Badge>}
+        {hasUnpublishedChanges && (
+          <Badge variant="outline">Unpublished changes</Badge>
         )}
+        {themeAction}
         {publishAction}
       </div>
     </div>

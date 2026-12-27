@@ -1,3 +1,5 @@
+import { losesUnknown, withOwnUnknown } from "./own-unknown";
+
 type RecordValue = Record<string, unknown>;
 
 function record(value: unknown): value is RecordValue {
@@ -30,10 +32,24 @@ function identity(item: unknown) {
   return record(item) ? (item.name ?? item.value) : item;
 }
 
+function typeOf(item: unknown) {
+  return record(item) ? item.type : undefined;
+}
+
+/** The version to save of a question whose edits cannot be matched. */
+type Take = (edited: RecordValue, source: unknown) => RecordValue;
+
+/** As the canvas has it, with its own unknown properties; throws when it would still lose something unknown. */
+export function withAllUnknown(edited: RecordValue, source: unknown) {
+  const taken = withOwnUnknown(edited, source);
+  return losesUnknown(taken, source) ? ambiguous() : taken;
+}
+
 function mergeList(
   source: unknown[],
   baseline: unknown[],
   edited: unknown[],
+  take: Take,
 ): unknown[] {
   if (baseline.length !== source.length) return ambiguous();
   const byKey = indexByKey(baseline);
@@ -44,8 +60,27 @@ function mergeList(
     const index = matchingItem(open, baseline, item);
     if (index < 0) return item;
     used.add(index);
-    return mergeValue(source[index], baseline[index], item);
+    return mergeItem(source[index], baseline[index], item, take);
   });
+}
+
+/** SurveyJS leaves `elements` out of a panel that has none it knows. */
+export function isPanel(item: Record<string, unknown>) {
+  return item.type === "panel" || "elements" in item;
+}
+
+function isQuestion(item: unknown): item is RecordValue {
+  return record(item) && typeof item.type === "string" && typeof item.name === "string" && !isPanel(item);
+}
+
+/** A question whose edits cannot be matched is taken from the canvas; a panel can hold items the canvas does not show. */
+function mergeItem(source: unknown, baseline: unknown, edited: unknown, take: Take) {
+  if (!isQuestion(edited)) return mergeValue(source, baseline, edited, take);
+  try {
+    return mergeValue(source, baseline, edited, take);
+  } catch {
+    return take(edited, source);
+  }
 }
 
 function indexByKey(items: unknown[]) {
@@ -69,6 +104,7 @@ function mergeRecord(
   source: RecordValue,
   baseline: RecordValue,
   edited: RecordValue,
+  take: Take,
 ) {
   const result = { ...source };
   for (const key of Object.keys(baseline))
@@ -79,22 +115,22 @@ function mergeRecord(
       configurable: true,
       enumerable: true,
       writable: true,
-      value: mergeValue(source[key], baseline[key], value),
+      value: mergeValue(source[key], baseline[key], value, take),
     });
   }
   return result;
 }
 
-function mergeObject(source: RecordValue, baseline: unknown, edited: unknown): unknown {
+function mergeObject(source: RecordValue, baseline: unknown, edited: unknown, take: Take): unknown {
   if (record(baseline) && record(edited))
-    return mergeRecord(source, baseline, edited);
+    return mergeRecord(source, baseline, edited, take);
   if (typeof baseline === "string" && source.default === baseline)
     return typeof edited === "string" ? { ...source, default: edited } : edited;
   // SurveyJS writes an item with nothing but its value (or name) as that bare value.
   if (shorthandOf(source, baseline))
-    return mergeObject(source, lift(baseline, source), lift(edited, source));
+    return mergeObject(source, lift(baseline, source), lift(edited, source), take);
   if (record(baseline) && shorthandOf(baseline, edited))
-    return mergeObject(source, baseline, lift(edited, baseline));
+    return mergeObject(source, baseline, lift(edited, baseline), take);
   return ambiguous();
 }
 
@@ -111,26 +147,89 @@ function mergeValue(
   source: unknown,
   baseline: unknown,
   edited: unknown,
+  take: Take,
 ): unknown {
   if (equalDefinition(baseline, edited)) return source;
   if (equalDefinition(baseline, source) || baseline === undefined)
     return edited;
-  if (record(source)) return mergeObject(source, baseline, edited);
+  if (record(source)) return mergeObject(source, baseline, edited, take);
   if (Array.isArray(source) && Array.isArray(baseline) && Array.isArray(edited))
-    return mergeList(source, baseline, edited);
+    return mergeList(source, baseline, edited, take);
   return ambiguous();
 }
+/** The two before the edit with the names that pages have now, so a renamed page is still the same page. */
+function withRenamedPages(source: object, baseline: object, edited: object) {
+  const [pages, before, after] = [source, baseline, edited].map(survey => {
+    const list = (survey as RecordValue).pages;
+    return Array.isArray(list) ? (list as RecordValue[]) : [];
+  });
+  if (pages.length !== before.length || after.length !== before.length) return { source, baseline };
+  const isRenamed = (page: RecordValue, i: number) =>
+    !after.some(({ name }) => name === page.name) &&
+    !before.some(({ name }) => name === after[i].name) &&
+    shareQuestion(page, after[i]);
+  const names = before.map((page, i) => (isRenamed(page, i) ? { name: after[i].name } : undefined));
+  if (!names.some(Boolean)) return { source, baseline };
+  const renamed = (list: RecordValue[]) => ({ pages: list.map((page, i) => ({ ...page, ...names[i] })) });
+  return { source: { ...source, ...renamed(pages) }, baseline: { ...baseline, ...renamed(before) } };
+}
+
+/** A page that replaced another one has none of its questions. */
+function shareQuestion(before: RecordValue, after: RecordValue) {
+  const namesOf = ({ elements }: RecordValue) => (Array.isArray(elements) ? elements.map(item => identity(item)) : []);
+  const names = new Set(namesOf(before));
+  return namesOf(after).some(name => names.has(name));
+}
+
 /** Replay only editor changes; values hidden or simplified by SurveyJS stay in the source. */
 export function sourceWithEdits(
   source: object,
   baseline: object,
   edited: object,
+  take: Take = withOwnUnknown,
 ): object {
   if (equalDefinition(baseline, edited)) return source;
   if (shorthand(source) && record(baseline) && Array.isArray(baseline.pages) && record(edited))
-    return shorthandWithEdits(source, baseline, edited);
-  const result = mergeValue(source, baseline, edited);
+    return shorthandWithEdits(source, baseline, edited, take);
+  const renamed = withRenamedPages(source, baseline, edited);
+  const result = mergeValue(renamed.source, renamed.baseline, edited, take);
   return record(result) ? result : ambiguous();
+}
+
+/**
+ * As `sourceWithEdits`, for a source with items the Creator dropped. A list that was edited loses those
+ * items, since nothing says where they belong now; every other value stays.
+ */
+export function sourceWithKnownEdits(source: object, baseline: object, edited: object): object {
+  if (shorthand(source)) {
+    const known = withoutDropped(source, withoutPages(baseline), withoutPages(edited)) as object;
+    return sourceWithEdits(known, baseline, edited);
+  }
+  const renamed = withRenamedPages(source, baseline, edited);
+  const known = withoutDropped(renamed.source, renamed.baseline, edited) as object;
+  return sourceWithEdits(known, renamed.baseline, edited);
+}
+
+/** The survey as a source with only `elements` holds it. */
+function withoutPages(survey: object) {
+  const { pages = [], ...rest } = survey as { pages?: RecordValue[] };
+  const elements = pages.flatMap(({ elements }) => elements ?? []);
+  // Pages that were added change the list, also when its questions stayed the same.
+  return { ...rest, elements: pages.length > 1 ? [...elements, undefined] : elements };
+}
+
+function withoutDropped(source: unknown, baseline: unknown, edited: unknown): unknown {
+  if (equalDefinition(baseline, edited)) return source;
+  if (Array.isArray(source) && Array.isArray(baseline)) {
+    const same = (list: unknown[], item: unknown) => list.find(other => identity(other) === identity(item) && typeOf(other) === typeOf(item));
+    const known = source.length === baseline.length ? source : source.filter(item => same(baseline, item));
+    const items = Array.isArray(edited) ? edited : [];
+    return known.map((item, i) => withoutDropped(item, baseline[i], same(items, item)));
+  }
+  if (!record(source) || !record(baseline) || !record(edited)) return source;
+  return Object.fromEntries(
+    Object.entries(source).map(([key, value]) => [key, withoutDropped(value, baseline[key], edited[key])]),
+  );
 }
 
 function shorthand(source: object): source is RecordValue {
@@ -138,14 +237,14 @@ function shorthand(source: object): source is RecordValue {
 }
 
 /** Keeps `elements` while the canvas is one default page; expands to `pages` once it is not. */
-function shorthandWithEdits(source: RecordValue, baseline: RecordValue, edited: RecordValue) {
+function shorthandWithEdits(source: RecordValue, baseline: RecordValue, edited: RecordValue, take: Take) {
   const flat = singlePageElements(baseline);
-  if (singleDefaultPage(edited)) return sourceWithEdits(source, flat, singlePageElements(edited));
+  if (singleDefaultPage(edited)) return sourceWithEdits(source, flat, singlePageElements(edited), take);
   // One page on both sides is the same page, so a rename keeps the source's hidden values.
   const name = onlyPageName(edited) ?? "page1";
   const { elements, ...survey } = source;
   const pages = (baseline.pages as RecordValue[]).map(page => ({ ...page, name }));
-  return sourceWithEdits({ ...survey, pages: [{ name, elements }] }, { ...baseline, pages }, edited);
+  return sourceWithEdits({ ...survey, pages: [{ name, elements }] }, { ...baseline, pages }, edited, take);
 }
 
 function onlyPageName({ pages }: RecordValue) {

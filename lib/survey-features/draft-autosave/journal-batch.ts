@@ -33,6 +33,11 @@ async function loadReplay(): Promise<Replay> {
   }
 }
 
+/** Loads it early: a Hub update removes the chunks of the build before it. A failure shows with the save. */
+export function preloadReplay() {
+  loadReplay().catch(() => {});
+}
+
 type Scheduler = { yield(): Promise<void> };
 
 /** Lets pending input run before the replay takes the main thread. */
@@ -94,14 +99,13 @@ export async function journalBatch(
   clientSessionId: string,
   edit: LocalEdit,
   base: Pick<FormDraft, "jsonData" | "recordsSinceSnapshot">,
-): Promise<DraftJournalBatch> {
+): Promise<Omit<DraftJournalBatch, "jsonData">> {
   const hash = await contentHash(edit.jsonData);
   const offsets = interiorOffsets(edit, base.recordsSinceSnapshot);
   const snapshots = await verifiedSnapshots(edit, base.jsonData, offsets);
   return {
     records: edit.records,
     saveNo: edit.saveNo,
-    jsonData: edit.jsonData,
     clientSessionId,
     snapshots,
     contentHash: hash,

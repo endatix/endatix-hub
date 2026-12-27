@@ -30,7 +30,7 @@
 Read [`lib/survey-features/AGENTS.md`](lib/survey-features/AGENTS.md) before changing anything that touches the Creator, the Theme Editor, the JSON tab, `lib/survey-js`, `packages/survey-journal` or a SurveyJS upgrade.
 
 - Prefer vendor types from `survey-core` / `survey-creator-core`. Never compare a raw Creator tab id: use `canonicalizeCreatorTabId`.
-- Never set `creator.JSON =` in a slice (use `useLoadedSurvey` for a form, `useCreatorJson` for a template), and never call `creator.getPlugin(id)` to test for a tab or `creator.getPlugin("json")` before the JSON tab first opens.
+- Never set `creator.JSON =` in a slice (use `showSurvey` for a form that saves itself, `useLoadedSurvey` for a read-only one, `useCreatorJson` for a template), and never call `creator.getPlugin(id)` to test for a tab or `creator.getPlugin("json")` before the JSON tab first opens.
 - Never load Monaco from a CDN, and never `await` it before `new SurveyCreator`.
 - Never drain the theme catalog at Creator init. Poke vendor privates only from the files that guide lists.
 

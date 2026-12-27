@@ -18,11 +18,32 @@ async function inConflict() {
   return session;
 }
 
-it("reloads the local copy after Keep mine when the canvas took edits during the conflict", async () => {
+it("leaves what the canvas took during the conflict on screen after Keep mine", async () => {
   const { controller, ports } = await inConflict();
   controller.edit('{"mine":1,"during":"conflict"}');
   await controller.resolve(true);
-  expect(ports.load).toHaveBeenCalledExactlyOnceWith('{"mine":1}');
+  expect(ports.load).not.toHaveBeenCalled();
+  expect(controller.localDocument).toBe('{"mine":1,"during":"conflict"}');
+});
+
+it("saves a value that reached the canvas while the choice was being stored", async () => {
+  // Arrange
+  const { controller, ports } = await inConflict();
+  const held = Promise.withResolvers<void>();
+  ports.persist.mockReturnValueOnce(held.promise);
+  const choosing = controller.resolve(true);
+  await vi.waitFor(() =>
+    expect(ports.persist.mock.lastCall?.[0].base).toEqual(winner),
+  );
+
+  // Act
+  controller.edit('{"mine":"late"}');
+  held.resolve();
+  await choosing;
+
+  // Assert
+  expect(ports.load).not.toHaveBeenCalled();
+  expect(ports.send.mock.lastCall![0].jsonData).toBe('{"mine":"late"}');
 });
 
 it("keeps the canvas after Keep mine when it took no edits during the conflict", async () => {

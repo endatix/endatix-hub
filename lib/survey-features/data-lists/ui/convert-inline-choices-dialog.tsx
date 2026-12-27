@@ -47,7 +47,6 @@ export function ConvertInlineChoicesDialog({
                 choice source.
               </p>
               <p>Inline choices will be removed from the question.</p>
-              <p>Save the form to persist this change.</p>
             </div>
           </DialogDescription>
         </DialogHeader>
