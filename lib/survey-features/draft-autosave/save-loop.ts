@@ -218,10 +218,7 @@ export class SaveLoop {
     core.remote = core.queue.base;
     core.queue = { ...core.queue, recovery: true };
     await core.keep();
-    core.show(
-      "recovery",
-      "The changes could not be replayed. Your local copy is available.",
-    );
+    core.show("recovery");
   }
 
   private async acknowledge(head: FormDraft) {

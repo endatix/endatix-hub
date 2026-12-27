@@ -3018,6 +3018,24 @@ describe("what goes live is what the author confirmed", () => {
 });
 
 describe("changes that cannot be saved step by step", () => {
+  it("shows no problem before the author has chosen", async () => {
+    // Arrange
+    await open();
+    vi.mocked(verifiedCheckpoints).mockImplementationOnce(() => {
+      throw new Error("does not replay");
+    });
+    await retitle("Mine");
+
+    // Act
+    await sendNow();
+
+    // Assert
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Your last changes could not be saved step by step",
+    });
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  });
+
   it.each([
     ["valid", JSON.stringify(survey("Typed"))],
     ["invalid", '{ "title": '],
