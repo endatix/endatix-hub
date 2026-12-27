@@ -31,6 +31,7 @@ export const Permissions = {
   Submissions: {
     View: "submissions.view",
     Create: "submissions.create",
+    CreateOnBehalf: "submissions.create.onbehalf",
     Edit: "submissions.edit",
     Delete: "submissions.delete",
     Export: "submissions.export",

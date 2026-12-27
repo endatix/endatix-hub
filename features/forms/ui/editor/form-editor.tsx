@@ -201,6 +201,14 @@ const isSameTheme = (a = DEFAULT_THEME_ID, b = DEFAULT_THEME_ID) => a === b;
 
 const NOT_SAVED: Partial<EditorAutosave> = {};
 
+/** The autosave may arrive after the Creator, and showing its draft closes the JSON tab: no tab opens before. */
+function canShowDraft(
+  { json }: LoadedSurvey,
+  { connect }: Partial<EditorAutosave>,
+) {
+  return !!json || !!connect;
+}
+
 function FormEditor({
   loaded,
   formId,
@@ -296,7 +304,8 @@ function FormEditor({
   // After the autosave's: it closes the JSON tab, whose last text the autosave still reads.
   const keepCreatorCleanup = useUnmountCleanup();
 
-  useCreatorTabUrl(creator, { isPreviewStep: true });
+  const hasDraft = canShowDraft(loaded, autosave);
+  useCreatorTabUrl(hasDraft ? creator : null, { isPreviewStep: true });
 
   const saveCustomQuestion = useCallback(
     async (element: Question, questionName: string, questionTitle: string) => {
@@ -629,8 +638,8 @@ function FormEditor({
     };
   }, [creator, createCustomQuestionDialog]);
 
-  // Before the earlier save ends there is no draft to show, and an empty canvas would say the form is empty.
-  const isCreatorLoading = isLoading || !isStorageReady || autosave.isFinishing;
+  // An empty canvas would say the form is empty, and what the author does on it would be lost.
+  const isCreatorLoading = isLoading || !isStorageReady || !hasDraft;
 
   return (
     <div id="creator" className="relative" inert={isPaused}>
