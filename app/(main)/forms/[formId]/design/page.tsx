@@ -26,6 +26,7 @@ import { FormAssistantProvider } from "@/features/forms/use-cases/design-form/fo
 import { getCurrentConversationUseCase } from "@/features/forms/use-cases/design-form/get-current-conversation.use-case";
 import { aiFeaturesFlag } from "@/lib/feature-flags/flags";
 import { getFormDesignReturn } from "@/features/forms/form-workspace";
+import { editorScope } from "@/features/forms/edit-draft/designer-access.server";
 import { FormDraftChecks } from "@/features/forms/publish-form/draft-checks-provider";
 import { firstSearchParam, type SearchParamValue } from "@/lib/utils/next-utils";
 import { EndatixApi, type ApiResult } from "@/lib/endatix-api";
@@ -59,10 +60,16 @@ export default async function FormDesignerPage({
   searchParams,
 }: Readonly<Params>) {
   const session = await auth();
-  const { requireHubAccess, checkPermission } = await authorization(session);
+  const access = await authorization(session);
+  const { requireHubAccess, checkPermission } = access;
   await requireHubAccess();
 
   const { formId } = await params;
+  const scope = await editorScope(access, formId);
+  if (!scope) {
+    const unknown = Result.error("Could not check your account. Try again.");
+    return Result.isError(unknown) && <HubPageLoadError result={unknown} />;
+  }
   const aiFeaturesEnabled = await aiFeaturesFlag();
   const chatContextPromise = getCurrentConversationUseCase(formId, session);
 
@@ -114,6 +121,7 @@ export default async function FormDesignerPage({
   const designerState = designerScope(form, canEdit, canCreate);
   const props: FormDesignerWrapperProps = {
     formId: formId,
+    scope,
     draft: draftResult.value,
     canEdit,
     canPublish,

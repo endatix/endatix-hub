@@ -23,7 +23,6 @@ import { toast } from "@/components/ui/toast";
 import { Result } from "@/lib/result";
 import { cn } from "@/lib/utils";
 import {
-  useActionState,
   useEffect,
   useState,
   startTransition,
@@ -121,15 +120,10 @@ const ChatBox = ({
     }
   }, [isTranslationMode]);
 
-  const [, promptAction] = useActionState(
-    async (
-      _: ConversationState | undefined,
-      formData: FormData,
-    ): Promise<ConversationState | undefined> => {
-      return await handleSendPrompt(formData);
-    },
-    undefined as unknown as ConversationState,
-  );
+  /** Returns at once: React holds every navigation until a form action that is awaited ends. */
+  const promptAction = (formData: FormData) => {
+    void handleSendPrompt(formData);
+  };
 
   const handleTranslateSubmit = () => {
     setRetryMode(false);

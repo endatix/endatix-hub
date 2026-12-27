@@ -15,6 +15,8 @@ export type FormsNavFolder = {
 
 export type FormsHeaderData = {
   requireFolderForNewForms: boolean;
+  /** Missing when the API does not return it, or when the settings request failed. */
+  organizationName?: string;
   /**
    * `undefined` — the folder list request failed. Do not treat that as empty.
    * `[]` — the request succeeded and there are no folders.

@@ -1151,7 +1151,7 @@ records.
   cramped settings page. The sheet re-reads the record when it opens and skeletons the fact
   cards until that read lands (§6 Fresh facts in a preview).
 - **An immersive editor is entered by a button, never a page in the switcher.** It takes the
-  whole screen with its own chrome (Creator's tabs and sidebars) and saves explicitly, so it shows
+  whole screen with its own chrome (Creator's tabs and sidebars), so it shows
   no workspace navigation — more chrome would crowd it and every extra exit is a way to lose
   unsaved work. Its one exit goes back where the reader came from: the entry link carries
   `?from=<page>`, Back says where it goes ("Back to Participants") and asks first when there are

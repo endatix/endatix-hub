@@ -4,6 +4,7 @@ import type {
   AcknowledgedFindingProof,
   FormPublication,
 } from "@/lib/endatix-api/forms/publication-types";
+import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import {
   readPublicationAction,
   startPublicationAction,
@@ -25,18 +26,32 @@ export type PublishRequest = {
   draft: DraftObservation;
   /** The warnings the author accepted. */
   proofs: AcknowledgedFindingProof[];
+  /** What the author wrote about this version. */
+  note?: string;
   signal: AbortSignal;
+  /** The start was answered, or given up: later saves cannot change what is published. */
+  onStarted?: () => void;
+  /** How far the publication is, each time that is read. */
+  onStatus?: (status: FormPublication["status"]) => void;
 };
+
+type Unfinished<TKind> = {
+  kind: TKind;
+  message: string;
+  /** This page is older than the Hub: trying again needs a reload. */
+  isHubUpdated?: boolean;
+};
+type Unconfirmed = Unfinished<"unconfirmed">;
 
 /** `ended` can be another editor's publication: compare the draft it names. */
 export type PublishOutcome =
-  | { kind: "ended"; run: FormPublication }
-  | { kind: "stale"; head: FormDraft }
+  /** `startedHere`: this start, and no other, made the run, so it carries this note. */
+  | { kind: "ended"; run: FormPublication; startedHere?: boolean }
+  /** `mayFinish`: an earlier start may be running. */
+  | { kind: "stale"; head: FormDraft; mayFinish?: boolean }
   /** It may be running or done: nothing says it failed. */
-  | { kind: "unconfirmed"; message: string }
-  | { kind: "failed"; message: string };
-
-type Unconfirmed = Extract<PublishOutcome, { kind: "unconfirmed" }>;
+  | Unconfirmed
+  | Unfinished<"failed">;
 
 function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
@@ -50,40 +65,72 @@ function pause(ms: number, signal: AbortSignal) {
   });
 }
 
+const LOST: StartReply = { kind: "retry", mayHaveStarted: true };
+const OUTDATED: Unfinished<"failed"> = {
+  kind: "failed",
+  message: HUB_UPDATED,
+  isHubUpdated: true,
+};
+
+type Answered = Exclude<StartReply, { kind: "retry" }>;
+/** `isRepeat`: an earlier start may have made this run. */
+type Started = Answered & { isRepeat?: boolean };
+
+/** An answer after a start that may be running says nothing about that one. */
+function afterLostStart(reply: Answered) {
+  if (reply.kind === "failed") return unconfirmed(reply);
+  return reply.kind === "stale"
+    ? { ...reply, mayFinish: true }
+    : { ...reply, isRepeat: true };
+}
+
+function unconfirmed(refusal: Unfinished<"failed">): Unconfirmed {
+  const message = `${refusal.message} ${MAY_FINISH}`;
+  return { ...refusal, kind: "unconfirmed", message };
+}
+
 async function start(
   request: PublishRequest,
-): Promise<Exclude<StartReply, { kind: "retry" }> | Unconfirmed> {
-  const { formId, proofs, signal } = request;
+): Promise<Started | Unconfirmed | Unfinished<"failed">> {
+  const { formId, proofs, note, signal } = request;
   // Callers pass a whole draft; its survey must not travel with every start.
   const { version, baselineToken } = request.draft;
+  let mayHaveStarted = false;
   for (let tries = 1; tries <= MAX_STARTS && !signal.aborted; tries++) {
     const reply = await startPublicationAction(
       formId,
       { version, baselineToken },
       proofs,
-    ).catch((): StartReply => ({ kind: "retry" }));
-    if (reply.kind !== "retry") return reply;
+      note,
+    ).catch((error) => (isHubUpdated(error) ? OUTDATED : LOST));
+    if (reply.kind !== "retry")
+      return mayHaveStarted ? afterLostStart(reply) : reply;
+    mayHaveStarted ||= !!reply.mayHaveStarted;
     if (tries < MAX_STARTS)
       await pause((reply.afterSeconds ?? POLL_MS / 1000) * 1000, signal);
   }
   return { kind: "unconfirmed", message: NOT_STARTED };
 }
 
-async function follow(
-  { formId, signal }: PublishRequest,
+type Following = Pick<PublishRequest, "formId" | "signal" | "onStatus">;
+
+/** Follows a publication until it has ended; one that this page did not start, too. */
+export async function followPublication(
+  { formId, signal, onStatus }: Following,
   id: string,
 ): Promise<PublishOutcome> {
   let unknown = 0;
   while (unknown < MAX_UNKNOWN_READS && !signal.aborted) {
     await pause(POLL_MS, signal);
     if (signal.aborted) break;
-    const reply = await readPublicationAction(formId, id).catch(
-      () => ({ kind: "unknown" }) as const,
+    const reply = await readPublicationAction(formId, id).catch((error) =>
+      isHubUpdated(error) ? OUTDATED : ({ kind: "unknown" } as const),
     );
-    if (reply.kind === "failed")
-      return { kind: "unconfirmed", message: `${reply.message} ${MAY_FINISH}` };
-    if (reply.kind === "run" && reply.run.completedAt)
-      return { kind: "ended", run: reply.run };
+    if (reply.kind === "failed") return unconfirmed(reply);
+    if (reply.kind === "run") {
+      if (reply.run.completedAt) return { kind: "ended", run: reply.run };
+      onStatus?.(reply.run.status);
+    }
     unknown = reply.kind === "unknown" ? unknown + 1 : 0;
   }
   return { kind: "unconfirmed", message: NOT_CONFIRMED };
@@ -94,11 +141,17 @@ export async function publishDraft(
   request: PublishRequest,
 ): Promise<PublishOutcome> {
   const reply = await start(request);
+  request.onStarted?.();
   switch (reply.kind) {
-    case "run":
-      return follow(request, reply.run.id);
+    case "run": {
+      request.onStatus?.(reply.run.status);
+      const outcome = await followPublication(request, reply.run.id);
+      return outcome.kind === "ended"
+        ? { ...outcome, startedHere: !reply.isRepeat }
+        : outcome;
+    }
     case "running":
-      return follow(request, reply.id);
+      return followPublication(request, reply.id);
     default:
       return reply;
   }

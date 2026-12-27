@@ -30,7 +30,7 @@
 Read [`lib/survey-features/AGENTS.md`](lib/survey-features/AGENTS.md) before changing anything that touches the Creator, the Theme Editor, the JSON tab, `lib/survey-js`, `packages/survey-journal` or a SurveyJS upgrade.
 
 - Prefer vendor types from `survey-core` / `survey-creator-core`. Never compare a raw Creator tab id: use `canonicalizeCreatorTabId`.
-- Never set `creator.JSON =` in a slice (use `useLoadedSurvey` for a form, `useCreatorJson` for a template), and never call `creator.getPlugin(id)` to test for a tab or `creator.getPlugin("json")` before the JSON tab first opens.
+- Never set `creator.JSON =` in a slice (use `showSurvey` for a form that saves itself, `useLoadedSurvey` for a read-only one, `useCreatorJson` for a template), and never call `creator.getPlugin(id)` to test for a tab or `creator.getPlugin("json")` before the JSON tab first opens.
 - Never load Monaco from a CDN, and never `await` it before `new SurveyCreator`.
 - Never drain the theme catalog at Creator init. Poke vendor privates only from the files that guide lists.
 
@@ -71,7 +71,7 @@ The Hub has no push channel (no websockets or SignalR). Data is only as fresh as
 - **Opening an overlay on data loaded earlier** (a list row's sheet or details panel): read the record again on open with `useFreshRecord(snapshot, id, readAction)` (`lib/utils/hooks/`). Render the snapshot at once, skeleton only the volatile facts while `refreshing`, and keep the snapshot if the read fails. UX rules: `DESIGN.md` §6 "Fresh facts in a preview". Reference: `features/forms/ui/form-sheet.tsx` + `getFormAction`.
 - **One request per page, many readers:** when a header slot, `generateMetadata` and the page body all need the same record, share one `cache()`d getter and map it per caller with `toResult`. Reference: `getWorkspaceForm` / `loadWorkspaceForm` in `features/forms/form-workspace/load-workspace-form.server.ts`. Do not write a second loader per feature for the same GET.
 
-Client reads go through a `"use server"` read action. It gates like any action (`requireHubAccess` or the feature helper), maps with `toResult` (logger options, no `console`) and returns `Result<T>`. Call it from an effect or an event, never during render. Pass the imported action as the reader, not an inline lambda, because the hook depends on it. Do not cache volatile reads. Caching is for slow, stable lookups (third-party evidence: `signup-visitor-section.tsx`).
+Client reads go through a `"use server"` read action. It gates like any action (`requireHubAccess` or the feature helper), maps with `toResult` (logger options, no `console`) and returns `Result<T>`. Call it from an effect or an event, never during render. Pass the imported action as the reader, not an inline lambda, because the hook depends on it. One exception: a slow read beside work that must not wait goes through a route handler, because a tab runs its server actions one at a time (`features/forms/publish-form/use-draft-changes.ts` and `use-running-publication.ts`, while the designer saves and publishes). Do not cache volatile reads. Caching is for slow, stable lookups (third-party evidence: `signup-visitor-section.tsx`).
 
 ## Endatix IDs
 
