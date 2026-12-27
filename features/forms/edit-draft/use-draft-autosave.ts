@@ -107,7 +107,7 @@ function useCanvasConnection(
 ) {
   const [blockedBy, setBlockedBy] = useState<string>();
   const canvas = useRef<SurveyCreatorModel>(undefined);
-  const typed = useTypedText(useCallback(() => canvas.current, []));
+  const typed = useTypedText(() => canvas.current);
   // Leaving and publishing ask before React renders the reason.
   const blocked = useRef<string>(undefined);
   const block = useCallback((reason: string | undefined) => {
@@ -203,8 +203,11 @@ export function useDraftAutosave(
     [controller, blocked],
   );
 
-  /** Whether an edit on the canvas cannot be saved, also before React renders the reason. */
-  const isBlocked = useCallback(() => !!blocked.current, [blocked]);
+  /** Whether the canvas holds a blocked edit or text being typed, also before React renders it. */
+  const isBlocked = useCallback(
+    () => !!blocked.current || isTypingNow(),
+    [blocked, isTypingNow],
+  );
 
   /** Settles a conflict: this canvas replaces the other draft, or shows it. */
   const resolve = useCallback(
@@ -225,7 +228,6 @@ export function useDraftAutosave(
     isBlocked,
     /** A field on the canvas holds text that the Creator has not taken yet. */
     isTyping,
-    isTypingNow,
     /** Says why the JSON tab's text cannot be saved, or that it can (`undefined`). */
     reportText: setTextProblem,
     record,

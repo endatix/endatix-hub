@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { Question } from "survey-core";
 import type {
   SurveyCreatorModel,
@@ -36,13 +36,19 @@ function* editorSurveys(creator: SurveyCreatorModel) {
       ?.stringsSurvey;
 }
 
+/** Every property the author can edit in those surveys. The cells of a table, such as the choices, are nested. */
+function* editableProperties(creator: SurveyCreatorModel) {
+  for (const survey of editorSurveys(creator)) {
+    const questions = survey?.getAllQuestions() ?? [];
+    yield* questions;
+    yield* questions.flatMap((question) => question.getNestedQuestions());
+  }
+}
+
 /** What a side panel field or a translation edits; `undefined` for a search box or an answer in Preview. */
 function propertyOf(field: Element, creator: SurveyCreatorModel) {
-  for (const survey of editorSurveys(creator))
-    for (const question of survey?.getAllQuestions() ?? [])
-      // The cells of a table, such as the values of the choices, are nested.
-      for (const property of [question, ...question.getNestedQuestions()])
-        if (property.inputId === field.id) return property;
+  for (const property of editableProperties(creator))
+    if (property.inputId === field.id) return property;
   return undefined;
 }
 
@@ -56,7 +62,6 @@ function isStoredOnLeaving(property: Question) {
 
 /** A field whose text the Creator takes on leaving, and what it held when it got focus. */
 type OpenField = { field: Element; before: string; property?: Question };
-let open: OpenField | undefined;
 
 function openField(creator: SurveyCreatorModel | undefined) {
   const field = fieldInUse();
@@ -69,36 +74,43 @@ function openField(creator: SurveyCreatorModel | undefined) {
     : undefined;
 }
 
-function isTypingNow() {
-  // A field that is gone from the page has no text to take.
-  if (!open || open.field !== document.activeElement) return false;
-  const text = textOf(open.field);
-  if (text === open.before) return false;
-  // Enter also stores a property, while its field keeps the focus.
-  return !open.property || text !== String(open.property.value ?? "");
-}
+/** Follows the field in use, and whether it holds text that the Creator has not stored yet. */
+class TypedText {
+  private open?: OpenField;
 
-function watchTyping(
-  creator: () => SurveyCreatorModel | undefined,
-  changed: () => void,
-) {
-  const watching = new AbortController();
-  const { signal } = watching;
-  const enter = () => {
-    open = openField(creator());
-    changed();
+  constructor(private readonly creator: () => SurveyCreatorModel | undefined) {}
+
+  readonly isTypingNow = () => {
+    // A field that is gone from the page has no text to take.
+    if (!this.open || this.open.field !== document.activeElement) return false;
+    const { field, before, property } = this.open;
+    const text = textOf(field);
+    if (text === before) return false;
+    // Enter also stores a property, while its field keeps the focus.
+    return !property || text !== String(property.value ?? "");
   };
-  const leave = () => {
-    open = undefined;
+
+  readonly watch = (changed: () => void) => {
+    const watching = new AbortController();
+    const { signal } = watching;
+    // On the window, so the Creator has handled the event first: it rewrites a formatted title on focus.
+    window.addEventListener("focusin", () => this.enter(changed), { signal });
+    window.addEventListener("focusout", () => this.leave(changed), { signal });
+    for (const event of ["input", "keyup"])
+      window.addEventListener(event, changed, { signal });
+    return () => watching.abort();
+  };
+
+  private enter(changed: () => void) {
+    this.open = openField(this.creator());
+    changed();
+  }
+
+  private leave(changed: () => void) {
+    this.open = undefined;
     // The Creator hands the text over a moment later; "Saved" must not show in between.
     setTimeout(changed);
-  };
-  // On the window, so the Creator has handled the event first: it rewrites a formatted title on focus.
-  window.addEventListener("focusin", enter, { signal });
-  window.addEventListener("focusout", leave, { signal });
-  for (const event of ["input", "keyup"])
-    window.addEventListener(event, changed, { signal });
-  return () => watching.abort();
+  }
 }
 
 const never = () => false;
@@ -108,10 +120,7 @@ const never = () => false;
  * that changes, not with each key; `isTypingNow` answers without waiting for a render.
  */
 export function useTypedText(creator: () => SurveyCreatorModel | undefined) {
-  const watch = useCallback(
-    (changed: () => void) => watchTyping(creator, changed),
-    [creator],
-  );
+  const [{ watch, isTypingNow }] = useState(() => new TypedText(creator));
   const isTyping = useSyncExternalStore(watch, isTypingNow, never);
   return { isTyping, isTypingNow };
 }
