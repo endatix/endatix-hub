@@ -130,6 +130,22 @@ function readWhenSent(read: () => DraftWrite): DraftWrite {
   };
 }
 
+/** Sends saves, and knows whether one of them has no answer yet. */
+function actionCalls(owner: DesignerOwner) {
+  let unanswered = 0;
+  return {
+    hasUnanswered: () => unanswered > 0,
+    async send(request: DraftWrite) {
+      unanswered++;
+      try {
+        return await saveDraftAction(owner, request);
+      } finally {
+        unanswered--;
+      }
+    },
+  };
+}
+
 /**
  * Lets one save at most wait behind one that has no answer. Next sends a page's server actions one
  * after another, and reads their arguments when their turn comes: a later save joins the waiting one,
@@ -137,33 +153,24 @@ function readWhenSent(read: () => DraftWrite): DraftWrite {
  */
 function oneWaiting(owner: DesignerOwner) {
   type Waiting = { request: DraftWrite; answer: Promise<DraftSaveReply> };
-  let unanswered = 0;
+  const calls = actionCalls(owner);
   let waiting: Waiting | undefined;
-  const send = async (request: DraftWrite) => {
-    unanswered++;
-    try {
-      return await saveDraftAction(owner, request);
-    } finally {
-      unanswered--;
-    }
-  };
   return (request: DraftWrite) => {
     if (waiting) {
       waiting.request = request;
       return waiting.answer;
     }
-    if (!unanswered) return send(request);
+    if (!calls.hasUnanswered()) return calls.send(request);
     const next = { request } as Waiting;
     const leave = () => {
       if (waiting === next) waiting = undefined;
     };
     waiting = next;
-    next.answer = send(
-      readWhenSent(() => {
-        leave();
-        return next.request;
-      }),
-    ).finally(leave);
+    const content = readWhenSent(() => {
+      leave();
+      return next.request;
+    });
+    next.answer = calls.send(content).finally(leave);
     return next.answer;
   };
 }
