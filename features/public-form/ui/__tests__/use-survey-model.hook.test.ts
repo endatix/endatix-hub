@@ -183,8 +183,13 @@ describe("filling in the answers of an ended response", () => {
   const openWith = async (
     elements: object[],
     answers: Record<string, { type: string; value: unknown }>,
-    variables: Record<string, unknown> = {},
-    calculatedValues: object[] = [],
+    {
+      variables = {},
+      calculatedValues = [],
+    }: {
+      variables?: Record<string, unknown>;
+      calculatedValues?: object[];
+    } = {},
   ) => {
     const kept = JSON.stringify({ answers, variables });
     sessionStorage.setItem("endatix-carried-answers:7", kept);
@@ -423,7 +428,9 @@ describe("filling in the answers of an ended response", () => {
 
     it("keeps an answer that depends on a variable the page has no more, and saves both", async () => {
       // Act
-      const data = await openWith([seat], answer("vip"), { src: "1" });
+      const data = await openWith([seat], answer("vip"), {
+        variables: { src: "1" },
+      });
 
       // Assert
       expect(data).toEqual({ seat: "vip" });
@@ -439,7 +446,10 @@ describe("filling in the answers of an ended response", () => {
       const kept = { brands: { type: "checkbox", value: ["a"] } };
 
       // Act
-      await openWith([BRANDS], kept, { src: "1" }, [total]);
+      await openWith([BRANDS], kept, {
+        variables: { src: "1" },
+        calculatedValues: [total],
+      });
 
       // Assert
       expect(saved().metadata.variables).toEqual({ src: "1" });
@@ -450,7 +460,9 @@ describe("filling in the answers of an ended response", () => {
       setsVariable("src", "2");
 
       // Act
-      const data = await openWith([seat], answer("vip"), { src: "1" });
+      const data = await openWith([seat], answer("vip"), {
+        variables: { src: "1" },
+      });
 
       // Assert
       expect(data).toEqual({});
@@ -458,7 +470,7 @@ describe("filling in the answers of an ended response", () => {
 
     it("saves the variables also when no answer fits any more", async () => {
       // Act
-      await openWith([seat], answer("gone"), { src: "1" });
+      await openWith([seat], answer("gone"), { variables: { src: "1" } });
 
       // Assert
       expect(saved()).toMatchObject({ metadata: { variables: { src: "1" } } });

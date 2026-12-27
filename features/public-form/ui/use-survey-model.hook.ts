@@ -223,17 +223,12 @@ function saveOfCarried(
   const hasVariables = Object.keys(variables).length > 0;
   if (!hasAnswers && !hasVariables) return undefined;
 
+  const jsonData = JSON.stringify(model.data);
+  const language = model.locale;
+  const metadata = JSON.stringify({ variables: variablesOf(model), language });
   return {
-    ...(hasAnswers && {
-      isComplete: false,
-      jsonData: JSON.stringify(model.data),
-    }),
-    ...(hasVariables && {
-      metadata: JSON.stringify({
-        variables: variablesOf(model),
-        language: model.locale,
-      }),
-    }),
+    ...(hasAnswers && { isComplete: false, jsonData }),
+    ...(hasVariables && { metadata }),
   };
 }
 
