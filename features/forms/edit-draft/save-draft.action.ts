@@ -14,6 +14,7 @@ import type {
   DraftWrite,
   WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
+import { inTime } from "@/lib/utils/in-time";
 import {
   designerForms,
   movedDraft,
@@ -68,11 +69,16 @@ function write(
 }
 
 /**
- * Saves the designer's survey to the form's draft: its journal, or the whole survey without one.
- * The live form does not change, and no page is refreshed: that would read the whole designer
- * again after every pause in typing.
+ * Longer than the 30 s the API gives a database command, so its own answer comes first, and shorter
+ * than the browser's limit. The browser sends one server action at a time: the next save waits for this one.
  */
-export async function saveDraftAction(
+const ANSWER_WITHIN_MS = 45_000;
+const NO_ANSWER: WriteResult = {
+  kind: "offline",
+  message: "The server did not answer in time.",
+};
+
+async function save(
   owner: DesignerOwner,
   request: DraftWrite,
 ): Promise<DraftSaveReply> {
@@ -99,4 +105,20 @@ export async function saveDraftAction(
   return reply.data.saveNo === request.batch?.saveNo
     ? { kind: "acknowledged", acknowledgement: reply.data }
     : { kind: "error", message: "The server did not confirm this save." };
+}
+
+/**
+ * Saves the designer's survey to the form's draft: its journal, or the whole survey without one.
+ * The live form does not change, and no page is refreshed: that would read the whole designer
+ * again after every pause in typing.
+ */
+export async function saveDraftAction(
+  owner: DesignerOwner,
+  request: DraftWrite,
+): Promise<DraftSaveReply> {
+  return inTime<DraftSaveReply>(
+    save(owner, request),
+    ANSWER_WITHIN_MS,
+    NO_ANSWER,
+  );
 }

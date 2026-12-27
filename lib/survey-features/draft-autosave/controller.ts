@@ -62,6 +62,10 @@ export class DraftAutosave {
   get localDocument() {
     return this.core.localDocument;
   }
+  /** What the author last saw on the canvas: also a change that came while editing was paused, and is not queued. */
+  get onScreen() {
+    return this.core.refusedEdit ?? this.core.localDocument;
+  }
   get isSaved() {
     return this.core.isSaved;
   }
@@ -86,6 +90,9 @@ export class DraftAutosave {
   }
   get savedHead() {
     return this.core.queue.base;
+  }
+  get needsSignIn() {
+    return this.core.status === "auth";
   }
   get refusal() {
     return this.core.refusal;
@@ -267,6 +274,11 @@ export class DraftAutosave {
     if (!core.hasLocalWork)
       core.queue = queueEdit(core.queue, core.localDocument, []);
     return core.queue.edits.length > 0;
+  }
+
+  /** Tells the view the state again, for a designer that takes this autosave over. */
+  reshow() {
+    this.core.reshow();
   }
 
   async resume() {

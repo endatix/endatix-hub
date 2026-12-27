@@ -101,13 +101,18 @@ const changed: DraftChanges = {
       title: "Start",
       rows: [
         {
+          key: "changed /pages/name:p/elements/name:city/title",
           kind: "changed",
           subject: "City",
           property: "title",
           before: "City",
           after: "Town",
         },
-        { kind: "removed", subject: "Country" },
+        {
+          key: "removed /pages/name:p/elements/name:country",
+          kind: "removed",
+          subject: "Country",
+        },
       ],
     },
   ],
