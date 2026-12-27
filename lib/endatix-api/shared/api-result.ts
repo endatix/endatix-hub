@@ -47,6 +47,8 @@ export interface ApiErrorDetails {
   causeCode?: string;
   /** Undici/Node `error.cause.name` when `fetch` throws. */
   causeName?: string;
+  /** The browser was offline when the call started, so the server never got it. */
+  isUnsent?: true;
 }
 
 // Simple, self-contained Result types

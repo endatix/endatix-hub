@@ -1,19 +1,26 @@
 import { useCallback } from "react";
 
 import { submissionQueue } from "./submission-queue";
-import type { SubmissionOperation } from "../submit-form-operation";
+import type { ResponsePage } from "../response-end";
+import type { SubmissionOperationResult } from "../submit-form-operation";
 import { SubmissionData } from "@/features/submissions/types";
 
 export function useSubmissionQueue(
   formId: string,
   urlToken?: string,
-  onSaved?: (saved: SubmissionOperation) => void,
+  page?: ResponsePage,
 ) {
   const enqueueSubmission = useCallback(
     (data: SubmissionData) => {
-      submissionQueue.enqueue({ formId, data, urlToken, onSaved });
+      submissionQueue.enqueue({ formId, data, urlToken, page });
     },
-    [formId, urlToken, onSaved],
+    [formId, urlToken, page],
+  );
+
+  const sendSubmit = useCallback(
+    (data: SubmissionData, send: () => Promise<SubmissionOperationResult>) =>
+      submissionQueue.submit(formId, data, send),
+    [formId],
   );
 
   const clearQueue = useCallback(() => {
@@ -28,6 +35,7 @@ export function useSubmissionQueue(
 
   return {
     enqueueSubmission,
+    sendSubmit,
     clearQueue,
     waitForInFlightPartial,
   };

@@ -1,3 +1,4 @@
+import type { ResponsePage } from "@/features/public-form/application/response-end";
 import type { SubmissionOperationResult } from "@/features/public-form/application/submit-form-operation";
 import { submitPublicForm } from "@/features/public-form/application/submit-public-form";
 import { getReCaptchaToken } from "@/features/recaptcha/infrastructure/recaptcha-client";
@@ -17,6 +18,7 @@ export type CompletionSave = {
   /** What the respondent reads when no token came. */
   securityCheckMessage: string;
   waitForInFlightPartial: () => Promise<void>;
+  getShown: ResponsePage["getShown"];
 };
 
 /** Fetches a token when the form needs one, then saves the completion; a throw on the way is a failed save. */
@@ -41,7 +43,12 @@ async function submitAfterPartials(
   save: CompletionSave,
 ): Promise<SubmissionOperationResult> {
   await save.waitForInFlightPartial();
-  return submitPublicForm(save.formId, save.submissionData, save.runtimeToken);
+  return submitPublicForm(
+    save.formId,
+    save.submissionData,
+    save.runtimeToken,
+    save.getShown(),
+  );
 }
 
 /** A failure before the save reached the API: the failure state and a retry, with `unknown_error` for embeds. */
