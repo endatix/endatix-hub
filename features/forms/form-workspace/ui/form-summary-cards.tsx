@@ -39,7 +39,7 @@ function statusOf(form: Form) {
 
 function statusCard(form: Form, settings: Route, pending: boolean) {
   const status = statusOf(form);
-  const designer = formRoutes.designer(form.id);
+  const designer = formRoutes.design(form.id);
   return (
     <StatCard
       pending={pending}
