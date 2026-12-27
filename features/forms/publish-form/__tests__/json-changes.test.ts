@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { jsonChanges, MAX_LENGTH, MAX_LINES } from "../json-changes.server";
+import { jsonChanges, MAX_LINES } from "../json-changes.server";
 
 const linesOf = (publishedJson?: string, draftJson?: string) =>
   jsonChanges({ publishedJson, draftJson })!.hunks.flatMap(
@@ -101,6 +101,18 @@ describe("the JSON changes", () => {
     expect(changes).toBeUndefined();
   });
 
+  it("still compares a survey of 900,000 characters", () => {
+    // Arrange
+    const survey = (title: string) =>
+      JSON.stringify({ title, text: "x".repeat(900_000) });
+
+    // Act
+    const lines = linesOf(survey("Old"), survey("New"));
+
+    // Assert
+    expect(lines).toContain('+  "title": "New",');
+  });
+
   it.each(["publishedJson", "draftJson"])(
     "does not start on a %s that is too long",
     (side) => {
@@ -110,7 +122,7 @@ describe("the JSON changes", () => {
       // Act
       const changes = jsonChanges({
         ...texts,
-        [side]: JSON.stringify("x".repeat(MAX_LENGTH)),
+        [side]: JSON.stringify("x".repeat(1_000_000)),
       });
 
       // Assert

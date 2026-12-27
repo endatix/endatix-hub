@@ -7,9 +7,12 @@ import type { DraftComparison } from "@/lib/endatix-api/forms/draft-types";
 
 /** More lines than an author reads, few enough to open at once. */
 export const MAX_LINES = 2000;
-/** Characters of one survey. Nothing can stop the indenting of a text once it runs. */
-export const MAX_LENGTH = 5_000_000;
-/** Milliseconds for indenting and comparing. They block every other request of this Hub. */
+/** Characters of one survey. They bound the time to indent it, which nothing can stop once it runs. */
+const MAX_LENGTH = 1_000_000;
+/**
+ * Milliseconds for indenting and comparing, which block every other request of this Hub. The clock is read
+ * between the steps, so one of them can run over it: how long is up to `MAX_LENGTH`.
+ */
 const TIME = 300;
 const LIMITS = {
   context: 3,
