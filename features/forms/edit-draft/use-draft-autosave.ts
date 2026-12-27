@@ -121,7 +121,7 @@ function useCanvasConnection(
           block(undefined);
         };
         isLossTold.current = false;
-        show(controller.localDocument);
+        show(controller.onScreen);
         const attached = attachCreatorJournal(creator, controller, {
           show,
           wholeSurvey: () => definitionSource(creator)?.wholeSurvey(),

@@ -2403,6 +2403,36 @@ describe("a draft saved elsewhere", () => {
     expect(leavingAsks()).toBe(false);
   });
 
+  it("shows a last change that came as editing paused after leaving and coming back, and saves the next edit on top", async () => {
+    // Arrange
+    const { unmount } = await open();
+    await meetConflict(() => retitle("Edited"));
+    await retitle("Edited last");
+    unmount();
+    render(designer({}));
+    await conflictDialog();
+    await waitFor(() => expect(creator().survey.title).toBe("Edited last"));
+
+    // Act
+    await press("Save my version");
+    await isSaved();
+    const kept = creator().survey.title;
+    await act(async () => {
+      creator().survey.getQuestionByName("q").title = "Next";
+    });
+    await autosave();
+
+    // Assert
+    expect(kept).toBe("Edited last");
+    expect(savedSurveys().at(-2)).toEqual(survey("Edited last"));
+    expect(save.mock.calls.at(-2)![1].version).toBe("9");
+    expect(savedSurveys().at(-1)).toMatchObject({
+      title: "Edited last",
+      pages: [{ elements: [{ name: "q", title: "Next" }] }],
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
   it("saves JSON typed as the dialog opened once the author keeps it", async () => {
     // Arrange
     await open();
