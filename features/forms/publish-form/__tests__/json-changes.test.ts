@@ -101,6 +101,27 @@ describe("the JSON changes", () => {
     expect(changes).toBeUndefined();
   });
 
+  it.each([
+    { levels: 64, isCompared: true },
+    { levels: 65, isCompared: false },
+  ])(
+    "compares $levels nested levels: $isCompared",
+    ({ levels, isCompared }) => {
+      // Arrange
+      const nested = (value: number) =>
+        `${"[".repeat(levels)}"[", ${value}${"]".repeat(levels)}`;
+
+      // Act
+      const changes = jsonChanges({
+        publishedJson: nested(1),
+        draftJson: nested(2),
+      });
+
+      // Assert
+      expect(changes !== undefined).toBe(isCompared);
+    },
+  );
+
   it("still compares a survey of 900,000 characters", () => {
     // Arrange
     const survey = (title: string) =>
