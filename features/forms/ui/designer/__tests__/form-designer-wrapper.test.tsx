@@ -3818,7 +3818,10 @@ describe("discarding the unpublished changes", () => {
 
       // Act
       render(designer({ draft: published }));
-      if (when === "after") await end();
+      if (when === "after") {
+        await wait(100);
+        await end();
+      }
 
       // Assert
       await screen.findByText("Canvas");
