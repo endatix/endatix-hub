@@ -140,9 +140,7 @@ describe("the changes route", () => {
   it("answers a failure as every route does, with the API's support reference", async () => {
     // Arrange
     const details = { statusCode: 500, traceId: "00-plan-ref" };
-    compare.mockResolvedValue(
-      ApiResult.serverError("Npgsql: broken pipe", details),
-    );
+    compare.mockResolvedValue(ApiResult.serverError("Down.", details));
 
     // Act
     const response = await get("json");
@@ -151,7 +149,7 @@ describe("the changes route", () => {
     expect(await response.json()).toMatchObject({
       title: "Internal Server Error",
       status: 500,
-      detail: "Could not load the changes.",
+      detail: "Down.",
       traceId: "00-plan-ref",
     });
     expect(response.headers.get("Cache-Control")).toBe("no-store");
