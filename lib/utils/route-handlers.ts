@@ -185,6 +185,7 @@ function mapApiErrorToErrorResponse(apiError: ApiError): ErrorResponse {
   return {
     detail,
     errorCode: apiError.error.errorCode,
+    traceId: apiError.error.details?.traceId,
     fields: apiError.error.fields,
   };
 }

@@ -11,9 +11,9 @@ import {
   type StartReply,
 } from "./publication.action";
 
-const POLL_MS = 2000;
+export const POLL_MS = 2000;
 const MAX_STARTS = 5;
-const MAX_UNKNOWN_READS = 30;
+export const MAX_UNKNOWN_READS = 30;
 
 const NOT_STARTED =
   "Could not confirm that publishing started. Try again: publishing the same draft twice is safe.";
@@ -53,7 +53,7 @@ export type PublishOutcome =
   | Unconfirmed
   | Unfinished<"failed">;
 
-function pause(ms: number, signal: AbortSignal) {
+export function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     const end = () => {
       clearTimeout(timer);

@@ -2,7 +2,7 @@ import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation
 import type { DraftChanges } from "./draft-changes";
 import type { JsonChanges } from "./json-changes.server";
 
-/** `list` is rows for an author; `json` is changed lines, `null` when too much changed to compare them. */
+/** `list` is rows for an author; `json` is changed lines, `null` when they are too long, or too much changed, to compare them. */
 export type ChangesViews = { list: DraftChanges; json: JsonChanges | null };
 export type ChangesView = keyof ChangesViews;
 

@@ -7,6 +7,7 @@ import {
   AuthorizationResult,
   Permissions,
 } from "@/features/auth/authorization";
+import { TelemetryLogger } from "@/features/telemetry";
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
@@ -124,7 +125,8 @@ describe("the changes route", () => {
     [400, ApiResult.validationError("Bad id.")],
     [401, ApiResult.authError("Signed out.")],
     [403, ApiResult.forbiddenError("No.")],
-    [502, ApiResult.serverError("Down.", { statusCode: 500 })],
+    [429, ApiResult.rateLimitError("Slow down.")],
+    [503, ApiResult.serverError("Down.", { statusCode: 503 })],
   ])("answers %i for what the API refuses", async (status, refused) => {
     // Arrange
     compare.mockResolvedValue(refused);
@@ -134,6 +136,41 @@ describe("the changes route", () => {
 
     // Assert
     expect(response.status).toBe(status);
+  });
+
+  it("answers a failure as every route does, with the API's support reference", async () => {
+    // Arrange
+    const details = { statusCode: 500, traceId: "00-plan-ref" };
+    compare.mockResolvedValue(ApiResult.serverError("Down.", details));
+
+    // Act
+    const response = await get("json");
+
+    // Assert
+    expect(await response.json()).toMatchObject({
+      title: "Internal Server Error",
+      status: 500,
+      detail: "Down.",
+      traceId: "00-plan-ref",
+    });
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(TelemetryLogger.error).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["an answer that is no comparison", undefined],
+    ["an answer that is no JSON", { statusCode: 200 }],
+  ])("answers 502 for %s", async (_, details) => {
+    // Arrange
+    compare.mockResolvedValue(ApiResult.jsonParseError("Unreadable.", details));
+
+    // Act
+    const response = await get("list");
+
+    // Assert
+    expect(response.status).toBe(502);
+    expect((await response.json()).detail).toBe("Unreadable.");
+    expect(TelemetryLogger.error).toHaveBeenCalledOnce();
   });
 
   it("refuses a view it does not have", async () => {
