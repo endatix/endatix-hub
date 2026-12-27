@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 import {
@@ -6,8 +6,6 @@ import {
   DefineFormRequest,
   DefineFormResponse,
 } from "@/lib/endatix-api/agents/types";
-import { auth } from "@/auth";
-import { authorization } from "@/features/auth/authorization";
 import {
   trackException,
   trackEvent,
@@ -25,14 +23,12 @@ const PromptResult = {
   },
 };
 
-export async function defineFormAction(
+/** Asks the assistant for a survey. The caller has checked that this account may use the Hub. */
+export async function defineForm(
   request: DefineFormRequest,
-): Promise<PromptResult | never> {
+  accessToken: string | undefined,
+): Promise<PromptResult> {
   try {
-    const session = await auth();
-    const { requireHubAccess } = await authorization(session);
-    await requireHubAccess();
-
     const validationResult = DefineFormRequestSchema.safeParse(request);
     if (!validationResult.success) {
       return PromptResult.Error(
@@ -42,7 +38,7 @@ export async function defineFormAction(
       );
     }
 
-    const endatixApi = new EndatixApi(session?.accessToken);
+    const endatixApi = new EndatixApi(accessToken);
     const defineFormResult = await endatixApi.agents.defineForm(
       validationResult.data,
     );

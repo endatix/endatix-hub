@@ -14,6 +14,8 @@ export type Form = {
   webHookSettingsJson?: string;
   activeDefinitionId?: string;
   folderId: string | null;
+  /** Null while the form has never been published. An API that does not send it means that someone has. */
+  publishedAt?: string | null;
 };
 
 export type FormDefinition = {

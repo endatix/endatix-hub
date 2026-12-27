@@ -1,52 +1,21 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
-import { toast } from "@/components/ui/toast";
+import { useCallback, useMemo, useState, type RefObject } from "react";
 import {
   sameObservation,
   type DraftObservation,
 } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import { useReadOnFocus } from "@/lib/survey-features/draft-autosave/use-read-on-focus";
+import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import type { LoadedSurvey } from "@/lib/survey-features/survey-design/ui";
 import { Result } from "@/lib/result";
 import { parseSurveyJson } from "@/lib/survey-js";
+import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
+import type { DesignerOwner } from "./designer-access.server";
 import { readDraftAction } from "./read-draft.action";
-import { sameSurvey } from "./same-survey";
-import { saveDraftAction, type DraftSaveReply } from "./save-draft.action";
-
-const UNREACHABLE: DraftSaveReply = {
-  kind: "unconfirmed",
-  message: "Could not reach the server. Your changes are not saved yet.",
-};
-
-function send(
-  formId: string,
-  { version, baselineToken }: FormDraft,
-  jsonData: string,
-): Promise<DraftSaveReply> {
-  return saveDraftAction(formId, { version, baselineToken }, jsonData).catch(
-    () => UNREACHABLE,
-  );
-}
-
-/**
- * Saves over the draft that was read. The draft can already hold this survey, or an earlier save
- * of this designer whose reply was lost (`unconfirmed`); neither is someone else's change.
- */
-async function saveOver(
-  formId: string,
-  draft: FormDraft,
-  jsonData: string,
-  unconfirmed: string[],
-): Promise<DraftSaveReply> {
-  const reply = await send(formId, draft, jsonData);
-  if (reply.kind !== "conflict") return reply;
-  const holds = (survey: string) => sameSurvey(reply.head.jsonData, survey);
-  if (holds(jsonData)) return { kind: "saved", head: reply.head };
-  return unconfirmed.some((lost) => holds(lost))
-    ? send(formId, reply.head, jsonData)
-    : reply;
-}
+import { fieldInUse } from "./typing-on-canvas";
+import { useDraftAutosave, type DraftAutosaving } from "./use-draft-autosave";
 
 /**
  * What a publication left of the draft this designer has. `isLive`: it made this very draft live.
@@ -64,96 +33,184 @@ function afterPublication(
   return { ...own, activeNumber, hasUnpublishedChanges: !isLive };
 }
 
+/** The canvas of someone who may edit takes no edits: this browser cannot save, or still saves the last ones. */
+function cannotEditYet({ error, isFinishing }: DraftAutosaving) {
+  return !!error || !!isFinishing;
+}
+
+/** The autosave shows the draft on an editor's canvas. */
+const SHOWN_BY_AUTOSAVE: LoadedSurvey = { json: null };
+
+type FormDraftOptions = DesignerOwner & {
+  opened: FormDraft;
+  canEdit: boolean;
+  /** Publish asks about the draft on screen, so no other one may take its place. */
+  isPublishOpen: RefObject<boolean>;
+};
+
+/** The draft of someone who can only look: it changes when they load another one, and is never saved. */
+function useViewedDraft(opened: FormDraft) {
+  const [head, setHead] = useState(opened);
+  const [conflict, setConflict] = useState<FormDraft>();
+  const loaded = useMemo<LoadedSurvey>(
+    () => ({ json: parseSurveyJson(head.jsonData) ?? {} }),
+    // A refreshed badge must not load the same survey again.
+    [head.jsonData],
+  );
+  const settle = useCallback(
+    (loadTheirs: boolean) => {
+      if (loadTheirs && conflict) setHead(conflict);
+      setConflict(undefined);
+    },
+    [conflict],
+  );
+  return { head, setHead, loaded, conflict, setConflict, settle };
+}
+
+/** The choice an author has when the draft was saved elsewhere, and whether editing waits for it. */
+function useConflictChoice(
+  viewed: ReturnType<typeof useViewedDraft>,
+  { view, resolve }: DraftAutosaving,
+  isAutosaved: boolean,
+) {
+  const [closed, setClosed] = useState<FormDraft>();
+  const isUnreplayable = view?.status === "recovery";
+  const isPaused = isUnreplayable || view?.status === "conflict";
+  const review = () => setClosed(undefined);
+  if (!isAutosaved)
+    return {
+      isPaused,
+      conflict: {
+        isOpen: viewed.conflict !== undefined,
+        isUnreplayable,
+        close: () => viewed.settle(false),
+        review,
+        loadTheirs: () => viewed.settle(true),
+        /** Nothing of one's own can be saved here. */
+        keepMine: undefined,
+      },
+    };
+  return {
+    isPaused,
+    conflict: {
+      isOpen: isPaused && view?.head !== closed,
+      isUnreplayable,
+      close: () => setClosed(view?.head),
+      review,
+      loadTheirs: () => void resolve(false),
+      keepMine: () => void resolve(true),
+    },
+  };
+}
+
 /**
  * The draft an open designer works on: the version its canvas was read from or last saved as.
- * The survey and that version change together, only on a save or when the author loads another
- * draft. A page refresh changes neither, so a save can never overwrite a draft the author has not seen.
+ * Edits save themselves; a page refresh changes neither the canvas nor that version, so a save can
+ * never overwrite a draft the author has not seen.
  */
-export function useFormDraft(formId: string, opened: FormDraft) {
-  const [head, setHead] = useState(opened);
-  const [loaded, setLoaded] = useState<LoadedSurvey>(() => ({
-    json: parseSurveyJson(opened.jsonData) ?? {},
-  }));
-  const [conflict, setConflict] = useState<FormDraft>();
-  // Publish saves and then reads the new version before React renders again.
-  const latest = useRef(opened);
-  // Saves that got no clear answer: each can still have reached the draft.
-  const unconfirmed = useRef<string[]>([]);
-  // One save at a time: Save, Publish and "Save my version" can overlap, and each needs the version before it.
-  const saving = useRef<Promise<unknown>>(Promise.resolve());
-
-  const adopt = useCallback((next: FormDraft) => {
-    latest.current = next;
-    setHead(next);
-  }, []);
-
-  const saveNow = useCallback(
-    async (json: object): Promise<boolean> => {
-      const jsonData = JSON.stringify(json);
-      const reply = await saveOver(
-        formId,
-        latest.current,
-        jsonData,
-        unconfirmed.current,
-      );
-      if (reply.kind === "failed" || reply.kind === "unconfirmed") {
-        if (reply.kind === "unconfirmed") unconfirmed.current.push(jsonData);
-        toast.error(reply.message);
-        return false;
-      }
-      unconfirmed.current = [];
-      if (reply.kind === "conflict") setConflict(reply.head);
-      else adopt(reply.head);
-      return reply.kind === "saved";
-    },
-    [formId, adopt],
+export function useFormDraft({
+  formId,
+  scope,
+  opened,
+  canEdit,
+  isPublishOpen,
+}: FormDraftOptions) {
+  const owner = useMemo(() => ({ formId, scope }), [formId, scope]);
+  const { isOnJsonTab } = useSurveyDesigner();
+  const viewed = useViewedDraft(opened);
+  const autosave = useDraftAutosave(owner, opened, canEdit);
+  const { controller } = autosave;
+  const { setHead, setConflict } = viewed;
+  // A browser that cannot save shows the draft like someone who may not edit it.
+  const isAutosaved = canEdit && !autosave.error;
+  const { isPaused, conflict } = useConflictChoice(
+    viewed,
+    autosave,
+    isAutosaved,
   );
 
-  /** Saves the survey as the draft; `false` when it was not saved, which the author has been told. */
-  const save = useCallback(
-    (json: object): Promise<boolean> => {
-      const next = saving.current.then(() => saveNow(json));
-      saving.current = next.catch(() => undefined);
-      return next;
+  // Publish saves and then reads the new version before React renders again.
+  const latest = useMemo(
+    () => ({
+      get current() {
+        return controller?.savedHead ?? viewed.head;
+      },
+    }),
+    [controller, viewed.head],
+  );
+
+  const onHubUpdated = useCallback(
+    () => controller?.outdate(HUB_UPDATED),
+    [controller],
+  );
+  /** Rejects when the draft could not be read; a page older than the Hub never can. */
+  const readDraft = useCallback(
+    () =>
+      readDraftAction(owner).catch((error) => {
+        if (isHubUpdated(error)) onHubUpdated();
+        throw error;
+      }),
+    [owner, onHubUpdated],
+  );
+
+  /** Another editor's save shows when the author comes back, unless it would close the JSON tab or replace an edit that is not queued. */
+  const readAgain = useReadOnFocus(
+    controller ? scope : null,
+    readDraft,
+    (read) => {
+      const field = fieldInUse();
+      const isHeld =
+        isOnJsonTab || !!autosave.blockedBy || isPublishOpen.current;
+      if (isHeld || Result.isError(read)) return;
+      if (!field) return void controller?.refreshPublishedHead(read.value);
+      // The same listener is only added once, however often the author comes back.
+      field.addEventListener("blur", readAgain, { once: true });
     },
-    [saveNow],
   );
 
   /** Reads what a publication changed. `published` is the draft it made live, if it did. */
   const refresh = useCallback(
     async (published: DraftObservation | undefined) => {
-      const read = await readDraftAction(formId).catch(() => undefined);
+      const read = await readDraft().catch(() => undefined);
       // A save can have ended during the read: only the draft that was published is live.
       const own = latest.current;
       const isLive = !!published && sameObservation(published, own);
-      adopt(afterPublication(own, read, isLive));
+      const next = afterPublication(own, read, isLive);
+      if (controller) await controller.refreshPublishedHead(next);
+      else setHead(next);
     },
-    [formId, adopt],
+    [readDraft, controller, latest, setHead],
   );
 
-  const load = useCallback((json: object) => setLoaded({ json }), []);
-
-  /** Settles a conflict: adopt the other version, and either load its survey or let the next save replace it. */
-  const resolveConflict = useCallback(
-    (choice: "keep-editing" | "mine" | "theirs") => {
-      setConflict(undefined);
-      if (!conflict || choice === "keep-editing") return;
-      adopt(conflict);
-      // A draft that does not parse opens empty, as it does with the page.
-      if (choice === "theirs") load(parseSurveyJson(conflict.jsonData) ?? {});
+  const [movedAfterStart, setMovedAfterStart] = useState<FormDraft>();
+  /** A publish found the draft moved. `mayFinish`: an earlier start of it may be running. */
+  const onStale = useCallback(
+    (head: FormDraft, mayFinish: boolean) => {
+      setMovedAfterStart(mayFinish ? head : undefined);
+      if (controller) controller.publicationConflict(head);
+      else setConflict(head);
     },
-    [conflict, adopt, load],
+    [controller, setConflict],
   );
 
   return {
-    head,
+    ...autosave,
+    head: controller?.savedHead ?? viewed.head,
     latest,
-    loaded,
-    load,
-    conflict,
-    setConflict,
-    resolveConflict,
-    save,
+    loaded: isAutosaved ? SHOWN_BY_AUTOSAVE : viewed.loaded,
+    isPaused,
+    isInert: isPaused || (canEdit && cannotEditYet(autosave)),
+    conflict: {
+      ...conflict,
+      mayFinish:
+        !!movedAfterStart &&
+        sameObservation(
+          movedAfterStart,
+          viewed.conflict ?? autosave.view?.head ?? opened,
+        ),
+    },
+    onStale,
+    onHubUpdated,
     refresh,
   };
 }
