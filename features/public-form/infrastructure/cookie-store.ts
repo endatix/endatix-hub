@@ -20,6 +20,7 @@ type FormToken = {
 const RESPONSES_KEY = "$";
 /** Finished responses to remember: enough for the tabs a person has open, and the cookie stays small. */
 const FINISHED_LIMIT = 10;
+const RESPONSE_ID = /^\d{1,20}$/;
 /** Browsers drop a larger cookie as a whole, with its name and attributes counted in. */
 const COOKIE_BYTES_LIMIT = 4096;
 
@@ -32,7 +33,7 @@ type Responses = {
   finished: string[];
 };
 
-type CookieContent = Record<string, unknown>;
+type CookieContent = Record<string, string>;
 
 type CookieConfig = {
   readonly name: string;
@@ -166,7 +167,12 @@ class FormTokenCookieStore {
 
   private readContent(): CookieContent {
     const value = this.cookieStore.get(this.COOKIE_CONFIG.name)?.value;
-    return value ? JSON.parse(value) : {};
+    const content: Record<string, unknown> = value ? JSON.parse(value) : {};
+    return Object.fromEntries(
+      Object.entries(content ?? {}).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
   }
 
   private readResponses(): Responses {
@@ -288,7 +294,7 @@ const encodedLength = (value: unknown) =>
   encodeURIComponent(JSON.stringify(value).slice(1, -1)).length;
 
 /** The bytes that one form takes in the cookie: its token, its response, and the comma. */
-function sizeOf([formId, token]: [string, unknown], responses: Responses) {
+function sizeOf([formId, token]: [string, string], responses: Responses) {
   const entry = { [formId]: token };
   const response = responsesText(entry, { ...responses, finished: [] });
   return encodedLength(entry) + encodedLength(response) + "%2C".length;
@@ -302,7 +308,7 @@ function responsesText(
   tokens: CookieContent,
   { byTokenEnd, finished }: Responses,
 ): string {
-  const ends = Object.values(tokens).map((token) => endOf(String(token)));
+  const ends = Object.values(tokens).map((token) => endOf(token));
   const open = ends
     .filter((end) => byTokenEnd.has(end))
     .map((end) => `${byTokenEnd.get(end)}.${end}`);
@@ -312,16 +318,19 @@ function responsesText(
 }
 
 function responsesOf(content: CookieContent): Responses {
-  const text = content[RESPONSES_KEY];
-  const [open = "", finished = ""] =
-    typeof text === "string" ? text.split("~") : [];
+  const [open = "", finished = ""] = (content[RESPONSES_KEY] ?? "").split("~");
   const byTokenEnd = new Map(
     listOf(open).map((entry) => {
       const dot = entry.indexOf(".");
       return [entry.slice(dot + 1), entry.slice(0, dot)];
     }),
   );
-  return { byTokenEnd, finished: listOf(finished).slice(-FINISHED_LIMIT) };
+  return {
+    byTokenEnd,
+    finished: listOf(finished)
+      .filter((id) => RESPONSE_ID.test(id))
+      .slice(-FINISHED_LIMIT),
+  };
 }
 
 function listOf(text: string): string[] {

@@ -244,6 +244,25 @@ describe("FormTokenCookieStore: a cookie the browser takes", () => {
     expect(Result.isSuccess(browser().getToken(formId(40)))).toBe(true);
   });
 
+  it("takes nothing but texts and IDs from the cookie", () => {
+    // Arrange
+    cookie = JSON.stringify({
+      a: { toString: 1 },
+      b: [["x"]],
+      c: "token",
+      $: `~${"9".repeat(5000)}*7`,
+    });
+
+    // Act
+    const saved = open(1);
+
+    // Assert
+    expect(saved).toEqual(Result.success(void 0));
+    expect(header.length).toBeLessThan(BROWSER_LIMIT);
+    expect(Object.keys(JSON.parse(cookie))).toEqual(["c", formId(1), "$"]);
+    expect(browser().isFinished("7")).toBe(true);
+  });
+
   it("keeps ten finished responses of a cookie that names more", () => {
     // Arrange
     const finished = Array.from({ length: 600 }, (_, n) => String(n));
