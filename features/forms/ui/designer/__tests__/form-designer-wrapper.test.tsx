@@ -2519,6 +2519,26 @@ describe("a draft saved elsewhere", () => {
     expect(savedSurveys()[1]).toEqual(survey("Next"));
   });
 
+  it("says so when the canvas cannot show the saved draft, and keeps the choice", async () => {
+    // Arrange
+    await open();
+    await meetConflict();
+    const fails = vi.spyOn(creator(), "JSON", "set").mockImplementation(() => {
+      throw new Error("the Creator failed");
+    });
+
+    // Act
+    await press("Load the saved draft");
+
+    // Assert
+    const dialog = await conflictDialog();
+    await within(dialog).findByText(/could not be shown here/);
+    fails.mockRestore();
+    await press("Save my version");
+    await isSaved();
+    expect(savedSurveys().at(-1)).toEqual(survey("Mine"));
+  });
+
   it("does not save the JSON tab's old text over the draft the author chose", async () => {
     // Arrange
     await open();

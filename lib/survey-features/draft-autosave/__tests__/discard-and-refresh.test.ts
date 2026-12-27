@@ -179,6 +179,29 @@ it.each(["refresh", "conflict"])(
   },
 );
 
+it("asks about the same recovery again when the canvas cannot show the server's draft", async () => {
+  // Arrange
+  const queue = {
+    ...DraftAutosave.empty(unpublished),
+    edits: [{ saveNo: 1, jsonData: '{"title":"Mine"}', records: [] }],
+    next: 2,
+    recovery: true,
+  };
+  const { controller, ports, status } = editor(queue, unpublished);
+  expect(status()).toBe("recovery");
+  ports.load.mockImplementation(() => {
+    throw new Error("The canvas failed.");
+  });
+
+  // Act
+  await controller.resolve(false);
+
+  // Assert
+  expect(status()).toBe("recovery");
+  expect(ports.change.mock.lastCall?.[0].message).toMatch(/could not be shown/);
+  expect(controller.hasLocalWork).toBe(true);
+});
+
 it("waits for a running discard and for the save it held back", async () => {
   // Arrange
   const { controller, ports } = editor(

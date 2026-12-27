@@ -59,6 +59,11 @@ export function DraftConflictDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
+          {conflict.problem && (
+            <p role="alert" className="text-sm text-destructive">
+              {conflict.problem}
+            </p>
+          )}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>

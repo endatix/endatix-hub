@@ -363,7 +363,7 @@ export class DraftAutosave {
     }
     // "Mine" is what is on screen, also when it got there after the pause began.
     const onScreen = keepLocal ? core.refusedEdit : undefined;
-    const { droppedEdits, refusedEdit } = core;
+    const { droppedEdits, refusedEdit, status } = core;
     try {
       core.install(next, () => {
         const dropped = this.leaveConflict();
@@ -373,7 +373,8 @@ export class DraftAutosave {
     } catch (error) {
       if (!remote || !(error instanceof NotShownError)) throw error;
       // The author has to choose again, about the same two surveys.
-      core.publicationConflict(remote, error.message);
+      core.publicationConflict(remote);
+      core.show(status, error.message);
       Object.assign(core, { droppedEdits, refusedEdit });
       await core.keep();
       return;
