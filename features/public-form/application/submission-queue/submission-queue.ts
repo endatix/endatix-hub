@@ -25,6 +25,7 @@ interface QueueJob {
   formId: string;
   failure: string;
   page?: ResponsePage;
+  isOpen?: boolean;
   run: () => Promise<SubmissionOperationResult>;
 }
 
@@ -66,7 +67,7 @@ export class SubmissionQueue {
           error_code: result.error.errorCode ?? "unknown",
         });
       } else {
-        job.page?.onSaved(result.data);
+        job.page?.onSaved(result.data, job.isOpen);
       }
     } catch {
       captureException("Error processing partial submission", {
@@ -121,6 +122,7 @@ export class SubmissionQueue {
       formId: item.formId,
       failure: "Open submission failed",
       page: item.page,
+      isOpen: true,
       run: () =>
         openPublicForm(item.formId, item.urlToken, item.page.getShown()),
     });

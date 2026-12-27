@@ -1,3 +1,4 @@
+import { ResponseCookies } from "next/dist/compiled/@edge-runtime/cookies";
 import type { ReadonlyRequestCookies } from "next/dist/server/web/spec-extension/adapters/request-cookies";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Result } from "@/lib/result";
@@ -89,5 +90,81 @@ describe("FormTokenCookieStore: which response a token belongs to", () => {
     // Act & Assert
     expect(store.getSubmissionId("42")).toBeUndefined();
     expect(store.isFinished("1")).toBe(false);
+  });
+});
+
+describe("FormTokenCookieStore: a cookie the browser takes", () => {
+  const BROWSER_LIMIT = 4096;
+  const formId = (n: number) => `158667503930913${String(n).padStart(4, "0")}`;
+  const token = (n: number) => String(n).padStart(64, "f");
+  let header: string;
+  /** Next's own cookies, in a browser that drops a cookie over the limit. */
+  const browser = () => {
+    const cookies = new ResponseCookies(new Headers());
+    return new FormTokenCookieStore({
+      get: () => (cookie ? { value: cookie } : undefined),
+      set: (...args: Parameters<ResponseCookies["set"]>) => {
+        const headers = new Headers();
+        new ResponseCookies(headers).set(...args);
+        header = headers.get("set-cookie") ?? "";
+        if (header.length <= BROWSER_LIMIT) cookie = String(args[1]);
+        return cookies;
+      },
+    } as unknown as ReadonlyRequestCookies);
+  };
+  const open = (n: number, value = token(n)) =>
+    browser().setToken({
+      formId: formId(n),
+      token: value,
+      submissionId: formId(n + 1000),
+    });
+
+  beforeEach(() => {
+    cookie = undefined;
+  });
+
+  it("keeps the newest of 25 unfinished forms, which can be saved and submitted", () => {
+    // Act
+    for (let n = 1; n <= 25; n++) open(n);
+
+    // Assert
+    expect(header.length).toBeLessThan(BROWSER_LIMIT);
+    expect(browser().getToken(formId(25))).toEqual(Result.success(token(25)));
+    expect(browser().getSubmissionId(formId(25))).toBe(formId(1025));
+    expect(Result.isError(browser().getToken(formId(1)))).toBe(true);
+    expect(browser().getSubmissionId(formId(1))).toBeUndefined();
+
+    // Act
+    browser().finish(formId(25), formId(1025));
+
+    // Assert
+    expect(browser().isFinished(formId(1025))).toBe(true);
+    expect(Result.isSuccess(browser().getToken(formId(24)))).toBe(true);
+  });
+
+  it("drops the form that was saved the longest ago, not the one opened first", () => {
+    // Arrange
+    for (let n = 1; n <= 15; n++) open(n);
+    open(1);
+
+    // Act
+    for (let n = 16; n <= 25; n++) open(n);
+
+    // Assert
+    expect(Result.isSuccess(browser().getToken(formId(1)))).toBe(true);
+    expect(Result.isError(browser().getToken(formId(2)))).toBe(true);
+  });
+
+  it("makes room in a cookie that is full of finished responses too", () => {
+    // Arrange
+    for (let n = 1; n <= 10; n++) browser().finish(formId(n), formId(n));
+
+    // Act
+    for (let n = 11; n <= 40; n++) open(n);
+
+    // Assert
+    expect(header.length).toBeLessThan(BROWSER_LIMIT);
+    expect(browser().getToken(formId(40))).toEqual(Result.success(token(40)));
+    expect(browser().isFinished(formId(10))).toBe(true);
   });
 });

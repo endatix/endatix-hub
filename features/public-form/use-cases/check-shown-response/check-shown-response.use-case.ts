@@ -13,8 +13,11 @@ import {
 import { Result } from "@/lib/result";
 import { isAccessToken } from "@/lib/utils";
 
-/** `code` is the error a save would get now; without one the response is open, or nobody can tell. */
-export type ShownResponseState = { code?: string };
+/**
+ * `code` is the error a save would get now; without one the response is open, or nobody can tell.
+ * `isKept`: the browser's cookie holds the response, and it is open.
+ */
+export type ShownResponseState = { code?: string; isKept?: true };
 
 type CheckShownResponse = {
   formId: string;
@@ -46,9 +49,10 @@ export async function checkShownResponse({
     formId,
     token.value,
   );
-  return ApiResult.isError(read)
-    ? stateOfFailedRead(read)
-    : state(endOf(read.data, shown));
+  if (ApiResult.isError(read)) return stateOfFailedRead(read);
+
+  const end = endOf(read.data, shown);
+  return end ? state(end) : ApiResult.success({ isKept: true });
 }
 
 function stateOfFailedRead(

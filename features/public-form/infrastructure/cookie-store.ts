@@ -1,6 +1,9 @@
 import { Result } from "@/lib/result";
 import { isAccessToken } from "@/lib/utils";
-import { ResponseCookie } from "next/dist/compiled/@edge-runtime/cookies";
+import {
+  stringifyCookie,
+  type ResponseCookie,
+} from "next/dist/compiled/@edge-runtime/cookies";
 import { ReadonlyRequestCookies } from "next/dist/server/web/spec-extension/adapters/request-cookies";
 
 const DEFAULT_COOKIE_NAME = "FPSK";
@@ -17,6 +20,8 @@ type FormToken = {
 const RESPONSES_KEY = "$";
 /** Finished responses to remember: enough for the tabs a person has open, and the cookie stays small. */
 const FINISHED_LIMIT = 10;
+/** Browsers drop a larger cookie as a whole, with its name and attributes counted in. */
+const COOKIE_BYTES_LIMIT = 4096;
 
 type Responses = {
   /**
@@ -178,8 +183,26 @@ class FormTokenCookieStore {
     }
   }
 
+  /** Writes the cookie, without the forms saved the longest ago when it is too large. Never without the newest. */
   private writeContent(content: CookieContent, responses: Responses): void {
     const { [RESPONSES_KEY]: _previous, ...tokens } = content;
+    const ids = { ...responses.ids };
+    let cookie = this.toCookie(tokens, { ...responses, ids });
+    for (const formId of Object.keys(tokens).slice(0, -1)) {
+      if (stringifyCookie(cookie).length < COOKIE_BYTES_LIMIT) break;
+      delete tokens[formId];
+      delete ids[formId];
+      cookie = this.toCookie(tokens, { ...responses, ids });
+    }
+
+    const { name, value, ...options } = cookie;
+    this.cookieStore.set(name, value, options);
+  }
+
+  private toCookie(
+    tokens: Record<string, unknown>,
+    responses: Responses,
+  ): ResponseCookie {
     const isEmpty =
       Object.keys(tokens).length === 0 && responses.finished.length === 0;
     const isRemembering =
@@ -188,14 +211,12 @@ class FormTokenCookieStore {
       ? { ...tokens, [RESPONSES_KEY]: responses }
       : tokens;
 
-    this.cookieStore.set(
-      this.COOKIE_CONFIG.name,
-      isEmpty ? "" : JSON.stringify(next),
-      {
-        ...this.getBaseCookieOptions(),
-        ...(isEmpty ? { maxAge: 0 } : { expires: this.getExpires() }),
-      },
-    );
+    return {
+      name: this.COOKIE_CONFIG.name,
+      value: isEmpty ? "" : JSON.stringify(next),
+      ...this.getBaseCookieOptions(),
+      ...(isEmpty ? { maxAge: 0 } : { expires: this.getExpires() }),
+    };
   }
 
   public setToken({ formId, token, submissionId }: FormToken): Result<void> {
@@ -206,6 +227,8 @@ class FormTokenCookieStore {
     try {
       const content = this.readContent();
       const { ids, finished } = responsesOf(content);
+      // Written again at the end: the order says which form was saved last.
+      delete content[formId];
       delete ids[formId];
       if (submissionId) ids[formId] = [submissionId, endOf(token)];
       this.writeContent({ ...content, [formId]: token }, { ids, finished });

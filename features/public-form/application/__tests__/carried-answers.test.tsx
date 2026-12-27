@@ -2,6 +2,7 @@ import { SurveyModel } from "survey-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyAnswers,
+  dropMisfits,
   hasUploads,
   keepAnswers,
   takeAnswers,
@@ -17,7 +18,9 @@ const survey = (elements: object[], data = {}) => {
 };
 const carry = (from: SurveyModel, to: SurveyModel) => {
   keepAnswers("42", from);
-  return applyAnswers(to, takeAnswers("42") ?? {});
+  const answers = takeAnswers("42") ?? {};
+  applyAnswers(to, answers);
+  return dropMisfits(to, answers);
 };
 
 describe("carried answers", () => {

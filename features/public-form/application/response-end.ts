@@ -22,7 +22,7 @@ export function responseEndOf(errorCode?: string): ResponseEnd | undefined {
 export type ResponsePage = {
   /** Read when the save is sent: an open queued before it may only then have named the response. */
   getShown: () => ShownResponse | undefined;
-  onSaved: (saved: SubmissionOperation) => void;
+  onSaved: (saved: SubmissionOperation, isOpen?: boolean) => void;
   /** Absent on a page opened with a link or a test's token, which keeps its own message. */
   onEnded?: (end: ResponseEnd) => void;
   /** The response can't be continued: later saves are not sent. */
@@ -44,7 +44,7 @@ export function shownResponseOf(
   };
 }
 
-/** The runtime state after a save: once the cookie held a response, it stays known as kept. */
+/** The runtime state after a save: only a request whose cookie held the response proves that it is kept. */
 export function stateAfterSave(
   state: FormRuntimeState,
   saved: Pick<SubmissionOperation, "submissionId" | "isKept">,
@@ -53,21 +53,17 @@ export function stateAfterSave(
     state.submissionId === saved.submissionId && state.isResponseKept === true;
   return {
     submissionId: saved.submissionId,
-    isResponseKept: saved.isKept === true || wasKept || isCookieReliable(),
+    isResponseKept: saved.isKept === true || wasKept,
   };
 }
 
-/** Browsers may drop the cookie in a frame of another site, and the secure one on a plain HTTP page. */
-function isCookieReliable(): boolean {
-  return (
-    window.self === window.top &&
-    window.isSecureContext &&
-    navigator.cookieEnabled
-  );
-}
-
 /** `unreachable` is worth asking again as soon as the connection is back. */
-export type ResponseCheck = { end?: ResponseEnd; isUnreachable?: boolean };
+export type ResponseCheck = {
+  end?: ResponseEnd;
+  /** The browser sent the response's cookie. */
+  isKept?: boolean;
+  isUnreachable?: boolean;
+};
 
 /** Asks the Hub whether the response can still be continued. A failed check says nothing. */
 export async function checkResponse(
@@ -86,8 +82,11 @@ export async function checkResponse(
       { cache: "no-store" },
     );
     if (!response.ok) return {};
-    const { code } = (await response.json()) as { code?: string };
-    return { end: responseEndOf(code) };
+    const { code, isKept } = (await response.json()) as {
+      code?: string;
+      isKept?: boolean;
+    };
+    return { end: responseEndOf(code), isKept };
   } catch {
     return { isUnreachable: true };
   }

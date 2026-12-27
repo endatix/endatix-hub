@@ -1,11 +1,15 @@
 import type { Question, SurveyModel } from "survey-core";
 import { DATA_LIST_PROPERTY_NAME } from "@/lib/survey-features/data-lists/constants";
+import { isLoopQuestion } from "@/lib/survey-features/question-loops/utils/collect-loop-questions";
 
 /** Uploads belong to the response they were made in. */
 const UPLOAD_TYPES = new Set(["file", "signaturepad", "audiorecorder"]);
 
 type CarriedAnswer = { type: string; value: unknown; comment?: unknown };
 type CarriedAnswers = Record<string, CarriedAnswer>;
+
+/** What a question loop writes into its entries beside the answers. survey-core takes them for answers without a question. */
+const LOOP_KEYS = ["itemValue", "itemText", "loopIndex"];
 
 const storageKey = (formId: string) => `endatix-carried-answers:${formId}`;
 
@@ -68,32 +72,80 @@ export function takeAnswers(formId: string): CarriedAnswers | undefined {
 }
 
 /**
- * Fills in the answers whose question is still in the form, with the same type and choices.
- * @returns Whether the survey now holds any of them.
+ * Fills in the answers whose question is still in the form, with the same type. Call `dropMisfits`
+ * once the loops are bound and the variables are set: both decide which answers fit.
  */
 export function applyAnswers(
   model: SurveyModel,
   answers: CarriedAnswers,
-): boolean {
-  const matching = model.getAllQuestions().filter((question) => {
-    const answer = answers[question.getValueName()];
-    return answer && answer.type === typeOf(question);
-  });
-
+): void {
   const data: Record<string, unknown> = {};
-  for (const question of matching) {
+  for (const question of matchingQuestions(model, answers)) {
     const name = question.getValueName();
     const { value, comment } = answers[name];
     if (value !== undefined) data[name] = value;
     if (comment !== undefined) data[name + model.commentSuffix] = comment;
   }
   model.mergeData(data);
+}
 
-  // Choices that load later are not known yet, so clearing would drop good answers.
+/**
+ * Drops the filled in answers that the form no longer offers.
+ * @returns Whether the survey still holds any of them.
+ */
+export function dropMisfits(
+  model: SurveyModel,
+  answers: CarriedAnswers,
+): boolean {
+  const matching = matchingQuestions(model, answers);
   for (const question of matching) {
-    if (!hasLateChoices(question)) question.clearIncorrectValues();
+    // Choices that load later are not known yet, so clearing would drop good answers.
+    if (!hasLateChoices(question)) clearIncorrectValues(question);
   }
   return matching.some((question) => !question.isEmpty());
+}
+
+function matchingQuestions(
+  model: SurveyModel,
+  answers: CarriedAnswers,
+): Question[] {
+  return model.getAllQuestions().filter((question) => {
+    const answer = answers[question.getValueName()];
+    return answer && answer.type === typeOf(question);
+  });
+}
+
+function clearIncorrectValues(question: Question): void {
+  const hasLoop = [question, ...question.getNestedQuestions()].some((each) =>
+    isLoopQuestion(each),
+  );
+  // A copy: survey-core clears the entries in place.
+  const before = hasLoop ? structuredClone(question.value) : undefined;
+  question.clearIncorrectValues();
+  if (hasLoop) question.value = withLoopKeys(question.value, before);
+}
+
+/** Puts the loops' own keys back, at every depth. Clearing keeps the entries and their order. */
+function withLoopKeys(value: unknown, before: unknown): unknown {
+  if (Array.isArray(value) && Array.isArray(before)) {
+    return value.map((item, index) => withLoopKeys(item, before[index]));
+  }
+  if (!isRecord(value) || !isRecord(before)) return value;
+
+  const kept = LOOP_KEYS.filter((key) => key in before);
+  return {
+    ...Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        withLoopKeys(item, before[key]),
+      ]),
+    ),
+    ...Object.fromEntries(kept.map((key) => [key, before[key]])),
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function typeOf(question: Question): string {

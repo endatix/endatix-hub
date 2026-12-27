@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { renderHook, waitFor } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import type { SurveyModel } from "survey-core";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TelemetryLogger } from "@/features/telemetry";
 import type { Submission } from "@/lib/endatix-api";
 import { useSurveyModel } from "../use-survey-model.hook";
@@ -84,16 +85,146 @@ it("resumes on the saved page with translated controls and restored answers", as
 it.each([
   { viewport: "a phone", width: 375, mobile: true },
   { viewport: "a desktop", width: 1280, mobile: false },
-])("lays the survey out for $viewport from its first render", async ({ width, mobile }) => {
-  // Arrange
-  vi.stubGlobal("innerWidth", width);
-  const definition = JSON.stringify({ elements: [{ type: "checkbox", name: "brands", colCount: 3, choices: ["a", "b", "c"] }] });
+])(
+  "lays the survey out for $viewport from its first render",
+  async ({ width, mobile }) => {
+    // Arrange
+    vi.stubGlobal("innerWidth", width);
+    const definition = JSON.stringify({
+      elements: [
+        {
+          type: "checkbox",
+          name: "brands",
+          colCount: 3,
+          choices: ["a", "b", "c"],
+        },
+      ],
+    });
 
-  // Act
-  const { result } = renderHook(() => useSurveyModel({ formId: "1", definition }));
+    // Act
+    const { result } = renderHook(() =>
+      useSurveyModel({ formId: "1", definition }),
+    );
 
-  // Assert
-  await waitFor(() => expect(result.current.surveyModel).toBeTruthy());
-  expect(result.current.surveyModel?.isMobile).toBe(mobile);
-  vi.unstubAllGlobals();
+    // Assert
+    await waitFor(() => expect(result.current.surveyModel).toBeTruthy());
+    expect(result.current.surveyModel?.isMobile).toBe(mobile);
+    vi.unstubAllGlobals();
+  },
+);
+
+describe("filling in the answers of an ended response", () => {
+  const LOOP = {
+    type: "paneldynamic",
+    name: "loop",
+    loopSource: ["brands"],
+    templateElements: [
+      { type: "text", name: "why" },
+      { type: "radiogroup", name: "score", choices: [1, 2] },
+    ],
+  };
+  const BRANDS = {
+    type: "checkbox",
+    name: "brands",
+    choices: ["a", "b", "c"],
+  };
+  const entry = (brand: string, loopIndex: number, more = {}) => ({
+    itemText: brand,
+    itemValue: brand,
+    loopIndex,
+    why: `because ${brand}`,
+    ...more,
+  });
+  /** Opens the form in a tab that kept these answers. */
+  const openWith = async (
+    elements: object[],
+    kept: Record<string, { type: string; value: unknown }>,
+  ) => {
+    sessionStorage.setItem("endatix-carried-answers:7", JSON.stringify(kept));
+    const definition = JSON.stringify({ elements });
+    const { result } = renderHook(() =>
+      useSurveyModel({ formId: "7", definition }),
+    );
+    await waitFor(() => expect(result.current.surveyModel).toBeTruthy());
+    return result.current.surveyModel!.data;
+  };
+
+  afterEach(() => sessionStorage.clear());
+
+  it("keeps the answers inside a question loop, without those that no longer fit", async () => {
+    // Act
+    const data = await openWith([BRANDS, LOOP], {
+      brands: { type: "checkbox", value: ["b", "c"] },
+      loop: {
+        type: "paneldynamic",
+        value: [
+          entry("b", 0, { score: 2 }),
+          entry("c", 1, { score: 9, removed: "x" }),
+        ],
+      },
+    });
+
+    // Assert
+    expect(data).toEqual({
+      brands: ["b", "c"],
+      loop: [entry("b", 0, { score: 2 }), entry("c", 1)],
+    });
+  });
+
+  it("keeps the answers of a loop inside another loop", async () => {
+    // Arrange
+    const inner = { ...LOOP, name: "inner", loopSource: ["parts"] };
+    const outer = {
+      ...LOOP,
+      name: "outer",
+      templateElements: [
+        { type: "checkbox", name: "parts", choices: ["x", "y"] },
+        inner,
+      ],
+    };
+    const value = [
+      {
+        itemText: "b",
+        itemValue: "b",
+        loopIndex: 0,
+        parts: ["y"],
+        inner: [entry("y", 0)],
+      },
+    ];
+
+    // Act
+    const data = await openWith([BRANDS, outer], {
+      brands: { type: "checkbox", value: ["b"] },
+      outer: { type: "paneldynamic", value },
+    });
+
+    // Assert
+    expect(data.outer).toEqual(value);
+  });
+
+  it("keeps a choice that only the link's variable makes visible", async () => {
+    // Arrange
+    mockUseSearchParamsVariables().processSearchParams.mockImplementationOnce(
+      (model: SurveyModel) => model.setVariable("src", 1),
+    );
+    const choices = [
+      { value: "vip", visibleIf: "{src}=1" },
+      { value: "staff", visibleIf: "{src}=2" },
+    ];
+
+    // Act
+    const data = await openWith(
+      [
+        { type: "radiogroup", name: "seat", choices },
+        { type: "radiogroup", name: "meal", choices },
+      ],
+      {
+        seat: { type: "radiogroup", value: "vip" },
+        meal: { type: "radiogroup", value: "staff" },
+      },
+    );
+
+    // Assert
+    expect(data).toEqual({ seat: "vip" });
+  });
 });

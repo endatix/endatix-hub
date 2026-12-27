@@ -105,7 +105,6 @@ export const comeBack = async (afterMs = 61_000) => {
 
 export function stubPage() {
   vi.useFakeTimers({ toFake: ["Date"] });
-  vi.stubGlobal("isSecureContext", true);
   sessionStorage.clear();
   hub.sent = [];
   hub.replies = { open: ok(), save: ok(), state: { body: {} } };

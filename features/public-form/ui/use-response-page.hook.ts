@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  checkResponse,
   shownResponseOf,
   stateAfterSave,
   type ResponseEnd,
@@ -33,6 +34,26 @@ function commitFocusedText(): void {
   }
 }
 
+/**
+ * Asks once whether the browser sends the response's cookie back. For a response that a save made: when
+ * its cookie expired before the next save, that save would start another one. Not for an open: nothing is
+ * lost with it, and the reply for another form opened at the same moment may still overwrite the cookie.
+ */
+function useAskWhetherKept(
+  { stateRef, updateState }: FormRuntimeContextValue,
+  getShown: ResponsePage["getShown"],
+) {
+  return useCallback(async () => {
+    const shown = getShown();
+    if (!shown || shown.isKept) return;
+
+    const { isKept } = await checkResponse(stateRef.current.formId, shown);
+    if (isKept && getShown()?.submissionId === shown.submissionId) {
+      updateState({ isResponseKept: true });
+    }
+  }, [getShown, stateRef, updateState]);
+}
+
 /** The response this page shows, and whether it can still be continued. */
 export function useResponsePage({
   formRuntime,
@@ -50,9 +71,14 @@ export function useResponsePage({
     () => shownResponseOf(stateRef.current, runtimeToken),
     [stateRef, runtimeToken],
   );
+  const askWhetherKept = useAskWhetherKept(formRuntime, getShown);
   const onSaved = useCallback(
-    (saved: Pick<SubmissionOperation, "submissionId" | "isKept">) => {
+    (
+      saved: Pick<SubmissionOperation, "submissionId" | "isKept">,
+      isOpen?: boolean,
+    ) => {
       const { formId, submissionId } = stateRef.current;
+      const isMade = !isOpen && submissionId !== saved.submissionId;
       const isAnother = !submissionId && saved.isKept === true;
       if (isAnother && loadHeldResponse(formId)) {
         submissionQueue.clear();
@@ -61,8 +87,9 @@ export function useResponsePage({
       }
 
       updateState(stateAfterSave(stateRef.current, saved));
+      if (isMade) void askWhetherKept();
     },
-    [stateRef, updateState],
+    [stateRef, updateState, askWhetherKept],
   );
   useEffect(() => {
     if (submission) heldResponseLoaded(stateRef.current.formId);

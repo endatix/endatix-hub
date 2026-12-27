@@ -10,7 +10,11 @@ import { applyPersonalizationToModel } from "@/lib/personalization/apply-persona
 import { applyVariablesToModel } from "../application/use-dynamic-variables.hook";
 import { questionLoaderModule } from "@/lib/questions/question-loader-module";
 import { customQuestions as customQuestionsList } from "@/customizations/questions/question-registry";
-import { applyAnswers, takeAnswers } from "../application/carried-answers";
+import {
+  applyAnswers,
+  dropMisfits,
+  takeAnswers,
+} from "../application/carried-answers";
 import type { ResponsePage } from "../application/response-end";
 import { useSubmissionQueue } from "../application/submission-queue";
 import { useSearchParamsVariables } from "../application/use-search-params-variables.hook";
@@ -129,19 +133,16 @@ export function useSurveyModel({
         const initialSubmission = submissionRef.current;
         restoreSubmission(model, initialSubmission, setError);
         // Taken in any case: answers left behind would fill in a later response.
-        const carried = takeAnswers(formId);
-        const isCarried =
-          !!carried &&
-          !initialSubmission &&
-          !urlToken &&
-          applyAnswers(model, carried);
+        const kept = takeAnswers(formId);
+        const carried = initialSubmission || urlToken ? undefined : kept;
+        if (carried) applyAnswers(model, carried);
         unbindQuestionLoops = bindQuestionLoops(model);
         initializeLanguage?.(model);
         onModelCreated?.(model);
         processSearchParams(model);
         applyPersonalizationToModel(model, initialSubmission?.personalization);
         // Filling in the answers saves nothing, and this tab no longer keeps them.
-        if (isCarried) {
+        if (carried && dropMisfits(model, carried)) {
           enqueueSubmission({
             isComplete: false,
             jsonData: JSON.stringify(model.data),

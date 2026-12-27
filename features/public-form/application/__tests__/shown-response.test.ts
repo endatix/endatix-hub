@@ -176,6 +176,24 @@ describe("the response a page shows", () => {
     expect(codeOf(await save(shown("1", false)))).toBeUndefined();
   });
 
+  it("is saved, not refused, when another form's reply dropped it from the cookie", async () => {
+    // Arrange: both opens were sent with the same empty cookie, and the other form's reply came last.
+    holdsNothing();
+    api.open.mockResolvedValue(response("1"));
+    const opened = await openSubmissionOperation(FORM, store());
+    holdsNothing();
+    store().setToken({ formId: "43", token: "d4e5f6", submissionId: "2" });
+
+    // Act
+    const isKept = "data" in opened && opened.data.isKept === true;
+    const saved = await save(shown("1", isKept));
+
+    // Assert
+    expect(isKept).toBe(false);
+    expect(saved).toMatchObject({ data: { submissionId: "9" } });
+    expect(store().getSubmissionId("43")).toBe("2");
+  });
+
   it("starts one for a page that shows none, also over an expired one in the cookie", async () => {
     // Arrange
     api.updateByToken.mockResolvedValue(refused);
@@ -230,7 +248,9 @@ describe("the check", () => {
     const result = await check(shown("1"));
 
     // Assert
-    expect(result).toEqual(ApiResult.success(code ? { code } : {}));
+    expect(result).toEqual(
+      ApiResult.success(code ? { code } : { isKept: true }),
+    );
     expect(cookie).toBe(before);
     expect(api.create).not.toHaveBeenCalled();
     expect(api.open).not.toHaveBeenCalled();

@@ -277,7 +277,7 @@ describe("SurveyComponent when its response can't be continued", () => {
     await waitFor(() => expect(sentTo("save")).toHaveLength(1));
     expect(sentTo("save")[0].body?.shown).toEqual({
       submissionId: "7",
-      isKept: true,
+      isKept: false,
     });
   });
 
@@ -294,22 +294,6 @@ describe("SurveyComponent when its response can't be continued", () => {
     // Assert
     expect(model().data).toEqual({ name: "Bo" });
     expect(sessionStorage).toHaveLength(0);
-  });
-
-  it("does not take a missing cookie for an ended response on a plain HTTP page", async () => {
-    // Arrange
-    vi.stubGlobal("isSecureContext", false);
-    hub.replies.open = { body: { submissionId: "7" } };
-    await openPage();
-
-    // Act
-    act(() => {
-      model().setValue("name", "Ada");
-    });
-
-    // Assert
-    await waitFor(() => expect(sentTo("save")).toHaveLength(1));
-    expect(sentTo("save")[0].body?.shown).toMatchObject({ isKept: false });
   });
 
   it("loads the response the cookie holds instead of saving over it, once", async () => {
@@ -380,5 +364,61 @@ describe("SurveyComponent when its response can't be continued", () => {
     // Assert
     expect(sentTo("state")).toHaveLength(0);
     expect(screen.getByTestId("survey")).toBeTruthy();
+  });
+
+  describe("a new response", () => {
+    const answer = async (value: string) => {
+      const before = sentTo("save").length;
+      await act(async () => {
+        model().setValue("name", value);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      await waitFor(() => expect(sentTo("save")).toHaveLength(before + 1));
+      return sentTo("save").at(-1)?.body?.shown;
+    };
+    const created = ok({ isKept: undefined });
+
+    it("is not taken for kept because it was opened: the browser may have lost the cookie", async () => {
+      // Arrange
+      hub.replies.open = created;
+      await openPage();
+
+      // Act & Assert
+      expect(await answer("Ada")).toEqual({ submissionId: "1", isKept: false });
+      expect(sentTo("state")).toHaveLength(0);
+      expect(await answer("Bo")).toEqual({ submissionId: "1", isKept: true });
+    });
+
+    it("that the first save made is asked for once, so that it is not replaced after its cookie expires", async () => {
+      // Arrange
+      hub.replies.open = { status: 500, body: {} };
+      hub.replies.save = created;
+      hub.replies.state = { body: { isKept: true } };
+      await openPage();
+
+      // Act
+      await answer("Ada");
+      const second = await answer("Bo");
+      await answer("Cy");
+
+      // Assert
+      expect(sentTo("state")).toHaveLength(1);
+      expect(second).toEqual({ submissionId: "1", isKept: true });
+    });
+
+    it("stays unproven when the browser does not send its cookie back", async () => {
+      // Arrange
+      hub.replies.open = { status: 500, body: {} };
+      hub.replies.save = created;
+      await openPage();
+
+      // Act
+      await answer("Ada");
+
+      // Assert
+      expect(await answer("Bo")).toEqual({ submissionId: "1", isKept: false });
+      expect(sentTo("state")).toHaveLength(1);
+      expect(screen.getByTestId("survey")).toBeTruthy();
+    });
   });
 });

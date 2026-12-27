@@ -57,7 +57,7 @@ describe("SubmissionQueue open", () => {
 
     queue.enqueueOpen({ formId: "1", page: pageOf(onOpened) });
     await vi.waitFor(() =>
-      expect(onOpened).toHaveBeenCalledWith({ submissionId: "42" }),
+      expect(onOpened).toHaveBeenCalledWith({ submissionId: "42" }, true),
     );
   });
 
