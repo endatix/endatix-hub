@@ -1,5 +1,6 @@
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -171,6 +172,91 @@ describe("discarding the unpublished changes", () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(button("Draft actions")),
     );
+  });
+
+  it("discards nothing when it cannot find out in time whether the form is being published", async () => {
+    // Arrange
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    await ask();
+    findRunning.mockReturnValue(new Promise(() => {}));
+    await press("Discard changes");
+    expect(button("Cancel")).toHaveProperty("disabled", true);
+
+    // Act
+    await act(() => vi.advanceTimersByTimeAsync(11_000));
+
+    // Assert
+    screen.getByRole("alertdialog", { name: "The changes were not discarded" });
+    screen.getByText(/Could not check whether this form is being published/);
+    expect(discard).not.toHaveBeenCalled();
+    findRunning.mockResolvedValue(null);
+    await press("Try again");
+    expect(screen.getByText(/goes back to v4/)).toBeTruthy();
+  });
+
+  it("goes ahead when the lookup fails, as the API refuses during a publish", async () => {
+    // Arrange
+    discard.mockResolvedValue({ kind: "saved", head: reset });
+    await ask();
+    findRunning.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    // Act
+    await press("Discard changes");
+
+    // Assert
+    expect(discard).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["the lookup", () => findRunning.mockReturnValue(new Promise(() => {}))],
+    ["the draft", () => readDraft.mockReturnValue(new Promise(() => {}))],
+  ])("does not read for ever when %s gets no answer", async (what, given) => {
+    // Arrange
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    given();
+    await ask();
+
+    // Act
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+
+    // Assert
+    const text =
+      what === "the draft" ? /Could not read the draft/ : /goes back to v4/;
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it("sends nothing once the author has left the designer", async () => {
+    // Arrange
+    const running = Promise.withResolvers<unknown>();
+    await ask();
+    findRunning.mockReturnValue(running.promise);
+    await press("Discard changes");
+
+    // Act
+    cleanup();
+    await act(async () => running.resolve(null));
+
+    // Assert
+    expect(discard).not.toHaveBeenCalled();
+  });
+
+  it("does not speak of a discard when a draft that moved cannot be shown", async () => {
+    // Arrange
+    readDraft.mockResolvedValue(Result.success(theirs));
+    load.mockImplementation(() => {
+      throw new Error("the Creator failed");
+    });
+    onTestFinished(() => void load.mockReset());
+    await ask();
+
+    // Act
+    await press("Load the saved draft");
+
+    // Assert
+    screen.getByRole("alertdialog", { name: "The changes were not discarded" });
+    screen.getByText(/could not be shown here/);
   });
 
   it("cannot be cancelled or sent twice while it runs", async () => {
