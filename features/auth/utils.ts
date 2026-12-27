@@ -8,11 +8,15 @@ import { DEFAULT_BASE_PATH, withBasePath } from "@/lib/hosting/base-path";
  */
 function normalizeReturnUrl(returnUrl: string | undefined): string {
   const trimmed = returnUrl?.trim() || DEFAULT_RETURN_URL;
-  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
-    return DEFAULT_RETURN_URL;
-  }
+  return trimmed.startsWith("/") && isOwnAddress(trimmed)
+    ? trimmed
+    : DEFAULT_RETURN_URL;
+}
 
-  return trimmed;
+/** Read the way a browser does: it takes a backslash for a slash and leaves out tabs. */
+function isOwnAddress(path: string): boolean {
+  const own = "http://hub.invalid";
+  return URL.canParse(path, own) && new URL(path, own).origin === own;
 }
 
 /**
@@ -26,6 +30,6 @@ export function toAuthRedirectUrl(
   basePath = DEFAULT_BASE_PATH,
 ): string {
   const safeReturnUrl = normalizeReturnUrl(returnUrl);
-  
+
   return withBasePath(safeReturnUrl, basePath);
 }
