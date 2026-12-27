@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Permissions } from "@/features/auth/authorization";
+import { ApiResult } from "@/lib/endatix-api/shared/api-result";
 import { Result } from "@/lib/result";
 import { withHubAudienceApi } from "../../shared/with-hub-audience-api.server";
 import { openTestSubmissionAction } from "../open-test-submission.action";
@@ -41,6 +42,31 @@ describe("openTestSubmissionAction", () => {
       [FORM_ID]: "test-token",
     });
     expect(options).toMatchObject({ httpOnly: true, sameSite: "strict" });
+  });
+
+  it("says to publish first when nobody has published the form", async () => {
+    const api = {
+      audience: {
+        openTestSubmission: async () => ApiResult.notFoundError("Not found."),
+      },
+      forms: {
+        get: async () =>
+          ApiResult.success({ isEnabled: true, publishedAt: null }),
+      },
+    };
+    vi.mocked(withHubAudienceApi).mockImplementation(async (call) => {
+      const answer = await call(api as never);
+      return ApiResult.isSuccess(answer)
+        ? Result.success(answer.data as never)
+        : Result.error(answer.error.message);
+    });
+
+    const result = await openTestSubmissionAction(FORM_ID, MEMBERSHIP_ID);
+
+    expect(Result.isError(result) && result.message).toBe(
+      "This form is not published yet. Publish it first, then you can test it.",
+    );
+    expect(cookieJar.set).not.toHaveBeenCalled();
   });
 
   it("returns the API failure and leaves the cookie alone", async () => {

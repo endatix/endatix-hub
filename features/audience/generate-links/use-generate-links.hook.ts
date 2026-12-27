@@ -21,6 +21,8 @@ export type GenerateLinksSetup = {
   totalPeople: number;
   /** The list's search (`?search=`); blank sends a link to every real participant without one. */
   search: string;
+  /** The form was never published: a personalized link opens only after that. */
+  neverPublished?: boolean;
 };
 
 /** What one run produced: the links and the name of the file that holds them. */

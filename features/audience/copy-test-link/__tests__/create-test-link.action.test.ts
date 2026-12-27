@@ -146,7 +146,9 @@ describe("createTestLinkAction on an API with the test links route", () => {
 
   it("says to publish first when the 404 is for a form nobody has published", async () => {
     mintTestLinks.mockResolvedValue(ApiResult.notFoundError("Form not found."));
-    getForm.mockResolvedValue(ApiResult.success({ publishedAt: null }));
+    getForm.mockResolvedValue(
+      ApiResult.success({ isEnabled: true, publishedAt: null }),
+    );
 
     const result = await createTestLinkAction(FORM_ID, PERSON, SEVEN_DAYS);
 

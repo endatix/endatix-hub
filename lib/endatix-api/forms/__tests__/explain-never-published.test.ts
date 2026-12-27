@@ -13,7 +13,9 @@ const apiWith = (form: unknown) => {
 describe("explainNeverPublished", () => {
   it("says to publish first when the form was never published", async () => {
     // Arrange
-    const { api } = apiWith(ApiResult.success({ id: "7", publishedAt: null }));
+    const { api } = apiWith(
+      ApiResult.success({ id: "7", isEnabled: true, publishedAt: null }),
+    );
 
     // Act
     const answer = await explainNeverPublished(api, "7", refused);
@@ -27,9 +29,16 @@ describe("explainNeverPublished", () => {
   it.each([
     [
       "was published",
-      ApiResult.success({ publishedAt: "2026-12-20T10:00:00Z" }),
+      ApiResult.success({
+        isEnabled: true,
+        publishedAt: "2026-12-20T10:00:00Z",
+      }),
     ],
-    ["comes from an older API", ApiResult.success({ id: "7" })],
+    ["is also off", ApiResult.success({ isEnabled: false, publishedAt: null })],
+    [
+      "comes from an older API",
+      ApiResult.success({ id: "7", isEnabled: true }),
+    ],
     ["cannot be read", ApiResult.networkError("Down")],
   ])("keeps the API's answer when the form %s", async (_, form) => {
     // Arrange

@@ -49,6 +49,32 @@ const generateButton = () =>
   screen.getByRole("button", GENERATE) as HTMLButtonElement;
 
 describe("GenerateLinksPanel", () => {
+  it.each([
+    [true, 1],
+    [false, 0],
+  ])(
+    "says the links wait for the publish: %s",
+    async (neverPublished, notes) => {
+      render(
+        <GenerateLinksPanel
+          formId="42"
+          identifierKind={AudienceIdentifierKind.Email}
+          totalPeople={2}
+          search=""
+          neverPublished={neverPublished}
+        />,
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Personalized links" }),
+      );
+
+      await screen.findByText("2 of 2 participants get a new link");
+      expect(
+        screen.queryAllByText("This form is not published yet"),
+      ).toHaveLength(notes);
+    },
+  );
+
   const downloadText = vi.fn();
 
   beforeEach(() => {

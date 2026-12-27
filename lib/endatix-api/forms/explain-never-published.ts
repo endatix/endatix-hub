@@ -17,7 +17,10 @@ export async function explainNeverPublished<T>(
   if (ApiResult.isSuccess(answer)) return answer;
   if (answer.error.type !== ApiErrorType.NotFoundError) return answer;
   const form = await api.forms.get(formId);
+  // A form that is off refuses a test whether or not it was published.
   const isRefusedForThat =
-    ApiResult.isSuccess(form) && isNeverPublished(form.data);
+    ApiResult.isSuccess(form) &&
+    form.data.isEnabled &&
+    isNeverPublished(form.data);
   return isRefusedForThat ? ApiResult.validationError(PUBLISH_FIRST) : answer;
 }

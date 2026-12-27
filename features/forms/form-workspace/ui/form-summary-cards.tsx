@@ -56,24 +56,27 @@ const VISIBILITY = Object.freeze({
     icon: Globe,
     label: "Public",
     detail: "Anyone with the link can respond",
+    beforePublish: "Anyone with the link, once published",
   },
   private: {
     icon: Lock,
     label: "Private",
     detail: "Only respondents you give access",
+    beforePublish: "Only respondents you give access",
   },
 });
 
 function visibilityCard(form: Form, settings: Route, pending: boolean) {
   const v = form.isPublic ? VISIBILITY.public : VISIBILITY.private;
   const tone = form.isPublic ? "on" : "off";
+  const waits = statusOf(form) === STATUS.notPublished;
   return (
     <StatCard
       pending={pending}
       icon={v.icon}
       label="Visibility"
       value={<StatusBadge tone={tone} label={v.label} />}
-      detail={v.detail}
+      detail={waits ? v.beforePublish : v.detail}
       href={settings}
     />
   );
