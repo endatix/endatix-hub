@@ -407,6 +407,8 @@ beforeEach(() => {
   // jsdom has no `crypto.subtle` or `performance.mark`, which each save uses.
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("performance", nodePerformance);
+  // The list of changes never loads: no publish may wait for it.
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
   save.mockImplementation(async (_, { version, jsonData }) => ({
     kind: "saved",
     head: draftOf(`${Number(version) + 1}`, JSON.parse(jsonData).title, {
@@ -2759,6 +2761,23 @@ describe("changes that cannot be saved step by step", () => {
 });
 
 describe("Publish", () => {
+  it.each([
+    ["0", false],
+    ["3", true],
+  ])(
+    "with nothing unpublished on version %s, is disabled: %s",
+    async (version, isDisabled) => {
+      // Arrange
+      const draft = draftOf(version, "Draft", { hasUnpublishedChanges: false });
+
+      // Act
+      await open({ draft });
+
+      // Assert
+      expect(button("Publish").hasAttribute("disabled")).toBe(isDisabled);
+    },
+  );
+
   it("saves unsaved edits, then publishes exactly the version that save returned", async () => {
     // Arrange
     await open();
@@ -2778,6 +2797,7 @@ describe("Publish", () => {
       "42",
       expect.objectContaining({ version: "4" }),
       [],
+      undefined,
     );
     await press("Done");
     expect(screen.queryByText("Unpublished changes")).toBeNull();
@@ -3055,6 +3075,29 @@ describe("Publish", () => {
     });
   });
 
+  it("shows the question a finding is about on the canvas", async () => {
+    // Arrange
+    await open();
+    publishEndsWith(refused(finding("a")));
+    await publish();
+    await screen.findByText("Review before publishing");
+    act(() => {
+      creator().selectedElement = creator().survey;
+    });
+
+    // Act
+    await press(/^Go to question/);
+
+    // Assert
+    await waitFor(() =>
+      expect(creator().selectedElement).toBe(
+        creator().survey.getQuestionByName("q"),
+      ),
+    );
+    expect(creator().activeTab).toBe(SURVEY_CREATOR_BUILT_IN_TAB.designer);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("sends the same draft again with each warning the author accepted", async () => {
     // Arrange
     await open();
@@ -3080,6 +3123,7 @@ describe("Publish", () => {
         { key: "a", reviewToken: "token-a" },
         { key: "b", reviewToken: "token-b" },
       ],
+      undefined,
     ]);
   });
 
@@ -3124,7 +3168,11 @@ describe("Publish", () => {
       await screen.findByRole("checkbox", {}, { timeout: 5000 });
       expect(savedSurveys()).toEqual([survey("Newer")]);
       expect(start).toHaveBeenCalledTimes(2);
-      expect(start.mock.lastCall!.slice(1)).toEqual([{ version: "4" }, []]);
+      expect(start.mock.lastCall!.slice(1)).toEqual([
+        { version: "4" },
+        [],
+        undefined,
+      ]);
       expect(button("Publish anyway").hasAttribute("disabled")).toBe(true);
       expect(screen.queryByText(/not part of this check/)).toBeNull();
     },
@@ -3151,7 +3199,11 @@ describe("Publish", () => {
     await press("Publish");
     await screen.findByRole("checkbox", {}, { timeout: 5000 });
     expect(save).toHaveBeenCalledOnce();
-    expect(start.mock.lastCall!.slice(1)).toEqual([{ version: "4" }, []]);
+    expect(start.mock.lastCall!.slice(1)).toEqual([
+      { version: "4" },
+      [],
+      undefined,
+    ]);
   });
 
   it.each([
