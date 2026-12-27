@@ -3,17 +3,36 @@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import UserAvatar from "@/components/user/user-avatar";
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useRef } from "react";
+import type { ChatMessage } from "@/lib/endatix-api/conversations/types";
 import { useFormAssistant } from "../../use-cases/design-form";
 
+const NO_MESSAGES: ChatMessage[] = [];
+
+/** The designer's running conversation with the assistant. */
 const ChatThread: React.FC = () => {
   const { chatContext } = useFormAssistant();
+  return (
+    <ChatMessages
+      messages={chatContext?.messages ?? NO_MESSAGES}
+      isResponsePending={chatContext?.isResponsePending}
+    />
+  );
+};
+export default ChatThread;
+
+interface ChatMessagesProps {
+  messages: ChatMessage[];
+  isResponsePending?: boolean;
+}
+
+/** The messages of a conversation, also outside the designer. */
+export function ChatMessages({
+  messages: chatMessages,
+  isResponsePending = false,
+}: Readonly<ChatMessagesProps>) {
   const lastMessageRef = useRef<HTMLDivElement>(null);
   const isActiveConversationRef = useRef(false);
-  const chatMessages = useMemo(
-    () => chatContext?.messages ?? [],
-    [chatContext?.messages],
-  );
 
   useEffect(() => {
     const autoScrollTimeout = setTimeout(() => {
@@ -30,10 +49,10 @@ const ChatThread: React.FC = () => {
   }, [chatMessages]);
 
   useEffect(() => {
-    if (chatContext?.isResponsePending && !isActiveConversationRef.current) {
+    if (isResponsePending && !isActiveConversationRef.current) {
       isActiveConversationRef.current = true;
     }
-  }, [chatContext?.isResponsePending]);
+  }, [isResponsePending]);
 
   const scrollToLastMessage = () => {
     if (isActiveConversationRef.current && lastMessageRef.current) {
@@ -97,8 +116,7 @@ const ChatThread: React.FC = () => {
       })}
     </ScrollArea>
   );
-};
-export default ChatThread;
+}
 
 interface TypingEffectProps {
   content: string;
