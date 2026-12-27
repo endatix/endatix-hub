@@ -140,6 +140,8 @@ export function useSurveyModel({
         onModelCreated?.(model);
         processSearchParams(model);
         applyPersonalizationToModel(model, initialSubmission?.personalization);
+        // Again: a choice taken from another question was dropped while no variable showed it.
+        if (carried) applyAnswers(model, carried);
         // Last: a loop has no entry for an item that only a variable shows, and would drop its answers.
         unbindQuestionLoops = bindQuestionLoops(model);
         // Filling in the answers saves nothing, and this tab no longer keeps them.

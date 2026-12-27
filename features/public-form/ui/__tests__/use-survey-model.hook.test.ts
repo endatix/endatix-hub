@@ -113,6 +113,38 @@ it.each([
   },
 );
 
+it("restores a loop's answers for a brand that only a personalization variable shows", async () => {
+  // Arrange
+  const brands = {
+    type: "checkbox",
+    name: "brands",
+    choices: [{ value: "a", visibleIf: "{tier}='gold'" }],
+  };
+  const loop = {
+    type: "paneldynamic",
+    name: "loop",
+    loopSource: ["brands"],
+    templateElements: [{ type: "text", name: "why" }],
+  };
+  const definition = JSON.stringify({ elements: [brands, loop] });
+  const entry = { itemText: "a", itemValue: "a", loopIndex: 0, why: "x" };
+  const data = { brands: ["a"], loop: [entry] };
+  const submission = {
+    id: "1",
+    jsonData: JSON.stringify(data),
+    personalization: { variables: { tier: "gold" } },
+  } as never;
+
+  // Act
+  const { result } = renderHook(() =>
+    useSurveyModel({ formId: "7", definition, submission }),
+  );
+
+  // Assert
+  await waitFor(() => expect(result.current.surveyModel).toBeTruthy());
+  expect(result.current.surveyModel!.data).toEqual(data);
+});
+
 describe("filling in the answers of an ended response", () => {
   const LOOP = {
     type: "paneldynamic",
@@ -251,6 +283,55 @@ describe("filling in the answers of an ended response", () => {
       brands: ["a", "b"],
       loop: [entry("a", 0), entry("b", 1)],
     });
+  });
+
+  it("keeps an answer carried forward from a choice that only the link's variable shows", async () => {
+    // Arrange
+    setsVariable("src", 1);
+    const first = {
+      type: "checkbox",
+      name: "first",
+      choices: [{ value: "a", visibleIf: "{src}=1" }, "b"],
+    };
+    const brands = {
+      type: "checkbox",
+      name: "brands",
+      choicesFromQuestion: "first",
+    };
+
+    // Act
+    const data = await openWith([first, brands, LOOP], {
+      first: { type: "checkbox", value: ["a", "b"] },
+      brands: { type: "checkbox", value: ["a", "b"] },
+      loop: { type: "paneldynamic", value: [entry("a", 0), entry("b", 1)] },
+    });
+
+    // Assert
+    expect(data).toEqual({
+      first: ["a", "b"],
+      brands: ["a", "b"],
+      loop: [entry("a", 0), entry("b", 1)],
+    });
+  });
+
+  it("keeps the answers of two loops that share their entries, and drops those of removed questions", async () => {
+    // Arrange
+    const second = {
+      ...LOOP,
+      name: "second",
+      valueName: "loop",
+      templateElements: [{ type: "text", name: "more", showCommentArea: true }],
+    };
+    const kept = entry("a", 0, { more: "x", "more-Comment": "y" });
+
+    // Act
+    const data = await openWith([BRANDS, LOOP, second], {
+      brands: { type: "checkbox", value: ["a"] },
+      loop: { type: "paneldynamic", value: [{ ...kept, "why-not": "z" }] },
+    });
+
+    // Assert
+    expect(data.loop).toEqual([kept]);
   });
 
   it("never gives an answer to another item when a loop loses one", async () => {

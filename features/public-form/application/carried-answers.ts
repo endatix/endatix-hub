@@ -1,7 +1,13 @@
-import type { PanelModel, Question, SurveyModel } from "survey-core";
+import {
+  settings,
+  type PanelModel,
+  type Question,
+  type SurveyModel,
+} from "survey-core";
 import { DATA_LIST_PROPERTY_NAME } from "@/lib/survey-features/data-lists/constants";
 import { isLoopQuestion } from "@/lib/survey-features/question-loops/utils/collect-loop-questions";
 import {
+  getAllInstanceQuestions,
   isDynamicPanel,
   walkInstanceQuestions,
 } from "@/lib/survey-features/question-loops/utils/panel-tree";
@@ -139,23 +145,30 @@ function clearIncorrectValues(question: Question): void {
   }
 }
 
+/** What an entry of the panel may hold. */
+function knownKeys(question: DynamicPanel): Set<string> {
+  const names = panelsSharingValue(question)
+    .flatMap((panel) => panel.panels?.[0]?.questions ?? [])
+    .map((nested) => nested.getValueName());
+  return new Set([
+    ...LOOP_KEYS,
+    ...names,
+    ...names.map((name) => name + settings.commentSuffix),
+    ...names.map((name) => name + settings.matrix.totalsSuffix),
+  ]);
+}
+
 /** Drops the answers whose question is no longer in the panel. */
 function dropUnknownKeys(question: DynamicPanel): void {
-  const names = (question.panels?.[0]?.questions ?? []).map((nested) =>
-    nested.getValueName(),
-  );
-  // "name-Comment" and the like belong to the question too.
-  const isKnown = (key: string) =>
-    LOOP_KEYS.has(key) ||
-    names.some((name) => key === name || key.startsWith(`${name}-`));
+  const known = knownKeys(question);
   const entries: Record<string, unknown>[] = question.value ?? [];
   const hasUnknown = entries.some((entry) =>
-    Object.keys(entry).some((key) => !isKnown(key)),
+    Object.keys(entry).some((key) => !known.has(key)),
   );
   if (!hasUnknown) return;
 
   question.value = entries.map((entry) =>
-    Object.fromEntries(Object.entries(entry).filter(([key]) => isKnown(key))),
+    Object.fromEntries(Object.entries(entry).filter(([key]) => known.has(key))),
   );
 }
 
@@ -164,8 +177,18 @@ function nestedQuestions(question: Question): Question[] {
   return walkInstanceQuestions({ elements: [question] });
 }
 
-function hasLoop(question: Question): boolean {
-  return nestedQuestions(question).some((nested) => isLoopQuestion(nested));
+function hasLoop(question: DynamicPanel): boolean {
+  return panelsSharingValue(question)
+    .flatMap((panel) => nestedQuestions(panel))
+    .some((nested) => isLoopQuestion(nested));
+}
+
+/** The question itself, and the dynamic panels that store in the same entries. */
+function panelsSharingValue(question: DynamicPanel): DynamicPanel[] {
+  const name = question.getValueName();
+  return getAllInstanceQuestions(question.survey as SurveyModel)
+    .filter((other) => isDynamicPanel(other))
+    .filter((other) => other.getValueName() === name);
 }
 
 function typeOf(question: Question): string {
