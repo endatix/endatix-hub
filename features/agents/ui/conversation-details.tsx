@@ -111,7 +111,7 @@ export default function ConversationDetails({
       orientation="horizontal"
       className={`${SHEET_CSS} flex flex-1 space-y-2`}
     >
-      <ResizablePanel defaultSize={70}>
+      <ResizablePanel defaultSize="70%">
         <div className="flex h-screen sm:pl-14 lg-pl-16 sm:pt-12 md:pt-4">
           {formModel && !formModelError ? (
             <PreviewFormContainer model={formModel} />
@@ -126,10 +126,10 @@ export default function ConversationDetails({
       <ResizableHandle />
       <ResizablePanel
         panelRef={chatPanelRef}
-        defaultSize={30}
-        minSize={30}
+        defaultSize="30%"
+        minSize="30%"
         collapsible={true}
-        collapsedSize={4}
+        collapsedSize="4%"
         onResize={(panelSize) => handleResize(panelSize)}
         className="transition-all duration-300 ease-in-out"
       >

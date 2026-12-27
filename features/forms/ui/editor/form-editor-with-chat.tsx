@@ -252,7 +252,7 @@ export default function FormEditorWithChat({
   return (
     <div className="flex flex-1 overflow-hidden">
       <ResizablePanelGroup orientation="horizontal" className="flex-1">
-        <ResizablePanel defaultSize={70}>
+        <ResizablePanel defaultSize="70%">
           <FormEditorContainer
             formId={formId}
             loaded={loaded}
@@ -274,10 +274,10 @@ export default function FormEditorWithChat({
         <ResizableHandle />
         <ResizablePanel
           panelRef={chatPanelRef}
-          defaultSize={30}
-          minSize={30}
+          defaultSize="30%"
+          minSize="30%"
           collapsible={true}
-          collapsedSize={4}
+          collapsedSize="4%"
           onResize={(panelSize) => handleResize(panelSize)}
           className="transition-all duration-300 ease-in-out"
         >
