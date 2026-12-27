@@ -23,6 +23,7 @@ function askToClose() {
 describe("CloseOrOpenForm", () => {
   beforeEach(() => {
     vi.mocked(setFormOpenAction).mockResolvedValue(Result.success(undefined));
+    refresh.mockReset();
   });
 
   it("closes an open form only after the question", async () => {
@@ -100,5 +101,45 @@ describe("CloseOrOpenForm", () => {
     expect(button("Cancel").disabled).toBe(true);
     answer(Result.success(undefined));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("can't be opened twice while it runs, and keeps the keyboard focus", async () => {
+    // Arrange
+    let answer: (result: ResultType<void>) => void = () => {};
+    vi.mocked(setFormOpenAction).mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const form = { id: "7", isEnabled: false };
+    const { rerender } = render(<CloseOrOpenForm form={form} />);
+    refresh.mockImplementation(() =>
+      rerender(<CloseOrOpenForm form={{ ...form, isEnabled: true }} />),
+    );
+    button("Open form").focus();
+
+    // Act
+    fireEvent.click(button("Open form"));
+
+    // Assert
+    await waitFor(() => expect(button("Open form").disabled).toBe(true));
+    // A browser drops the focus of a button that gets disabled; jsdom does not.
+    button("Open form").blur();
+    answer(Result.success(undefined));
+    await waitFor(() => expect(button("Close form").disabled).toBe(false));
+    expect(document.activeElement).toBe(button("Close form"));
+  });
+
+  it("gives the keyboard focus back after the question", async () => {
+    // Arrange
+    askToClose();
+
+    // Act
+    fireEvent.click(button("Cancel"));
+
+    // Assert
+    await waitFor(() =>
+      expect(document.activeElement).toBe(button("Close form")),
+    );
   });
 });

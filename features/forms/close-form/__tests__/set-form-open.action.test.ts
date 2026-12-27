@@ -82,10 +82,25 @@ describe("mayCloseForm", () => {
       const form = { id: "7", isEnabled: true, publishedAt } as unknown as Form;
 
       // Act
-      const mayClose = await mayCloseForm(form);
+      const mayClose = await mayCloseForm(form, mocks);
 
       // Assert
       expect(mayClose).toBe(offered);
     },
   );
+
+  it("asks for the permissions the action asks for", async () => {
+    // Arrange
+    mocks.checkAllPermissions.mockResolvedValue({ success: true });
+    const form = { publishedAt: "2026-12-20T10:00:00Z" } as unknown as Form;
+
+    // Act
+    await mayCloseForm(form, mocks);
+
+    // Assert
+    expect(mocks.checkAllPermissions).toHaveBeenCalledExactlyOnceWith([
+      "forms.edit",
+      "forms.publish",
+    ]);
+  });
 });

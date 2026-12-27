@@ -12,14 +12,14 @@ type Params = { params: Promise<{ formId: string }> };
 
 /** A form's home: its facts at a glance. Its settings are edited on the Settings page. */
 export default async function FormOverviewPage({ params }: Readonly<Params>) {
-  const { requireHubAccess } = await authorization();
-  await requireHubAccess();
+  const access = await authorization();
+  await access.requireHubAccess();
 
   const { formId } = await params;
   const form = await loadWorkspaceForm(formId, "overview");
   if (Result.isError(form)) return <FormLoadError result={form} />;
 
-  const mayClose = await mayCloseForm(form.value);
+  const mayClose = await mayCloseForm(form.value, access);
   return <FormOverview form={form.value} mayClose={mayClose} />;
 }
 
