@@ -362,18 +362,24 @@ describe("a page that shows no response", () => {
     expect(result).toMatchObject({ data: { submissionId: "9" } });
   });
 
-  it("starts one when the kept one was finished elsewhere and can still be read", async () => {
-    // Arrange
-    store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
-    api.getByToken.mockResolvedValue(response("1", { isComplete: true }));
+  it.each([
+    ["finished", { isComplete: true }],
+    ["screened out", { collectionStatus: "screen_out" }],
+  ])(
+    "starts one when the kept one was %s elsewhere and can still be read",
+    async (_end, ended) => {
+      // Arrange
+      store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
+      api.getByToken.mockResolvedValue(response("1", ended));
 
-    // Act
-    const result = await save(NONE);
+      // Act
+      const result = await save(NONE);
 
-    // Assert
-    expect(result).toMatchObject({ data: { submissionId: "9" } });
-    expect(api.updateByToken).not.toHaveBeenCalled();
-  });
+      // Assert
+      expect(result).toMatchObject({ data: { submissionId: "9" } });
+      expect(api.updateByToken).not.toHaveBeenCalled();
+    },
+  );
 
   it("saves nothing while the kept one can't be read", async () => {
     // Arrange

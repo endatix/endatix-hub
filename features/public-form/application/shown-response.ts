@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
 import { getSession } from "@/features/auth";
+import { collectionDisposition } from "@/features/submissions/domain";
 import { ApiResult, EndatixApi, ERROR_CODE } from "@/lib/endatix-api";
 import { getErrorMessageWithFallback } from "@/lib/endatix-api/shared/error-codes";
 import { Result } from "@/lib/result";
@@ -65,9 +66,14 @@ export async function refuseUnshownResponse(
   const endatix = new EndatixApi(await getSession());
   const held = await endatix.submissions.public.getByToken(formId, token.value);
   if (ApiResult.isSuccess(held)) {
-    if (!held.data.isComplete) return refusal(ERROR_CODE.SUBMISSION_REPLACED);
-    // Finished elsewhere, and its token still reads it: nothing to go on with.
-    tokenStore.finish(formId, held.data.id);
+    const { id, collectionStatus, isComplete } = held.data;
+    if (
+      collectionDisposition(collectionStatus, isComplete === true) === "open"
+    ) {
+      return refusal(ERROR_CODE.SUBMISSION_REPLACED);
+    }
+    // Ended elsewhere, and its token still reads it: nothing to go on with.
+    tokenStore.finish(formId, id);
     return undefined;
   }
 
