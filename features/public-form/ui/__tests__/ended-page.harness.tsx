@@ -105,6 +105,8 @@ export const comeBack = async (afterMs = 61_000) => {
 
 export function stubPage() {
   vi.useFakeTimers({ toFake: ["Date"] });
+  // As on a real page: only then would the browser be trusted to keep the cookie.
+  vi.stubGlobal("isSecureContext", true);
   sessionStorage.clear();
   hub.sent = [];
   hub.replies = { open: ok(), save: ok(), state: { body: {} } };

@@ -136,11 +136,12 @@ export function useSurveyModel({
         const kept = takeAnswers(formId);
         const carried = initialSubmission || urlToken ? undefined : kept;
         if (carried) applyAnswers(model, carried);
-        unbindQuestionLoops = bindQuestionLoops(model);
         initializeLanguage?.(model);
         onModelCreated?.(model);
         processSearchParams(model);
         applyPersonalizationToModel(model, initialSubmission?.personalization);
+        // Last: a loop has no entry for an item that only a variable shows, and would drop its answers.
+        unbindQuestionLoops = bindQuestionLoops(model);
         // Filling in the answers saves nothing, and this tab no longer keeps them.
         if (carried && dropMisfits(model, carried)) {
           enqueueSubmission({

@@ -1,15 +1,20 @@
-import type { Question, SurveyModel } from "survey-core";
+import type { PanelModel, Question, SurveyModel } from "survey-core";
 import { DATA_LIST_PROPERTY_NAME } from "@/lib/survey-features/data-lists/constants";
 import { isLoopQuestion } from "@/lib/survey-features/question-loops/utils/collect-loop-questions";
+import {
+  isDynamicPanel,
+  walkInstanceQuestions,
+} from "@/lib/survey-features/question-loops/utils/panel-tree";
 
 /** Uploads belong to the response they were made in. */
 const UPLOAD_TYPES = new Set(["file", "signaturepad", "audiorecorder"]);
 
+type DynamicPanel = Question & { panels?: PanelModel[] };
 type CarriedAnswer = { type: string; value: unknown; comment?: unknown };
 type CarriedAnswers = Record<string, CarriedAnswer>;
 
-/** What a question loop writes into its entries beside the answers. survey-core takes them for answers without a question. */
-const LOOP_KEYS = ["itemValue", "itemText", "loopIndex"];
+/** What a question loop writes into its entries beside the answers. */
+const LOOP_KEYS = new Set(["itemValue", "itemText", "loopIndex"]);
 
 const storageKey = (formId: string) => `endatix-carried-answers:${formId}`;
 
@@ -115,37 +120,50 @@ function matchingQuestions(
   });
 }
 
+/**
+ * As survey-core's own, which also drops the keys of question loops: it takes them for answers without a
+ * question. So a dynamic panel with a loop in it is cleared question by question. Read live: clearing one
+ * answer may rebuild the loop that repeats for it.
+ */
 function clearIncorrectValues(question: Question): void {
-  const hasLoop = [question, ...question.getNestedQuestions()].some((each) =>
-    isLoopQuestion(each),
-  );
-  // A copy: survey-core clears the entries in place.
-  const before = hasLoop ? structuredClone(question.value) : undefined;
-  question.clearIncorrectValues();
-  if (hasLoop) question.value = withLoopKeys(question.value, before);
-}
-
-/** Puts the loops' own keys back, at every depth. Clearing keeps the entries and their order. */
-function withLoopKeys(value: unknown, before: unknown): unknown {
-  if (Array.isArray(value) && Array.isArray(before)) {
-    return value.map((item, index) => withLoopKeys(item, before[index]));
+  if (!isDynamicPanel(question) || !hasLoop(question)) {
+    question.clearIncorrectValues();
+    return;
   }
-  if (!isRecord(value) || !isRecord(before)) return value;
 
-  const kept = LOOP_KEYS.filter((key) => key in before);
-  return {
-    ...Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [
-        key,
-        withLoopKeys(item, before[key]),
-      ]),
-    ),
-    ...Object.fromEntries(kept.map((key) => [key, before[key]])),
-  };
+  dropUnknownKeys(question);
+  for (const panel of question.panels ?? []) {
+    for (const nested of panel.questions) clearIncorrectValues(nested);
+  }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+/** Drops the answers whose question is no longer in the panel. */
+function dropUnknownKeys(question: DynamicPanel): void {
+  const names = (question.panels?.[0]?.questions ?? []).map((nested) =>
+    nested.getValueName(),
+  );
+  // "name-Comment" and the like belong to the question too.
+  const isKnown = (key: string) =>
+    LOOP_KEYS.has(key) ||
+    names.some((name) => key === name || key.startsWith(`${name}-`));
+  const entries: Record<string, unknown>[] = question.value ?? [];
+  const hasUnknown = entries.some((entry) =>
+    Object.keys(entry).some((key) => !isKnown(key)),
+  );
+  if (!hasUnknown) return;
+
+  question.value = entries.map((entry) =>
+    Object.fromEntries(Object.entries(entry).filter(([key]) => isKnown(key))),
+  );
+}
+
+/** The question and all in it, at every depth. */
+function nestedQuestions(question: Question): Question[] {
+  return walkInstanceQuestions({ elements: [question] });
+}
+
+function hasLoop(question: Question): boolean {
+  return nestedQuestions(question).some((nested) => isLoopQuestion(nested));
 }
 
 function typeOf(question: Question): string {
@@ -153,7 +171,12 @@ function typeOf(question: Question): string {
 }
 
 function hasLateChoices(question: Question): boolean {
-  return [question, ...question.getNestedQuestions()].some(
+  // survey-core's own list leaves out what is in a dynamic panel inside another one.
+  const nested = [
+    ...question.getNestedQuestions(),
+    ...nestedQuestions(question),
+  ];
+  return nested.some(
     (each) =>
       Boolean(each.choicesByUrl?.url) ||
       each.choicesLazyLoadEnabled === true ||

@@ -4,6 +4,7 @@ import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cook
 import { checkShownResponse } from "@/features/public-form/use-cases/check-shown-response/check-shown-response.use-case";
 import { ApiResult, EndatixApi, ERROR_CODE } from "@/lib/endatix-api";
 import { openSubmissionOperation } from "../open-submission-operation";
+import { stateAfterSave } from "../response-end";
 import { submitFormOperation } from "../submit-form-operation";
 
 vi.mock("@/features/auth", () => ({ getSession: vi.fn() }));
@@ -185,7 +186,8 @@ describe("the response a page shows", () => {
     store().setToken({ formId: "43", token: "d4e5f6", submissionId: "2" });
 
     // Act
-    const isKept = "data" in opened && opened.data.isKept === true;
+    if (!("data" in opened)) throw new Error("The open failed.");
+    const isKept = stateAfterSave({ formId: "42" }, opened.data).isResponseKept;
     const saved = await save(shown("1", isKept));
 
     // Assert

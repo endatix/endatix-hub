@@ -135,6 +135,11 @@ describe("filling in the answers of an ended response", () => {
     why: `because ${brand}`,
     ...more,
   });
+  /** What the link does. */
+  const setsVariable = (name: string, value: unknown) =>
+    mockUseSearchParamsVariables().processSearchParams.mockImplementationOnce(
+      (model: SurveyModel) => model.setVariable(name, value),
+    );
   /** Opens the form in a tab that kept these answers. */
   const openWith = async (
     elements: object[],
@@ -202,11 +207,93 @@ describe("filling in the answers of an ended response", () => {
     expect(data.outer).toEqual(value);
   });
 
+  it("keeps the answers of a loop inside a plain dynamic panel", async () => {
+    // Arrange
+    const people = {
+      type: "paneldynamic",
+      name: "people",
+      templateElements: [
+        { type: "checkbox", name: "parts", choices: ["x", "y"] },
+        { ...LOOP, name: "inner", loopSource: ["parts"] },
+      ],
+    };
+    const value = [
+      { parts: ["x", "y"], inner: [entry("x", 0), entry("y", 1)] },
+      { parts: ["y"], inner: [entry("y", 0)] },
+    ];
+
+    // Act
+    const data = await openWith([people], {
+      people: { type: "paneldynamic", value },
+    });
+
+    // Assert
+    expect(data).toEqual({ people: value });
+  });
+
+  it("keeps a loop's answers for a brand that only the link's variable shows", async () => {
+    // Arrange
+    setsVariable("src", 1);
+    const brands = {
+      ...BRANDS,
+      choices: [{ value: "a", visibleIf: "{src}=1" }, "b"],
+    };
+    const kept = {
+      brands: { type: "checkbox", value: ["a", "b"] },
+      loop: { type: "paneldynamic", value: [entry("a", 0), entry("b", 1)] },
+    };
+
+    // Act
+    const data = await openWith([brands, LOOP], kept);
+
+    // Assert
+    expect(data).toEqual({
+      brands: ["a", "b"],
+      loop: [entry("a", 0), entry("b", 1)],
+    });
+  });
+
+  it("never gives an answer to another item when a loop loses one", async () => {
+    // Arrange: "vip" is no longer offered, and only it showed the part "x".
+    const outer = {
+      ...LOOP,
+      name: "outer",
+      templateElements: [
+        { type: "radiogroup", name: "seat", choices: ["standard"] },
+        {
+          type: "checkbox",
+          name: "parts",
+          choices: [{ value: "x", visibleIf: "{panel.seat}='vip'" }, "y"],
+        },
+        { ...LOOP, name: "inner", loopSource: ["parts"] },
+      ],
+    };
+    const b = { itemText: "b", itemValue: "b", loopIndex: 0 };
+
+    // Act
+    const data = await openWith([BRANDS, outer], {
+      brands: { type: "checkbox", value: ["b"] },
+      outer: {
+        type: "paneldynamic",
+        value: [
+          {
+            ...b,
+            seat: "vip",
+            parts: ["x", "y"],
+            inner: [entry("x", 0), entry("y", 1)],
+          },
+        ],
+      },
+    });
+
+    // Assert
+    const inner = (data.outer as { inner: object[] }[])[0].inner;
+    expect(inner).toEqual([entry("y", expect.any(Number))]);
+  });
+
   it("keeps a choice that only the link's variable makes visible", async () => {
     // Arrange
-    mockUseSearchParamsVariables().processSearchParams.mockImplementationOnce(
-      (model: SurveyModel) => model.setVariable("src", 1),
-    );
+    setsVariable("src", 1);
     const choices = [
       { value: "vip", visibleIf: "{src}=1" },
       { value: "staff", visibleIf: "{src}=2" },
