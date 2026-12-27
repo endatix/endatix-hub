@@ -455,6 +455,19 @@ describe("filling in the answers of an ended response", () => {
       expect(saved().metadata.variables).toEqual({ src: "1" });
     });
 
+    it("leaves a variable alone that the page set itself", async () => {
+      // Arrange
+      setsVariable("src", "2");
+
+      // Act
+      const data = await openWith([seat], answer("vip"), {
+        variables: { src: "1" },
+      });
+
+      // Assert
+      expect(data).toEqual({});
+    });
+
     it("saves the variables also when no answer fits any more", async () => {
       // Act
       await openWith([seat], answer("gone"), { variables: { src: "1" } });

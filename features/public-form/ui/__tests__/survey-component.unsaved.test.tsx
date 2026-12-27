@@ -281,10 +281,15 @@ describe("SurveyComponent when its response ends with answers the server lacks",
       );
 
     it.each([
-      ["names another person", "/?person=A", "/?person=B", { person: "B" }],
-      ["names a person", "/", "/?person=B", { person: "B" }],
-      ["names nobody", "/?person=A", "/", {}],
-    ])("starts empty when the new link %s", async (_, from, to, expected) => {
+      { from: "/?person=A", to: "/?person=B", expected: { person: "B" } },
+      { from: "/", to: "/?person=B", expected: { person: "B" } },
+      { from: "/?person=A", to: "/", expected: {} },
+      {
+        from: "/?person=A&Person=B",
+        to: "/?Person=B&person=A",
+        expected: { person: "A" },
+      },
+    ])("starts empty on $to after $from", async ({ from, to, expected }) => {
       // Act
       await restart(from, to, FROM_A);
 

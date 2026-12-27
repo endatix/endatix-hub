@@ -66,10 +66,15 @@ export function keepAnswers(formId: string, model: SurveyModel): void {
   }
 }
 
+/** SurveyJS ignores the case of a variable's name, and the last value wins. */
 function currentLink(): string {
   const { search } = window.location;
-  const variables = Object.entries(linkVariables(new URLSearchParams(search)));
-  return JSON.stringify(variables.sort(([a], [b]) => a.localeCompare(b)));
+  const variables = new Map(
+    Object.entries(linkVariables(new URLSearchParams(search))).map(
+      ([name, value]) => [name.toLowerCase(), value],
+    ),
+  );
+  return JSON.stringify([...variables].sort(([a], [b]) => a.localeCompare(b)));
 }
 
 /** The survey's variables, without the calculated ones, which it works out again. */
