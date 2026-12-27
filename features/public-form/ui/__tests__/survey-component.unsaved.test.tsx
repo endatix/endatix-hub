@@ -250,4 +250,75 @@ describe("SurveyComponent when its response ends with answers the server lacks",
     expect(textContent).toMatch(/already submitted/);
     expect(textContent).not.toMatch(/outside this page|not saved/);
   });
+
+  describe("and the page is opened again", () => {
+    const FROM_A = {
+      ...RESPONSE,
+      metadata: JSON.stringify({ variables: { person: "A", team: "West" } }),
+    };
+    const goTo = (link: string) => window.history.replaceState(null, "", link);
+    /** Leaves an unsaved answer in this tab on one link, and opens the form on another. */
+    const restart = async (from: string, to: string, response = RESPONSE) => {
+      goTo(from);
+      const view = await openPage(response);
+      vi.mocked(fetch).mockImplementationOnce(offline);
+      await act(async () => model().setValue("name", "Ada"));
+      hub.replies.state = EXPIRED;
+      await comeBack();
+      await startAgain();
+      view.unmount();
+      goTo(to);
+      hub.sent = [];
+      hub.replies.open = { body: { submissionId: "2" } };
+      hub.replies.save = { body: { submissionId: "2" } };
+      await openPage();
+    };
+    const variables = () =>
+      Object.fromEntries(
+        model()
+          .getVariableNames()
+          .map((name) => [name, model().getVariable(name)]),
+      );
+
+    it.each([
+      ["names another person", "/?person=A", "/?person=B", { person: "B" }],
+      ["names a person", "/", "/?person=B", { person: "B" }],
+      ["names nobody", "/?person=A", "/", {}],
+    ])("starts empty when the new link %s", async (_, from, to, expected) => {
+      // Act
+      await restart(from, to, FROM_A);
+
+      // Assert
+      expect(model().data).toEqual({});
+      expect(variables()).toEqual(expected);
+      expect(JSON.stringify(sentTo("save"))).not.toMatch(/Ada|West/);
+      expect(sessionStorage).toHaveLength(0);
+    });
+
+    it.each([
+      ["with the variables in the link", "/?person=A&team=West", RESPONSE],
+      ["with the variables of an earlier link", "/", FROM_A],
+    ])(
+      "fills in the answers on the same link, %s",
+      async (_, link, response) => {
+        // Act
+        await restart(link, link, response);
+
+        // Assert
+        expect(model().data).toEqual({ name: "Ada" });
+        expect(variables()).toEqual({ person: "A", team: "West" });
+        await waitFor(() =>
+          expect(JSON.stringify(sentTo("save").at(-1))).toMatch(/Ada.*West/),
+        );
+      },
+    );
+
+    it("takes the same link in another order or language for the same", async () => {
+      // Act
+      await restart("/?a=1&b=2", "/?b=2&lang=de&a=1");
+
+      // Assert
+      expect(model().data).toEqual({ name: "Ada" });
+    });
+  });
 });

@@ -1,8 +1,8 @@
 import type { Route } from "next";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useCallback, useRef } from "react";
-import { EMBED_RESERVED_QUERY_PARAMS } from "@/features/embed-form/embed-query-params";
 import { DynamicVariable } from "../types";
+import { linkVariables } from "./link-variables";
 import type { ResponsePage } from "./response-end";
 import { useSubmissionQueue } from "./submission-queue";
 import { SubmissionData } from "@/features/submissions/types";
@@ -16,28 +16,6 @@ interface UseSearchParamsVarsOptions {
   page?: ResponsePage;
 }
 
-const IGNORED_PARAMS = new Set([
-  "token",
-  "theme",
-  "language",
-  "lang",
-  ...EMBED_RESERVED_QUERY_PARAMS,
-]);
-
-const pickPrefillParams = (
-  searchParams: URLSearchParams,
-): Record<string, DynamicVariable> => {
-  const variables: Record<string, DynamicVariable> = {};
-
-  searchParams.forEach((value, key) => {
-    if (key.length > 0 && !IGNORED_PARAMS.has(key)) {
-      variables[key] = value;
-    }
-  });
-
-  return variables;
-};
-
 const applySearchParamsToModel = (
   model: SurveyModel,
   searchParams: URLSearchParams,
@@ -45,7 +23,7 @@ const applySearchParamsToModel = (
   variables: Record<string, DynamicVariable>;
   hasChanges: boolean;
 } => {
-  const variables = pickPrefillParams(searchParams);
+  const variables = linkVariables(searchParams);
   const entries = Object.entries(variables);
 
   if (entries.length === 0) {
@@ -118,7 +96,7 @@ export const useSearchParamsVariables = (
       return;
     }
 
-    const prefillKeys = Object.keys(pickPrefillParams(searchParams));
+    const prefillKeys = Object.keys(linkVariables(searchParams));
     if (prefillKeys.length === 0) {
       return;
     }

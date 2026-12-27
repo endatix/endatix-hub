@@ -4,6 +4,7 @@ import {
   type Question,
   type SurveyModel,
 } from "survey-core";
+import { linkVariables } from "./link-variables";
 import { DATA_LIST_PROPERTY_NAME } from "@/lib/survey-features/data-lists/constants";
 import { isLoopQuestion } from "@/lib/survey-features/question-loops/utils/collect-loop-questions";
 import {
@@ -20,9 +21,11 @@ const ROW_TYPES = new Set(["paneldynamic", "matrixdynamic"]);
 type DynamicPanel = Question & { panels?: PanelModel[] };
 type CarriedAnswer = { type: string; value: unknown; comment?: unknown };
 type CarriedAnswers = Record<string, CarriedAnswer>;
-/** The variables of the link that opened the response: answers can depend on them, and the page may lack them now. */
 export type CarriedResponse = {
+  /** The variables of the page's own link. Another link may be another person's. */
+  link: string;
   answers: CarriedAnswers;
+  /** All that the survey had: answers can depend on one from an earlier link. */
   variables: Record<string, unknown>;
 };
 
@@ -52,6 +55,7 @@ export function hasAnswersToKeep(model: SurveyModel): boolean {
 /** Keeps the answers and the variables in this tab for the response that the next page load starts. */
 export function keepAnswers(formId: string, model: SurveyModel): void {
   const kept: CarriedResponse = {
+    link: currentLink(),
     answers: answersToKeep(model),
     variables: variablesOf(model),
   };
@@ -60,6 +64,12 @@ export function keepAnswers(formId: string, model: SurveyModel): void {
   } catch {
     // Blocked or full storage: the new response starts empty.
   }
+}
+
+function currentLink(): string {
+  const { search } = window.location;
+  const variables = Object.entries(linkVariables(new URLSearchParams(search)));
+  return JSON.stringify(variables.sort(([a], [b]) => a.localeCompare(b)));
 }
 
 /** The survey's variables, without the calculated ones, which it works out again. */
@@ -94,18 +104,19 @@ function answersToKeep(model: SurveyModel): CarriedAnswers {
   return answers;
 }
 
-/** Reads what was kept and forgets it, so it is used once. */
+/** Reads what was kept and forgets it, so it is used once, and only on the link it was kept on. */
 export function takeAnswers(formId: string): CarriedResponse | undefined {
   try {
     const kept = sessionStorage.getItem(storageKey(formId));
     sessionStorage.removeItem(storageKey(formId));
-    return kept ? (JSON.parse(kept) as CarriedResponse) : undefined;
+    const carried = kept ? (JSON.parse(kept) as CarriedResponse) : undefined;
+    return carried?.link === currentLink() ? carried : undefined;
   } catch {
     return undefined;
   }
 }
 
-/** Sets the kept variables that the page did not set itself: the current link wins. */
+/** Sets the kept variables that the page did not set itself. */
 export function applyMissingVariables(
   model: SurveyModel,
   variables: CarriedResponse["variables"],

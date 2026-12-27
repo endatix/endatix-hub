@@ -191,7 +191,7 @@ describe("filling in the answers of an ended response", () => {
       calculatedValues?: object[];
     } = {},
   ) => {
-    const kept = JSON.stringify({ answers, variables });
+    const kept = JSON.stringify({ link: "[]", answers, variables });
     sessionStorage.setItem("endatix-carried-answers:7", kept);
     const definition = JSON.stringify({ elements, calculatedValues });
     const { result } = renderHook(() =>
@@ -453,19 +453,6 @@ describe("filling in the answers of an ended response", () => {
 
       // Assert
       expect(saved().metadata.variables).toEqual({ src: "1" });
-    });
-
-    it("lets a variable in the current link win", async () => {
-      // Arrange
-      setsVariable("src", "2");
-
-      // Act
-      const data = await openWith([seat], answer("vip"), {
-        variables: { src: "1" },
-      });
-
-      // Assert
-      expect(data).toEqual({});
     });
 
     it("saves the variables also when no answer fits any more", async () => {

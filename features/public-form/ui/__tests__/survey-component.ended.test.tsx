@@ -311,6 +311,7 @@ describe("SurveyComponent when its response can't be continued", () => {
     sessionStorage.setItem(
       `endatix-carried-answers:${FORM}`,
       JSON.stringify({
+        link: "[]",
         answers: { name: { type: "text:text", value: "Ada" } },
         variables: { src: "1" },
       }),
