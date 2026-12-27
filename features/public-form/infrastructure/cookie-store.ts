@@ -101,7 +101,7 @@ class FormTokenCookieStore {
   }
 
   public getToken(formId: string): Result<string> {
-    if (!formId || formId === RESPONSES_KEY) {
+    if (!isFormId(formId)) {
       return Result.error("FormId is required");
     }
 
@@ -152,6 +152,10 @@ class FormTokenCookieStore {
 
   /** Forgets the form's token and remembers that the response is finished. */
   public finish(formId: string, submissionId: string): Result<void> {
+    if (!isFormId(formId)) {
+      return Result.error("FormId is required");
+    }
+
     try {
       const content = this.readContent();
       const responses = responsesOf(content);
@@ -239,7 +243,7 @@ class FormTokenCookieStore {
   }
 
   public setToken({ formId, token, submissionId }: FormToken): Result<void> {
-    if (!formId || !token) {
+    if (!isFormId(formId) || !token) {
       return Result.error("FormId and token are required");
     }
 
@@ -258,7 +262,7 @@ class FormTokenCookieStore {
   }
 
   public deleteToken(formId: string): Result<void> {
-    if (!formId) {
+    if (!isFormId(formId)) {
       return Result.error("FormId is required");
     }
 
@@ -277,6 +281,10 @@ class FormTokenCookieStore {
     }
   }
 }
+
+/** A server action can be called with any value. */
+const isFormId = (id: unknown) =>
+  typeof id === "string" && id !== "" && id !== RESPONSES_KEY;
 
 function endOf(token: string): string {
   return token.slice(-8);

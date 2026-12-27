@@ -26,6 +26,28 @@ describe("FormTokenCookieStore: which response a token belongs to", () => {
     expect(store.getToken("42")).toEqual(Result.success("a1"));
   });
 
+  it.each([
+    ["set", () => store.setToken({ formId: "$", token: "b2" })],
+    ["deleted", () => store.deleteToken("$")],
+    ["finished", () => store.finish("$", "9")],
+    ["deleted in a list", () => store.deleteToken(["$"] as never)],
+    ["missing", () => store.deleteToken(undefined as never)],
+  ])("leaves the cookie as it is when the reserved ID is %s", (_, change) => {
+    // Arrange
+    store.setToken({ formId: "42", token: "a1", submissionId: "1" });
+    store.finish("43", "7");
+    const before = cookie;
+
+    // Act
+    const result = change();
+
+    // Assert
+    expect(Result.isError(result)).toBe(true);
+    expect(cookie).toBe(before);
+    expect(store.getSubmissionId("42")).toBe("1");
+    expect(store.isFinished("7")).toBe(true);
+  });
+
   it("forgets the response with its token", () => {
     // Arrange
     store.setToken({ formId: "42", token: "a1", submissionId: "1" });
