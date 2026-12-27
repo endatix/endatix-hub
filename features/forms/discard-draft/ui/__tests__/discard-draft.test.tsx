@@ -5,14 +5,17 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { useRef } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useEffect, useRef, useState } from "react";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { toast } from "@/components/ui/toast";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { Result } from "@/lib/result";
 import {
   DraftAutosave,
   type DiscardResult,
+  type DraftView,
+  type DraftWrite,
+  type WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
 import { HUB_UPDATED } from "@/lib/utils/hub-updated";
 import { discardDraftAction } from "../../discard-draft.action";
@@ -53,12 +56,22 @@ const reset: FormDraft = {
 const discard = vi.mocked(discardDraftAction);
 const readDraft = vi.fn<() => Promise<Result<FormDraft>>>();
 const load = vi.fn();
+const send = vi.fn<(request: DraftWrite) => Promise<WriteResult>>();
+/** Renders the designer again, as the autosave does. */
+let showChange: (view: DraftView) => void = () => {};
 const findRunning = vi.fn<() => Promise<unknown>>();
 const isShown = { current: false };
 let controller: DraftAutosave;
 
 function Designer() {
   const trigger = useRef<HTMLButtonElement>(null);
+  const [view, setView] = useState<DraftView>();
+  useEffect(() => {
+    showChange = setView;
+    return () => {
+      showChange = () => {};
+    };
+  }, []);
   const discarding = useDiscardDraft({
     owner,
     controller,
@@ -68,6 +81,7 @@ function Designer() {
       },
     },
     isShown,
+    isPaused: view?.status === "conflict",
     readDraft,
     onHubUpdated: () => {},
   });
@@ -111,10 +125,10 @@ beforeEach(() => {
   controller = new DraftAutosave(DraftAutosave.empty(own), {
     sessionId: "tab",
     persist: () => Promise.resolve(),
-    send: vi.fn(),
+    send,
     load,
     online: () => true,
-    change: () => {},
+    change: (view) => showChange(view),
   });
   controller.open(own);
   readDraft.mockResolvedValue(Result.success(saved));
@@ -246,6 +260,132 @@ describe("discarding the unpublished changes", () => {
     expect(screen.queryByText(/nothing was discarded/)).toBeNull();
     await press("Load the saved draft");
     expect(controller.savedHead).toEqual(reset);
+  });
+
+  describe("after its answer was lost", () => {
+    const loseAnswer = async () => {
+      discard.mockRejectedValue(new TypeError("Failed to fetch"));
+      await ask();
+      await press("Discard changes");
+    };
+    const saysNothingWasDiscarded = () =>
+      screen.queryByText(/not discarded|nothing was discarded/);
+
+    it.each([
+      [
+        "the draft cannot be read",
+        () => readDraft.mockRejectedValue(new Error("offline")),
+      ],
+      [
+        "a publication runs",
+        () => findRunning.mockResolvedValue({ id: "7", status: "committing" }),
+      ],
+      [
+        "someone saved since",
+        () => readDraft.mockResolvedValue(Result.success(theirs)),
+      ],
+    ])("does not say that nothing was discarded when %s", async (_, change) => {
+      // Arrange
+      await loseAnswer();
+      change();
+
+      // Act
+      await press("Check the draft");
+
+      // Assert
+      expect(screen.getByText(/may or may not/)).toBeTruthy();
+      expect(saysNothingWasDiscarded()).toBeNull();
+    });
+
+    it("still does not know when the draft it found cannot be loaded, also after it was closed", async () => {
+      // Arrange
+      await loseAnswer();
+      readDraft.mockResolvedValue(Result.success(reset));
+      await press("Check the draft");
+      readDraft.mockRejectedValue(new Error("offline"));
+
+      // Act
+      await press("Load the saved draft");
+
+      // Assert
+      expect(screen.getByText(/may or may not/)).toBeTruthy();
+      await press("Close");
+      await openMenu();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("menuitem"));
+      });
+      expect(screen.getByText(/may or may not/)).toBeTruthy();
+      expect(saysNothingWasDiscarded()).toBeNull();
+    });
+
+    it("waits no longer for it than for a save", async () => {
+      // Arrange
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => void vi.useRealTimers());
+      discard.mockReturnValue(new Promise(() => {}));
+      await ask();
+      await press("Discard changes");
+      expect(button("Cancel")).toHaveProperty("disabled", true);
+
+      // Act
+      await act(() => vi.advanceTimersByTimeAsync(61_000));
+
+      // Assert
+      expect(screen.getByText(/may or may not/)).toBeTruthy();
+      expect(button("Close")).toHaveProperty("disabled", false);
+    });
+
+    it("says so when the canvas still cannot show the live form", async () => {
+      // Arrange
+      discard.mockResolvedValue({ kind: "saved", head: reset });
+      load.mockImplementation(() => {
+        throw new Error("the Creator failed");
+      });
+      onTestFinished(() => void load.mockReset());
+      await ask();
+      await press("Discard changes");
+      readDraft.mockResolvedValue(Result.success(reset));
+      await press("Check the draft");
+
+      // Act
+      await press("Load the saved draft");
+
+      // Assert
+      expect(screen.getByText(/could not be shown/)).toBeTruthy();
+      expect(controller.savedHead.version).toBe(own.version);
+    });
+
+    it("closes for the conflict dialog when a held edit is refused later", async () => {
+      // Arrange
+      const answer = Promise.withResolvers<DiscardResult>();
+      discard.mockReturnValue(answer.promise);
+      await ask();
+      await press("Discard changes");
+      controller.edit('{"title":"Newer"}');
+      send.mockResolvedValue({ kind: "stale", head: reset });
+
+      // Act
+      await act(async () => answer.reject(new TypeError("Failed to fetch")));
+      await act(() => controller.flush());
+
+      // Assert
+      expect(controller.editingPaused).toBe(true);
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
+    it("asks again once the draft turns out to be unchanged", async () => {
+      // Arrange
+      await loseAnswer();
+
+      // Act
+      await press("Check the draft");
+
+      // Assert
+      expect(button("Discard changes")).toBeTruthy();
+      discard.mockResolvedValue({ kind: "error", message: "Refused." });
+      await press("Discard changes");
+      expect(saysNothingWasDiscarded()).toBeTruthy();
+    });
   });
 
   it("does not discard an edit that is not saved yet", async () => {

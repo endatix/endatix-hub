@@ -5,16 +5,17 @@ import type { GuardedDiscard } from "@/lib/endatix-api/forms/drafts";
 import { publicationUnavailable } from "@/lib/endatix-api/forms/publications";
 import { hasErrorCode } from "@/lib/endatix-api/shared/api-result";
 import type { DiscardResult } from "@/lib/survey-features/draft-autosave/controller";
+import { inTime } from "@/lib/utils/in-time";
 import {
   designerForms,
   movedDraft,
   type DesignerOwner,
 } from "../edit-draft/designer-access.server";
 import { draftFailure } from "../edit-draft/draft-failure.server";
+import { ANSWER_WITHIN_MS, NO_ANSWER } from "../edit-draft/time-limits";
 import { BUSY, PUBLISHING, PUBLISHING_UNSEEN } from "./discard-refused";
 
-/** Resets the draft to the live version the author was shown. `stale`: the draft or that version has moved. */
-export async function discardDraftAction(
+async function discard(
   owner: DesignerOwner,
   reviewed: GuardedDiscard,
 ): Promise<DiscardResult> {
@@ -43,4 +44,16 @@ export async function discardDraftAction(
     return { kind: "error", message: BUSY };
   const head = await movedDraft(forms, owner.formId, reply);
   return head ? { kind: "stale", head } : draftFailure(reply, "discard");
+}
+
+/** Resets the draft to the live version the author was shown. `stale`: the draft or that version has moved. */
+export async function discardDraftAction(
+  owner: DesignerOwner,
+  reviewed: GuardedDiscard,
+): Promise<DiscardResult> {
+  return inTime<DiscardResult>(
+    discard(owner, reviewed),
+    ANSWER_WITHIN_MS,
+    NO_ANSWER,
+  );
 }

@@ -7,6 +7,7 @@ import {
   AuthorizationResult,
   Permissions,
 } from "@/features/auth/authorization";
+import { TelemetryLogger } from "@/features/telemetry";
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
@@ -133,4 +134,47 @@ describe("the check run route", () => {
     // Assert
     expect(response.status).toBe(412);
   });
+
+  const read = () => GET(new NextRequest(`${URL}?id=70`), { params });
+  it.each([
+    ["starting", check, () => post('{"version":"3"}')],
+    ["reading", get, read],
+  ])("logs a failure of %s a run", async (_, call, ask) => {
+    // Arrange
+    call.mockResolvedValue(ApiResult.serverError("Down.", { statusCode: 503 }));
+
+    // Act
+    const response = await ask();
+
+    // Assert
+    expect(response.status).toBe(503);
+    expect(TelemetryLogger.error).toHaveBeenCalledOnce();
+  });
+
+  it("does not log a run that is not there", async () => {
+    // Arrange
+    get.mockResolvedValue(ApiResult.notFoundError("No run."));
+
+    // Act
+    const response = await read();
+
+    // Assert
+    expect(response.status).toBe(404);
+    expect(TelemetryLogger.error).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, { statusCode: 200 }])(
+    "answers 502 for a run it can't read (%o)",
+    async (details) => {
+      // Arrange
+      get.mockResolvedValue(ApiResult.jsonParseError("Unreadable.", details));
+
+      // Act
+      const response = await read();
+
+      // Assert
+      expect(response.status).toBe(502);
+      expect(TelemetryLogger.error).toHaveBeenCalledOnce();
+    },
+  );
 });

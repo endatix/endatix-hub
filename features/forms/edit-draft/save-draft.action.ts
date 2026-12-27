@@ -7,6 +7,7 @@ import type {
   DraftWrite,
   WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
+import { inTime } from "@/lib/utils/in-time";
 import {
   designerForms,
   movedDraft,
@@ -14,6 +15,7 @@ import {
 } from "./designer-access.server";
 import { draftFailure } from "./draft-failure.server";
 import { sameSurvey } from "./same-survey";
+import { ANSWER_WITHIN_MS, NO_ANSWER } from "./time-limits";
 
 /** An autosave's reply names the new version without its survey; the designer already holds that. */
 export type DraftSaveReply =
@@ -31,12 +33,7 @@ function write(
     : drafts.replace(formId, observed, jsonData);
 }
 
-/**
- * Saves the designer's survey to the form's draft: its journal, or the whole survey without one.
- * The live form does not change, and no page is refreshed: that would read the whole designer
- * again after every pause in typing.
- */
-export async function saveDraftAction(
+async function save(
   owner: DesignerOwner,
   request: DraftWrite,
 ): Promise<DraftSaveReply> {
@@ -63,4 +60,20 @@ export async function saveDraftAction(
   return reply.data.saveNo === request.batch?.saveNo
     ? { kind: "acknowledged", acknowledgement: reply.data }
     : { kind: "error", message: "The server did not confirm this save." };
+}
+
+/**
+ * Saves the designer's survey to the form's draft: its journal, or the whole survey without one.
+ * The live form does not change, and no page is refreshed: that would read the whole designer
+ * again after every pause in typing.
+ */
+export async function saveDraftAction(
+  owner: DesignerOwner,
+  request: DraftWrite,
+): Promise<DraftSaveReply> {
+  return inTime<DraftSaveReply>(
+    save(owner, request),
+    ANSWER_WITHIN_MS,
+    NO_ANSWER,
+  );
 }

@@ -39,14 +39,14 @@ function copyFor(view: DiscardView) {
         };
       return {
         title: "The draft or the live form has changed",
-        description:
-          "It was saved or published after you opened it, so nothing was discarded. Load the saved draft to see what is in it now.",
+        description: `${view.isUnsure ? "It was saved or published since. Your changes may or may not be gone." : "It was saved or published after you opened it, so nothing was discarded."} Load the saved draft to see what is in it now.`,
       };
     case "unconfirmed":
       return {
         title: "We could not confirm the discard",
-        description:
-          "The connection was lost, so the changes may or may not be gone. Check the draft to see.",
+        description: view.message
+          ? `${view.message} The changes may or may not be gone.`
+          : "The server did not confirm it, so the changes may or may not be gone. Check the draft to see.",
       };
     case "failed":
       return {
@@ -71,11 +71,11 @@ function NextStep({
         onClick={() => void reload()}
       />
     );
-  if (view.step === "unconfirmed")
-    return <Button onClick={() => void open()}>Check the draft</Button>;
-  if (view.step === "failed")
+  if (view.step === "unconfirmed" || view.step === "failed")
     return view.isOutdated ? null : (
-      <Button onClick={() => void open()}>Try again</Button>
+      <Button onClick={() => void open()}>
+        {view.step === "failed" ? "Try again" : "Check the draft"}
+      </Button>
     );
   return (
     <PendingButton

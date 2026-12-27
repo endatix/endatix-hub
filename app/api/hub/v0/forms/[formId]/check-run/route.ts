@@ -1,5 +1,6 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { publicationsOf } from "@/features/forms/publish-form/check-run.server";
+import { failedRead } from "@/features/forms/publish-form/failed-read.server";
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import type { ApiResult } from "@/lib/endatix-api/types";
@@ -12,7 +13,9 @@ import {
 type RouteParams = { params: Promise<{ formId: string }> };
 
 function answer(result: ApiResult<FormPublication>): NextResponse {
-  const response = toApiResponse(result);
+  const response = toApiResponse(
+    result.success ? result : failedRead(result, "Publication check failed."),
+  );
   response.headers.set("Cache-Control", "no-store");
   return response;
 }

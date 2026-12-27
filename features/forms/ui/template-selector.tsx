@@ -1,8 +1,7 @@
 "use client";
 
 import { Check, ChevronsUpDown, Eye } from "lucide-react";
-import { useEffect, useState } from "react";
-import { FormTemplate } from "@/types";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -26,158 +25,88 @@ import {
 } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/loaders/spinner";
-import { getTemplatesAction } from "@/features/form-templates/application/get-templates.action";
 import { useMediaQuery } from "@/lib/utils/hooks/use-media-query.hook";
-import { Result } from "@/lib/result";
+import { STARTER_TEMPLATES } from "@/features/forms/starter-templates/starter-templates";
+import {
+  isSameChoice,
+  matchesSearch,
+  type TemplateChoice,
+} from "./template-choice";
+import {
+  useStoredTemplates,
+  type StoredTemplates,
+} from "./use-stored-templates.hook";
+
+const STARTER_CHOICES = STARTER_TEMPLATES.map(
+  (template): TemplateChoice => ({ kind: "starter", template }),
+);
 
 interface TemplateSelectorProps {
-  onTemplateSelect: (template: FormTemplate) => void;
+  onTemplateSelect: (choice: TemplateChoice) => void;
   onPreviewTemplate: (templateId: string) => void;
 }
 
 export default function TemplateSelector({
   onTemplateSelect,
   onPreviewTemplate,
-}: TemplateSelectorProps) {
+}: Readonly<TemplateSelectorProps>) {
   const [open, setOpen] = useState(false);
-  const [templates, setTemplates] = useState<FormTemplate[]>([]);
-  const [filteredTemplates, setFilteredTemplates] = useState<FormTemplate[]>(
-    [],
-  );
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedTemplate, setSelectedTemplate] = useState<FormTemplate | null>(
-    null,
-  );
-  const [searchQuery, setSearchQuery] = useState("");
+  const storedTemplates = useStoredTemplates();
+  const [selected, setSelected] = useState<TemplateChoice | null>(null);
   const isDesktop = useMediaQuery("(min-width: 768px)");
 
-  useEffect(() => {
-    const fetchTemplates = async () => {
-      setLoading(true);
-      setError(null);
-      const getTemplatesResult = await getTemplatesAction();
-      if (getTemplatesResult === undefined) {
-        return;
-      }
-      if (Result.isError(getTemplatesResult)) {
-        setError(getTemplatesResult.message || "Failed to load templates");
-        return;
-      }
-
-      setTemplates(getTemplatesResult.value);
-      setFilteredTemplates(getTemplatesResult.value);
-      setLoading(false);
-    };
-
-    void fetchTemplates().catch(() => {
-      setError("Failed to load templates");
-    });
-  }, []);
-
-  // Filter templates when search query changes
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setFilteredTemplates(templates);
-      return;
-    }
-
-    const query = searchQuery.toLowerCase();
-    const filtered = templates.filter(
-      (template) =>
-        template.name.toLowerCase().includes(query) ||
-        (template.description &&
-          template.description.toLowerCase().includes(query)),
-    );
-    setFilteredTemplates(filtered);
-  }, [searchQuery, templates]);
-
-  const handleSelectTemplate = (template: FormTemplate) => {
-    setSelectedTemplate(template);
-    onTemplateSelect(template);
+  const handleSelect = (choice: TemplateChoice) => {
+    setSelected(choice);
+    onTemplateSelect(choice);
     setOpen(false);
   };
 
-  const handleSearch = (value: string) => {
-    setSearchQuery(value);
-  };
+  const trigger = (
+    <Button
+      variant="outline"
+      role="combobox"
+      aria-expanded={open}
+      className="w-full justify-between"
+    >
+      {selected ? selected.template.name : "Select a template..."}
+      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+    </Button>
+  );
+  const list = (
+    <TemplateList
+      storedTemplates={storedTemplates}
+      selected={selected}
+      onSelect={handleSelect}
+      onPreviewTemplate={onPreviewTemplate}
+    />
+  );
 
-  if (isDesktop) {
-    return (
-      <div className="flex flex-col w-full gap-2">
+  return (
+    <div className="flex w-full flex-col gap-2">
+      {isDesktop ? (
         <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild>
-            <Button
-              variant="outline"
-              role="combobox"
-              aria-expanded={open}
-              className="w-full justify-between"
-            >
-              {selectedTemplate
-                ? selectedTemplate.name
-                : "Select a template..."}
-              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-            </Button>
-          </PopoverTrigger>
+          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
           <PopoverContent
             className="w-[var(--radix-popover-trigger-width)] p-0"
             align="start"
           >
-            <TemplateList
-              templates={filteredTemplates}
-              loading={loading}
-              error={error}
-              selectedTemplate={selectedTemplate}
-              onSelectTemplate={handleSelectTemplate}
-              onPreviewTemplate={onPreviewTemplate}
-              onSearch={handleSearch}
-              searchQuery={searchQuery}
-            />
+            {list}
           </PopoverContent>
         </Popover>
-        {selectedTemplate && (
-          <div className="text-sm text-muted-foreground">
-            {selectedTemplate.description || "No description available."}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col w-full gap-2">
-      <Drawer open={open} onOpenChange={setOpen}>
-        <DrawerTrigger asChild>
-          <Button
-            variant="outline"
-            role="combobox"
-            className="w-full justify-between"
-          >
-            {selectedTemplate ? selectedTemplate.name : "Select a template..."}
-            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-          </Button>
-        </DrawerTrigger>
-        <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle>Choose a template for your form</DrawerTitle>
-          </DrawerHeader>
-          <div className="mt-4 border-t">
-            <TemplateList
-              templates={filteredTemplates}
-              loading={loading}
-              error={error}
-              selectedTemplate={selectedTemplate}
-              onSelectTemplate={handleSelectTemplate}
-              onPreviewTemplate={onPreviewTemplate}
-              onSearch={handleSearch}
-              searchQuery={searchQuery}
-            />
-          </div>
-        </DrawerContent>
-      </Drawer>
-      {selectedTemplate && (
+      ) : (
+        <Drawer open={open} onOpenChange={setOpen}>
+          <DrawerTrigger asChild>{trigger}</DrawerTrigger>
+          <DrawerContent>
+            <DrawerHeader>
+              <DrawerTitle>Choose a template for your form</DrawerTitle>
+            </DrawerHeader>
+            <div className="mt-4 border-t">{list}</div>
+          </DrawerContent>
+        </Drawer>
+      )}
+      {selected && (
         <div className="text-sm text-muted-foreground">
-          {selectedTemplate.description || "No description available."}
+          {selected.template.description || "No description available."}
         </div>
       )}
     </div>
@@ -185,95 +114,137 @@ export default function TemplateSelector({
 }
 
 interface TemplateListProps {
-  templates: FormTemplate[];
-  loading: boolean;
-  error: string | null;
-  selectedTemplate: FormTemplate | null;
-  onSelectTemplate: (template: FormTemplate) => void;
+  selected: TemplateChoice | null;
+  onSelect: (choice: TemplateChoice) => void;
   onPreviewTemplate: (templateId: string) => void;
-  onSearch: (value: string) => void;
-  searchQuery: string;
 }
 
+/** The organization's own templates first, then the starters. A failed load keeps the starters. */
 function TemplateList({
-  templates,
-  loading,
-  error,
-  selectedTemplate,
-  onSelectTemplate,
-  onPreviewTemplate,
-  onSearch,
-  searchQuery,
-}: TemplateListProps) {
-  const [hoveredTemplateId, setHoveredTemplateId] = useState<string | null>(
-    null,
+  storedTemplates: { loading, error, choices },
+  ...props
+}: Readonly<TemplateListProps & { storedTemplates: StoredTemplates }>) {
+  const [search, setSearch] = useState("");
+  const stored = choices.filter((choice) => matchesSearch(choice, search));
+  // Held back while loading, or the rows would move under the pointer.
+  const starters = STARTER_CHOICES.filter(
+    (choice) => !loading && matchesSearch(choice, search),
   );
 
   return (
     <Command shouldFilter={false}>
       <CommandInput
         placeholder="Search templates..."
-        value={searchQuery}
-        onValueChange={onSearch}
+        value={search}
+        onValueChange={setSearch}
       />
       <CommandList>
-        {loading ? (
-          <div className="flex justify-center items-center py-6">
+        {loading && (
+          <div className="flex items-center justify-center py-6">
             <Spinner className="h-6 w-6" />
           </div>
-        ) : error ? (
-          <CommandEmpty>{error}</CommandEmpty>
-        ) : templates.length === 0 ? (
-          <CommandEmpty>No templates found.</CommandEmpty>
-        ) : (
-          <CommandGroup>
-            {templates.map((template) => (
-              <CommandItem
-                key={template.id}
-                value={template.id}
-                onSelect={() => onSelectTemplate(template)}
-                onMouseEnter={() => setHoveredTemplateId(template.id)}
-                onMouseLeave={() => setHoveredTemplateId(null)}
-                className="flex items-center justify-between h-[60px]"
-              >
-                <div className="flex items-center min-w-0 flex-1">
-                  <Check
-                    className={cn(
-                      "mr-2 h-4 w-4 flex-shrink-0",
-                      selectedTemplate?.id === template.id
-                        ? "opacity-100"
-                        : "opacity-0",
-                    )}
-                  />
-                  <div className="flex flex-col truncate">
-                    <span className="truncate">{template.name}</span>
-                    {template.description && (
-                      <span className="text-xs text-muted-foreground truncate">
-                        {template.description}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 flex-shrink-0 w-10">
-                  {hoveredTemplateId === template.id && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={(e) => {
-                        onSelectTemplate(template);
-                        e.stopPropagation();
-                        onPreviewTemplate(template.id);
-                      }}
-                    >
-                      <Eye className="h-4 w-4" />
-                    </Button>
-                  )}
-                </div>
-              </CommandItem>
-            ))}
-          </CommandGroup>
         )}
+        {error && (
+          <p role="alert" className="px-3 py-4 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {!loading && <CommandEmpty>No templates found.</CommandEmpty>}
+        <TemplateGroup heading="Your templates" choices={stored} {...props} />
+        <TemplateGroup
+          heading="Starter templates"
+          choices={starters}
+          {...props}
+        />
       </CommandList>
     </Command>
+  );
+}
+
+function TemplateGroup({
+  heading,
+  choices,
+  selected,
+  onSelect,
+  onPreviewTemplate,
+}: Readonly<
+  TemplateListProps & { heading: string; choices: TemplateChoice[] }
+>) {
+  if (choices.length === 0) return null;
+  return (
+    <CommandGroup heading={heading}>
+      {choices.map((choice) => (
+        <TemplateOption
+          key={choice.template.id}
+          choice={choice}
+          isSelected={isSameChoice(selected, choice)}
+          onSelect={onSelect}
+          onPreviewTemplate={onPreviewTemplate}
+        />
+      ))}
+    </CommandGroup>
+  );
+}
+
+interface TemplateOptionProps {
+  choice: TemplateChoice;
+  isSelected: boolean;
+  onSelect: (choice: TemplateChoice) => void;
+  onPreviewTemplate: (templateId: string) => void;
+}
+
+function TemplateOption({
+  choice,
+  isSelected,
+  onSelect,
+  onPreviewTemplate,
+}: Readonly<TemplateOptionProps>) {
+  const [hovered, setHovered] = useState(false);
+  const { id, name, description } = choice.template;
+
+  return (
+    <CommandItem
+      value={`${choice.kind}:${id}`}
+      onSelect={() => onSelect(choice)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="flex h-[60px] items-center justify-between"
+    >
+      <div className="flex min-w-0 flex-1 items-center">
+        <Check
+          className={cn(
+            "mr-2 h-4 w-4 flex-shrink-0",
+            isSelected ? "opacity-100" : "opacity-0",
+          )}
+        />
+        <div className="flex flex-col truncate">
+          <span className="truncate">{name}</span>
+          {description && (
+            <span className="truncate text-xs text-muted-foreground">
+              {description}
+            </span>
+          )}
+        </div>
+      </div>
+      {/* The preview loads a stored template by its id, and starters are not stored. */}
+      {choice.kind === "stored" && (
+        <div className="flex w-10 flex-shrink-0 items-center gap-2">
+          {hovered && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`Preview ${name}`}
+              onClick={(e) => {
+                onSelect(choice);
+                e.stopPropagation();
+                onPreviewTemplate(id);
+              }}
+            >
+              <Eye className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      )}
+    </CommandItem>
   );
 }

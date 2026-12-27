@@ -1,0 +1,83 @@
+{
+  "title": "How is work going?",
+  "description": "It takes about three minutes. Every question is optional.",
+  "completeText": "Send answers",
+  "completedHtml": "<h3>Thank you</h3><p>We have your answers.</p>",
+  "showProgressBar": true,
+  "pages": [
+    {
+      "name": "your_work",
+      "title": "Your work",
+      "description": "How much do you agree with each statement?",
+      "elements": [
+        {
+          "type": "rating",
+          "name": "clear_expectations",
+          "title": "I know what is expected of me.",
+          "rateMin": 1,
+          "rateMax": 5,
+          "minRateDescription": "Strongly disagree",
+          "maxRateDescription": "Strongly agree",
+          "displayMode": "buttons"
+        },
+        {
+          "type": "rating",
+          "name": "tools_and_support",
+          "title": "I have the tools and support I need.",
+          "rateMin": 1,
+          "rateMax": 5,
+          "minRateDescription": "Strongly disagree",
+          "maxRateDescription": "Strongly agree",
+          "displayMode": "buttons"
+        },
+        {
+          "type": "rating",
+          "name": "manageable_workload",
+          "title": "My workload is manageable.",
+          "rateMin": 1,
+          "rateMax": 5,
+          "minRateDescription": "Strongly disagree",
+          "maxRateDescription": "Strongly agree",
+          "displayMode": "buttons"
+        }
+      ]
+    },
+    {
+      "name": "your_team",
+      "title": "Your team",
+      "description": "How much do you agree with each statement?",
+      "elements": [
+        {
+          "type": "rating",
+          "name": "respected",
+          "title": "I feel respected at work.",
+          "rateMin": 1,
+          "rateMax": 5,
+          "minRateDescription": "Strongly disagree",
+          "maxRateDescription": "Strongly agree",
+          "displayMode": "buttons"
+        },
+        {
+          "type": "rating",
+          "name": "can_speak_up",
+          "title": "I can speak up when something is wrong.",
+          "rateMin": 1,
+          "rateMax": 5,
+          "minRateDescription": "Strongly disagree",
+          "maxRateDescription": "Strongly agree",
+          "displayMode": "buttons"
+        },
+        {
+          "type": "comment",
+          "name": "keep_doing",
+          "title": "What should we keep doing?"
+        },
+        {
+          "type": "comment",
+          "name": "change",
+          "title": "What is one thing you would change?"
+        }
+      ]
+    }
+  ]
+}

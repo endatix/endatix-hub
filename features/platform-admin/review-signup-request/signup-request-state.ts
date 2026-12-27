@@ -74,9 +74,17 @@ export function describeSignupRequest(
   return { row: decision, decision, provisioning, nextStep: null };
 }
 
-/** A workspace name to start from: the company, or the email's local part. */
+/** A workspace name to start from: the API's suggestion; from an older API, the company or the email's local part. */
 export function suggestWorkspaceName(
-  request: Pick<SignupRequestListItem, "companyName" | "email">,
+  request: Pick<
+    SignupRequestListItem,
+    "companyName" | "email" | "suggestedTenantName"
+  >,
 ): string {
-  return request.companyName?.trim() || request.email.split("@")[0] || "";
+  return (
+    request.suggestedTenantName?.trim() ||
+    request.companyName?.trim() ||
+    request.email.split("@")[0] ||
+    ""
+  );
 }

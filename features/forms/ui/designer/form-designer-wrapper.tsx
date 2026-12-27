@@ -300,7 +300,7 @@ function FormDesignerContent({
     risk,
   });
   const { onDialogClosed } = draft.assistant;
-  // A conflict closes both dialogs and asks about the draft first.
+  // A conflict closes the dialog that is open, and asks about the draft first.
   const isAsking = publishing.isOpen || discarding.view.step !== "closed";
   const canAnswer = !isAsking && !draft.isPaused;
   useEffect(() => {

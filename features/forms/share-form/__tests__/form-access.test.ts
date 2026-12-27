@@ -1,0 +1,53 @@
+import { describe, expect, it } from "vitest";
+import { describeFormAccess, linkCopiedMessage } from "../form-access";
+
+describe("form access", () => {
+  it.each([
+    {
+      name: "public",
+      access: { isPublic: true, isEnabled: true },
+      who: "Anyone with the link can open this form.",
+      copied: "Link copied",
+    },
+    {
+      name: "private",
+      access: { isPublic: false, isEnabled: true },
+      who: "Only people in your organization can open this form, after they sign in.",
+      copied: "Link copied. Only people in your organization can open it",
+    },
+    {
+      name: "off",
+      access: { isPublic: true, isEnabled: false },
+      who: "This form is off, so no one can open it.",
+      copied: "Link copied. This form is off",
+    },
+    {
+      name: "off and private",
+      access: { isPublic: false, isEnabled: false },
+      who: "This form is off, so no one can open it.",
+      copied: "Link copied. This form is off",
+    },
+  ])("says who can open a form that is $name", ({ access, who, copied }) => {
+    // Arrange
+    const formAccess = access;
+
+    // Act
+    const line = describeFormAccess(formAccess);
+    const message = linkCopiedMessage(formAccess);
+
+    // Assert
+    expect(line.text).toBe(who);
+    expect(message).toBe(copied);
+  });
+
+  it("claims nothing about a form that failed to load", () => {
+    // Arrange
+    const unknown = null;
+
+    // Act
+    const message = linkCopiedMessage(unknown);
+
+    // Assert
+    expect(message).toBe("Link copied");
+  });
+});

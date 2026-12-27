@@ -96,6 +96,7 @@ function useConflictChoice(
       conflict: {
         isOpen: viewed.conflict !== undefined,
         isUnreplayable,
+        problem: undefined,
         close: () => viewed.settle(false),
         review,
         loadTheirs: () => viewed.settle(true),
@@ -108,6 +109,8 @@ function useConflictChoice(
     conflict: {
       isOpen: isPaused && view?.head !== closed,
       isUnreplayable,
+      /** Why the last choice could not be carried out. */
+      problem: isPaused ? view?.message : undefined,
       close: () => setClosed(view?.head),
       review,
       loadTheirs: () => void resolve(false),

@@ -1,0 +1,85 @@
+{
+  "title": "How did we do?",
+  "description": "It takes about a minute. Your answers help us improve.",
+  "completeText": "Send feedback",
+  "completedHtml": "<h3>Thank you</h3><p>We have your feedback.</p>",
+  "pages": [
+    {
+      "name": "feedback",
+      "elements": [
+        {
+          "type": "rating",
+          "name": "satisfaction",
+          "title": "How satisfied are you with your experience?",
+          "isRequired": true,
+          "rateMin": 1,
+          "rateMax": 5,
+          "minRateDescription": "Very dissatisfied",
+          "maxRateDescription": "Very satisfied",
+          "displayMode": "buttons"
+        },
+        {
+          "type": "checkbox",
+          "name": "went_well",
+          "title": "What went well?",
+          "description": "Choose all that apply.",
+          "choices": [
+            {
+              "value": "quality",
+              "text": "Quality"
+            },
+            {
+              "value": "service",
+              "text": "Service"
+            },
+            {
+              "value": "speed",
+              "text": "Speed"
+            },
+            {
+              "value": "price",
+              "text": "Price"
+            },
+            {
+              "value": "ease",
+              "text": "Easy to use"
+            }
+          ],
+          "showOtherItem": true,
+          "otherText": "Something else",
+          "showNoneItem": true,
+          "noneText": "Nothing in particular"
+        },
+        {
+          "type": "comment",
+          "name": "improve",
+          "title": "What is one thing we could do better?"
+        },
+        {
+          "type": "radiogroup",
+          "name": "follow_up",
+          "title": "May we contact you about your feedback?",
+          "choices": [
+            {
+              "value": "yes",
+              "text": "Yes"
+            },
+            {
+              "value": "no",
+              "text": "No"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "name": "email",
+          "title": "Email address",
+          "visibleIf": "{follow_up} = 'yes'",
+          "isRequired": true,
+          "inputType": "email",
+          "autocomplete": "email"
+        }
+      ]
+    }
+  ]
+}
