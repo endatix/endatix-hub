@@ -15,6 +15,7 @@ import {
 } from "./designer-access.server";
 import { draftFailure } from "./draft-failure.server";
 import { sameSurvey } from "./same-survey";
+import { ANSWER_WITHIN_MS, NO_ANSWER } from "./time-limits";
 
 /** An autosave's reply names the new version without its survey; the designer already holds that. */
 export type DraftSaveReply =
@@ -31,16 +32,6 @@ function write(
     ? drafts.append(formId, observed, { ...batch, jsonData })
     : drafts.replace(formId, observed, jsonData);
 }
-
-/**
- * Longer than the 30 s the API gives a database command, so its own answer comes first, and shorter
- * than the browser's limit. The browser sends one server action at a time: the next save waits for this one.
- */
-const ANSWER_WITHIN_MS = 45_000;
-const NO_ANSWER: WriteResult = {
-  kind: "offline",
-  message: "The server did not answer in time.",
-};
 
 async function save(
   owner: DesignerOwner,

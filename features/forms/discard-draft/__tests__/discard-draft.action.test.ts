@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { auth } from "@/auth";
 import {
   authorization,
@@ -69,6 +69,26 @@ describe("discarding the draft", () => {
       Permissions.Access.Hub,
       Permissions.Forms.Edit,
     ]);
+  });
+
+  it("answers that it does not know when the API takes too long", async () => {
+    // Arrange
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    drafts.discard.mockReturnValue(new Promise(() => {}));
+    const answered = vi.fn();
+    void discardDraftAction(owner, reviewed).then(answered);
+
+    // Act
+    await vi.advanceTimersByTimeAsync(44_000);
+    expect(answered).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    // Assert
+    expect(answered).toHaveBeenCalledWith({
+      kind: "offline",
+      message: expect.stringContaining("did not answer"),
+    });
   });
 
   it("hands back the draft that moved, and reads it when the refusal has none", async () => {

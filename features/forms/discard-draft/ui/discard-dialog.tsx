@@ -46,7 +46,7 @@ function copyFor(view: DiscardView) {
         title: "We could not confirm the discard",
         description: view.message
           ? `${view.message} The changes may or may not be gone.`
-          : "The connection was lost, so the changes may or may not be gone. Check the draft to see.",
+          : "The server did not confirm it, so the changes may or may not be gone. Check the draft to see.",
       };
     case "failed":
       return {

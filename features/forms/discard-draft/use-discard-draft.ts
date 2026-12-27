@@ -11,8 +11,10 @@ import type {
   DraftAutosave,
 } from "@/lib/survey-features/draft-autosave/controller";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
+import { inTime } from "@/lib/utils/in-time";
 import type { DesignerOwner } from "../edit-draft/designer-access.server";
 import { rememberDraft } from "../edit-draft/newest-draft";
+import { NO_ANSWER, SENT_WITHIN_MS } from "../edit-draft/time-limits";
 import { useRunningPublication } from "../publish-form/use-running-publication";
 import { discardDraftAction } from "./discard-draft.action";
 import { PUBLISHING } from "./discard-refused";
@@ -92,10 +94,12 @@ function useSend(owner: DesignerOwner, onHubUpdated: () => void) {
   return useCallback(
     async (reviewed: GuardedDiscard): Promise<DiscardResult> => {
       try {
-        const result = await discardDraftAction(owner, reviewed);
-        // Also when the author has left meanwhile: Back would show the page as first read, with the discarded changes.
-        if (result.kind === "saved") rememberDraft(owner.scope, result.head);
-        return result;
+        const answer = discardDraftAction(owner, reviewed).then((result) => {
+          // Also when it is late or the author has left: Back would show the page as first read, with the discarded changes.
+          if (result.kind === "saved") rememberDraft(owner.scope, result.head);
+          return result;
+        });
+        return await inTime<DiscardResult>(answer, SENT_WITHIN_MS, NO_ANSWER);
       } catch (error) {
         if (!isHubUpdated(error)) throw error;
         onHubUpdated();

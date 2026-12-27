@@ -4094,6 +4094,30 @@ describe("discarding the unpublished changes", () => {
     },
   );
 
+  it("opens again although the discard gets no answer, and shows the live form once a late one came", async () => {
+    // Arrange
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const answer = Promise.withResolvers<DiscardResult>();
+    vi.mocked(discardDraftAction).mockReturnValue(answer.promise);
+    const view = await open({ draft: published });
+    await askToDiscard();
+    await press("Discard changes");
+    view.unmount();
+    const again = render(designer({ draft: published }));
+    await screen.findByText("Finishing your last save…");
+
+    // Act
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+
+    // Assert
+    await screen.findByText("Canvas");
+    await act(async () => answer.resolve({ kind: "saved", head: reset }));
+    again.unmount();
+    render(designer({ draft: published }));
+    await waitFor(() => expect(creator().survey.title).toBe("Live"));
+  });
+
   it("checks the next draft before publishing, not the discarded one", async () => {
     // Arrange
     const checked = vi.fn();

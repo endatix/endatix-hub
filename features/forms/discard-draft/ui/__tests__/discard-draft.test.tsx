@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { useRef } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { toast } from "@/components/ui/toast";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { Result } from "@/lib/result";
@@ -302,6 +302,23 @@ describe("discarding the unpublished changes", () => {
       });
       expect(screen.getByText(/may or may not/)).toBeTruthy();
       expect(saysNothingWasDiscarded()).toBeNull();
+    });
+
+    it("waits no longer for it than for a save", async () => {
+      // Arrange
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      onTestFinished(() => void vi.useRealTimers());
+      discard.mockReturnValue(new Promise(() => {}));
+      await ask();
+      await press("Discard changes");
+      expect(button("Cancel")).toHaveProperty("disabled", true);
+
+      // Act
+      await act(() => vi.advanceTimersByTimeAsync(61_000));
+
+      // Assert
+      expect(screen.getByText(/may or may not/)).toBeTruthy();
+      expect(button("Close")).toHaveProperty("disabled", false);
     });
 
     it("asks again once the draft turns out to be unchanged", async () => {
