@@ -2,6 +2,7 @@ import { getClientStorageConfig } from "@/features/asset-storage/server";
 import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
 import type { PublicSurveyRuntimeProps } from "@/features/public-form/types";
 import { EmbedHeightReporter } from "@/features/public-form/ui/embed-height-reporter";
+import { isPersonTestSubmission } from "@/features/public-form/test-submission-mode";
 import { PublicFormAccessError } from "@/features/public-form/ui/public-form-access-error";
 import SurveyJsWrapper from "@/features/public-form/ui/survey-js-wrapper";
 import { TokenSubmissionError } from "@/features/public-form/ui/token-submission-error";
@@ -34,10 +35,19 @@ function toSurveyRuntime(
     canStartOver: page.canStartOver,
     isRespondentTestMode: page.isRespondentTestMode,
     testInspector: page.testInspector,
-    submission: page.submission,
+    submission: withoutToken(page.submission),
     storageConfig: getClientStorageConfig(),
     ...request,
   };
+}
+
+/**
+ * The response's token stays in its httpOnly cookie. Only a tester's own test submission keeps it,
+ * because its saves name it (`testWriteToken`).
+ */
+function withoutToken(submission: LoadedPage["submission"]) {
+  if (!submission || isPersonTestSubmission(submission)) return submission;
+  return { ...submission, token: "" };
 }
 
 type TokenErrorPage = Extract<

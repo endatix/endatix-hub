@@ -12,6 +12,8 @@ interface QueueItem {
   formId: string;
   data: SubmissionData;
   urlToken?: string;
+  /** The save may have created the response, or replaced an expired one. */
+  onSaved?: (saved: SubmissionOperation) => void;
 }
 
 /** The respondent's open: it runs before any save queued after it, so they don't both create. */
@@ -93,6 +95,7 @@ export class SubmissionQueue {
       formId: item.formId,
       failure: "Partial submission failed",
       run: () => submitPublicForm(item.formId, item.data, item.urlToken),
+      onSuccess: item.onSaved,
     });
     void this.processQueue();
   }
