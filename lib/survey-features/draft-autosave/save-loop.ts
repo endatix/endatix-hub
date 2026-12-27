@@ -240,16 +240,22 @@ export class SaveLoop {
     return true;
   }
 
+  /** Keeps why the survey was refused; `true` when a correction is already waiting to be sent. */
+  private async reject(rejection: string) {
+    const { core } = this;
+    core.queue = { ...core.queue, rejected: true, rejection };
+    await core.keep();
+    const { edits, sealed, request } = core.queue;
+    const waiting = edits.findLast((edit) => edit.saveNo <= sealed);
+    if (waiting?.jsonData !== request?.jsonData) return true;
+    this.failSave(rejection);
+    return false;
+  }
+
   private async applyResult(result: WriteResult, retry: boolean) {
     if (result.kind === "saved") return this.acknowledge(result.head);
     if (result.kind === "stale") return this.reconcile(result, retry);
-    if (result.kind === "rejected") {
-      const { message: rejection } = result;
-      this.core.queue = { ...this.core.queue, rejected: true, rejection };
-      await this.core.keep();
-      this.failSave(result.message);
-      return false;
-    }
+    if (result.kind === "rejected") return this.reject(result.message);
     if (result.kind === "auth" && !retry) {
       this.core.queue = withoutRequest(this.core.queue);
       await this.core.keep();

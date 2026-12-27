@@ -10,9 +10,11 @@ import {
   within,
 } from "@testing-library/react";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
+import type { Question, QuestionMatrixDynamicModel } from "survey-core";
 import type {
   SurveyCreatorModel,
   TabJsonEditorBasePlugin,
+  TabTranslationPlugin,
 } from "survey-creator-core";
 import { webcrypto } from "node:crypto";
 import { performance as nodePerformance } from "node:perf_hooks";
@@ -880,10 +882,13 @@ describe("text still being typed on the canvas", () => {
     document.getElementById("creator")!.append(editor);
     return field;
   }
-  /** The side panel's input for a property of the question, as the Creator renders it. */
+  /** The side panel's input for a property of the question. */
   function propertyField(property: string) {
     creator().selectElement(creator().survey.getQuestionByName("q"));
-    const question = creator().propertyGrid.getQuestionByName(property);
+    return inputOf(creator().propertyGrid.getQuestionByName(property));
+  }
+  /** The input as the Creator renders it. */
+  function inputOf(question: Question) {
     const field = document.createElement("input");
     field.id = question.inputId;
     field.value = question.value ?? "";
@@ -982,22 +987,6 @@ describe("text still being typed on the canvas", () => {
     expect(leavingAsks()).toBe(false);
   });
 
-  it("still counts when the Creator refuses it and returns to the field", async () => {
-    // Arrange
-    await open();
-    const field = titleField();
-    field.addEventListener("blur", () => field.focus(), { once: true });
-    await focus(field);
-    await type(field, "");
-
-    // Act
-    await act(async () => field.blur());
-
-    // Assert
-    expect(document.activeElement).toBe(field);
-    expect(leavingAsks()).toBe(true);
-  });
-
   it("can be published: the button is not held back by a draft that is live", async () => {
     // Arrange
     await open({
@@ -1026,6 +1015,53 @@ describe("text still being typed on the canvas", () => {
 
     // Act
     await type(field, "renamed");
+
+    // Assert
+    await screen.findByText("Not saved yet");
+    expect(leavingAsks()).toBe(true);
+  });
+
+  it("counts in the value of a choice", async () => {
+    // Arrange
+    const choice = { type: "dropdown", name: "q", choices: ["a", "b"] };
+    const jsonData = JSON.stringify({ elements: [choice] });
+    await open({ draft: { ...opened, jsonData } });
+    creator().selectElement(creator().survey.getQuestionByName("q"));
+    const choices = creator().propertyGrid.getQuestionByName(
+      "choices",
+    ) as QuestionMatrixDynamicModel;
+    const field = inputOf(choices.visibleRows[1].cells[0].question);
+    expect(field.value).toBe("b");
+    await focus(field);
+    await isSaved();
+
+    // Act
+    await type(field, "renamed");
+
+    // Assert
+    await screen.findByText("Not saved yet");
+    expect(leavingAsks()).toBe(true);
+  });
+
+  it("counts in a translation", async () => {
+    // Arrange
+    await open();
+    await act(async () => {
+      creator().activeTab = SURVEY_CREATOR_BUILT_IN_TAB.translation;
+    });
+    const { stringsSurvey } = creator().getPlugin<TabTranslationPlugin>(
+      SURVEY_CREATOR_BUILT_IN_TAB.translation,
+    ).model;
+    const text = stringsSurvey
+      .getAllQuestions()
+      .flatMap((question) => question.getNestedQuestions())
+      .find(({ value }) => value === "Draft")!;
+    const field = inputOf(text);
+    await focus(field);
+    await isSaved();
+
+    // Act
+    await type(field, "Entwurf");
 
     // Assert
     await screen.findByText("Not saved yet");

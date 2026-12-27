@@ -1,5 +1,10 @@
 import { useCallback, useSyncExternalStore } from "react";
-import type { SurveyModel } from "survey-core";
+import type { Question } from "survey-core";
+import type {
+  SurveyCreatorModel,
+  TabTranslationPlugin,
+} from "survey-creator-core";
+import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 
 const TEXT_FIELD = "input, textarea, [contenteditable='true']";
 /** The Creator's inline editor of a title, a description or a choice. */
@@ -15,9 +20,6 @@ export function fieldInUse() {
   return isOnCanvas ? field : undefined;
 }
 
-/** What each field in use held when it got focus. */
-const untouched = new WeakMap<Element, string>();
-
 function textOf(field: Element) {
   if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)
     return field.value;
@@ -26,39 +28,68 @@ function textOf(field: Element) {
   return text === "\n" ? "" : text;
 }
 
-/** Whether a side panel field holds text that the Creator stores only when it loses focus, such as a name. */
-function isHeldByPanel(field: Element, panel: SurveyModel | undefined) {
-  const property = panel
-    ?.getAllQuestions()
-    .find(({ inputId }) => inputId === field.id);
-  // A search box or an answer in Preview is no property, and is never stored.
-  if (!property || !["text", "comment"].includes(property.getType()))
-    return false;
-  // Most properties store each key.
-  if (property.isInputTextUpdate) return false;
-  return textOf(field) !== String(property.value ?? "");
+/** The surveys that the Creator builds its own fields from: the side panel and the Translations tab. */
+function* editorSurveys(creator: SurveyCreatorModel) {
+  yield creator.propertyGrid;
+  if (creator.activeTab === SURVEY_CREATOR_BUILT_IN_TAB.translation)
+    yield creator.getPlugin<TabTranslationPlugin>(creator.activeTab).model
+      ?.stringsSurvey;
 }
 
-function hasTypedText(panel: () => SurveyModel | undefined) {
+/** What a side panel field or a translation edits; `undefined` for a search box or an answer in Preview. */
+function propertyOf(field: Element, creator: SurveyCreatorModel) {
+  for (const survey of editorSurveys(creator))
+    for (const question of survey?.getAllQuestions() ?? [])
+      // The cells of a table, such as the values of the choices, are nested.
+      for (const property of [question, ...question.getNestedQuestions()])
+        if (property.inputId === field.id) return property;
+  return undefined;
+}
+
+/** Whether the Creator stores this property only when its field loses focus; it stores most with each key. */
+function isStoredOnLeaving(property: Question) {
+  return (
+    ["text", "comment"].includes(property.getType()) &&
+    !property.isInputTextUpdate
+  );
+}
+
+/** A field whose text the Creator takes on leaving, and what it held when it got focus. */
+type OpenField = { field: Element; before: string; property?: Question };
+let open: OpenField | undefined;
+
+function openField(creator: SurveyCreatorModel | undefined) {
   const field = fieldInUse();
-  const before = field && untouched.get(field);
-  if (before === undefined || textOf(field!) === before) return false;
-  return field!.matches(TITLE_FIELD) || isHeldByPanel(field!, panel());
+  if (!field) return undefined;
+  const before = textOf(field);
+  if (field.matches(TITLE_FIELD)) return { field, before };
+  const property = creator && propertyOf(field, creator);
+  return property && isStoredOnLeaving(property)
+    ? { field, before, property }
+    : undefined;
 }
 
-function watchTyping(changed: () => void) {
+function isTypingNow() {
+  // A field that is gone from the page has no text to take.
+  if (!open || open.field !== document.activeElement) return false;
+  const text = textOf(open.field);
+  if (text === open.before) return false;
+  // Enter also stores a property, while its field keeps the focus.
+  return !open.property || text !== String(open.property.value ?? "");
+}
+
+function watchTyping(
+  creator: () => SurveyCreatorModel | undefined,
+  changed: () => void,
+) {
   const watching = new AbortController();
   const { signal } = watching;
   const enter = () => {
-    const field = fieldInUse();
-    // The Creator returns to a field whose text it refuses: that text is still not stored.
-    if (field && !untouched.has(field)) untouched.set(field, textOf(field));
+    open = openField(creator());
     changed();
   };
-  const leave = ({ target }: FocusEvent) => {
-    // The field stays the active one when the whole window loses focus, though its text is stored then.
-    const isReturnedTo = target === fieldInUse() && document.hasFocus();
-    if (!isReturnedTo) untouched.delete(target as Element);
+  const leave = () => {
+    open = undefined;
     // The Creator hands the text over a moment later; "Saved" must not show in between.
     setTimeout(changed);
   };
@@ -76,8 +107,11 @@ const never = () => false;
  * Whether the field in use holds text that the Creator has not stored yet. Renders again only when
  * that changes, not with each key; `isTypingNow` answers without waiting for a render.
  */
-export function useTypedText(panel: () => SurveyModel | undefined) {
-  const isTypingNow = useCallback(() => hasTypedText(panel), [panel]);
-  const isTyping = useSyncExternalStore(watchTyping, isTypingNow, never);
+export function useTypedText(creator: () => SurveyCreatorModel | undefined) {
+  const watch = useCallback(
+    (changed: () => void) => watchTyping(creator, changed),
+    [creator],
+  );
+  const isTyping = useSyncExternalStore(watch, isTypingNow, never);
   return { isTyping, isTypingNow };
 }

@@ -107,9 +107,7 @@ function useCanvasConnection(
 ) {
   const [blockedBy, setBlockedBy] = useState<string>();
   const canvas = useRef<SurveyCreatorModel>(undefined);
-  const typed = useTypedText(
-    useCallback(() => canvas.current?.propertyGrid, []),
-  );
+  const typed = useTypedText(useCallback(() => canvas.current, []));
   // Leaving and publishing ask before React renders the reason.
   const blocked = useRef<string>(undefined);
   const block = useCallback((reason: string | undefined) => {
