@@ -117,8 +117,6 @@ export default function SurveyComponent({
     formRuntime,
     urlToken: runtimeToken,
   });
-  const { enqueueSubmission, clearQueue, waitForInFlightPartial } =
-    useSubmissionQueue(formId, runtimeToken);
   const [, startSubmitting] = useTransition();
   const { theme: appliedTheme } = useSurveyTheme(theme, surveyModel);
   useRichText(surveyModel, { renderImage: useRespondentImagePass() });
@@ -152,6 +150,12 @@ export default function SurveyComponent({
     },
     [updateState],
   );
+  const handleSaved = useCallback(
+    (saved: SubmissionOperation) => handleSubmissionIdChange(saved.submissionId),
+    [handleSubmissionIdChange],
+  );
+  const { enqueueSubmission, clearQueue, waitForInFlightPartial } =
+    useSubmissionQueue(formId, runtimeToken, handleSaved);
 
   const { registerStorageHandlers, isStorageReady } = useStorageWithSurvey({
     model: surveyModel,
@@ -241,7 +245,7 @@ export default function SurveyComponent({
     formId,
     urlToken: runtimeToken,
     isReady: Boolean(isModelReady),
-    onOpened: (opened) => handleSubmissionIdChange(opened.submissionId),
+    onOpened: handleSaved,
   });
 
   const surveyLocales = useMemo(() => surveyModel?.getUsedLocales() ?? [], [surveyModel]);

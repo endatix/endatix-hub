@@ -24,7 +24,7 @@ function submissionsCard(form: Form, pending: boolean) {
 
 function statusCard(form: Form, settings: Route, pending: boolean) {
   const status = formStatusOf(form);
-  const designer = formRoutes.designer(form.id);
+  const designer = formRoutes.design(form.id);
   return (
     <StatCard
       pending={pending}

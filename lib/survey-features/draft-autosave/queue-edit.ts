@@ -29,7 +29,11 @@ function highestSeq(records: JournalRecords, lastSeq: number) {
 }
 
 export function journalPeriod(jsonData: string) {
-  return new TextEncoder().encode(jsonData).byteLength > 500_000 ? 100 : 200;
+  const isLarge =
+    // A character takes three bytes at most.
+    3 * jsonData.length > 500_000 &&
+    new TextEncoder().encode(jsonData).byteLength > 500_000;
+  return isLarge ? 100 : 200;
 }
 
 function advance(cursor: number, count: number, period: number) {

@@ -68,3 +68,37 @@ describe("Submissions.deleteTests", () => {
     expect(result.success).toBe(false);
   });
 });
+
+describe("Submissions.createTest", () => {
+  it("posts a completed test response on behalf of no one", async () => {
+    // Arrange
+    const post = vi.fn().mockResolvedValue(ApiResult.success({ id: "9" }));
+    const submissions = new Submissions({ post } as unknown as EndatixApi);
+
+    // Act
+    await submissions.createTest(FORM_ID, { q: "yes" });
+
+    // Assert
+    expect(post).toHaveBeenCalledWith(
+      `/forms/${FORM_ID}/submissions/onbehalf`,
+      {
+        jsonData: '{"q":"yes"}',
+        isComplete: true,
+        isTest: true,
+      },
+    );
+  });
+
+  it("returns a validation error for an invalid form id without calling the API", async () => {
+    // Arrange
+    const post = vi.fn();
+    const submissions = new Submissions({ post } as unknown as EndatixApi);
+
+    // Act
+    const result = await submissions.createTest("bad", {});
+
+    // Assert
+    expect(post).not.toHaveBeenCalled();
+    expect(result.success).toBe(false);
+  });
+});

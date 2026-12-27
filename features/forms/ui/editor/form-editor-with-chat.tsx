@@ -25,7 +25,11 @@ import type { Result } from "@/lib/result";
 import type { LoadedSurvey } from "@/lib/survey-features/survey-design/ui";
 import { ICreatorOptions } from "survey-creator-core";
 import { useFormAssistant } from "../../use-cases/design-form/form-assistant.context";
-import type { DesignerAudience, FormEditorHandle } from "./form-editor";
+import type {
+  DesignerAudience,
+  FormEditorHandle,
+} from "./form-editor";
+import type { EditorAutosave } from "./use-editor-autosave";
 
 const CRITICAL_WIDTH = 600;
 
@@ -54,7 +58,8 @@ export interface FormEditorWithChatProps {
   formIsEnabled?: boolean;
   audience?: DesignerAudience | null;
   onThemeModificationChange?: (isModified: boolean) => void;
-  onSaveDraft: (survey: object) => Promise<boolean>;
+  autosave?: EditorAutosave;
+  isPaused?: boolean;
   onEditorReady?: (editor: FormEditorHandle) => void;
   onAssistantAnswer: (survey: object) => void;
   /** The survey for the prompt, or why it cannot be sent now. */
@@ -199,7 +204,8 @@ export default function FormEditorWithChat({
   formIsEnabled,
   audience,
   onThemeModificationChange,
-  onSaveDraft,
+  autosave,
+  isPaused,
   onEditorReady,
   onAssistantAnswer,
   readDefinition,
@@ -238,21 +244,19 @@ export default function FormEditorWithChat({
     }
   };
 
-  const handleResize = (panelSize: {
-    asPercentage: number;
-    inPixels: number;
-  }) => {
+  const handleResize = (panelSize: { inPixels: number }) => {
     if (panelSize.inPixels > 300 && isCollapsed === false) {
       toggleCollapse();
       return;
     }
-    setIsCollapsed(panelSize.asPercentage <= 4);
+    // Not from the size: the browser rounds a collapsed 4% strip to 4.001% at some widths.
+    setIsCollapsed(chatPanelRef.current?.isCollapsed() ?? false);
   };
 
   return (
     <div className="flex flex-1 overflow-hidden">
       <ResizablePanelGroup orientation="horizontal" className="flex-1">
-        <ResizablePanel defaultSize={70}>
+        <ResizablePanel defaultSize="70%">
           <FormEditorContainer
             formId={formId}
             loaded={loaded}
@@ -264,7 +268,8 @@ export default function FormEditorWithChat({
             audience={audience}
             initialPropertyGridVisible={isCollapsed}
             onThemeModificationChange={onThemeModificationChange}
-            onSaveDraft={onSaveDraft}
+            autosave={autosave}
+            isPaused={isPaused}
             onEditorReady={onEditorReady}
             onPropertyGridControllerReady={(controller) => {
               propertyGridControllerRef.current = controller;
@@ -274,10 +279,10 @@ export default function FormEditorWithChat({
         <ResizableHandle />
         <ResizablePanel
           panelRef={chatPanelRef}
-          defaultSize={30}
-          minSize={30}
+          defaultSize="30%"
+          minSize="30%"
           collapsible={true}
-          collapsedSize={4}
+          collapsedSize="4%"
           onResize={(panelSize) => handleResize(panelSize)}
           className="transition-all duration-300 ease-in-out"
         >

@@ -19,6 +19,7 @@ import { reportingExportFlag } from "@/lib/feature-flags/flags";
 import type { Metadata, ResolvingMetadata, Route } from "next";
 import { redirect } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
+import { SampleResponseSlot } from "./ui/sample-response-slot";
 
 type Params = {
   readonly params: Promise<{ formId: string }>;
@@ -62,7 +63,14 @@ export default async function ResponsesPage({ params, searchParams }: Params) {
 
   return (
     <>
-      <FormWorkspaceHeader title="Submissions" />
+      <FormWorkspaceHeader
+        title="Submissions"
+        actions={
+          <Suspense fallback={null}>
+            <SampleResponseSlot formId={formId} />
+          </Suspense>
+        }
+      />
       {grid}
     </>
   );

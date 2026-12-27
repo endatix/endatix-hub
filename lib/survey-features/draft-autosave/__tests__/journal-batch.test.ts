@@ -17,7 +17,7 @@ it("snapshots the title before the rename at cursor 199", async () => {
   expect(
     result.snapshots?.map((c) => [c.afterRecord, JSON.parse(c.jsonData)]),
   ).toEqual([[1, fixture.prefix]]);
-  expect(result.jsonData).toBe(edit.jsonData);
+  expect(result).not.toHaveProperty("jsonData");
 });
 
 it("replays a batch with no interior snapshot and refuses one that misses the document", async () => {

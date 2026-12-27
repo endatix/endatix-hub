@@ -28,7 +28,7 @@ const SETTINGS_GROUPS = [
       {
         title: "General",
         description:
-          "Manage organization-wide form behavior, including folder assignment policies.",
+          "Rename the organization and manage its form behavior, including folder assignment policies.",
         href: "/settings/organization/forms",
         icon: Wrench,
       },

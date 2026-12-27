@@ -4,7 +4,7 @@ import { Spinner } from "@/components/loaders/spinner";
 import { Button } from "@/components/ui/button";
 import TemplateSelector from "@/features/forms/ui/template-selector";
 import type { Folder } from "@/lib/endatix-api/folders/types";
-import type { FormTemplate } from "@/types";
+import type { TemplateChoice } from "@/features/forms/ui/template-choice";
 import { CreateFormFolderSelect } from "./create-form-folder-select";
 import { NO_FOLDER_ID } from "./types";
 
@@ -12,10 +12,10 @@ interface CreateFormTemplatePanelProps {
   folders: Folder[];
   requireFolderAssignment: boolean;
   selectedFolderId: string;
-  selectedTemplate: FormTemplate | null;
+  selectedTemplate: TemplateChoice | null;
   isPending: boolean;
   isCreatingForm: boolean;
-  onTemplateSelect: (template: FormTemplate) => void;
+  onTemplateSelect: (choice: TemplateChoice) => void;
   onPreviewTemplate: (templateId: string) => void;
   onSelectedFolderIdChange: (folderId: string) => void;
   onCreateFromTemplate: () => void;

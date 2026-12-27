@@ -1,3 +1,4 @@
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { publishDraft, type PublishRequest } from "../publish-draft";
 import {
@@ -50,7 +51,11 @@ describe("publishDraft", () => {
     const outcome = await outcomeOf();
 
     // Assert
-    expect(outcome).toEqual({ kind: "ended", run: ended });
+    expect(outcome).toEqual({
+      kind: "ended",
+      run: ended,
+      startedHere: true,
+    });
     expect(read).toHaveBeenCalledTimes(2);
     expect(Date.now() - from).toBe(4000);
   });
@@ -71,7 +76,7 @@ describe("publishDraft", () => {
 
     // Assert
     expect(start.mock.calls).toEqual([
-      ["42", { version: "0", baselineToken: "b" }, []],
+      ["42", { version: "0", baselineToken: "b" }, [], undefined],
     ]);
   });
 
@@ -96,14 +101,91 @@ describe("publishDraft", () => {
     const from = Date.now();
 
     // Act
-    const outcome = await outcomeOf({ proofs });
+    const outcome = await outcomeOf({ proofs, note: "n" });
 
     // Assert
-    expect(outcome.kind).toBe("ended");
+    // The lost start may have made this run.
+    expect(outcome).toMatchObject({ kind: "ended", startedHere: false });
     expect(start.mock.calls).toEqual(
-      Array.from({ length: 3 }, () => ["42", { version: "8" }, proofs]),
+      Array.from({ length: 3 }, () => ["42", { version: "8" }, proofs, "n"]),
     );
     expect(Date.now() - from).toBe(7000 + 2000 + 2000);
+  });
+
+  it.each([
+    ["was not published", "failed", []],
+    // The start whose reply was lost may be running.
+    ["is not confirmed", "unconfirmed", [new Error("offline")]],
+  ])(
+    "stops at once when the Hub was updated: the form %s",
+    async (_, kind, lost) => {
+      // Arrange
+      for (const error of lost) start.mockRejectedValueOnce(error);
+      start.mockRejectedValue(new UnrecognizedActionError("not found"));
+
+      // Act
+      const outcome = await outcomeOf();
+
+      // Assert
+      expect(outcome).toMatchObject({ kind, isHubUpdated: true });
+      expect(start).toHaveBeenCalledTimes(lost.length + 1);
+    },
+  );
+
+  it.each([
+    ["the Hub was updated", undefined],
+    ["the session ended", { kind: "failed", message: "Sign in." } as const],
+  ])(
+    "does not say it failed when a start may have been taken before %s",
+    async (_, reply) => {
+      // Arrange
+      start.mockResolvedValueOnce({ kind: "retry", mayHaveStarted: true });
+      if (reply) start.mockResolvedValue(reply);
+      else start.mockRejectedValue(new UnrecognizedActionError("not found"));
+
+      // Act & Assert
+      expect(await outcomeOf()).toMatchObject({
+        kind: "unconfirmed",
+        message: expect.stringMatching(/may still finish/),
+      });
+    },
+  );
+
+  it("says that an earlier start may finish when the draft has moved since", async () => {
+    // Arrange
+    const head = { version: "9" } as never;
+    start
+      .mockResolvedValueOnce({ kind: "retry", mayHaveStarted: true })
+      .mockResolvedValue({ kind: "stale", head });
+
+    // Act & Assert
+    expect(await outcomeOf()).toEqual({ kind: "stale", head, mayFinish: true });
+  });
+
+  it("says it failed when every start before the refusal was turned away", async () => {
+    // Arrange
+    start
+      .mockResolvedValueOnce({ kind: "retry", afterSeconds: 1 })
+      .mockResolvedValue({ kind: "failed", message: "Sign in." });
+
+    // Act & Assert
+    expect(await outcomeOf()).toEqual({ kind: "failed", message: "Sign in." });
+  });
+
+  it("stops following when the Hub was updated, and does not say that it failed", async () => {
+    // Arrange
+    read.mockRejectedValue(new UnrecognizedActionError("not found"));
+
+    // Act
+    const outcome = await outcomeOf();
+
+    // Assert
+    expect(outcome).toEqual({
+      kind: "unconfirmed",
+      message: expect.stringMatching(/^The Hub was updated.*may still finish/),
+      isHubUpdated: true,
+    });
+    expect(read).toHaveBeenCalledOnce();
   });
 
   it("gives up on a form that stays busy", async () => {
