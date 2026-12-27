@@ -204,9 +204,7 @@ class FormTokenCookieStore {
     // A short ID comes first in an object, also when it was written last.
     const newest = entries.findLast(([id]) => id === saved) ?? entries.at(-1);
     const older = entries.filter((entry) => entry !== newest);
-    const finished = responsesText({}, responses);
-    const withoutForms = JSON.stringify({ [RESPONSES_KEY]: finished });
-    let size = stringifyCookie(this.toCookie(withoutForms)).length;
+    let size = this.sizeWithoutForms(responses);
     if (newest) size += sizeOf(newest, responses);
 
     let dropped = older.length;
@@ -216,6 +214,13 @@ class FormTokenCookieStore {
       dropped--;
     }
     return Object.fromEntries(newest ? [...older.slice(dropped), newest] : []);
+  }
+
+  /** The cookie's name, attributes and finished responses. */
+  private sizeWithoutForms(responses: Responses): number {
+    const finished = responsesText({}, responses);
+    const value = JSON.stringify({ [RESPONSES_KEY]: finished });
+    return stringifyCookie(this.toCookie(value)).length;
   }
 
   private toCookie(value: string): ResponseCookie {
