@@ -130,7 +130,7 @@ describe("the response that a request goes on with", () => {
     expect(api.updateByToken).not.toHaveBeenCalled();
   });
 
-  it("has ended for a page when another person signs in", async () => {
+  it("needs the sign-in of the person who saved it when another one is signed in", async () => {
     // Arrange
     signedInAs("bo");
 
@@ -143,15 +143,15 @@ describe("the response that a request goes on with", () => {
     });
 
     // Assert
-    expect(saved.errorCode).toBe(ERROR_CODE.SUBMISSION_TOKEN_INVALID);
+    expect(saved.errorCode).toBe(ERROR_CODE.SUBMISSION_SIGN_IN_REQUIRED);
     expect(checked).toEqual({
-      code: ERROR_CODE.SUBMISSION_TOKEN_INVALID,
+      code: ERROR_CODE.SUBMISSION_SIGN_IN_REQUIRED,
     });
     expect(gate.token).toBeUndefined();
     expect(api.updateByToken).not.toHaveBeenCalled();
   });
 
-  it("has ended for a page at sign-out, and goes on after signing in again", async () => {
+  it("needs their sign-in again after a sign-out, and then goes on", async () => {
     // Arrange
     await signOutRespondent();
     signedInAs(undefined);
@@ -167,11 +167,23 @@ describe("the response that a request goes on with", () => {
     const opened = await (await open()).json();
 
     // Assert
-    expect(saved.errorCode).toBe(ERROR_CODE.SUBMISSION_TOKEN_INVALID);
-    expect(checked.code).toBe(ERROR_CODE.SUBMISSION_TOKEN_INVALID);
+    expect(saved.errorCode).toBe(ERROR_CODE.SUBMISSION_SIGN_IN_REQUIRED);
+    expect(checked.code).toBe(ERROR_CODE.SUBMISSION_SIGN_IN_REQUIRED);
     expect(gate.token).toBeUndefined();
     expect(api.updateByToken).not.toHaveBeenCalled();
     expect(opened.submissionId).toBe(HERS);
+  });
+
+  it("is gone, not waiting for a sign-in, for a page whose response was replaced by another person's", async () => {
+    // Arrange
+    signedInAs(undefined);
+    const earlier = { submissionId: "1000", isKept: true };
+
+    // Act
+    const saved = await (await save({ shown: earlier })).json();
+
+    // Assert
+    expect(saved.errorCode).toBe(ERROR_CODE.SUBMISSION_TOKEN_INVALID);
   });
 
   it("stays the same for an open page when the sign-in runs out", async () => {

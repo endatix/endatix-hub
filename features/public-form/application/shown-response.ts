@@ -37,6 +37,10 @@ export function refuseOtherResponse(
     return refusal(ERROR_CODE.SUBMISSION_ENDED);
   }
 
+  if (tokenStore.needsSignIn(formId, shown.submissionId)) {
+    return refusal(ERROR_CODE.SUBMISSION_SIGN_IN_REQUIRED);
+  }
+
   if (Result.isError(tokenStore.getToken(formId))) {
     return shown.isKept
       ? refusal(ERROR_CODE.SUBMISSION_TOKEN_INVALID)

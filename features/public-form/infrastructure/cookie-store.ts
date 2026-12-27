@@ -160,6 +160,19 @@ class FormTokenCookieStore {
     return this.readResponses().byTokenEnd.get(endOf(token.value))?.id;
   }
 
+  /** Whether the response is still here, for the person who saved it once they sign in again. */
+  public needsSignIn(formId: string, submissionId: string): boolean {
+    try {
+      const token = this.readContent()[formId];
+      if (!token || this.isUsable(token)) return false;
+      return (
+        this.readResponses().byTokenEnd.get(endOf(token))?.id === submissionId
+      );
+    } catch {
+      return false;
+    }
+  }
+
   private isUsable(token: string): boolean {
     const response = this.readResponses().byTokenEnd.get(endOf(token));
     if (!this.reader || !response?.owner) return true;
