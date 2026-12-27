@@ -88,6 +88,7 @@ vi.mock("@/features/public-form/ui/survey-js-wrapper", () => ({
       data-testid="survey-js-wrapper"
       data-test-mode={String(Boolean(props.survey.isRespondentTestMode))}
       data-token={props.survey.urlToken}
+      data-submission={JSON.stringify(props.survey.submission)}
     />
   ),
 }));
@@ -144,6 +145,24 @@ describe("PublicSurveyContent", () => {
     expect(wrapper.getAttribute("data-token")).toBe(
       "submission.1705824000.rw.signature",
     );
+  });
+
+  it.each([
+    ["withholds the token of a respondent's response", undefined, ""],
+    ["keeps the token a tester's own submission saves with", { source: "test" }, "secret"],
+  ])("%s", async (_name, personalization, token) => {
+    // Arrange
+    vi.mocked(loadPublicSurveyPageUseCase).mockResolvedValue({
+      ...successResult,
+      submission: { id: "submission-1", token: "secret", personalization } as never,
+    });
+
+    // Act
+    render(await PublicSurveyContent({ formId: "form-1", variant: "share" }));
+
+    // Assert
+    const sent = screen.getByTestId("survey-js-wrapper").dataset.submission;
+    expect(JSON.parse(sent ?? "")).toMatchObject({ id: "submission-1", token });
   });
 
   it("renders embed-only props and height reporter for embed content", async () => {

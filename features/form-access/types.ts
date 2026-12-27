@@ -9,9 +9,19 @@ export function isFormStorageTokenType(
 /** Only the server can mark a token as coming from an optional resume cookie. */
 export const optionalPartialCookie = Symbol("optionalPartialCookie");
 
+/** A token of one response, and how the API reads it. */
+export interface ResponseToken {
+  token: string;
+  tokenType: FormStorageTokenType;
+}
+
+/** The response a signed-in reader has open: it adds its version's images and grants nothing else. */
+export const ownResponse = Symbol("ownResponse");
+
 /** Gate input resolved from the request body and optional submission cookie. */
 export interface FormStorageGateInput {
   [optionalPartialCookie]?: true;
+  [ownResponse]?: ResponseToken;
   formId: string;
   submissionId?: string;
   token?: string;
@@ -30,6 +40,8 @@ export interface FormStorageAccess {
    * runs `withDefinition`. Null means an expected snapshot was missing.
    */
   definitionJson?: string | null | FormDefinitionLoadFailure;
+  /** The version the reader's own response was started on; its links count besides the definition's. */
+  startedDefinitionJson?: string;
   /** The theme the same definition carries (`themeModel`); its links count as authored content too. */
   themeJson?: string | null;
   formId: string;
