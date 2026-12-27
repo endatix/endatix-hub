@@ -14,7 +14,7 @@ import { jsonChanges } from "./json-changes.server";
 export const isChangesView = (view: string | null): view is ChangesView =>
   view === "list" || view === "json";
 
-const refusedAccess = ({ message, needsSignIn }: Refused): ApiError =>
+const refusedAccess = ({ message, needsSignIn }: Refused): ApiResult<never> =>
   needsSignIn
     ? ApiResult.authError(message)
     : ApiResult.forbiddenError(message);
