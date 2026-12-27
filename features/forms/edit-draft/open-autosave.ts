@@ -137,8 +137,10 @@ function listen(resume: () => void, isKept: () => boolean) {
   // Back online, or back in this tab after signing in from another one.
   for (const event of ["online", "offline", "focus"])
     window.addEventListener(event, resume, { signal });
-  const ask = (event: Event) => {
-    if (isKept()) event.preventDefault();
+  const ask = (event: BeforeUnloadEvent) => {
+    if (!isKept()) return;
+    event.preventDefault();
+    event.returnValue = ""; // Required for older browsers
   };
   window.addEventListener("beforeunload", ask, { signal });
   return listening;
