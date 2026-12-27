@@ -9,6 +9,8 @@ export const MAX_ROWS = 200;
 const MAX_TEXT = 120;
 
 export type ChangeRow = {
+  /** Unique in the comparison: it has one change of a kind per path, while two rows can read the same. */
+  key: string;
   kind: DraftChange["kind"];
   /** What changed, as the author knows it: "City", or "City › Sofia" for a choice. Empty for the page or form itself. */
   subject: string;
@@ -139,7 +141,11 @@ function locate(survey: unknown, path: string) {
 function rowOf(change: DraftChange, survey: unknown): ChangeRow {
   const { labels, property } = locate(survey, change.path);
   const subject = isOnPage(change) ? labels.slice(1) : labels;
-  const row = { kind: change.kind, subject: subject.join(" › ") };
+  const row = {
+    key: `${change.kind} ${change.path}`,
+    kind: change.kind,
+    subject: subject.join(" › "),
+  };
   if (!property) return row;
   return { ...row, property, ...withoutUnset(textsOf(change)) };
 }

@@ -5,6 +5,11 @@ import { AssetStorageProvider } from "@/features/asset-storage/server";
 import { FolderNavigationCards } from "@/features/folders/list-folders";
 import { getFormsHeaderDataCached } from "@/features/folders/view-forms-header";
 import { getFormsListPromise } from "@/features/forms/list-forms/list-forms.server";
+import {
+  loadFormsEmptyState,
+  type FormsEmptyStateModel,
+} from "@/features/forms/list-forms/load-forms-empty-state.server";
+import { FormsEmptyState } from "@/features/forms/list-forms/ui/forms-empty-state";
 import { FormsListSection } from "@/features/forms/list-forms/ui/forms-list-section";
 import { getFormWorkspaceFlags } from "@/features/forms/form-workspace/form-workspace-flags.server";
 import { FormsListSkeleton } from "@/features/forms/list-forms/ui/forms-list-skeleton";
@@ -20,14 +25,12 @@ import {
 } from "@/features/forms/list-forms/utils";
 import {
   Empty,
-  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { FileText, SearchX } from "lucide-react";
-import { OpenCreateFormButton } from "@/features/forms/use-cases/create-form/ui/open-create-form-button";
+import { SearchX } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 
 interface FormsPageProps {
@@ -45,7 +48,7 @@ export default async function FormsPage({
   searchParams,
 }: Readonly<FormsPageProps>) {
   const session = await auth();
-  const { requireHubAccess } = await authorization(session);
+  const { requireHubAccess, checkPermission } = await authorization(session);
   await requireHubAccess();
 
   const resolvedSearchParams = await searchParams;
@@ -59,6 +62,13 @@ export default async function FormsPage({
   const folderContextByIdPromise = headerDataPromise.then((headerData) =>
     buildFolderContextById(headerData.folders ?? []),
   );
+
+  const emptyStatePromise = loadFormsEmptyState({
+    checkPermission,
+    viewMode,
+    formsPromise,
+    headerDataPromise,
+  });
 
   return (
     <PagedListUrlProvider>
@@ -76,7 +86,7 @@ export default async function FormsPage({
           <FormsListSectionWithFolders
             formsPromise={formsPromise}
             folderContextByIdPromise={folderContextByIdPromise}
-            viewMode={viewMode}
+            emptyStatePromise={emptyStatePromise}
           />
         </PagedListFrame>
       </AssetStorageProvider>
@@ -87,15 +97,16 @@ export default async function FormsPage({
 async function FormsListSectionWithFolders({
   formsPromise,
   folderContextByIdPromise,
-  viewMode,
+  emptyStatePromise,
 }: Readonly<{
   formsPromise: ReturnType<typeof getFormsListPromise>;
   folderContextByIdPromise: Promise<ReadonlyMap<string, FormFolderContext>>;
-  viewMode: ReturnType<typeof resolveRootFormsViewMode>;
+  emptyStatePromise: Promise<FormsEmptyStateModel>;
 }>) {
-  const [folderContextById, workspaceFlags] = await Promise.all([
+  const [folderContextById, workspaceFlags, emptyState] = await Promise.all([
     folderContextByIdPromise,
     getFormWorkspaceFlags(),
+    emptyStatePromise,
   ]);
 
   return (
@@ -104,13 +115,7 @@ async function FormsListSectionWithFolders({
       scope="root"
       folderContextById={folderContextById}
       workspaceFlags={workspaceFlags}
-      emptyState={
-        viewMode === "all" ? (
-          <NoAllFormsEmptyState />
-        ) : (
-          <NoUnassignedFormsEmptyState />
-        )
-      }
+      emptyState={<FormsEmptyState {...emptyState} />}
       filteredEmptyState={<NoMatchingFormsEmptyState />}
     />
   );
@@ -139,45 +144,6 @@ async function FormsFoldersSection({
         targetBasePath="/forms/folders"
       />
     </section>
-  );
-}
-
-function NoUnassignedFormsEmptyState() {
-  return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <FileText />
-        </EmptyMedia>
-        <EmptyTitle>No unassigned forms yet</EmptyTitle>
-        <EmptyDescription>
-          Forms without a folder appear here. Create a new form or move an
-          existing form out of its folder.
-        </EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent className="flex-row justify-center gap-2">
-        <OpenCreateFormButton />
-      </EmptyContent>
-    </Empty>
-  );
-}
-
-function NoAllFormsEmptyState() {
-  return (
-    <Empty>
-      <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <FileText />
-        </EmptyMedia>
-        <EmptyTitle>No forms yet</EmptyTitle>
-        <EmptyDescription>
-          Create your first form to start collecting responses.
-        </EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent className="flex-row justify-center gap-2">
-        <OpenCreateFormButton />
-      </EmptyContent>
-    </Empty>
   );
 }
 
