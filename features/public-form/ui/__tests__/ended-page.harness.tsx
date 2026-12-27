@@ -63,10 +63,17 @@ type PageOptions = {
   limitOnePerUser?: boolean;
   token?: string;
   writeToken?: string;
+  /** Who opened the page; `null` when nobody can say. */
+  person?: string | null;
 };
 export const page = (
   submission?: object,
-  { limitOnePerUser = false, token, writeToken }: PageOptions = {},
+  {
+    limitOnePerUser = false,
+    token,
+    writeToken,
+    person = "anonymous",
+  }: PageOptions = {},
 ) => (
   <FormRuntimeProvider
     initialState={{
@@ -74,6 +81,7 @@ export const page = (
       submissionId: submission ? "1" : undefined,
       isResponseKept: Boolean(submission),
       token,
+      respondentKey: person ?? undefined,
     }}
   >
     <SurveyComponent
@@ -88,8 +96,8 @@ export const page = (
   </FormRuntimeProvider>
 );
 export const RESPONSE = { id: "1", jsonData: "{}", currentPage: 0 };
-export const openPage = async (submission?: object) => {
-  const view = render(page(submission));
+export const openPage = async (submission?: object, options?: PageOptions) => {
+  const view = render(page(submission, options));
   await screen.findByTestId("survey");
   await waitFor(() => expect(sentTo("open")).toHaveLength(1));
   return view;

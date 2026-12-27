@@ -257,10 +257,23 @@ describe("SurveyComponent when its response ends with answers the server lacks",
       metadata: JSON.stringify({ variables: { person: "A", team: "West" } }),
     };
     const goTo = (link: string) => window.history.replaceState(null, "", link);
+    /** Who opened the page first and who next (`null`: nobody can say), and how much later. */
+    type Return = {
+      by?: string | null;
+      next?: string | null;
+      afterMs?: number;
+    };
+    const MINUTE = 60_000;
     /** Leaves an unsaved answer in this tab on one link, and opens the form on another. */
-    const restart = async (from: string, to: string, response = RESPONSE) => {
+    const restart = async (
+      from: string,
+      to: string,
+      response = RESPONSE,
+      then: Return = {},
+    ) => {
       goTo(from);
-      const view = await openPage(response);
+      const { by = "anonymous", next = by, afterMs = 0 } = then;
+      const view = await openPage(response, { person: by });
       vi.mocked(fetch).mockImplementationOnce(offline);
       await act(async () => model().setValue("name", "Ada"));
       hub.replies.state = EXPIRED;
@@ -271,7 +284,8 @@ describe("SurveyComponent when its response ends with answers the server lacks",
       hub.sent = [];
       hub.replies.open = { body: { submissionId: "2" } };
       hub.replies.save = { body: { submissionId: "2" } };
-      await openPage();
+      vi.setSystemTime(Date.now() + afterMs);
+      await openPage(undefined, { person: next });
     };
     const variables = () =>
       Object.fromEntries(
@@ -317,6 +331,33 @@ describe("SurveyComponent when its response ends with answers the server lacks",
         );
       },
     );
+
+    it.each<Return>([
+      { by: "ada", next: "bo" },
+      { by: "ada", next: "anonymous" },
+      { by: "anonymous", next: "bo" },
+      { by: "ada", next: null },
+      { by: null, next: null },
+      { by: "ada", afterMs: 11 * MINUTE },
+      { by: "ada", afterMs: -MINUTE },
+    ])("starts empty after %o", async (then) => {
+      // Act
+      await restart("/", "/", FROM_A, then);
+
+      // Assert
+      expect(model().data).toEqual({});
+      expect(variables()).toEqual({});
+      expect(JSON.stringify(sentTo("save"))).not.toMatch(/Ada|West/);
+      expect(sessionStorage).toHaveLength(0);
+    });
+
+    it("fills in the answers of the same person who signed in again", async () => {
+      // Act
+      await restart("/", "/", RESPONSE, { by: "ada", afterMs: 9 * MINUTE });
+
+      // Assert
+      expect(model().data).toEqual({ name: "Ada" });
+    });
 
     it("takes the same link in another order or language for the same", async () => {
       // Act

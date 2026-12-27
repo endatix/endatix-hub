@@ -137,7 +137,8 @@ export function useSurveyModel({
         const initialSubmission = submissionRef.current;
         restoreSubmission(model, initialSubmission, setError);
         // Taken in any case: answers left behind would fill in a later response.
-        const kept = takeAnswers(formId);
+        const person = formRuntime?.stateRef.current.respondentKey;
+        const kept = takeAnswers(formId, person);
         const carried = initialSubmission || urlToken ? undefined : kept;
         if (carried) applyAnswers(model, carried.answers);
         initializeLanguage?.(model);

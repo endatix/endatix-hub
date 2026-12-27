@@ -4,6 +4,7 @@ import type { SurveyModel } from "survey-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TelemetryLogger } from "@/features/telemetry";
 import type { Submission } from "@/lib/endatix-api";
+import type { FormRuntimeContextValue } from "@/lib/form-runtime/form-runtime.context";
 import { useSurveyModel } from "../use-survey-model.hook";
 
 vi.mock("@/features/telemetry", () => ({
@@ -179,6 +180,10 @@ describe("filling in the answers of an ended response", () => {
     mockUseSearchParamsVariables().processSearchParams.mockImplementationOnce(
       (model: SurveyModel) => model.setVariable(name, value),
     );
+  const formRuntime = {
+    stateRef: { current: { formId: "7", respondentKey: "anonymous" } },
+    updateState: vi.fn(),
+  } as unknown as FormRuntimeContextValue;
   /** Opens the form in a tab that kept these answers. */
   const openWith = async (
     elements: object[],
@@ -191,11 +196,17 @@ describe("filling in the answers of an ended response", () => {
       calculatedValues?: object[];
     } = {},
   ) => {
-    const kept = JSON.stringify({ link: "[]", answers, variables });
+    const kept = JSON.stringify({
+      keptAt: Date.now(),
+      person: "anonymous",
+      link: "[]",
+      answers,
+      variables,
+    });
     sessionStorage.setItem("endatix-carried-answers:7", kept);
     const definition = JSON.stringify({ elements, calculatedValues });
     const { result } = renderHook(() =>
-      useSurveyModel({ formId: "7", definition }),
+      useSurveyModel({ formId: "7", definition, formRuntime }),
     );
     await waitFor(() => expect(result.current.surveyModel).toBeTruthy());
     return result.current.surveyModel!.data;

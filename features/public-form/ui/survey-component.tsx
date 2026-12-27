@@ -440,6 +440,7 @@ export default function SurveyComponent({
         isEmbed={isEmbed}
         limitOnePerUser={limitOnePerUser}
         model={surveyModel}
+        respondentKey={stateRef.current.respondentKey}
         onSeen={() => sendEmbedMessage("scroll", { behavior: "instant" })}
       />
     );

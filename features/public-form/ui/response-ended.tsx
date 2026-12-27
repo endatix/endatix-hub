@@ -71,6 +71,7 @@ type ResponseEndedProps = {
   isEmbed: boolean;
   /** The API counts unfinished responses too, so starting again may be refused. */
   limitOnePerUser: boolean;
+  respondentKey?: string;
   /** The person is on this page now, so the host may bring the screen into view. */
   onSeen: () => void;
 };
@@ -82,6 +83,7 @@ export function ResponseEnded({
   model,
   isEmbed,
   limitOnePerUser,
+  respondentKey,
   onSeen,
 }: Readonly<ResponseEndedProps>) {
   const { screenRef, takesFocus } = useScreenFocus(onSeen);
@@ -89,6 +91,7 @@ export function ResponseEnded({
   const carriesAnswers =
     ended.end === "expired" &&
     ended.unsaved !== "none" &&
+    respondentKey !== undefined &&
     hasAnswersToKeep(model);
   const isLimited = limitOnePerUser && ended.end !== "replaced";
   const notes = [
@@ -101,7 +104,7 @@ export function ResponseEnded({
 
   // The page load starts over by itself: it shows the response this browser holds now, or an empty form.
   const startAgain = () => {
-    if (carriesAnswers) keepAnswers(formId, model);
+    if (carriesAnswers) keepAnswers(formId, respondentKey, model);
     reloadPage();
   };
 

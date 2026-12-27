@@ -21,7 +21,7 @@ import { useSurveyExtensions } from "@/lib/survey-extensions/ui/use-survey-exten
 import dynamic from "next/dynamic";
 import { useEffect } from "react";
 import type { SurveyModel } from "survey-core";
-import { takeAnswers } from "../application/carried-answers";
+import { forgetAnswers } from "../application/carried-answers";
 import AlreadyResponded from "./already-responded";
 import SubmissionAlreadyCompleted from "./submission-already-completed";
 import { StartNewResponseButton } from "./start-new-response-button";
@@ -113,7 +113,7 @@ const SurveyJsWrapper = (props: SurveyJsWrapperProps) => {
   );
   useEffect(() => {
     // No survey takes them here, and someone else may use this tab next.
-    if (!isFormShown) takeAnswers(formId);
+    if (!isFormShown) forgetAnswers(formId);
   }, [formId, isFormShown]);
 
   if (survey.submissionPhase === "blocked") {
@@ -142,6 +142,7 @@ const SurveyJsWrapper = (props: SurveyJsWrapperProps) => {
         formId: survey.formId,
         submissionId: survey.submission?.id,
         isResponseKept: Boolean(survey.submission) && !survey.urlToken,
+        respondentKey: survey.respondentKey,
         token: survey.urlToken,
         tokenType: survey.urlToken ? "AccessToken" : undefined,
       }}

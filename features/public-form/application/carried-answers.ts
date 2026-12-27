@@ -22,6 +22,9 @@ type DynamicPanel = Question & { panels?: PanelModel[] };
 type CarriedAnswer = { type: string; value: unknown; comment?: unknown };
 type CarriedAnswers = Record<string, CarriedAnswer>;
 export type CarriedResponse = {
+  keptAt: number;
+  /** Who opened the page they were given on. */
+  person: string;
   /** The variables of the page's own link. Another link may be another person's. */
   link: string;
   answers: CarriedAnswers;
@@ -31,6 +34,9 @@ export type CarriedResponse = {
 
 /** What a question loop writes into its entries beside the answers. */
 const LOOP_KEYS = new Set(["itemValue", "itemText", "loopIndex"]);
+
+/** Long enough to sign in again on the way to the new response. */
+const KEPT_MS = 10 * 60 * 1000;
 
 const storageKey = (formId: string) => `endatix-carried-answers:${formId}`;
 
@@ -53,8 +59,14 @@ export function hasAnswersToKeep(model: SurveyModel): boolean {
 }
 
 /** Keeps the answers and the variables in this tab for the response that the next page load starts. */
-export function keepAnswers(formId: string, model: SurveyModel): void {
+export function keepAnswers(
+  formId: string,
+  person: string,
+  model: SurveyModel,
+): void {
   const kept: CarriedResponse = {
+    keptAt: Date.now(),
+    person,
     link: currentLink(),
     answers: answersToKeep(model),
     variables: variablesOf(model),
@@ -109,16 +121,35 @@ function answersToKeep(model: SurveyModel): CarriedAnswers {
   return answers;
 }
 
-/** Reads what was kept and forgets it, so it is used once, and only on the link it was kept on. */
-export function takeAnswers(formId: string): CarriedResponse | undefined {
+/** Reads what was kept and forgets it, so it is used once: by the same person, on the same link, and soon. */
+export function takeAnswers(
+  formId: string,
+  person: string | undefined,
+): CarriedResponse | undefined {
   try {
     const kept = sessionStorage.getItem(storageKey(formId));
-    sessionStorage.removeItem(storageKey(formId));
+    forgetAnswers(formId);
     const carried = kept ? (JSON.parse(kept) as CarriedResponse) : undefined;
-    return carried?.link === currentLink() ? carried : undefined;
+    return carried && isFor(carried, person) ? carried : undefined;
   } catch {
     return undefined;
   }
+}
+
+export function forgetAnswers(formId: string): void {
+  try {
+    sessionStorage.removeItem(storageKey(formId));
+  } catch {
+    // Blocked storage never held them.
+  }
+}
+
+function isFor(carried: CarriedResponse, person: string | undefined): boolean {
+  const age = Date.now() - carried.keptAt;
+  // A clock that was set back makes the age negative.
+  const isRecent = age >= 0 && age <= KEPT_MS;
+  const isSamePerson = person !== undefined && carried.person === person;
+  return isRecent && isSamePerson && carried.link === currentLink();
 }
 
 /** Sets the kept variables that the page did not set itself. */
@@ -172,7 +203,7 @@ function matchingQuestions(
 ): Question[] {
   return model.getAllQuestions().filter((question) => {
     const answer = answers[question.getValueName()];
-    return answer && answer.type === typeOf(question);
+    return answer?.type === typeOf(question);
   });
 }
 

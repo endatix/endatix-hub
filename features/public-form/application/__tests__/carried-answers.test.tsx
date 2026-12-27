@@ -17,8 +17,8 @@ const survey = (elements: object[], data = {}) => {
   return model;
 };
 const carry = (from: SurveyModel, to: SurveyModel) => {
-  keepAnswers("42", from);
-  const { answers } = takeAnswers("42") ?? { answers: {} };
+  keepAnswers("42", "me", from);
+  const { answers } = takeAnswers("42", "me") ?? { answers: {} };
   applyAnswers(to, answers);
   return dropMisfits(to, answers);
 };
@@ -226,12 +226,12 @@ describe("carried answers", () => {
 
   it("uses the answers once, and only for their form", () => {
     // Arrange
-    keepAnswers("42", survey([{ type: "text", name: "a" }], { a: "1" }));
+    keepAnswers("42", "me", survey([{ type: "text", name: "a" }], { a: "1" }));
 
     // Act & Assert
-    expect(takeAnswers("43")).toBeUndefined();
-    expect(takeAnswers("42")).toBeDefined();
-    expect(takeAnswers("42")).toBeUndefined();
+    expect(takeAnswers("43", "me")).toBeUndefined();
+    expect(takeAnswers("42", "me")).toBeDefined();
+    expect(takeAnswers("42", "me")).toBeUndefined();
   });
 
   it("keeps the variables with the answers, but not what the survey calculates", () => {
@@ -244,11 +244,11 @@ describe("carried answers", () => {
     from.setValue("a", 2);
 
     // Act
-    keepAnswers("42", from);
+    keepAnswers("42", "me", from);
 
     // Assert
     expect(from.getVariable("total")).toBe(3);
-    expect(takeAnswers("42")?.variables).toEqual({ src: "1" });
+    expect(takeAnswers("42", "me")?.variables).toEqual({ src: "1" });
   });
 
   it("starts empty when the browser blocks storage", () => {
@@ -260,10 +260,10 @@ describe("carried answers", () => {
       });
 
     // Act
-    keepAnswers("42", survey([{ type: "text", name: "a" }], { a: "1" }));
+    keepAnswers("42", "me", survey([{ type: "text", name: "a" }], { a: "1" }));
     blocked.mockRestore();
 
     // Assert
-    expect(takeAnswers("42")).toBeUndefined();
+    expect(takeAnswers("42", "me")).toBeUndefined();
   });
 });
