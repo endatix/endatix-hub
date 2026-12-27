@@ -183,9 +183,18 @@ export class DraftDiscard {
   }
 
   private adopt(next: DraftQueue) {
-    this.core.queue = next;
-    this.core.editRevision++;
-    if (!this.core.closed) this.core.ports.load(next.base.jsonData);
+    const { core } = this;
+    const previous = core.queue;
+    core.queue = next;
+    core.editRevision++;
+    if (core.closed) return;
+    try {
+      core.ports.load(next.base.jsonData);
+    } catch (error) {
+      // The canvas still shows the discarded survey: on its old version, the server refuses to save it.
+      core.queue = previous;
+      throw error;
+    }
   }
 
   private installed(result: WriteResult) {

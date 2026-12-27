@@ -113,6 +113,31 @@ it.each(["rejected", "error", "auth", "outdated"] as const)(
   },
 );
 
+it("never saves over the live form from a canvas that could not show it", async () => {
+  // Arrange
+  const { controller, ports, status } = editor(
+    DraftAutosave.empty(unpublished),
+    unpublished,
+  );
+  ports.load.mockImplementationOnce(() => {
+    throw new Error("The canvas failed.");
+  });
+  const discard = async () => ({ kind: "saved" as const, head: reset });
+  await expect(controller.discard(unpublished, discard)).rejects.toThrow();
+  ports.send.mockResolvedValue({ kind: "stale", head: reset });
+
+  // Act
+  controller.edit('{"title":"On the old canvas"}');
+  await controller.flush();
+
+  // Assert
+  expect(ports.send.mock.calls[0][0].version).toBe(unpublished.version);
+  expect(status()).toBe("conflict");
+  await controller.resolve(false);
+  expect(ports.load).toHaveBeenLastCalledWith(reset.jsonData);
+  expect(controller.localDocument).toBe(reset.jsonData);
+});
+
 it("forgets what was drawn during and after a discard, once the author takes the live form", async () => {
   // Arrange
   const { controller, ports } = editor(
