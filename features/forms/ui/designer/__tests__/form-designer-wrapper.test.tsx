@@ -4064,7 +4064,7 @@ describe("the first publish of a form", () => {
     });
 
     // Assert
-    await screen.findByText("v3 is live");
+    expect(await screen.findByText("v3 is live")).toBeTruthy();
   });
 
   it("asks about edits made since a colleague published the form", async () => {
