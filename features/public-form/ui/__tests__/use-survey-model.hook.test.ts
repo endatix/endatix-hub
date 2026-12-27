@@ -17,6 +17,13 @@ vi.mock("../../application/use-search-params-variables.hook", () => ({
   useSearchParamsVariables: mockUseSearchParamsVariables,
 }));
 
+const { enqueueSubmission } = vi.hoisted(() => ({
+  enqueueSubmission: vi.fn(),
+}));
+vi.mock("../../application/submission-queue", () => ({
+  useSubmissionQueue: () => ({ enqueueSubmission }),
+}));
+
 it("gives the query-string save the link's token", () => {
   // Arrange & Act
   renderHook(() =>
@@ -175,9 +182,11 @@ describe("filling in the answers of an ended response", () => {
   /** Opens the form in a tab that kept these answers. */
   const openWith = async (
     elements: object[],
-    kept: Record<string, { type: string; value: unknown }>,
+    answers: Record<string, { type: string; value: unknown }>,
+    variables: Record<string, unknown> = {},
   ) => {
-    sessionStorage.setItem("endatix-carried-answers:7", JSON.stringify(kept));
+    const kept = JSON.stringify({ answers, variables });
+    sessionStorage.setItem("endatix-carried-answers:7", kept);
     const definition = JSON.stringify({ elements });
     const { result } = renderHook(() =>
       useSurveyModel({ formId: "7", definition }),
@@ -394,5 +403,53 @@ describe("filling in the answers of an ended response", () => {
 
     // Assert
     expect(data).toEqual({ seat: "vip" });
+  });
+
+  describe("with the variables of the link that opened it", () => {
+    const seat = {
+      type: "radiogroup",
+      name: "seat",
+      choices: [
+        { value: "vip", visibleIf: "{src}=1" },
+        { value: "staff", visibleIf: "{src}=2" },
+      ],
+    };
+    const answer = (value: string) => ({ seat: { type: "radiogroup", value } });
+    const saved = () => {
+      const [data] = enqueueSubmission.mock.lastCall ?? [];
+      return { ...data, metadata: JSON.parse(data?.metadata ?? "{}") };
+    };
+
+    it("keeps an answer that depends on a variable the page has no more, and saves both", async () => {
+      // Act
+      const data = await openWith([seat], answer("vip"), { src: "1" });
+
+      // Assert
+      expect(data).toEqual({ seat: "vip" });
+      expect(saved()).toMatchObject({
+        jsonData: JSON.stringify({ seat: "vip" }),
+        metadata: { variables: { src: "1" } },
+      });
+    });
+
+    it("lets a variable in the current link win", async () => {
+      // Arrange
+      setsVariable("src", "2");
+
+      // Act
+      const data = await openWith([seat], answer("vip"), { src: "1" });
+
+      // Assert
+      expect(data).toEqual({});
+    });
+
+    it("saves the variables also when no answer fits any more", async () => {
+      // Act
+      await openWith([seat], answer("gone"), { src: "1" });
+
+      // Assert
+      expect(saved()).toMatchObject({ metadata: { variables: { src: "1" } } });
+      expect(saved().jsonData).toBeUndefined();
+    });
   });
 });

@@ -20,6 +20,11 @@ const ROW_TYPES = new Set(["paneldynamic", "matrixdynamic"]);
 type DynamicPanel = Question & { panels?: PanelModel[] };
 type CarriedAnswer = { type: string; value: unknown; comment?: unknown };
 type CarriedAnswers = Record<string, CarriedAnswer>;
+/** The variables of the link that opened the response: answers can depend on them, and the page may lack them now. */
+export type CarriedResponse = {
+  answers: CarriedAnswers;
+  variables: Record<string, unknown>;
+};
 
 /** What a question loop writes into its entries beside the answers. */
 const LOOP_KEYS = new Set(["itemValue", "itemText", "loopIndex"]);
@@ -44,14 +49,30 @@ export function hasAnswersToKeep(model: SurveyModel): boolean {
   return Object.keys(answersToKeep(model)).length > 0;
 }
 
-/** Keeps the answers in this tab for the response that the next page load starts. */
+/** Keeps the answers and the variables in this tab for the response that the next page load starts. */
 export function keepAnswers(formId: string, model: SurveyModel): void {
-  const answers = answersToKeep(model);
+  const kept: CarriedResponse = {
+    answers: answersToKeep(model),
+    variables: variablesToKeep(model),
+  };
   try {
-    sessionStorage.setItem(storageKey(formId), JSON.stringify(answers));
+    sessionStorage.setItem(storageKey(formId), JSON.stringify(kept));
   } catch {
     // Blocked or full storage: the new response starts empty.
   }
+}
+
+/** Without the calculated ones, which the survey works out again. */
+function variablesToKeep(model: SurveyModel): Record<string, unknown> {
+  const calculated = new Set(
+    model.calculatedValues.map(({ name }) => name.toLowerCase()),
+  );
+  const names = model
+    .getVariableNames()
+    .filter((name) => !calculated.has(name));
+  return Object.fromEntries(
+    names.map((name) => [name, model.getVariable(name)]),
+  );
 }
 
 function answersToKeep(model: SurveyModel): CarriedAnswers {
@@ -73,14 +94,25 @@ function answersToKeep(model: SurveyModel): CarriedAnswers {
   return answers;
 }
 
-/** Reads the kept answers and forgets them, so they are used once. */
-export function takeAnswers(formId: string): CarriedAnswers | undefined {
+/** Reads what was kept and forgets it, so it is used once. */
+export function takeAnswers(formId: string): CarriedResponse | undefined {
   try {
     const kept = sessionStorage.getItem(storageKey(formId));
     sessionStorage.removeItem(storageKey(formId));
-    return kept ? (JSON.parse(kept) as CarriedAnswers) : undefined;
+    return kept ? (JSON.parse(kept) as CarriedResponse) : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** Sets the kept variables that the page did not set itself: the current link wins. */
+export function applyMissingVariables(
+  model: SurveyModel,
+  variables: CarriedResponse["variables"],
+): void {
+  const known = new Set(model.getVariableNames());
+  for (const [name, value] of Object.entries(variables)) {
+    if (!known.has(name)) model.setVariable(name, value);
   }
 }
 

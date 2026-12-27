@@ -310,7 +310,10 @@ describe("SurveyComponent when its response can't be continued", () => {
     // Arrange
     sessionStorage.setItem(
       `endatix-carried-answers:${FORM}`,
-      JSON.stringify({ name: { type: "text:text", value: "Ada" } }),
+      JSON.stringify({
+        answers: { name: { type: "text:text", value: "Ada" } },
+        variables: { src: "1" },
+      }),
     );
 
     // Act
@@ -318,6 +321,7 @@ describe("SurveyComponent when its response can't be continued", () => {
 
     // Assert
     expect(model().data).toEqual({ name: "Bo" });
+    expect(model().getVariable("src")).toBeUndefined();
     expect(sessionStorage).toHaveLength(0);
   });
 

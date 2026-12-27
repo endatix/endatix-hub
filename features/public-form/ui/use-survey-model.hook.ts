@@ -7,13 +7,19 @@ import { initializeCustomQuestions } from "@/lib/questions";
 import { registerAudioQuestion } from "@/lib/questions/audio-recorder";
 import addRandomizeGroupFeature from "@/lib/questions/features/group-randomization";
 import { applyPersonalizationToModel } from "@/lib/personalization/apply-personalization";
-import { applyVariablesToModel } from "../application/use-dynamic-variables.hook";
+import {
+  applyVariablesToModel,
+  variablesMetadata,
+} from "../application/use-dynamic-variables.hook";
+import type { SubmissionData } from "@/features/submissions/types";
 import { questionLoaderModule } from "@/lib/questions/question-loader-module";
 import { customQuestions as customQuestionsList } from "@/customizations/questions/question-registry";
 import {
   applyAnswers,
+  applyMissingVariables,
   dropMisfits,
   takeAnswers,
+  type CarriedResponse,
 } from "../application/carried-answers";
 import type { ResponsePage } from "../application/response-end";
 import { useSubmissionQueue } from "../application/submission-queue";
@@ -135,22 +141,21 @@ export function useSurveyModel({
         // Taken in any case: answers left behind would fill in a later response.
         const kept = takeAnswers(formId);
         const carried = initialSubmission || urlToken ? undefined : kept;
-        if (carried) applyAnswers(model, carried);
+        if (carried) applyAnswers(model, carried.answers);
         initializeLanguage?.(model);
         onModelCreated?.(model);
         processSearchParams(model);
         applyPersonalizationToModel(model, initialSubmission?.personalization);
         // Again: a choice taken from another question was dropped while no variable showed it.
-        if (carried) applyAnswers(model, carried);
+        if (carried) {
+          applyMissingVariables(model, carried.variables);
+          applyAnswers(model, carried.answers);
+        }
         // Last: a loop has no entry for an item that only a variable shows, and would drop its answers.
         unbindQuestionLoops = bindQuestionLoops(model);
         // Filling in the answers saves nothing, and this tab no longer keeps them.
-        if (carried && dropMisfits(model, carried)) {
-          enqueueSubmission({
-            isComplete: false,
-            jsonData: JSON.stringify(model.data),
-          });
-        }
+        const save = carried && saveOfCarried(model, carried);
+        if (save) enqueueSubmission(save);
         setSurveyModel(model);
         isInitializedRef.current = true;
         cleanupUrl();
@@ -209,6 +214,24 @@ function restoreSubmission(
   setSubmissionData(model, submission.jsonData, onError);
   model.currentPageNo = submission.currentPage ?? 0;
   applyVariablesToModel(model, submission.metadata);
+}
+
+/** Drops the answers that don't fit, and returns the save of what is left. */
+function saveOfCarried(
+  model: Model,
+  { answers, variables }: CarriedResponse,
+): SubmissionData | undefined {
+  const hasAnswers = dropMisfits(model, answers);
+  const hasVariables = Object.keys(variables).length > 0;
+  if (!hasAnswers && !hasVariables) return undefined;
+
+  return {
+    ...(hasAnswers && {
+      isComplete: false,
+      jsonData: JSON.stringify(model.data),
+    }),
+    ...(hasVariables && { metadata: variablesMetadata(model) }),
+  };
 }
 
 function initPublicSurveyRuntime(): void {

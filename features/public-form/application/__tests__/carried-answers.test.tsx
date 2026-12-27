@@ -18,7 +18,7 @@ const survey = (elements: object[], data = {}) => {
 };
 const carry = (from: SurveyModel, to: SurveyModel) => {
   keepAnswers("42", from);
-  const answers = takeAnswers("42") ?? {};
+  const { answers } = takeAnswers("42") ?? { answers: {} };
   applyAnswers(to, answers);
   return dropMisfits(to, answers);
 };
@@ -232,6 +232,23 @@ describe("carried answers", () => {
     expect(takeAnswers("43")).toBeUndefined();
     expect(takeAnswers("42")).toBeDefined();
     expect(takeAnswers("42")).toBeUndefined();
+  });
+
+  it("keeps the variables with the answers, but not what the survey calculates", () => {
+    // Arrange
+    const from = new SurveyModel({
+      calculatedValues: [{ name: "Total", expression: "{a} + 1" }],
+      elements: [{ type: "text", name: "a" }],
+    });
+    from.setVariable("src", "1");
+    from.setValue("a", 2);
+
+    // Act
+    keepAnswers("42", from);
+
+    // Assert
+    expect(from.getVariable("total")).toBe(3);
+    expect(takeAnswers("42")?.variables).toEqual({ src: "1" });
   });
 
   it("starts empty when the browser blocks storage", () => {

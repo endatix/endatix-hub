@@ -4,6 +4,7 @@ import { useCallback, useRef } from "react";
 import { EMBED_RESERVED_QUERY_PARAMS } from "@/features/embed-form/embed-query-params";
 import { DynamicVariable } from "../types";
 import type { ResponsePage } from "./response-end";
+import { variablesMetadata } from "./use-dynamic-variables.hook";
 import { useSubmissionQueue } from "./submission-queue";
 import { SubmissionData } from "@/features/submissions/types";
 import { SurveyModel } from "survey-react-ui";
@@ -90,16 +91,8 @@ export const useSearchParamsVariables = (
 
       onSetVariables?.(result.variables);
 
-      const surveyVars: Record<string, DynamicVariable> = {};
-      model.getVariableNames().forEach((name) => {
-        surveyVars[name] = model.getVariable(name);
-      });
-
       const submissionData: SubmissionData = {
-        metadata: JSON.stringify({
-          variables: surveyVars,
-          language: model.locale,
-        }),
+        metadata: variablesMetadata(model),
       };
       enqueueSubmission(submissionData);
 

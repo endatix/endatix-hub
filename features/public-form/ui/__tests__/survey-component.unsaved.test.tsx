@@ -46,9 +46,10 @@ describe("SurveyComponent when its response ends with answers the server lacks",
       screen.getByRole("button", { name: "Start a new response" }),
     );
     await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
-    return JSON.parse(
+    const kept = JSON.parse(
       sessionStorage.getItem(`endatix-carried-answers:${FORM}`) ?? "{}",
-    ) as Record<string, { value: unknown }>;
+    ) as { answers?: Record<string, { value: unknown }> };
+    return kept.answers ?? {};
   };
 
   it("carries over an answer whose save failed", async () => {
