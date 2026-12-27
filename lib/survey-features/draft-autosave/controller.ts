@@ -206,6 +206,11 @@ export class DraftAutosave {
     return this.discards.discard(observed, send);
   }
 
+  /** Settles, never rejects, once no discard runs. */
+  async whenDiscarded() {
+    await this.discards.running?.catch(() => {});
+  }
+
   reloadAfterDiscard(reload: () => void, options?: { anyway?: boolean }) {
     return this.discards.reloadAfterDiscard(reload, options);
   }

@@ -263,6 +263,8 @@ export function openAutosave(
     // Nothing is published any more once the page is gone.
     controller.release();
     await controller.flush();
+    // Until its answer the draft is not the one the next designer should open.
+    await controller.whenDiscarded();
     endUnseen();
     return unsaved.get(scope) === autosave;
   };
