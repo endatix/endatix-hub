@@ -112,11 +112,68 @@ function retryLater(resume: () => void) {
   };
 }
 
+/** A save whose content is only read when it is sent. */
+function readWhenSent(read: () => DraftWrite): DraftWrite {
+  return {
+    get version() {
+      return read().version;
+    },
+    get baselineToken() {
+      return read().baselineToken;
+    },
+    get jsonData() {
+      return read().jsonData;
+    },
+    get batch() {
+      return read().batch;
+    },
+  };
+}
+
+/**
+ * Lets one save at most wait behind one that has no answer. Next sends a page's server actions one
+ * after another, and reads their arguments when their turn comes: a later save joins the waiting one,
+ * which then sends the newest.
+ */
+function oneWaiting(owner: DesignerOwner) {
+  type Waiting = { request: DraftWrite; answer: Promise<DraftSaveReply> };
+  let unanswered = 0;
+  let waiting: Waiting | undefined;
+  const send = async (request: DraftWrite) => {
+    unanswered++;
+    try {
+      return await saveDraftAction(owner, request);
+    } finally {
+      unanswered--;
+    }
+  };
+  return (request: DraftWrite) => {
+    if (waiting) {
+      waiting.request = request;
+      return waiting.answer;
+    }
+    if (!unanswered) return send(request);
+    const next = { request } as Waiting;
+    const leave = () => {
+      if (waiting === next) waiting = undefined;
+    };
+    waiting = next;
+    next.answer = send(
+      readWhenSent(() => {
+        leave();
+        return next.request;
+      }),
+    ).finally(leave);
+    return next.answer;
+  };
+}
+
 /** Sends one save, and answers it within the limit. */
 function sender(owner: DesignerOwner, savedHead: () => FormDraft) {
   const tries = savedByAnyTry();
+  const send = oneWaiting(owner);
   return async (request: DraftWrite): Promise<WriteResult> => {
-    const answer = saveDraftAction(owner, request).catch(outdated);
+    const answer = send(request).catch(outdated);
     const reply = await inTime(
       tries(request, answer),
       SAVED_WITHIN_MS,

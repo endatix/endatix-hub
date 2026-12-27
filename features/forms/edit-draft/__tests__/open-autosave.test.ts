@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { webcrypto } from "node:crypto";
-import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { DraftWrite } from "@/lib/survey-features/draft-autosave/controller";
 import { forgetUnsavedForTests, openAutosave } from "../open-autosave";
-import { saveDraftAction } from "../save-draft.action";
+import { saveDraftAction, type DraftSaveReply } from "../save-draft.action";
 
 const replay = vi.hoisted(() => ({ isLoaded: false }));
 vi.mock("@endatix/survey-journal/replay", () => {
@@ -54,4 +55,149 @@ it("asks before the tab closes also in a browser that only knows `returnValue`",
   // Assert
   expect(event.defaultPrevented).toBe(true);
   expect(setReturnValue).toHaveBeenCalledWith("");
+});
+
+describe("a save that hangs", () => {
+  const LIMIT_MS = 60_000;
+  const survey = (title: string) => JSON.stringify({ title });
+  const letPass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  /** An answer that arrives between two retries counts from the next one on. */
+  const nextRetry = () => letPass(LIMIT_MS);
+
+  /**
+   * Next's queue of server actions: one runs at a time, and its arguments are read when its turn comes.
+   * A navigation in the Hub lets the next one run although the running one has not ended.
+   */
+  function queueActions() {
+    const sent: DraftWrite[] = [];
+    const answers: ((reply: DraftSaveReply, isQueueBusy: boolean) => void)[] =
+      [];
+    const queue: (() => void)[] = [];
+    let isRunning = false;
+    const next = () => {
+      const run = queue.shift();
+      isRunning = !!run;
+      run?.();
+    };
+    vi.mocked(saveDraftAction).mockImplementation(
+      (_, request) =>
+        new Promise((resolve) => {
+          queue.push(() => {
+            sent.push({ ...request });
+            answers.push((reply, isQueueBusy) => {
+              resolve(reply);
+              if (!isQueueBusy) next();
+            });
+          });
+          if (!isRunning) next();
+        }),
+    );
+    return {
+      titles: () => sent.map(({ jsonData }) => JSON.parse(jsonData).title),
+      sent,
+      waiting: () => queue.length,
+      navigate: next,
+      /** The server takes the save at this place in the order they were sent. The queue may still be busy with a navigation. */
+      async save(index: number, { isQueueBusy = false } = {}) {
+        const { version, jsonData } = sent[index];
+        const taken = { ...head, version: `${Number(version) + 1}`, jsonData };
+        answers[index]({ kind: "saved", head: taken }, isQueueBusy);
+        await letPass(0);
+      },
+    };
+  }
+
+  /** The first save hangs until the designer says so, and the retries begin. */
+  async function hang() {
+    const actions = queueActions();
+    const { controller, stop } = open();
+    controller.edit(survey("First"));
+    await letPass(LIMIT_MS + 2_000);
+    expect(actions.titles()).toEqual(["First"]);
+    return { actions, controller, stop };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      forgetUnsavedForTests();
+      vi.useRealTimers();
+    });
+  });
+
+  it("has one retry waiting behind it, and then saves the latest edit at once", async () => {
+    // Arrange
+    const { actions, controller } = await hang();
+    controller.edit(survey("Latest"));
+
+    // Act
+    await letPass(10 * LIMIT_MS);
+    const waiting = actions.waiting();
+    await actions.save(0);
+    await nextRetry();
+    await actions.save(1);
+    await actions.save(2);
+
+    // Assert
+    expect(waiting).toBe(1);
+    expect(actions.titles()).toEqual(["First", "First", "Latest"]);
+    expect(actions.sent.map(({ version }) => version)).toEqual(["3", "3", "4"]);
+    expect(controller.isSaved).toBe(true);
+    expect(controller.savedHead.jsonData).toBe(survey("Latest"));
+  });
+
+  it("joins the waiting retry when the author retries by hand", async () => {
+    // Arrange
+    const { actions, controller } = await hang();
+    await letPass(2 * LIMIT_MS);
+
+    // Act
+    const isSaved = controller.saveSoFar();
+    await letPass(1_000);
+    const waiting = actions.waiting();
+    await actions.save(0);
+
+    // Assert
+    expect(waiting).toBe(1);
+    expect(await isSaved).toBe(true);
+  });
+
+  it("sends the latest edit, not the saved one, when its turn comes after the hanging save got through", async () => {
+    // Arrange
+    const { actions, controller } = await hang();
+    controller.edit(survey("Latest"));
+    await letPass(2 * LIMIT_MS);
+
+    // Act
+    await actions.save(0, { isQueueBusy: true });
+    actions.navigate();
+    await actions.save(1);
+
+    // Assert
+    expect(actions.titles()).toEqual(["First", "Latest"]);
+    expect(actions.sent[1].version).toBe("4");
+    expect(controller.isSaved).toBe(true);
+  });
+
+  it("lets another retry wait once the first one is sent, as after leaving the designer", async () => {
+    // Arrange
+    const { actions, controller, stop } = await hang();
+    await letPass(2 * LIMIT_MS);
+    void stop();
+    actions.navigate();
+    expect(actions.titles()).toEqual(["First", "First"]);
+
+    // Act
+    await letPass(4 * LIMIT_MS);
+    const waiting = actions.waiting();
+    actions.navigate();
+    const titles = actions.titles();
+    await actions.save(2);
+    await nextRetry();
+
+    // Assert
+    expect(waiting).toBe(1);
+    expect(titles).toEqual(["First", "First", "First"]);
+    expect(controller.isSaved).toBe(true);
+  });
 });
