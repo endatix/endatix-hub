@@ -185,6 +185,7 @@ describe("SurveyComponent when its response can't be continued", () => {
     await waitFor(() => expect(reloadPage).toHaveBeenCalled());
     unmount();
     hub.sent = [];
+    hub.replies.open = { body: { submissionId: "2" } };
     hub.replies.save = { body: { submissionId: "2" } };
     await openPage();
 
@@ -194,7 +195,10 @@ describe("SurveyComponent when its response can't be continued", () => {
     expect(sentTo("save")[0].body).toMatchObject({
       submissionData: { jsonData: JSON.stringify({ name: "Ada" }) },
     });
-    expect(sentTo("save")[0].body?.shown).toBeUndefined();
+    expect(sentTo("save")[0].body?.shown).toEqual({
+      submissionId: "2",
+      isKept: false,
+    });
     expect(sessionStorage).toHaveLength(0);
   });
 

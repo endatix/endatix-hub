@@ -2,6 +2,7 @@ import {
   cleanup,
   act,
   fireEvent,
+  render,
   screen,
   waitFor,
 } from "@testing-library/react";
@@ -9,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   FORM,
   model,
+  page,
   refused,
   sentTo,
   RESPONSE,
@@ -262,17 +264,18 @@ describe("SurveyComponent when its response ends with answers the server lacks",
       by?: string | null;
       next?: string | null;
       afterMs?: number;
+      /** The response that ends. */
+      response?: typeof RESPONSE;
+      /** What the first open of the new page gets. */
+      open?: typeof hub.replies.open;
     };
+    const NEW = { body: { submissionId: "2" } };
     const MINUTE = 60_000;
     /** Leaves an unsaved answer in this tab on one link, and opens the form on another. */
-    const restart = async (
-      from: string,
-      to: string,
-      response = RESPONSE,
-      then: Return = {},
-    ) => {
+    const restart = async (from: string, to: string, then: Return = {}) => {
       goTo(from);
-      const { by = "anonymous", next = by, afterMs = 0 } = then;
+      const { by = "anonymous", next = by, response = RESPONSE } = then;
+      const { afterMs = 0, open = NEW } = then;
       const view = await openPage(response, { person: by });
       vi.mocked(fetch).mockImplementationOnce(offline);
       await act(async () => model().setValue("name", "Ada"));
@@ -282,10 +285,15 @@ describe("SurveyComponent when its response ends with answers the server lacks",
       view.unmount();
       goTo(to);
       hub.sent = [];
-      hub.replies.open = { body: { submissionId: "2" } };
-      hub.replies.save = { body: { submissionId: "2" } };
+      hub.replies.open = open;
+      hub.replies.save = NEW;
       vi.setSystemTime(Date.now() + afterMs);
-      await openPage(undefined, { person: next });
+      return render(page(undefined, { person: next }));
+    };
+    const restartAndShow = async (...how: Parameters<typeof restart>) => {
+      await restart(...how);
+      await screen.findByTestId("survey");
+      await waitFor(() => expect(sentTo("open")).toHaveLength(1));
     };
     const variables = () =>
       Object.fromEntries(
@@ -305,7 +313,7 @@ describe("SurveyComponent when its response ends with answers the server lacks",
       },
     ])("starts empty on $to after $from", async ({ from, to, expected }) => {
       // Act
-      await restart(from, to, FROM_A);
+      await restartAndShow(from, to, { response: FROM_A });
 
       // Assert
       expect(model().data).toEqual({});
@@ -321,7 +329,7 @@ describe("SurveyComponent when its response ends with answers the server lacks",
       "fills in the answers on the same link, %s",
       async (_, link, response) => {
         // Act
-        await restart(link, link, response);
+        await restartAndShow(link, link, { response });
 
         // Assert
         expect(model().data).toEqual({ name: "Ada" });
@@ -342,7 +350,7 @@ describe("SurveyComponent when its response ends with answers the server lacks",
       { by: "ada", afterMs: -MINUTE },
     ])("starts empty after %o", async (then) => {
       // Act
-      await restart("/", "/", FROM_A, then);
+      await restartAndShow("/", "/", { response: FROM_A, ...then });
 
       // Assert
       expect(model().data).toEqual({});
@@ -353,15 +361,65 @@ describe("SurveyComponent when its response ends with answers the server lacks",
 
     it("fills in the answers of the same person who signed in again", async () => {
       // Act
-      await restart("/", "/", RESPONSE, { by: "ada", afterMs: 9 * MINUTE });
+      await restartAndShow("/", "/", {
+        by: "ada",
+        afterMs: 9 * MINUTE,
+      });
 
       // Assert
       expect(model().data).toEqual({ name: "Ada" });
     });
 
+    it("opens the new response before it saves the answers", async () => {
+      // Act
+      await restartAndShow("/", "/");
+
+      // Assert
+      await waitFor(() => expect(sentTo("save")).toHaveLength(1));
+      expect(hub.sent.map(({ path }) => path).slice(0, 2)).toEqual([
+        "open",
+        "save",
+      ]);
+      expect(sentTo("save")[0].body?.shown).toEqual({
+        submissionId: "2",
+        isKept: false,
+      });
+    });
+
+    it("loads the response the browser holds meanwhile, and saves nothing over it", async () => {
+      // Arrange
+      const held = { body: { submissionId: "3", isKept: true } };
+
+      // Act
+      await restart("/?person=A", "/?person=A", {
+        response: FROM_A,
+        open: held,
+      });
+
+      // Assert: once for the button, once for the held response.
+      await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(2));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(sentTo("save")).toHaveLength(0);
+      expect(screen.queryByTestId("survey")).toBeNull();
+      expect(sessionStorage.getItem("endatix-carried-answers:42")).toBeNull();
+    });
+
+    it("starts empty when the new response can't be opened", async () => {
+      // Act
+      await restart("/", "/", {
+        open: { status: 500, body: { status: 500, title: "Error" } },
+      });
+      await screen.findByTestId("survey");
+      await act(async () => model().setValue("name", "Bo"));
+
+      // Assert
+      await waitFor(() => expect(sentTo("save")).not.toHaveLength(0));
+      expect(JSON.stringify(sentTo("save"))).not.toMatch(/Ada/);
+    });
+
     it("takes the same link in another order or language for the same", async () => {
       // Act
-      await restart("/?a=1&b=2", "/?b=2&lang=de&a=1");
+      await restartAndShow("/?a=1&b=2", "/?b=2&lang=de&a=1");
 
       // Assert
       expect(model().data).toEqual({ name: "Ada" });

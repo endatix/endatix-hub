@@ -37,6 +37,7 @@ export function useRecordOpen({
     }
 
     recordedRef.current = true;
+    if (page.isOpened?.()) return;
     submissionQueue.enqueueOpen({ formId, urlToken, page });
   }, [formId, urlToken, isReady, page]);
 }

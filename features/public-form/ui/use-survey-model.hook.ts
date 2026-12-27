@@ -82,6 +82,8 @@ export function useSurveyModel({
   const isInitializedRef = useRef(false);
   const identityRef = useRef<string | null>(null);
   const submissionRef = useInitOnly(submission);
+  // One result for every run of the effect: a render during the open starts another run.
+  const keptRef = useRef<ReturnType<typeof openForKept>>(undefined);
 
   useEffect(() => {
     const loadCustomQuestions = async () => {
@@ -117,6 +119,7 @@ export function useSurveyModel({
     if (identityRef.current !== identity) {
       identityRef.current = identity;
       isInitializedRef.current = false;
+      keptRef.current = undefined;
     }
 
     const shouldSkipInitialization =
@@ -132,14 +135,16 @@ export function useSurveyModel({
     let active = true;
     let unbindQuestionLoops: (() => void) | undefined;
     void createLocalizedModel(definition).then(startInViewportLayout)
-      .then((model) => {
+      .then(async (model) => {
         if (!active) return;
         const initialSubmission = submissionRef.current;
-        restoreSubmission(model, initialSubmission, setError);
         // Taken in any case: answers left behind would fill in a later response.
         const person = formRuntime?.stateRef.current.respondentKey;
-        const kept = takeAnswers(formId, person);
-        const carried = initialSubmission || urlToken ? undefined : kept;
+        const isNew = !initialSubmission && !urlToken;
+        keptRef.current ??= openForKept(takeAnswers(formId, person), isNew ? page : undefined);
+        const { carried, isReloading } = await keptRef.current;
+        if (!active || isReloading) return;
+        restoreSubmission(model, initialSubmission, setError);
         if (carried) applyAnswers(model, carried.answers);
         initializeLanguage?.(model);
         onModelCreated?.(model);
@@ -183,6 +188,7 @@ export function useSurveyModel({
     formRuntime,
     enqueueSubmission,
     urlToken,
+    page,
   ]);
 
   return {
@@ -213,6 +219,18 @@ function restoreSubmission(
   setSubmissionData(model, submission.jsonData, onError);
   model.currentPageNo = submission.currentPage ?? 0;
   applyVariablesToModel(model, submission.metadata);
+}
+
+/** Opens the response that kept answers are for: they may not fill in one the browser already holds. */
+async function openForKept(
+  kept: CarriedResponse | undefined,
+  page: ResponsePage | undefined,
+) {
+  const opened = kept && (await page?.openFirst?.());
+  return {
+    carried: opened === "new" ? kept : undefined,
+    isReloading: opened === "reloading",
+  };
 }
 
 /** Drops the answers that don't fit, and returns the save of what is left. */

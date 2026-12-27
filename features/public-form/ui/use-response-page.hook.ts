@@ -3,6 +3,7 @@ import {
   checkResponse,
   shownResponseOf,
   stateAfterSave,
+  type FirstOpen,
   type ResponseEnd,
   type ResponsePage,
 } from "@/features/public-form/application/response-end";
@@ -15,7 +16,8 @@ import {
   type UnsavedAnswers,
 } from "@/features/public-form/application/submission-queue";
 import type { SubmissionOperation } from "@/features/public-form/application/submit-form-operation";
-import type { Submission } from "@/lib/endatix-api";
+import { openPublicForm } from "@/features/public-form/application/open-public-form";
+import { ApiResult, type Submission } from "@/lib/endatix-api";
 import type { FormRuntimeContextValue } from "@/lib/form-runtime/form-runtime.context";
 
 export type EndedResponse = { end: ResponseEnd; unsaved: UnsavedAnswers };
@@ -52,6 +54,40 @@ function useAskWhetherKept(
       updateState({ isResponseKept: true });
     }
   }, [getShown, stateRef, updateState]);
+}
+
+async function openNow(
+  formId: string,
+  { getShown, onSaved }: Pick<ResponsePage, "getShown" | "onSaved">,
+): Promise<FirstOpen> {
+  const opened = await openPublicForm(formId);
+  if (!ApiResult.isSuccess(opened)) return "failed";
+
+  onSaved(opened.data, true);
+  if (!opened.data.isKept) return "new";
+  // The page takes in the held response, unless it loads again to show it.
+  return getShown() ? "held" : "reloading";
+}
+
+/** Opens the response before the survey shows; one request, however often it is asked for. */
+function useOpenFirst(
+  { stateRef }: FormRuntimeContextValue,
+  getShown: ResponsePage["getShown"],
+  onSaved: ResponsePage["onSaved"],
+) {
+  const openingRef = useRef<Promise<FirstOpen>>(undefined);
+  const isOpenedRef = useRef(false);
+  const openFirst = useCallback(async () => {
+    openingRef.current ??= openNow(stateRef.current.formId, {
+      getShown,
+      onSaved,
+    });
+    const opened = await openingRef.current;
+    isOpenedRef.current = opened !== "failed";
+    return opened;
+  }, [stateRef, getShown, onSaved]);
+  const isOpened = useCallback(() => isOpenedRef.current, []);
+  return { openFirst, isOpened };
 }
 
 /** The response this page shows, and whether it can still be continued. */
@@ -91,6 +127,7 @@ export function useResponsePage({
     },
     [stateRef, updateState, askWhetherKept],
   );
+  const { openFirst, isOpened } = useOpenFirst(formRuntime, getShown, onSaved);
   useEffect(() => {
     if (submission) heldResponseLoaded(stateRef.current.formId);
   }, [submission, stateRef]);
@@ -114,8 +151,10 @@ export function useResponsePage({
       onSaved,
       onEnded: isLinkPage ? undefined : onEnded,
       isEnded: () => isEndedRef.current,
+      openFirst,
+      isOpened,
     }),
-    [getShown, onSaved, onEnded, isLinkPage],
+    [getShown, onSaved, onEnded, isLinkPage, openFirst, isOpened],
   );
   return { page, ended, isReloading };
 }

@@ -18,6 +18,9 @@ export function responseEndOf(errorCode?: string): ResponseEnd | undefined {
   return errorCode ? ENDS[errorCode] : undefined;
 }
 
+/** `held`: the browser already holds a response; `reloading`: the page loads again to show it. */
+export type FirstOpen = "new" | "held" | "reloading" | "failed";
+
 /** How the page takes part in a save: which response it shows, and what came of the save. */
 export type ResponsePage = {
   /** Read when the save is sent: an open queued before it may only then have named the response. */
@@ -27,6 +30,10 @@ export type ResponsePage = {
   onEnded?: (end: ResponseEnd) => void;
   /** The response can't be continued: later saves are not sent. */
   isEnded?: () => boolean;
+  /** Opens the response before the survey shows, once: kept answers may only fill in a new one. */
+  openFirst?: () => Promise<FirstOpen>;
+  /** `openFirst` opened it, so it needs no other open. */
+  isOpened?: () => boolean;
 };
 
 /** A page opened with a link's token names its response by that token. */

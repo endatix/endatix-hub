@@ -4,6 +4,7 @@ import type { SurveyModel } from "survey-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TelemetryLogger } from "@/features/telemetry";
 import type { Submission } from "@/lib/endatix-api";
+import type { ResponsePage } from "../../application/response-end";
 import type { FormRuntimeContextValue } from "@/lib/form-runtime/form-runtime.context";
 import { useSurveyModel } from "../use-survey-model.hook";
 
@@ -184,6 +185,11 @@ describe("filling in the answers of an ended response", () => {
     stateRef: { current: { formId: "7", respondentKey: "anonymous" } },
     updateState: vi.fn(),
   } as unknown as FormRuntimeContextValue;
+  const page: ResponsePage = {
+    getShown: () => undefined,
+    onSaved: vi.fn(),
+    openFirst: async () => "new",
+  };
   /** Opens the form in a tab that kept these answers. */
   const openWith = async (
     elements: object[],
@@ -206,7 +212,7 @@ describe("filling in the answers of an ended response", () => {
     sessionStorage.setItem("endatix-carried-answers:7", kept);
     const definition = JSON.stringify({ elements, calculatedValues });
     const { result } = renderHook(() =>
-      useSurveyModel({ formId: "7", definition, formRuntime }),
+      useSurveyModel({ formId: "7", definition, formRuntime, page }),
     );
     await waitFor(() => expect(result.current.surveyModel).toBeTruthy());
     return result.current.surveyModel!.data;
