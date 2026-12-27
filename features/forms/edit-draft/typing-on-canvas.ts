@@ -37,7 +37,7 @@ function* editorSurveys(creator: SurveyCreatorModel) {
 }
 
 /** The side panel's and Translations' questions with text in them that SurveyJS can store on leaving. */
-const TEXT_PROPERTIES = ["text", "comment", "color", "fileedit"];
+const TEXT_PROPERTIES = new Set(["text", "comment", "color", "fileedit"]);
 
 function idsAround(field: Element) {
   const ids = new Set<string>();
@@ -92,7 +92,7 @@ function openField(creator: SurveyCreatorModel | undefined) {
   const before = textOf(field);
   if (field.matches(TITLE_FIELD)) return { field, before };
   const property = creator && propertyOf(field, creator);
-  return property && TEXT_PROPERTIES.includes(property.getType())
+  return property && TEXT_PROPERTIES.has(property.getType())
     ? { field, before, property, storedBefore: storedIn(property) }
     : undefined;
 }
@@ -115,10 +115,11 @@ class TypedText {
 
   readonly isTypingNow = () => {
     // A field that is gone from the page has no text to take.
-    if (!this.open || this.open.field !== document.activeElement) return false;
-    const { field, before, property } = this.open;
+    const { open } = this;
+    if (open?.field !== document.activeElement) return false;
+    const { field, before, property } = open;
     const text = textOf(field);
-    return property ? isUnstored(text, this.open, property) : text !== before;
+    return property ? isUnstored(text, open, property) : text !== before;
   };
 
   readonly watch = (changed: () => void) => {

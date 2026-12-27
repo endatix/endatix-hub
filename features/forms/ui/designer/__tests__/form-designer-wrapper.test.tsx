@@ -1042,6 +1042,44 @@ describe("text still being typed on the canvas", () => {
     expect(leavingAsks()).toBe(true);
   });
 
+  it("is on the canvas again, and saved with my version, when a conflict takes it and the designer is left", async () => {
+    // Arrange
+    const { unmount } = await open();
+    let answer = () => {};
+    save.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = () =>
+            resolve({ kind: "stale", head: draftOf("9", "Theirs") });
+        }),
+    );
+    await retitle("Mine");
+    await sendNow();
+    const field = propertyField("name");
+    await focus(field);
+    await type(field, "renamed");
+    await act(async () => answer());
+    await conflictDialog();
+    expect(leavingAsks()).toBe(true);
+    unmount();
+    render(designer({}));
+    await conflictDialog();
+    await waitFor(() => expect(creator().survey.title).toBe("Mine"));
+    const reopened = creator().survey.getAllQuestions()[0].name;
+
+    // Act
+    await press("Save my version");
+
+    // Assert
+    await isSaved();
+    expect(reopened).toBe("renamed");
+    expect(savedSurveys().at(-1)).toMatchObject({
+      title: "Mine",
+      pages: [{ elements: [{ name: "renamed" }] }],
+    });
+    expect(creator().survey.getAllQuestions()[0].name).toBe("renamed");
+  });
+
   it("no longer counts once its field is gone from the page", async () => {
     // Arrange
     await open();
