@@ -122,6 +122,40 @@ function SubmissionsLink({
   );
 }
 
+/** The folder, and whether edits wait to be published; nothing when neither applies. */
+function CardTags({
+  form,
+  folderContext,
+}: Readonly<Pick<FormCardProps, "form" | "folderContext">>) {
+  const waitingEdits = hasWaitingEdits(form);
+  if (!folderContext && !waitingEdits) return null;
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      {folderContext && (
+        <FormFolderChip {...folderContext} className="mb-0 min-w-0 shrink" />
+      )}
+      {waitingEdits && (
+        <UnpublishedChangesBadge className="ml-auto shrink-0 font-normal" />
+      )}
+    </div>
+  );
+}
+
+/** Left out before the first publish, when the link would lead to an error page. */
+function ShareLink({ form }: Readonly<Pick<FormCardProps, "form">>) {
+  if (isNeverPublished(form)) return null;
+  return (
+    <Link
+      href={`/share/${form.id}`}
+      target="_blank"
+      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-sm leading-none whitespace-nowrap text-muted-foreground hover:text-foreground"
+    >
+      <Link2 className="size-4 shrink-0" />
+      Share Link
+    </Link>
+  );
+}
+
 const FormCard = ({
   form,
   folderContext,
@@ -133,7 +167,6 @@ const FormCard = ({
   ...props
 }: FormCardProps) => {
   const status = formStatusOf(form);
-  const waitingEdits = hasWaitingEdits(form);
   const getVisibilityLabel = () => (form.isPublic ? "Public" : "Private");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const { openMoveDialog, dialogProps } = useMoveToFolder({
@@ -169,19 +202,7 @@ const FormCard = ({
         className="flex min-h-0 min-w-0 flex-1 cursor-pointer flex-col rounded-t-md transition-colors group-hover:bg-muted/45"
       >
         <div className="flex shrink-0 flex-col gap-2 p-4 pt-4 pb-2">
-          {(folderContext || waitingEdits) && (
-            <div className="flex min-w-0 items-center gap-2">
-              {folderContext && (
-                <FormFolderChip
-                  {...folderContext}
-                  className="mb-0 min-w-0 shrink"
-                />
-              )}
-              {waitingEdits && (
-                <UnpublishedChangesBadge className="ml-auto shrink-0 font-normal" />
-              )}
-            </div>
-          )}
+          <CardTags form={form} folderContext={folderContext} />
           <CardTitle
             title={form.name}
             className="tracking-tigher line-clamp-2 min-h-[4.125rem] min-w-0 font-sans text-2xl leading-snug font-normal break-words"
@@ -228,16 +249,7 @@ const FormCard = ({
               <FilePen className="size-4 shrink-0" />
               Design
             </Link>
-            {!isNeverPublished(form) && (
-              <Link
-                href={`/share/${form.id}`}
-                target="_blank"
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-sm leading-none whitespace-nowrap text-muted-foreground hover:text-foreground"
-              >
-                <Link2 className="size-4 shrink-0" />
-                Share Link
-              </Link>
-            )}
+            <ShareLink form={form} />
             <SubmissionsLink
               formId={form.id}
               submissionsCount={form.submissionsCount}
