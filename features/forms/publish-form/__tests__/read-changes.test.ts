@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "@/app/api/hub/v0/forms/[formId]/draft-changes/route";
 import { auth } from "@/auth";
+import { ownerHeaders } from "@/features/forms/edit-draft/owner-headers";
 import {
   authorization,
   AuthorizationResult,
@@ -23,19 +24,24 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => ({
   EndatixApi: vi.fn(),
 }));
 
+const owned = ownerHeaders({ formId: "42", scope: '["1","7","42"]' });
 const compare = vi.fn();
 const checkAllPermissions = vi.fn();
 const get = async (view: string) => {
   const url = `http://localhost/api/hub/v0/forms/42/draft-changes?view=${view}`;
   const params = Promise.resolve({ formId: "42" });
-  return GET(new NextRequest(url), { params });
+  return GET(new NextRequest(url, { headers: owned }), { params });
 };
 
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(auth).mockResolvedValue({ accessToken: "token" } as never);
   checkAllPermissions.mockResolvedValue(AuthorizationResult.success());
-  vi.mocked(authorization).mockResolvedValue({ checkAllPermissions } as never);
+  vi.mocked(authorization).mockResolvedValue({
+    checkAllPermissions,
+    getAuthorizationData: async () =>
+      AuthorizationResult.success({ tenantId: "1", userId: "7" }),
+  } as never);
   vi.mocked(EndatixApi).mockImplementation(function () {
     return { forms: { drafts: { compare } } } as never;
   });

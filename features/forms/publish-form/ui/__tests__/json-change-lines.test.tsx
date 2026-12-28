@@ -10,7 +10,12 @@ it("says why there is no comparison, also when little changed in a long survey",
   );
 
   // Act
-  render(<JsonChangeLines formId="42" draft={draft} />);
+  render(
+    <JsonChangeLines
+      owner={{ formId: "42", scope: "designer" }}
+      draft={draft}
+    />,
+  );
 
   // Assert
   expect(

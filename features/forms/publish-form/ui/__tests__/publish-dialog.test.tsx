@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import type { StartReply } from "../../publication.action";
 import {
+  owner,
   start,
   read,
   findRunning,
@@ -375,7 +376,7 @@ describe("a publish that is already running", () => {
     // Assert
     expect((await screen.findByRole("status")).textContent).toBe("Publishing…");
     await screen.findByText("v5 is live");
-    expect(read).toHaveBeenCalledWith("42", "77");
+    expect(read).toHaveBeenCalledWith(owner, "77");
     expect(start).not.toHaveBeenCalled();
   });
 
@@ -406,7 +407,7 @@ describe("a publish that is already running", () => {
 
     // Assert
     await screen.findByText("v5 is live");
-    expect(read).toHaveBeenCalledExactlyOnceWith("42", "77");
+    expect(read).toHaveBeenCalledExactlyOnceWith(owner, "77");
   });
 
   it("does not open a dialog that was closed meanwhile", async () => {

@@ -551,6 +551,28 @@ describe("saving", () => {
     await waitFor(() => expect(creator().survey.title).toBe("Theirs"));
   });
 
+  it("stays with the account that opened it when a page refresh comes from another one", async () => {
+    // Arrange
+    const { refresh } = await open();
+    await retitle("Edited");
+    refresh({ scope: JSON.stringify(["1", "8", "42"]), formName: "Renamed" });
+    expect(creator().survey.title).toBe("Edited");
+
+    // Act
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await publish();
+
+    // Assert
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    expect(start.mock.lastCall![0]).toEqual(owner());
+    expect(save.mock.lastCall![0]).toEqual(owner());
+    await waitFor(() => expect(readDraftAction).toHaveBeenCalled());
+    for (const [reader] of vi.mocked(readDraftAction).mock.calls)
+      expect(reader).toEqual(owner());
+  });
+
   it("publishes the version that a save still running returns", async () => {
     // Arrange
     await open();
@@ -3056,7 +3078,7 @@ describe("Publish", () => {
     await screen.findByText("v5 is live");
     expect(savedSurveys()).toEqual([survey("Edited")]);
     expect(start).toHaveBeenCalledExactlyOnceWith(
-      "42",
+      owner(),
       expect.objectContaining({ version: "4" }),
       [],
       undefined,
