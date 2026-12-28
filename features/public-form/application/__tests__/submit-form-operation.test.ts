@@ -53,6 +53,7 @@ const mockTokenStore = {
   getToken: vi.fn(),
   setToken: vi.fn(),
   deleteToken: vi.fn(),
+  finish: vi.fn(),
 };
 
 describe("submitFormOperation", () => {
@@ -97,8 +98,9 @@ describe("submitFormOperation", () => {
     expect(mockTokenStore.setToken).toHaveBeenCalledWith({
       formId: "form-1",
       token: "new-token",
+      submissionId: "submission-123",
     });
-    expect(mockTokenStore.deleteToken).not.toHaveBeenCalled();
+    expect(mockTokenStore.finish).not.toHaveBeenCalled();
     expect(ApiResult.isSuccess(result)).toBe(true);
     if (ApiResult.isSuccess(result)) {
       expect(result.data).toMatchObject({
@@ -137,7 +139,10 @@ describe("submitFormOperation", () => {
       mockTokenStore as never,
     );
 
-    expect(mockTokenStore.deleteToken).toHaveBeenCalledWith("form-1");
+    expect(mockTokenStore.finish).toHaveBeenCalledWith(
+      "form-1",
+      "submission-123",
+    );
     expect(mockTokenStore.setToken).not.toHaveBeenCalled();
     expect(ApiResult.isSuccess(result)).toBe(true);
     if (ApiResult.isSuccess(result)) {
@@ -176,7 +181,10 @@ describe("submitFormOperation", () => {
       mockTokenStore as never,
     );
 
-    expect(mockTokenStore.deleteToken).toHaveBeenCalledWith("form-1");
+    expect(mockTokenStore.finish).toHaveBeenCalledWith(
+      "form-1",
+      "submission-123",
+    );
     expect(ApiResult.isSuccess(result)).toBe(true);
     if (ApiResult.isSuccess(result)) {
       expect(result.data).toMatchObject({
@@ -223,8 +231,9 @@ describe("submitFormOperation", () => {
     expect(mockTokenStore.setToken).toHaveBeenCalledWith({
       formId: "form-1",
       token: "existing-token",
+      submissionId: "submission-123",
     });
-    expect(mockTokenStore.deleteToken).not.toHaveBeenCalled();
+    expect(mockTokenStore.finish).not.toHaveBeenCalled();
     expect(ApiResult.isSuccess(result)).toBe(true);
   });
 
@@ -252,6 +261,7 @@ describe("submitFormOperation", () => {
     expect(mockTokenStore.setToken).toHaveBeenCalledWith({
       formId: "form-1",
       token: "existing-token",
+      submissionId: "submission-123",
     });
     expect(ApiResult.isSuccess(result)).toBe(true);
   });
@@ -286,7 +296,10 @@ describe("submitFormOperation", () => {
       (globalThis as unknown as GlobalTestMocks).mockEndatixApi.submissions
         .public.updateByToken,
     ).toHaveBeenCalledWith("form-1", "existing-token", mockSubmissionData);
-    expect(mockTokenStore.deleteToken).toHaveBeenCalledWith("form-1");
+    expect(mockTokenStore.finish).toHaveBeenCalledWith(
+      "form-1",
+      "submission-123",
+    );
     expect(mockTokenStore.setToken).not.toHaveBeenCalled();
     expect(ApiResult.isSuccess(result)).toBe(true);
   });
@@ -317,7 +330,10 @@ describe("submitFormOperation", () => {
       mockTokenStore as never,
     );
 
-    expect(mockTokenStore.deleteToken).toHaveBeenCalledWith("form-1");
+    expect(mockTokenStore.finish).toHaveBeenCalledWith(
+      "form-1",
+      "submission-123",
+    );
     expect(mockTokenStore.setToken).not.toHaveBeenCalled();
     expect(ApiResult.isSuccess(result)).toBe(true);
   });
@@ -349,7 +365,7 @@ describe("submitFormOperation", () => {
       (globalThis as unknown as GlobalTestMocks).mockEndatixApi.submissions
         .public.updateByAccessToken,
     ).toHaveBeenCalled();
-    expect(mockTokenStore.deleteToken).not.toHaveBeenCalled();
+    expect(mockTokenStore.finish).not.toHaveBeenCalled();
     expect(mockTokenStore.setToken).not.toHaveBeenCalled();
     expect(ApiResult.isSuccess(result)).toBe(true);
   });
@@ -391,6 +407,7 @@ describe("submitFormOperation", () => {
     expect(mockTokenStore.setToken).toHaveBeenCalledWith({
       formId: "form-1",
       token: "new-token-456",
+      submissionId: "submission-new",
     });
     expect(ApiResult.isSuccess(result)).toBe(true);
     if (ApiResult.isError(result)) {

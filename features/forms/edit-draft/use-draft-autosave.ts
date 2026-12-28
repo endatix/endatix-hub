@@ -22,9 +22,12 @@ import { parseSurveyJson } from "@/lib/survey-js";
 import type { DesignerOwner } from "./designer-access.server";
 import { newestDraft } from "./newest-draft";
 import { earlierSave, openAutosave } from "./open-autosave";
+import { useTypedText } from "./typing-on-canvas";
 
 const LEFT_BEHIND =
   "Your last changes to the form did not reach the server and are lost.";
+const STILL_HERE =
+  "Your last changes to the form are not saved yet. This tab keeps them in the form's designer.";
 const CANNOT_MATCH =
   "The last edit does not match the converted definition. Undo it, or reload to go back to the saved draft.";
 const NOT_SAVED = "Your changes are not saved yet.";
@@ -36,12 +39,12 @@ type Opened = {
   /** Why this browser cannot edit the draft at all. */
   error?: string;
   /** This tab left the draft moments ago and still saves it; editing waits, so the two never conflict. */
-  isFinishing?: boolean;
+  finishing?: DraftAutosave;
 };
 
 /** Runs `open` once no earlier designer is saving this draft, and what it returned on cleanup. */
 function afterEarlierSave(scope: string, open: () => (() => void) | void) {
-  const earlier = earlierSave(scope);
+  const earlier = earlierSave(scope)?.stopped;
   if (!earlier) return open();
   let isGone = false;
   let close: (() => void) | void;
@@ -62,7 +65,7 @@ function useOpenedAutosave(
   canEdit: boolean,
 ) {
   const [opened, setOpened] = useState<Opened>(() => ({
-    isFinishing: canEdit && !!earlierSave(owner.scope),
+    finishing: canEdit ? earlierSave(owner.scope)?.controller : undefined,
   }));
   const journal = useRef<CreatorJournal>(undefined);
   /** The canvas that closed last already said that something on it is lost. */
@@ -74,15 +77,18 @@ function useOpenedAutosave(
     const { owner, page } = first;
     return afterEarlierSave(owner.scope, () => {
       try {
-        const autosave = openAutosave(owner, newestDraft(owner.scope, page), {
-          change: (view) => setOpened((last) => ({ ...last, view })),
-          load: (json) => journal.current?.show(json),
-        });
+        const bindings = {
+          change: (view: DraftView) => setOpened((last) => ({ ...last, view })),
+          load: (json: string) => journal.current?.show(json),
+        };
+        const autosave =
+          earlierSave(owner.scope)?.reopen(bindings) ??
+          openAutosave(owner, newestDraft(owner.scope, page), bindings);
         const { controller } = autosave;
-        setOpened((last) => ({ ...last, controller, isFinishing: false }));
+        setOpened((last) => ({ ...last, controller, finishing: undefined }));
         return () => {
           void autosave.stop().then((isLeft) => {
-            if (isLeft && !isLossTold.current) toast.error(LEFT_BEHIND);
+            if (isLeft && !isLossTold.current) toast.error(STILL_HERE);
           });
         };
       } catch (error) {
@@ -100,6 +106,8 @@ function useCanvasConnection(
   isLossTold: React.RefObject<boolean>,
 ) {
   const [blockedBy, setBlockedBy] = useState<string>();
+  const canvas = useRef<SurveyCreatorModel>(undefined);
+  const typed = useTypedText(() => canvas.current);
   // Leaving and publishing ask before React renders the reason.
   const blocked = useRef<string>(undefined);
   const block = useCallback((reason: string | undefined) => {
@@ -116,15 +124,17 @@ function useCanvasConnection(
           block(undefined);
         };
         isLossTold.current = false;
-        show(controller.localDocument);
+        show(controller.onScreen);
         const attached = attachCreatorJournal(creator, controller, {
           show,
           wholeSurvey: () => definitionSource(creator)?.wholeSurvey(),
           onBlocked: (error) => block(error ? CANNOT_MATCH : undefined),
         });
         journal.current = attached;
+        canvas.current = creator;
         return (isTextLost: boolean) => {
           journal.current = undefined;
+          canvas.current = undefined;
           attached.detach();
           // Said now: another canvas may take long to open, or never do.
           isLossTold.current = isTextLost || !!blocked.current;
@@ -134,7 +144,7 @@ function useCanvasConnection(
       }),
     [controller, journal, isLossTold, block],
   );
-  return { connect, blockedBy, blocked };
+  return { connect, blockedBy, blocked, ...typed };
 }
 
 /** Saves an open designer's edits to the form's draft as the author works. */
@@ -143,13 +153,10 @@ export function useDraftAutosave(
   page: FormDraft,
   canEdit: boolean,
 ) {
-  const { controller, view, error, isFinishing, journal, isLossTold } =
+  const { controller, view, error, finishing, journal, isLossTold } =
     useOpenedAutosave(owner, page, canEdit);
-  const { connect, blockedBy, blocked } = useCanvasConnection(
-    controller,
-    journal,
-    isLossTold,
-  );
+  const { connect, blockedBy, blocked, isTyping, isTypingNow } =
+    useCanvasConnection(controller, journal, isLossTold);
   const { isJsonModified, hasJsonErrors } = useSurveyDesigner();
   const [textProblem, setTextProblem] = useState<string>();
   const isTextBlocked = isJsonModified && !hasJsonErrors;
@@ -196,8 +203,11 @@ export function useDraftAutosave(
     [controller, blocked],
   );
 
-  /** Whether an edit on the canvas cannot be saved, also before React renders the reason. */
-  const isBlocked = useCallback(() => !!blocked.current, [blocked]);
+  /** Whether the canvas holds a blocked edit or text being typed, also before React renders it. */
+  const isBlocked = useCallback(
+    () => !!blocked.current || isTypingNow(),
+    [blocked, isTypingNow],
+  );
 
   /** Settles a conflict: this canvas replaces the other draft, or shows it. */
   const resolve = useCallback(
@@ -209,11 +219,15 @@ export function useDraftAutosave(
     controller,
     view,
     error,
-    isFinishing,
+    isFinishing: !!finishing,
+    /** The autosave that still sends the last save. */
+    finishing,
     connect,
     /** Why an edit on screen cannot be saved. */
     blockedBy: blockedBy ?? (isTextBlocked ? textProblem : undefined),
     isBlocked,
+    /** A field on the canvas holds text that the Creator has not taken yet. */
+    isTyping,
     /** Says why the JSON tab's text cannot be saved, or that it can (`undefined`). */
     reportText: setTextProblem,
     record,

@@ -129,6 +129,7 @@ export default async function FormDesignerPage({
     themeId: form.themeId ?? undefined,
     isPublic: form.isPublic,
     formIsEnabled: form.isEnabled,
+    awaitsFirstPublish: form.publishedAt === null,
     audience: audienceForDesign && designerAudience(formId, audienceForDesign),
     designReturn: getFormDesignReturn(
       formId,
@@ -151,7 +152,12 @@ export default async function FormDesignerPage({
                 requireFolderForNewForms={requireFolderForNewForms}
                 assignableFolders={assignableFolders}
               >
-                <FormDraftChecks formId={formId} allowed={canEdit}>
+                <FormDraftChecks
+                  key={formId}
+                  formId={formId}
+                  scope={scope}
+                  allowed={canEdit}
+                >
                   <FormDesignerWrapper key={formId} {...props} />
                 </FormDraftChecks>
               </FormAssistantProvider>

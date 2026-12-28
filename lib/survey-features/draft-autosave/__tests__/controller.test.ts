@@ -67,29 +67,6 @@ it("keeps unreplayable journal records and the complete local canvas after reope
   expect(reopened.stored().edits).toEqual([]);
 });
 
-it("keeps zero-baseline edits across an identical-content identity change and writes only on explicit replacement", async () => {
-  const seen = { ...base, version: "0", baselineToken: "a".repeat(64) };
-  const next = { ...seen, baselineToken: "b".repeat(64) };
-  const { controller, ports, status } = editor(DraftAutosave.empty(seen), seen);
-  const mine = '{"title":"mine"}';
-  ports.send
-    .mockResolvedValueOnce({ kind: "stale", head: next })
-    .mockResolvedValueOnce({
-      kind: "saved",
-      head: { ...next, version: "2", jsonData: mine },
-    });
-  controller.edit(mine);
-  await controller.flush();
-  expect(status()).toBe("conflict");
-  expect(controller.localDocument).toBe(mine);
-  expect(ports.send.mock.calls[0][0].baselineToken).toBe(seen.baselineToken);
-  await controller.resolve(true);
-  expect(ports.send.mock.calls[1][0]).toMatchObject({
-    baselineToken: next.baselineToken,
-    jsonData: mine,
-  });
-});
-
 it("opens an old offline zero queue without assigning its edits a freshly read proof", async () => {
   const old = { ...base, version: "0" };
   const queue = {

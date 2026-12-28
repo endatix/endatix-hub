@@ -1,6 +1,7 @@
 "use server";
 
 import { signOut } from "@/auth";
+import { signOutRespondent } from "@/features/public-form/infrastructure/respondent-token-store.server";
 import { getAuthJwtFromRequest } from "../../infrastructure/auth-jwt.utils";
 import { resolveFederatedLogoutUrl } from "../../infrastructure/auth-logout.utils";
 import {
@@ -18,6 +19,8 @@ type ExternalRedirectUrl = `${string}:${string}`;
 export async function logoutAction() {
   const token = await getAuthJwtFromRequest();
 
+  // First, so that a sign-out that fails half way has done it: it changes nothing for who is still signed in.
+  await signOutRespondent();
   await signOut({ redirect: false });
 
   let federatedLogoutUrl: string | null = null;

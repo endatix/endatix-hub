@@ -172,7 +172,7 @@ export class SaveLoop {
     const { queue, heldAfter } = this.core;
     const last = queue.edits.findLast((e) => e.saveNo <= heldAfter)!;
     if (last.jsonData === queue.request?.jsonData) {
-      this.core.show("error", "Correct the rejected document before retrying.");
+      this.core.show("error", queue.rejection);
       return false;
     }
     const { version, baselineToken } = queue.base;
@@ -181,6 +181,7 @@ export class SaveLoop {
     this.core.queue = {
       ...queue,
       rejected: false,
+      rejection: undefined,
       request,
       replacementThrough: last.saveNo,
       sealed,
@@ -218,10 +219,7 @@ export class SaveLoop {
     core.remote = core.queue.base;
     core.queue = { ...core.queue, recovery: true };
     await core.keep();
-    core.show(
-      "recovery",
-      "The changes could not be replayed. Your local copy is available.",
-    );
+    core.show("recovery");
   }
 
   private async acknowledge(head: FormDraft) {
@@ -239,15 +237,22 @@ export class SaveLoop {
     return true;
   }
 
+  /** Keeps why the survey was refused; `true` when a correction is already waiting to be sent. */
+  private async reject(rejection: string) {
+    const { core } = this;
+    core.queue = { ...core.queue, rejected: true, rejection };
+    await core.keep();
+    const { edits, sealed, request } = core.queue;
+    const waiting = edits.findLast((edit) => edit.saveNo <= sealed);
+    if (waiting?.jsonData !== request?.jsonData) return true;
+    this.failSave(rejection);
+    return false;
+  }
+
   private async applyResult(result: WriteResult, retry: boolean) {
     if (result.kind === "saved") return this.acknowledge(result.head);
     if (result.kind === "stale") return this.reconcile(result, retry);
-    if (result.kind === "rejected") {
-      this.core.queue = { ...this.core.queue, rejected: true };
-      await this.core.keep();
-      this.failSave(result.message);
-      return false;
-    }
+    if (result.kind === "rejected") return this.reject(result.message);
     if (result.kind === "auth" && !retry) {
       this.core.queue = withoutRequest(this.core.queue);
       await this.core.keep();
@@ -261,9 +266,9 @@ export class SaveLoop {
     retry: boolean,
   ) {
     const { queue } = this.core;
+    // A publish renames an unsaved draft (version 0) without changing its survey.
     const sameBase = result.head.contentHash === queue.base.contentHash;
-    const movedOnly =
-      sameBase && queue.base.version !== "0" && !result.acknowledged;
+    const movedOnly = sameBase && !result.acknowledged;
     if (movedOnly && !retry && !this.rebased) {
       this.rebased = true;
       this.core.queue = { ...withoutRequest(queue), base: result.head };

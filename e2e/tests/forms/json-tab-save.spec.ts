@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { EndatixApi } from "@/lib/endatix-api/endatix-api";
 import { SignInPage } from "../../pages/auth/sign-in.page";
 import { releaseE2eForms } from "../../utils/e2e-form-release";
+import { publishE2eForm } from "../../utils/form-api";
 import {
   expectJsonEditorText,
   openJsonTab,
@@ -111,13 +112,13 @@ test("opens clean and saves imported, typed and pasted JSON without leaving the 
 }) => {
   test.setTimeout(180_000);
   const api = await signInE2eApi();
-  const created = await api.forms.create({
+  // Published first: the API serves no live version of a form nobody has published.
+  const id = await publishE2eForm(api, {
     name: `JSON Editor save ${Date.now()}`,
-    isEnabled: true,
-    formDefinitionJsonData: definition("Original"),
+    definitionJson: definition("Original"),
+    isPublic: false,
+    limitOnePerUser: false,
   });
-  if (!created.success) throw new Error(created.error.message);
-  const { id } = created.data;
   await runE2eForms(
     [id],
     (keep) => releaseE2eForms(api, [id], keep),

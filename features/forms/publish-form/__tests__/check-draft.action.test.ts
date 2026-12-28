@@ -1,6 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { auth } from "@/auth";
-import { authorization, Permissions } from "@/features/auth/authorization";
+import {
+  authorization,
+  AuthorizationResult,
+  Permissions,
+} from "@/features/auth/authorization";
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 import type { FormCheckReport } from "@/lib/endatix-api/forms/draft-types";
 import { Kind } from "@/lib/result";
@@ -20,7 +24,8 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => ({
 }));
 
 const checks = vi.fn();
-const requireAllPermissions = vi.fn();
+const checkAllPermissions = vi.fn();
+const owner = { formId: "42", scope: '["1","7","42"]' };
 const report: FormCheckReport = {
   draftVersion: "3",
   contentHash: "a".repeat(64),
@@ -30,10 +35,14 @@ const report: FormCheckReport = {
 
 beforeEach(() => {
   checks.mockReset();
-  requireAllPermissions.mockReset().mockResolvedValue(undefined);
+  checkAllPermissions
+    .mockReset()
+    .mockResolvedValue(AuthorizationResult.success(true));
   vi.mocked(auth).mockResolvedValue({ accessToken: "token" } as never);
   vi.mocked(authorization).mockResolvedValue({
-    requireAllPermissions,
+    checkAllPermissions,
+    getAuthorizationData: async () =>
+      AuthorizationResult.success({ tenantId: "1", userId: "7" }),
   } as never);
   vi.mocked(EndatixApi).mockImplementation(function () {
     return { forms: { drafts: { checks } } } as never;
@@ -45,10 +54,10 @@ it("returns the draft check report once the editor holds Hub access and form edi
   checks.mockResolvedValue(ApiResult.success(report));
 
   // Act
-  const result = await checkDraftAction("42");
+  const result = await checkDraftAction(owner);
 
   // Assert
-  expect(requireAllPermissions).toHaveBeenCalledWith([
+  expect(checkAllPermissions).toHaveBeenCalledWith([
     Permissions.Access.Hub,
     Permissions.Forms.Edit,
   ]);
@@ -61,20 +70,23 @@ it("returns an error when the API refuses the check", async () => {
   checks.mockResolvedValue(ApiResult.validationError("Invalid form ID."));
 
   // Act
-  const result = await checkDraftAction("42");
+  const result = await checkDraftAction(owner);
 
   // Assert
   expect(result.kind).toBe(Kind.Error);
 });
 
-it("stops before the API when the user lacks form edit", async () => {
+it("answers instead of redirecting when the user lacks form edit", async () => {
   // Arrange
-  requireAllPermissions.mockRejectedValue(new Error("NEXT_REDIRECT"));
+  checkAllPermissions.mockResolvedValue(AuthorizationResult.forbidden("No."));
 
   // Act
-  const result = checkDraftAction("42");
+  const result = await checkDraftAction(owner);
 
   // Assert
-  await expect(result).rejects.toThrow("NEXT_REDIRECT");
+  expect(result).toMatchObject({
+    kind: Kind.Error,
+    message: "You don't have permission to edit this form.",
+  });
   expect(checks).not.toHaveBeenCalled();
 });

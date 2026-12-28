@@ -6,6 +6,7 @@ import {
   type DraftObservation,
 } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import { liveVersionOf } from "@/lib/survey-features/draft-autosave/published-head";
 import { useReadOnFocus } from "@/lib/survey-features/draft-autosave/use-read-on-focus";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import type { LoadedSurvey } from "@/lib/survey-features/survey-design/ui";
@@ -13,6 +14,7 @@ import { Result } from "@/lib/result";
 import { parseSurveyJson } from "@/lib/survey-js";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "./designer-access.server";
+import { newestDraft, rememberDraft } from "./newest-draft";
 import { readDraftAction } from "./read-draft.action";
 import { fieldInUse } from "./typing-on-canvas";
 import { useDraftAutosave, type DraftAutosaving } from "./use-draft-autosave";
@@ -29,8 +31,11 @@ function afterPublication(
   if (!read || Result.isError(read))
     return isLive ? { ...own, hasUnpublishedChanges: false } : own;
   if (read.value.contentHash === own.contentHash) return read.value;
-  const { activeNumber } = read.value;
-  return { ...own, activeNumber, hasUnpublishedChanges: !isLive };
+  return {
+    ...own,
+    ...liveVersionOf(read.value),
+    hasUnpublishedChanges: !isLive,
+  };
 }
 
 /** The canvas of someone who may edit takes no edits: this browser cannot save, or still saves the last ones. */
@@ -44,27 +49,35 @@ const SHOWN_BY_AUTOSAVE: LoadedSurvey = { json: null };
 type FormDraftOptions = DesignerOwner & {
   opened: FormDraft;
   canEdit: boolean;
-  /** Publish asks about the draft on screen, so no other one may take its place. */
-  isPublishOpen: RefObject<boolean>;
+  /** Publish or Discard asks about the draft on screen, so no other one may take its place. */
+  isDialogOpen: RefObject<boolean>;
 };
 
 /** The draft of someone who can only look: it changes when they load another one, and is never saved. */
-function useViewedDraft(opened: FormDraft) {
-  const [head, setHead] = useState(opened);
+function useViewedDraft(scope: string, opened: FormDraft) {
+  const [shown, setShown] = useState(() => newestDraft(scope, opened));
+  /** Remembered for the browser's Back, which shows the page as it was first read. */
+  const setHead = useCallback(
+    (next: FormDraft) => {
+      rememberDraft(scope, next);
+      setShown(next);
+    },
+    [scope],
+  );
   const [conflict, setConflict] = useState<FormDraft>();
   const loaded = useMemo<LoadedSurvey>(
-    () => ({ json: parseSurveyJson(head.jsonData) ?? {} }),
+    () => ({ json: parseSurveyJson(shown.jsonData) ?? {} }),
     // A refreshed badge must not load the same survey again.
-    [head.jsonData],
+    [shown.jsonData],
   );
   const settle = useCallback(
     (loadTheirs: boolean) => {
       if (loadTheirs && conflict) setHead(conflict);
       setConflict(undefined);
     },
-    [conflict],
+    [conflict, setHead],
   );
-  return { head, setHead, loaded, conflict, setConflict, settle };
+  return { head: shown, setHead, loaded, conflict, setConflict, settle };
 }
 
 /** The choice an author has when the draft was saved elsewhere, and whether editing waits for it. */
@@ -83,6 +96,7 @@ function useConflictChoice(
       conflict: {
         isOpen: viewed.conflict !== undefined,
         isUnreplayable,
+        problem: undefined,
         close: () => viewed.settle(false),
         review,
         loadTheirs: () => viewed.settle(true),
@@ -95,6 +109,8 @@ function useConflictChoice(
     conflict: {
       isOpen: isPaused && view?.head !== closed,
       isUnreplayable,
+      /** Why the last choice could not be carried out. */
+      problem: isPaused ? view?.message : undefined,
       close: () => setClosed(view?.head),
       review,
       loadTheirs: () => void resolve(false),
@@ -138,12 +154,12 @@ function useSavesElsewhere({
   autosave: { controller, blockedBy },
   scope,
   readDraft,
-  isPublishOpen,
+  isDialogOpen,
 }: {
   autosave: DraftAutosaving;
   scope: string;
   readDraft: ReadDraft;
-  isPublishOpen: RefObject<boolean>;
+  isDialogOpen: RefObject<boolean>;
 }) {
   const { isOnJsonTab } = useSurveyDesigner();
   const readAgain = useReadOnFocus(
@@ -151,7 +167,7 @@ function useSavesElsewhere({
     readDraft,
     (read) => {
       const field = fieldInUse();
-      const isHeld = isOnJsonTab || !!blockedBy || isPublishOpen.current;
+      const isHeld = isOnJsonTab || !!blockedBy || isDialogOpen.current;
       if (isHeld || Result.isError(read)) return;
       if (!field) return void controller?.refreshPublishedHead(read.value);
       // The same listener is only added once, however often the author comes back.
@@ -166,9 +182,9 @@ function usePublicationResult(
   readDraft: ReadDraft,
 ) {
   const { setHead, setConflict } = viewed;
-  /** Reads what a publication changed. `published` is the draft it made live, if it did. */
+  /** Reads what a publication changed, and returns the draft with it. `published` is the draft it made live, if it did. */
   const refresh = useCallback(
-    async (published: DraftObservation | undefined) => {
+    async (published?: DraftObservation) => {
       const read = await readDraft().catch(() => undefined);
       // A save can have ended during the read: only the draft that was published is live.
       const own = latest.current;
@@ -176,6 +192,7 @@ function usePublicationResult(
       const next = afterPublication(own, read, isLive);
       if (controller) await controller.refreshPublishedHead(next);
       else setHead(next);
+      return next;
     },
     [readDraft, controller, latest, setHead],
   );
@@ -204,10 +221,11 @@ export function useFormDraft({
   scope,
   opened,
   canEdit,
-  isPublishOpen,
+  isDialogOpen,
 }: FormDraftOptions) {
-  const owner = useMemo(() => ({ formId, scope }), [formId, scope]);
-  const viewed = useViewedDraft(opened);
+  // A page refresh can come from another account; this tab stays with the one that opened it.
+  const [owner] = useState(() => ({ formId, scope }));
+  const viewed = useViewedDraft(owner.scope, opened);
   const autosave = useDraftAutosave(owner, opened, canEdit);
   const { controller } = autosave;
   // A browser that cannot save shows the draft like someone who may not edit it.
@@ -229,7 +247,12 @@ export function useFormDraft({
   );
 
   const { readDraft, onHubUpdated } = useDraftRead(owner, controller);
-  useSavesElsewhere({ autosave, scope, readDraft, isPublishOpen });
+  useSavesElsewhere({
+    autosave,
+    scope: owner.scope,
+    readDraft,
+    isDialogOpen,
+  });
   const { refresh, onStale, movedAfterStart } = usePublicationResult(
     { controller, viewed, latest },
     readDraft,
@@ -253,7 +276,9 @@ export function useFormDraft({
     },
     onStale,
     onHubUpdated,
+    readDraft,
     refresh,
+    owner,
   };
 }
 

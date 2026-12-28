@@ -31,6 +31,18 @@ describe("the draft this tab remembers", () => {
     },
   );
 
+  it("replaces a page from before the version that is live now", () => {
+    // Arrange
+    const published = draft("0", { activeNumber: 2 });
+
+    // Act
+    rememberDraft("published", published);
+
+    // Assert
+    const page = draft("0", { activeNumber: 1 });
+    expect(newestDraft("published", page)).toBe(published);
+  });
+
   it("is never replaced by an older one", () => {
     // Arrange
     const newest = draft("10");

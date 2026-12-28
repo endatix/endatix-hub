@@ -17,6 +17,13 @@ describe("toAuthRedirectUrl", () => {
     );
   });
 
+  it.each(["//evil.example", "/\\evil.example", "/\t/evil.example", "/\n/x"])(
+    "falls back for %j, which a browser reads as another site",
+    (returnUrl) => {
+      expect(toAuthRedirectUrl(returnUrl, "/app")).toBe("/app/forms");
+    },
+  );
+
   it("preserves query strings in safe return URLs", () => {
     expect(toAuthRedirectUrl("/forms?tab=recent", "/app")).toBe(
       "/app/forms?tab=recent",

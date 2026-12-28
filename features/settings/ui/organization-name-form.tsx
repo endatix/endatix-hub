@@ -7,7 +7,7 @@ import { toast } from "@/components/ui/toast";
 import { patchTenantSettingsAction } from "@/features/tenant";
 import { Result, toActionFailure } from "@/lib/result";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition, type FormEvent } from "react";
+import { useRef, useState, useTransition, type SubmitEvent } from "react";
 
 /** The name to edit. A rename by someone else shows unless the person has typed something. */
 function useNameField(savedName: string) {
@@ -64,7 +64,7 @@ export function OrganizationNameForm({
 }: Readonly<{ initialName: string }>) {
   const { name, error, isPending, inputRef, save, change } =
     useRename(initialName);
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent) => {
     event.preventDefault();
     save();
   };

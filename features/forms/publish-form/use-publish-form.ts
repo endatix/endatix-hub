@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, type RefObject } from "react";
+import { useCallback, useRef, useState, type RefObject } from "react";
 import { toast } from "@/components/ui/toast";
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
@@ -8,6 +8,7 @@ import type {
   FormPublication,
   PublicationFinding,
 } from "@/lib/endatix-api/forms/publication-types";
+import type { DesignerOwner } from "../edit-draft/designer-access.server";
 import {
   followPublication,
   publishDraft,
@@ -15,18 +16,23 @@ import {
 } from "./publish-draft";
 import {
   isConfirmed,
-  liveName,
+  isDone,
+  isLiveSince,
+  liveTitle,
   proofsOf,
   viewAfter,
   type PublishView,
 } from "./publish-view";
+import { useColleaguesPublish } from "./use-colleagues-publish";
+import { useFirstPublish, type FirstPublishOptions } from "./use-first-publish";
 import { useOnePublish, usePublishDialog } from "./use-publish-dialog";
 import { useRunningPublication } from "./use-running-publication";
 import { useStart } from "./use-publish-start";
 import { useUnmountSignal } from "./use-unmount-signal";
 
-type PublishFormOptions = {
-  formId: string;
+type PublishFormOptions = FirstPublishOptions & {
+  /** The designer that publishes. Must be stable. */
+  owner: DesignerOwner;
   /** The draft as last saved from this canvas. */
   latest: RefObject<FormDraft>;
   /** Saves unsaved edits; `false` when they were not saved. Edits made meanwhile wait for `release`. */
@@ -41,8 +47,10 @@ type PublishFormOptions = {
   /** The author must first choose a draft, so the one the dialog asks about may not be it. */
   isPaused: boolean;
   onStale: (head: FormDraft, mayFinish: boolean) => void;
-  /** `published` is the draft respondents get now; `undefined` when this publish made none live. */
-  onEnded: (published: FormDraft | undefined) => Promise<void>;
+  /** `published` is the draft respondents get now; `undefined` when it is not one this publish was about. */
+  onEnded: (published: FormDraft | undefined) => Promise<unknown>;
+  /** Reads what became of the draft, and returns it. The canvas keeps its survey. */
+  readAgain: () => Promise<FormDraft>;
   onHubUpdated: () => void;
 };
 
@@ -52,9 +60,12 @@ const SAVED_SINCE =
 
 type PublishRunOptions = Pick<
   PublishFormOptions,
-  "formId" | "latest" | "isShown" | "onStale" | "onEnded" | "onHubUpdated"
+  "owner" | "latest" | "isShown" | "onStale" | "onEnded" | "onHubUpdated"
 > & {
   dialog: ReturnType<typeof usePublishDialog>;
+  isFirstPublish: boolean;
+  /** Some version of the form went live, this draft or another. */
+  onFormPublished: () => void;
   /** The start was answered. */
   onStarted: () => void;
 };
@@ -70,9 +81,8 @@ function usePublishReport({
     (next: PublishView) => {
       setView(next);
       // Success does not interrupt an author who went back to editing, unless work was left undone.
-      const isDone = next.step === "live" && next.run.status !== "failed";
       const isClosed = !isShown.current;
-      if (isDone && isClosed) toast.success(`${liveName(next.run)} is live`);
+      if (isDone(next) && isClosed) toast.success(liveTitle(next));
       // Nor does a publish this author did not start.
       else if (next.isFollowed && isClosed) setView({ step: "confirm" });
       else show(true);
@@ -102,45 +112,72 @@ function usePublishReport({
   return { report, reportStale };
 }
 
+/** The warnings the author accepted, and the draft they are about. */
+export type CheckedDraft = { draft: FormDraft; findings: PublicationFinding[] };
+
+/** A yes counts for the draft that was checked, not for one saved since. */
+const acceptedFor = (draft: FormDraft, checked?: CheckedDraft) =>
+  checked && sameObservation(checked.draft, draft) ? checked.findings : [];
+
 type PublishTry = {
   draft: FormDraft;
   /** The warnings the author accepted. */
   accepted?: PublicationFinding[];
   note: string;
+  /** Nobody has published the form before. */
+  isFirst: boolean;
 };
 
 /** Takes in how a publication ended; `true` when the new version carries the note. */
 function useSettle(options: PublishRunOptions) {
-  const { onEnded, onHubUpdated } = options;
+  const { onEnded, onHubUpdated, onFormPublished } = options;
   const { report, reportStale } = usePublishReport(options);
   return useCallback(
     async (
       outcome: PublishOutcome,
-      { draft, note }: Pick<PublishTry, "draft"> & { note?: string },
+      {
+        draft,
+        note,
+        isFirst,
+      }: Pick<PublishTry, "draft" | "isFirst"> & { note?: string },
       isFollowed = false,
     ) => {
-      if (outcome.kind === "stale")
-        return reportStale(outcome.head, draft, !!outcome.mayFinish);
-      const next = viewAfter(outcome, draft, note);
+      if (outcome.kind === "stale") {
+        const { head, mayFinish } = outcome;
+        if (!isLiveSince(draft, head))
+          return reportStale(head, draft, !!mayFinish);
+        // At version 0 a publish moves the draft's token, though nobody changed the draft.
+        onFormPublished();
+        await onEnded(draft);
+        return report({ step: "alreadyLive", number: head.activeNumber });
+      }
+      const next = viewAfter(outcome, draft, note, isFirst);
+      if ("run" in next && (next.step === "live" || next.run.committedAt))
+        onFormPublished();
       if (outcome.kind === "ended")
         await onEnded(next.step === "live" ? draft : undefined);
       else if (outcome.isHubUpdated) onHubUpdated();
       report({ ...next, isFollowed });
       return next.step === "live" && !!next.isNoteSaved;
     },
-    [reportStale, report, onEnded, onHubUpdated],
+    [reportStale, report, onEnded, onHubUpdated, onFormPublished],
   );
 }
 
 /** Publishes one draft, or follows a publication that is already running, and reports the end. */
 function usePublishRun(options: PublishRunOptions) {
-  const { formId, latest, onStarted } = options;
+  const { owner, latest, onStarted, isFirstPublish } = options;
   const { showStatus } = options.dialog;
   const settle = useSettle(options);
   const signal = useUnmountSignal();
-  const publishOne = async ({ draft, accepted = [], note }: PublishTry) => {
+  const publishOne = async ({
+    draft,
+    accepted = [],
+    note,
+    isFirst,
+  }: PublishTry) => {
     const outcome = await publishDraft({
-      formId,
+      owner,
       draft,
       proofs: proofsOf(accepted),
       note: note || undefined,
@@ -148,41 +185,61 @@ function usePublishRun(options: PublishRunOptions) {
       onStarted,
       onStatus: showStatus,
     });
-    return !signal().aborted && settle(outcome, { draft, note });
+    return !signal().aborted && settle(outcome, { draft, note, isFirst });
   };
-  const followOne = async ({ id, status }: FormPublication) => {
-    const draft = latest.current;
+  /** `asked`: the draft as it was when the author opened Publish. */
+  const followOne = async (
+    { id, status }: FormPublication,
+    asked: FormDraft,
+  ) => {
+    // At version 0 the publication itself moves the token of the draft it names.
+    const isSame = asked.version === latest.current.version;
+    const draft = isSame ? asked : latest.current;
     showStatus(status);
     const outcome = await followPublication(
-      { formId, signal: signal(), onStatus: showStatus },
+      { owner, signal: signal(), onStatus: showStatus },
       id,
     );
-    if (!signal().aborted) await settle(outcome, { draft }, true);
+    if (!signal().aborted) {
+      await settle(outcome, { draft, isFirst: isFirstPublish }, true);
+    }
   };
   return { publishOne, followOne };
 }
 
 /** Publishes the draft this designer saved and reports how it ended, also after the dialog was closed. */
 export function usePublishForm(options: PublishFormOptions) {
-  const { formId, latest, save, hold, release } = options;
+  const { owner, latest, save, hold, release } = options;
   const { isShown, isUnsaved, isPaused } = options;
   const dialog = usePublishDialog(isShown, isPaused);
   const { isOpen, view, setView, show, dismiss } = dialog;
-  const lookup = useRunningPublication(formId);
+  const lookup = useRunningPublication(owner);
+  const findColleagues = useColleaguesPublish({ ...options, setView });
   const once = useOnePublish(setView);
   const { begin, end, ...starting } = useStart(release);
+  const { isFirstPublish, isFirstFor, onFormPublished } =
+    useFirstPublish(options);
   const { publishOne, followOne } = usePublishRun({
     ...options,
     dialog,
+    isFirstPublish,
+    onFormPublished,
     onStarted: end,
   });
   /** Kept through every try, until a version carries it. */
   const [note, setNote] = useState("");
-  const run = async (draft: FormDraft, accepted?: PublicationFinding[]) => {
+  /** Kept for "Try again", which publishes the same draft. */
+  const lastYes = useRef<CheckedDraft>(undefined);
+  const run = async (
+    draft: FormDraft,
+    accepted?: PublicationFinding[],
+    isFirst = isFirstPublish,
+  ) => {
     const isNoteSaved = await publishOne({
       draft,
       accepted,
       note: note.trim(),
+      isFirst,
     });
     if (isNoteSaved) setNote("");
   };
@@ -191,18 +248,27 @@ export function usePublishForm(options: PublishFormOptions) {
   const open = async () => {
     dialog.open();
     if (view.step === "publishing") return;
+    const asked = latest.current;
+    if (isFirstPublish) void findColleagues();
     const running = await lookup.find();
-    if (running) await once(() => followOne(running));
+    if (running) await once(() => followOne(running, asked));
   };
 
   /** Publishes what the author confirmed. Every button goes through here: a draft they were not asked about is asked first. */
-  const publish = () => {
+  const publish = (checked = lastYes.current) => {
     if (!isConfirmed(view, latest.current, isUnsaved)) return void open();
+    lastYes.current = checked;
     lookup.forget();
     void once(async () => {
       begin();
       try {
-        if (await save()) return await run(latest.current);
+        if (await save())
+          return await run(
+            latest.current,
+            acceptedFor(latest.current, checked),
+            // A save can find that a colleague has published the form.
+            isFirstFor(latest.current),
+          );
         dismiss();
       } finally {
         end();
@@ -216,6 +282,7 @@ export function usePublishForm(options: PublishFormOptions) {
     accepted: PublicationFinding[],
   ) => {
     if (view.isFollowed) return open();
+    lastYes.current = { draft, findings: accepted };
     await once(async () => {
       begin();
       hold();
@@ -236,6 +303,7 @@ export function usePublishForm(options: PublishFormOptions) {
   return {
     isOpen,
     view,
+    isFirstPublish,
     open,
     close,
     publish,

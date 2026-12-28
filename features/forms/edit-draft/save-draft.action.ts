@@ -3,58 +3,24 @@
 import { Permissions } from "@/features/auth/authorization";
 import type { EndatixApi } from "@/lib/endatix-api";
 import type { DraftAcknowledgement } from "@/lib/endatix-api/forms/draft-types";
-import {
-  ApiErrorType,
-  isAuthError,
-  isValidationError,
-  type ApiError,
-} from "@/lib/endatix-api/shared/api-result";
-import { Result, toResult } from "@/lib/result";
 import type {
   DraftWrite,
   WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
+import { sameSurvey } from "@/lib/survey-features/draft-autosave/same-survey";
+import { inTime } from "@/lib/utils/in-time";
 import {
   designerForms,
   movedDraft,
   type DesignerOwner,
 } from "./designer-access.server";
-import { sameSurvey } from "./same-survey";
+import { draftFailure } from "./draft-failure.server";
+import { ANSWER_WITHIN_MS, NO_ANSWER } from "./time-limits";
 
 /** An autosave's reply names the new version without its survey; the designer already holds that. */
 export type DraftSaveReply =
   | WriteResult
   | { kind: "acknowledged"; acknowledgement: DraftAcknowledgement };
-
-/** Trying the same save again can succeed; it may even have reached the draft. */
-const PASSING = new Set([
-  ApiErrorType.NetworkError,
-  ApiErrorType.ServerError,
-  ApiErrorType.RateLimitError,
-  // The API took the save, but its answer could not be read.
-  ApiErrorType.JsonParseError,
-]);
-
-function failureKind(reply: ApiError) {
-  if (isAuthError(reply)) return "auth";
-  if (PASSING.has(reply.error.type)) return "offline";
-  // Only the API's own 400 is about the survey; the author must change it before a retry.
-  const isRefusedSurvey =
-    isValidationError(reply) && reply.error.details?.statusCode === 400;
-  return isRefusedSurvey ? "rejected" : "error";
-}
-
-function failure(reply: ApiError): WriteResult {
-  const failed = toResult(reply, {
-    fallbackMessage: "Could not save the draft. Try again.",
-    logMessage: "Draft save failed.",
-    loggerName: "forms.draft",
-  });
-  return {
-    kind: failureKind(reply),
-    message: Result.isError(failed) ? failed.message : "Try again.",
-  };
-}
 
 function write(
   drafts: EndatixApi["forms"]["drafts"],
@@ -67,12 +33,7 @@ function write(
     : drafts.replace(formId, observed, jsonData);
 }
 
-/**
- * Saves the designer's survey to the form's draft: its journal, or the whole survey without one.
- * The live form does not change, and no page is refreshed: that would read the whole designer
- * again after every pause in typing.
- */
-export async function saveDraftAction(
+async function save(
   owner: DesignerOwner,
   request: DraftWrite,
 ): Promise<DraftSaveReply> {
@@ -90,7 +51,7 @@ export async function saveDraftAction(
   const reply = await write(forms.drafts, owner.formId, request);
   if (!reply.success) {
     const theirs = await movedDraft(forms, owner.formId, reply);
-    if (!theirs) return failure(reply);
+    if (!theirs) return draftFailure(reply, "save");
     // The API does not know a repeated save. A draft that holds this very survey is that save.
     const isLanded = sameSurvey(theirs.jsonData, request.jsonData);
     return { kind: isLanded ? "saved" : "stale", head: theirs };
@@ -99,4 +60,20 @@ export async function saveDraftAction(
   return reply.data.saveNo === request.batch?.saveNo
     ? { kind: "acknowledged", acknowledgement: reply.data }
     : { kind: "error", message: "The server did not confirm this save." };
+}
+
+/**
+ * Saves the designer's survey to the form's draft: its journal, or the whole survey without one.
+ * The live form does not change, and no page is refreshed: that would read the whole designer
+ * again after every pause in typing.
+ */
+export async function saveDraftAction(
+  owner: DesignerOwner,
+  request: DraftWrite,
+): Promise<DraftSaveReply> {
+  return inTime<DraftSaveReply>(
+    save(owner, request),
+    ANSWER_WITHIN_MS,
+    NO_ANSWER,
+  );
 }

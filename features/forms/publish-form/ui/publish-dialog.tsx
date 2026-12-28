@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useRef,
-  type ReactNode,
-  type RefObject,
-  type MouseEvent,
-} from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Spinner } from "@/components/loaders/spinner";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,15 +16,19 @@ import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { reloadPage } from "@/lib/utils/reload-page";
-import { liveName, type PublishView } from "../publish-view";
+import type { DesignerOwner } from "../../edit-draft/designer-access.server";
+import { liveName, liveTitle, type PublishView } from "../publish-view";
 import type { PublishForm } from "../use-publish-form";
+import { ConfirmStep } from "./confirm-step";
+import { onSingleClick } from "./on-single-click";
 import { PublishFindings } from "./publish-findings";
 import { PublishNote } from "./publish-note";
 import { PublishReceipt } from "./publish-receipt";
 import { useDisclosure, WhatChanged } from "./what-changed";
 
 type PublishDialogProps = {
-  formId: string;
+  /** The designer that publishes. Must be stable. */
+  owner: DesignerOwner;
   publishing: PublishForm;
   hasUnsavedChanges: boolean;
   isThemeUnsaved: boolean;
@@ -62,7 +60,8 @@ function titleOf(view: PublishView) {
     case "review":
       return reviewTitle(view);
     case "live":
-      return `${liveName(view.run)} is live`;
+    case "alreadyLive":
+      return liveTitle(view);
     case "overtaken":
       return "Your draft is not published yet";
     case "unconfirmed":
@@ -72,17 +71,28 @@ function titleOf(view: PublishView) {
   }
 }
 
-function liveDescription(
-  run: FormPublication,
+/** The author's changes that the live version does not have, or `otherwise`. */
+function missingFromLive(
   { hasUnsavedChanges, hasUnpublishedChanges }: PublishDialogProps,
+  otherwise: string,
 ) {
-  if (run.status === "failed")
-    return "Respondents get this version, but some work after publishing did not finish.";
   if (hasUnsavedChanges)
     return "Respondents get this version. Your unsaved changes are not in it.";
   return hasUnpublishedChanges
     ? "Respondents get this version. The saved draft has newer changes that are not published."
-    : "Respondents get this version.";
+    : otherwise;
+}
+
+const liveDescription = (run: FormPublication, props: PublishDialogProps) =>
+  run.status === "failed"
+    ? "Respondents get this version, but some work after publishing did not finish."
+    : missingFromLive(props, "Respondents get this version.");
+
+function confirmDescription({
+  publishing,
+  hasUnsavedChanges,
+}: PublishDialogProps) {
+  return `${publishing.isFirstPublish ? "This form is published for the first time. " : ""}${hasUnsavedChanges ? "Your unsaved changes are saved first. " : ""}Respondents then get this draft. Responses already started finish on the version they started on.`;
 }
 
 function overtakenDescription({
@@ -101,13 +111,18 @@ function descriptionOf(
 ): ReactNode {
   switch (view.step) {
     case "confirm":
-      return `${props.hasUnsavedChanges ? "Your unsaved changes are saved first. " : ""}Respondents then get this draft. Responses already started finish on the version they started on.`;
+      return confirmDescription(props);
     case "publishing":
       return "You can close this and keep working.";
     case "review":
       return "Nothing was published. The live form is unchanged.";
     case "live":
       return liveDescription(view.run, props);
+    case "alreadyLive":
+      return missingFromLive(
+        props,
+        "Respondents already get this draft. There is nothing new to publish.",
+      );
     case "overtaken":
       return overtakenDescription(view);
     case "unconfirmed":
@@ -171,13 +186,6 @@ function hasNewerEdits({
   );
 }
 
-/** Steps have buttons in the same place: the second click of a double click must not press the next one. */
-const onSingleClick =
-  (act: () => void) =>
-  ({ detail }: MouseEvent) => {
-    if (detail < 2) act();
-  };
-
 /** The button that goes on from here: publish, try again, or reload a page that no longer can. */
 function NextStep({
   publishing: { view, publish },
@@ -185,44 +193,44 @@ function NextStep({
   if ("isHubUpdated" in view && view.isHubUpdated)
     return <Button onClick={reloadPage}>Reload page</Button>;
   return (
-    // The confirmation gets a button of its own, so a held Enter does not answer it.
-    <Button key={view.step} onClick={onSingleClick(publish)}>
+    <Button key={view.step} onClick={onSingleClick(() => publish())}>
       {RETRY_LABEL[view.step] ?? "Publish"}
     </Button>
   );
 }
 
-/** It scrolls when the window is short, and the buttons under it stay in reach. */
-function StepBody({ children }: Readonly<{ children: ReactNode }>) {
-  return (
-    <div className="-mx-6 flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-1">
-      {children}
-    </div>
-  );
-}
-
 /** What the author agrees to: the changes, a note about them, and what publishing leaves out. */
 function Confirmation({
-  formId,
+  owner,
   savedDraft,
   hasUnsavedChanges,
   isThemeUnsaved,
-  publishing: { note, setNote },
+  publishing: { note, setNote, isFirstPublish },
 }: Readonly<PublishDialogProps>) {
   const { version, baselineToken } = savedDraft;
   const disclosure = useDisclosure();
   return (
     <>
-      <WhatChanged
-        key={`${version}:${baselineToken}`}
-        formId={formId}
-        draft={savedDraft}
-        hasUnsavedChanges={hasUnsavedChanges}
-        disclosure={disclosure}
-      />
+      {!isFirstPublish && (
+        <WhatChanged
+          key={`${version}:${baselineToken}`}
+          owner={owner}
+          draft={savedDraft}
+          hasUnsavedChanges={hasUnsavedChanges}
+          disclosure={disclosure}
+        />
+      )}
       <PublishNote note={note} onChange={setNote} />
       <ThemeNote isUnsaved={isThemeUnsaved} />
     </>
+  );
+}
+
+function DoneFooter({ close }: Readonly<Pick<PublishForm, "close">>) {
+  return (
+    <DialogFooter>
+      <Button onClick={close}>Done</Button>
+    </DialogFooter>
   );
 }
 
@@ -243,7 +251,7 @@ function PublishSteps(
             questionLinks={questionLinks}
             onGoTo={onGoTo}
             onCancel={close}
-            onCheckAgain={publish}
+            onCheckAgain={() => publish()}
             onPublishAnyway={(accepted) =>
               void publishAnyway(view.draft, accepted)
             }
@@ -267,26 +275,25 @@ function PublishSteps(
         <>
           <PublishReceipt view={view} />
           {/* The steps after a first publish go here (onboarding D-F4). */}
-          <DialogFooter>
-            <Button onClick={close}>Done</Button>
-          </DialogFooter>
+          <DoneFooter close={close} />
         </>
+      );
+    case "alreadyLive":
+      return <DoneFooter close={close} />;
+    case "confirm":
+      return (
+        <ConfirmStep {...props}>
+          <Confirmation {...props} />
+        </ConfirmStep>
       );
     default:
       return (
-        <>
-          {view.step === "confirm" && (
-            <StepBody>
-              <Confirmation {...props} />
-            </StepBody>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={close}>
-              Cancel
-            </Button>
-            <NextStep publishing={publishing} />
-          </DialogFooter>
-        </>
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            Cancel
+          </Button>
+          <NextStep publishing={publishing} />
+        </DialogFooter>
       );
   }
 }
