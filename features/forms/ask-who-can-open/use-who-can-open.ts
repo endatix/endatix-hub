@@ -138,6 +138,25 @@ function tellLastRead(
   });
 }
 
+type SentChoice = {
+  reply: SaveAccessReply;
+  /** The choice counts: it was saved, or the form reads as chosen. */
+  isSaved: boolean;
+  now: WhoCanOpen | null;
+  refusal?: string;
+  /** The answer to an earlier choice was lost. */
+  wasUnconfirmed: boolean;
+};
+
+/** Says after closing how the last choice ended; one that was saved needs no message. */
+function tellAfterClosing(
+  formName: string,
+  { reply, isSaved, now, refusal, wasUnconfirmed }: SentChoice,
+) {
+  if (wasUnconfirmed) tellLastRead(formName, now, refusal);
+  else if (!isSaved && reply.kind !== "saved") tellClosed(formName, reply);
+}
+
 /** Reads the form, and tells it unless the author last saw just that. */
 async function tellUnlessSeen(
   formName: string,
@@ -196,12 +215,20 @@ export function useWhoCanOpen({
     const reply = await sendChoice(owner, choice);
     if (reply.kind === "saved") access.saved(choice.isPublic);
     const now = await readAgain();
-    const isClosed = signal().aborted || !isShown.current;
-    if (wasUnconfirmed && isClosed) {
+    const isSaved =
+      reply.kind === "saved" || (!!now && isAsChosen(now, choice));
+    if (signal().aborted || !isShown.current) {
       isUnconfirmed.current = false;
-      return tellLastRead(formName, now, access.refusal());
+      const refusal = access.refusal();
+      return tellAfterClosing(formName, {
+        reply,
+        isSaved,
+        now,
+        refusal,
+        wasUnconfirmed,
+      });
     }
-    if (reply.kind === "saved" || (now && isAsChosen(now, choice))) {
+    if (isSaved) {
       // After a lost answer the limit may be on, so it is not guessed.
       const isLimitKnown = !isUnconfirmed.current;
       if (!now)
@@ -211,7 +238,6 @@ export function useWhoCanOpen({
       setIsAnswered(true);
       return setProblem(undefined);
     }
-    if (isClosed) return tellClosed(formName, reply);
     if (reply.kind === "unreachable") {
       // What was read may be from before the choice arrives.
       isUnconfirmed.current = true;

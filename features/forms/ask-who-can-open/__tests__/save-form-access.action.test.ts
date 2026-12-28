@@ -133,6 +133,26 @@ describe("saving who can open a form", () => {
     expect(reply).toEqual({ kind: "unreachable" });
   });
 
+  it("may be tried again when the API leaves the save without an answer", async ({
+    onTestFinished,
+  }) => {
+    // Arrange
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    request.mockReturnValue(new Promise(() => {}));
+    const answered = vi.fn();
+    void saveFormAccessAction(owner, { isPublic: true }).then(answered);
+
+    // Act
+    await vi.advanceTimersByTimeAsync(44_000);
+    expect(answered).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    // Assert
+    expect(request).toHaveBeenCalledOnce();
+    expect(answered).toHaveBeenCalledWith({ kind: "unreachable" });
+  });
+
   it.each([
     [403, "You may not edit this form."],
     [404, "Form not found."],

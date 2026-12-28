@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { Permissions } from "@/features/auth/authorization";
 import type { ApiError } from "@/lib/endatix-api/shared/api-result";
 import { Result, toResult } from "@/lib/result";
+import { inTime } from "@/lib/utils/in-time";
 import {
   designerForms,
   type DesignerOwner,
 } from "../edit-draft/designer-access.server";
+import { ANSWER_WITHIN_MS } from "../edit-draft/time-limits";
 import type { AccessChoice, SaveAccessReply } from "./who-can-open";
 
 const NOT_SAVED = "Could not save who can open the form.";
@@ -33,8 +35,7 @@ const isChoice = (choice: AccessChoice | null) =>
   (choice?.isPublic === false &&
     (choice.limitOnePerUser === undefined || choice.limitOnePerUser === true));
 
-/** Saves who can open the form, with the limit in the same call. */
-export async function saveFormAccessAction(
+async function save(
   owner: DesignerOwner,
   choice: AccessChoice,
 ): Promise<SaveAccessReply> {
@@ -64,4 +65,14 @@ export async function saveFormAccessAction(
   revalidatePath("/(main)/forms");
   revalidatePath(`/(main)/forms/${formId}`);
   return { kind: "saved" };
+}
+
+/** Saves who can open the form, with the limit in the same call. A save without an answer may still arrive. */
+export async function saveFormAccessAction(
+  owner: DesignerOwner,
+  choice: AccessChoice,
+): Promise<SaveAccessReply> {
+  return inTime<SaveAccessReply>(save(owner, choice), ANSWER_WITHIN_MS, {
+    kind: "unreachable",
+  });
 }
