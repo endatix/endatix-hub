@@ -107,14 +107,14 @@ describe("SampleResponseSlot", () => {
     },
   );
 
-  it("is disabled for a form that is off, and says why", async () => {
+  it("is disabled for a closed form, and says why", async () => {
     // Act
     await renderSlot({ isEnabled: false });
 
     // Assert
     expect(button()?.disabled).toBe(true);
     expect(
-      screen.getByText("This form is off, so it takes no responses."),
+      screen.getByText("This form is closed, so it takes no responses."),
     ).not.toBeNull();
   });
 

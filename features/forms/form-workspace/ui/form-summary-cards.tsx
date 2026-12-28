@@ -5,8 +5,8 @@ import { StatusBadge } from "@/components/common/status-badge";
 import { cn } from "@/lib/utils";
 import type { Form } from "@/types";
 import { formatRelativeOrCompactDateTime } from "@/lib/date-utils";
-import { isNeverPublished } from "@/lib/forms/is-never-published";
 import { formRoutes } from "@/lib/routes/form-routes";
+import { formStatusOf } from "../form-status";
 
 function submissionsCard(form: Form, pending: boolean) {
   const count = form.submissionsCount ?? 0;
@@ -22,23 +22,8 @@ function submissionsCard(form: Form, pending: boolean) {
   );
 }
 
-const STATUS = Object.freeze({
-  on: { tone: "on", label: "Enabled", detail: "Accepting submissions" },
-  off: { tone: "off", label: "Disabled", detail: "Not accepting submissions" },
-  notPublished: {
-    tone: "attention",
-    label: "Not published yet",
-    detail: "Publish it to accept submissions",
-  },
-} as const);
-
-function statusOf(form: Form) {
-  if (!form.isEnabled) return STATUS.off;
-  return isNeverPublished(form) ? STATUS.notPublished : STATUS.on;
-}
-
 function statusCard(form: Form, settings: Route, pending: boolean) {
-  const status = statusOf(form);
+  const status = formStatusOf(form);
   const designer = formRoutes.design(form.id);
   return (
     <StatCard
@@ -47,7 +32,7 @@ function statusCard(form: Form, settings: Route, pending: boolean) {
       label="Status"
       value={<StatusBadge tone={status.tone} label={status.label} />}
       detail={status.detail}
-      href={status === STATUS.notPublished ? designer : settings}
+      href={status.state === "notPublished" ? designer : settings}
     />
   );
 }
@@ -56,28 +41,33 @@ const VISIBILITY = Object.freeze({
   public: {
     icon: Globe,
     label: "Public",
-    detail: "Anyone with the link can respond",
-    beforePublish: "Anyone with the link, once published",
+    detail: {
+      open: "Anyone with the link can respond",
+      closed: "Anyone with the link, once open",
+      notPublished: "Anyone with the link, once published",
+    },
   },
   private: {
     icon: Lock,
     label: "Private",
-    detail: "Only respondents you give access",
-    beforePublish: "Only respondents you give access, once published",
+    detail: {
+      open: "Only respondents you give access",
+      closed: "Only respondents you give access, once open",
+      notPublished: "Only respondents you give access, once published",
+    },
   },
 });
 
 function visibilityCard(form: Form, settings: Route, pending: boolean) {
   const v = form.isPublic ? VISIBILITY.public : VISIBILITY.private;
   const tone = form.isPublic ? "on" : "off";
-  const waits = statusOf(form) === STATUS.notPublished;
   return (
     <StatCard
       pending={pending}
       icon={v.icon}
       label="Visibility"
       value={<StatusBadge tone={tone} label={v.label} />}
-      detail={waits ? v.beforePublish : v.detail}
+      detail={v.detail[formStatusOf(form).state]}
       href={settings}
     />
   );

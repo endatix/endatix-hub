@@ -50,30 +50,28 @@ const generateButton = () =>
 
 describe("GenerateLinksPanel", () => {
   it.each([
-    [true, 1],
-    [false, 0],
-  ])(
-    "says the links wait for the publish: %s",
-    async (neverPublished, notes) => {
-      render(
-        <GenerateLinksPanel
-          formId="42"
-          identifierKind={AudienceIdentifierKind.Email}
-          totalPeople={2}
-          search=""
-          neverPublished={neverPublished}
-        />,
-      );
-      fireEvent.click(
-        screen.getByRole("button", { name: "Personalized links" }),
-      );
+    ["publish", "after the form is published. Publish it"],
+    ["publishAndOpen", "after the form is published and opened."],
+    ["open", "while the form is open. Open it"],
+    [undefined, null],
+  ] as const)("says what the links wait for: %s", async (waitFor, note) => {
+    render(
+      <GenerateLinksPanel
+        formId="42"
+        identifierKind={AudienceIdentifierKind.Email}
+        totalPeople={2}
+        search=""
+        linksWaitFor={waitFor}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Personalized links" }));
 
-      await screen.findByText("2 of 2 participants get a new link");
-      expect(
-        screen.queryAllByText("This form is not published yet"),
-      ).toHaveLength(notes);
-    },
-  );
+    await screen.findByText("2 of 2 participants get a new link");
+    const notes = screen.queryAllByText(/^The links open only/);
+    expect(notes.map((element) => element.textContent)).toEqual(
+      note ? [expect.stringContaining(note)] : [],
+    );
+  });
 
   const downloadText = vi.fn();
 

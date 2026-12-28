@@ -7,6 +7,7 @@ import {
 } from "@/features/forms/application/webhook-settings-document";
 import { getWorkspaceForm } from "@/features/forms/form-workspace/load-workspace-form.server";
 import { EndatixApi } from "@/lib/endatix-api";
+import { isNeverPublished } from "@/lib/forms/is-never-published";
 import { Result, toResult } from "@/lib/result";
 import type { Form } from "@/types";
 import {
@@ -24,7 +25,7 @@ export async function SampleResponseSlot({
   if (!SAMPLE_PERMISSIONS.every((name) => permissions.data[name])) return null;
 
   const form = await getWorkspaceForm(formId);
-  if (!form.success || form.data.publishedAt === null) return null;
+  if (!form.success || isNeverPublished(form.data)) return null;
 
   return (
     <SampleResponseButton

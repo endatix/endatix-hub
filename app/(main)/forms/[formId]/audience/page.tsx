@@ -16,7 +16,7 @@ import {
 import { testLinkAccess } from "@/features/audience/shared/test-link-access.server";
 import { loadAudienceVariables } from "@/features/audience/server";
 import { FormWorkspaceHeader } from "@/features/forms/form-workspace";
-import { isNeverPublished } from "@/lib/forms/is-never-published";
+import { linksWaitFor } from "@/features/audience/generate-links/links-wait-for";
 import { loadWorkspaceForm } from "@/features/forms/form-workspace/load-workspace-form.server";
 import { FormLoadError } from "@/features/forms/form-workspace/ui/form-load-error";
 import type { EndatixApi } from "@/lib/endatix-api";
@@ -122,7 +122,7 @@ async function audienceView(
       {...viewFrom(query)}
       data={audience.value}
       usage={usage}
-      neverPublished={isNeverPublished(form.value)}
+      linksWaitFor={linksWaitFor(form.value)}
     />
   );
 }

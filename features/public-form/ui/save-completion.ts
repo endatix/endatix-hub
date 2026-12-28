@@ -5,10 +5,30 @@ import { getReCaptchaToken } from "@/features/recaptcha/infrastructure/recaptcha
 import { recaptchaConfig } from "@/features/recaptcha/recaptcha-config";
 import type { SubmissionData } from "@/features/submissions/types";
 import { ApiResult, type ApiError } from "@/lib/endatix-api";
+import { ERROR_CODE } from "@/lib/endatix-api/shared/error-codes";
+import type { SurveyModel } from "survey-core";
+import { respondentString } from "./respondent-strings";
 
 /** The banner for a failed save the API gave no message for. */
 export const SUBMIT_FAILURE_MESSAGE =
   "Failed to submit form. Please try again and contact us if the problem persists.";
+
+/** The title over a failed save. A closed form is no error: the answers wait until it is open. */
+export const saveErrorTitle = ({ errorCode }: ApiError["error"]) =>
+  errorCode === ERROR_CODE.FORM_UNAVAILABLE
+    ? "hubNotSubmittedTitle"
+    : "savingDataError";
+
+/** The banner for a failed save. When the form closed meanwhile, it also says that nothing is lost. */
+export function saveErrorText(
+  survey: SurveyModel,
+  { errorCode, message }: ApiError["error"],
+): string {
+  const text = message ?? SUBMIT_FAILURE_MESSAGE;
+  return errorCode === ERROR_CODE.FORM_UNAVAILABLE
+    ? `${text} ${respondentString(survey, "hubAnswersKept")}`
+    : text;
+}
 
 export type CompletionSave = {
   formId: string;

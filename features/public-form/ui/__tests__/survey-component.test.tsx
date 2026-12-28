@@ -1028,6 +1028,30 @@ describe("SurveyComponent - reCAPTCHA on submit", () => {
     expectFailureState(event);
   });
 
+  it("says the answers wait, not that an error occurred, when the form closed meanwhile", async () => {
+    // Arrange
+    mockSubmitPublicForm.mockResolvedValue({
+      success: false,
+      error: {
+        type: "ForbiddenError",
+        message: "This survey is closed.",
+        errorCode: "form_unavailable",
+      },
+    });
+    renderSurveyComponent();
+
+    // Act
+    const event = await complete();
+
+    // Assert
+    expect(realSurveyModel.completedHtml).toBe(
+      "<h3>Your answers are not submitted yet</h3>",
+    );
+    expect(event.showSaveError).toHaveBeenCalledWith(
+      "This survey is closed. Your answers are still on this page. Try again when the survey is open.",
+    );
+  });
+
   it("shows the API's reCAPTCHA refusal as the save failure", async () => {
     mockSubmitPublicForm.mockResolvedValue({
       success: false,
