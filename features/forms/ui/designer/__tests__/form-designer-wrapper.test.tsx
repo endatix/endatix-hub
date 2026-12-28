@@ -353,7 +353,7 @@ async function typeJson(text: string) {
 /** Shows an error page in place of what broke, as the Hub's `error.tsx` does. */
 class ErrorPage extends Component<React.PropsWithChildren> {
   state = { hasFailed: false };
-  static getDerivedStateFromError = () => ({ hasFailed: true });
+  static readonly getDerivedStateFromError = () => ({ hasFailed: true });
   render() {
     return this.state.hasFailed ? "Error page" : this.props.children;
   }
