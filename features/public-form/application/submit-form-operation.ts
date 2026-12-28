@@ -182,7 +182,7 @@ async function updateExistingSubmissionViaToken(
   fromCookie?: { shown?: ShownResponse },
 ): Promise<SubmissionOperationResult> {
   const endatix = new EndatixApi(await getSession());
-  const answer = isAccessToken(token)
+  const updateResult = isAccessToken(token)
     ? await endatix.submissions.public.updateByAccessToken(
         formId,
         token,
@@ -193,11 +193,6 @@ async function updateExistingSubmissionViaToken(
         token,
         submissionData,
       );
-  const updateResult = await explainClosedForm(
-    endatix,
-    { formId, token },
-    answer,
-  );
 
   if (ApiResult.isError(updateResult)) {
     // The person decides what happens to a response on screen; only a page without one starts another.
@@ -205,11 +200,19 @@ async function updateExistingSubmissionViaToken(
       fromCookie &&
       !fromCookie.shown &&
       updateResult.error.errorCode === ERROR_CODE.SUBMISSION_TOKEN_INVALID;
-    return recoverable
-      ? recoverWithNewSubmission({ formId, submissionData, tokenStore })
-      : logApiError<SubmissionOperation>(withRespondentCopy(updateResult), {
-          formId,
-        });
+    if (recoverable) {
+      return recoverWithNewSubmission({ formId, submissionData, tokenStore });
+    }
+
+    const explained = await explainClosedForm<SubmissionOperation>(
+      endatix,
+      { formId, token },
+      updateResult,
+    );
+    return logApiError(
+      ApiResult.isError(explained) ? withRespondentCopy(explained) : explained,
+      { formId },
+    );
   }
 
   // An access token stays: the opaque token in the response follows the form's privacy.

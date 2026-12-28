@@ -28,6 +28,10 @@ const api = {
   updateByToken: vi.fn(),
   updateByAccessToken: vi.fn(),
 };
+/** The form is open. */
+const forms = {
+  getPublicFormAccess: async () => ApiResult.success({}),
+};
 const refused = ApiResult.validationError(
   "Invalid token",
   ERROR_CODE.SUBMISSION_TOKEN_INVALID,
@@ -68,7 +72,7 @@ describe("the response a page shows", () => {
     cookie = undefined;
     store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
     vi.mocked(EndatixApi).mockImplementation(function () {
-      return { submissions: { public: api } } as never;
+      return { submissions: { public: api }, forms } as never;
     });
     api.updateByToken.mockResolvedValue(response("1"));
     api.getByToken.mockResolvedValue(response("1"));
@@ -262,7 +266,7 @@ describe("the check", () => {
     cookie = undefined;
     store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
     vi.mocked(EndatixApi).mockImplementation(function () {
-      return { submissions: { public: api } } as never;
+      return { submissions: { public: api }, forms } as never;
     });
   });
 
@@ -343,7 +347,7 @@ describe("a page that shows no response", () => {
   beforeEach(() => {
     holdsNothing();
     vi.mocked(EndatixApi).mockImplementation(function () {
-      return { submissions: { public: api } } as never;
+      return { submissions: { public: api }, forms } as never;
     });
     api.updateByToken.mockResolvedValue(response("1"));
     api.getByToken.mockResolvedValue(response("1"));
