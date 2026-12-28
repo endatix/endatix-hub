@@ -1,5 +1,8 @@
 import { writerHash } from "@endatix/survey-journal/hash";
-import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
+import {
+  sameObservation,
+  type DraftObservation,
+} from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type {
   DraftQueue,
@@ -23,13 +26,22 @@ export type DeviceCopy = {
   left?: { survey: string; editedAt: number; base: DraftCopy["base"]; isMoved: boolean };
 };
 
+/**
+ * Whether the draft may have held the author's unanswered save and lost it again: two writes, each of
+ * which raises the version. The first write to a draft at version zero raises it once more.
+ */
+function mayBeTakenBack(base: DraftObservation, head: DraftObservation) {
+  const from = BigInt(base.version) || BigInt(1);
+  return BigInt(head.version) - from >= BigInt(2);
+}
+
 /** Whether the draft holds something that neither these edits were made on nor their author sent. */
 async function isMoved({ base, sentHash }: DraftCopy, head: FormDraft) {
   if (sameObservation(base, head)) return false;
-  if (!sentHash) return base.contentHash !== head.contentHash;
-  // The last save arrived, only its answer did not. The old content under a newer version can mean that
-  // it arrived too, and that someone took it back.
-  return sentHash !== (await writerHash(head.jsonData));
+  if (base.contentHash === head.contentHash)
+    return !!sentHash && mayBeTakenBack(base, head);
+  // The last save arrived, only its answer did not.
+  return !sentHash || sentHash !== (await writerHash(head.jsonData));
 }
 
 async function open(

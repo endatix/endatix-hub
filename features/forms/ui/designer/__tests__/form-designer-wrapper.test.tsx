@@ -5582,6 +5582,18 @@ describe("edits that did not reach the server", () => {
       expect(save).not.toHaveBeenCalled();
     });
 
+    it("ask nothing when the draft was only published meanwhile", async () => {
+      // Arrange
+      await crashWith({ sentHash: "sent" });
+
+      // Act
+      await open({ draft: { ...opened, version: String(Number(opened.version) + 1) } });
+
+      // Assert
+      await notice();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+
     it("ask nothing after a plain crash, when a save was sent but never arrived", async () => {
       // Arrange
       await crashWith({ sentHash: "sent" });
