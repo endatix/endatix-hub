@@ -1,10 +1,9 @@
 import { ApiResult, SubmissionData } from "@/lib/endatix-api";
-import { cookies } from "next/headers";
 import {
   SubmissionOperation,
   submitFormOperation,
 } from "../application/submit-form-operation";
-import { FormTokenCookieStore } from "../infrastructure/cookie-store";
+import { respondentTokenStore } from "../infrastructure/respondent-token-store.server";
 
 export const createInitialSubmissionUseCase = async (
   formId: string,
@@ -27,12 +26,13 @@ export const createInitialSubmissionUseCase = async (
       ...(formLang ? { language: formLang } : {}),
     }),
   };
-  const cookieStore = await cookies();
-  const tokenStore = new FormTokenCookieStore(cookieStore);
+  const tokenStore = await respondentTokenStore(formId);
   const initialSubmissionResult = await submitFormOperation(
     formId,
     submissionData,
     tokenStore,
+    undefined,
+    null,
   );
 
   return initialSubmissionResult;

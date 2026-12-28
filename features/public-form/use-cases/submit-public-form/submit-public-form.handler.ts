@@ -1,11 +1,10 @@
-import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
+import { respondentTokenStore } from "@/features/public-form/infrastructure/respondent-token-store.server";
 import { submitFormOperation } from "@/features/public-form/application/submit-form-operation";
 import {
   apiResponses,
   parseJsonBody,
   toApiResponse,
 } from "@/lib/utils/route-handlers";
-import { cookies } from "next/headers";
 import {
   SubmitPublicFormRequestSchema,
   type SubmitPublicFormRequest,
@@ -34,7 +33,9 @@ async function submitPublicFormPostHandler(
     return parsedBody.error;
   }
 
-  const validatedBody = SubmitPublicFormRequestSchema.safeParse(parsedBody.value);
+  const validatedBody = SubmitPublicFormRequestSchema.safeParse(
+    parsedBody.value,
+  );
   if (!validatedBody.success) {
     return apiResponses.badRequest({
       detail:
@@ -43,15 +44,15 @@ async function submitPublicFormPostHandler(
     });
   }
 
-  const { submissionData, urlToken } = validatedBody.data;
+  const { submissionData, urlToken, shown } = validatedBody.data;
 
-  const cookieStore = await cookies();
-  const tokenStore = new FormTokenCookieStore(cookieStore);
+  const tokenStore = await respondentTokenStore(formId, shown?.submissionId);
   const result = await submitFormOperation(
     formId,
     submissionData,
     tokenStore,
     urlToken,
+    shown,
   );
 
   return toApiResponse(result);

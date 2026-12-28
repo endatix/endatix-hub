@@ -1,3 +1,3 @@
 import "server-only";
 
-export { FormTokenCookieStore } from "./infrastructure/cookie-store";
+export { respondentTokenStore } from "./infrastructure/respondent-token-store.server";
