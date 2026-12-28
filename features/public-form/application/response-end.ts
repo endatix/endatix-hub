@@ -2,6 +2,7 @@ import type { FormRuntimeState } from "@/lib/form-runtime/form-runtime.context";
 import { ApiResult } from "@/lib/endatix-api";
 import { ERROR_CODE } from "@/lib/endatix-api/shared/error-codes";
 import { withBasePath } from "@/lib/hosting";
+import { REPLACED_BY_LINK } from "./replaced-by-link";
 import type { ShownResponse } from "./shown-response";
 import type { SubmissionOperation } from "./submit-form-operation";
 
@@ -20,7 +21,7 @@ const ENDS: Readonly<Record<string, ResponseEnd>> = {
   [ERROR_CODE.SUBMISSION_TOKEN_INVALID]: "expired",
   [ERROR_CODE.SUBMISSION_ENDED]: "finished",
   [ERROR_CODE.SUBMISSION_REPLACED]: "replaced",
-  [ERROR_CODE.SUBMISSION_REPLACED_BY_LINK]: "replacedByLink",
+  [REPLACED_BY_LINK]: "replacedByLink",
   [ERROR_CODE.SUBMISSION_SIGN_IN_REQUIRED]: "signIn",
   // The REFUSED_TOKEN_CODES, written out: importing the set here adds 13 to 16 KB to most Hub pages.
   [ERROR_CODE.INVALID_TOKEN]: "linkStopped",

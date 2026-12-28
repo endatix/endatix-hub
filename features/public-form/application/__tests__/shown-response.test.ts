@@ -5,6 +5,7 @@ import { checkShownResponse } from "@/features/public-form/use-cases/check-shown
 import { ApiResult, EndatixApi, ERROR_CODE } from "@/lib/endatix-api";
 import { Result } from "@/lib/result";
 import { openSubmissionOperation } from "../open-submission-operation";
+import { REPLACED_BY_LINK } from "../replaced-by-link";
 import { stateAfterSave } from "../response-end";
 import { submitFormOperation } from "../submit-form-operation";
 
@@ -144,14 +145,14 @@ describe("the response a page shows", () => {
     ],
     [
       "replaced by a personalized link",
-      ERROR_CODE.SUBMISSION_REPLACED_BY_LINK,
+      REPLACED_BY_LINK,
       async () => {
         store().setToken({ formId: FORM, token: "7.1893456000.s.signature" });
       },
     ],
     [
       "finished, and a personalized link was opened since",
-      ERROR_CODE.SUBMISSION_REPLACED_BY_LINK,
+      REPLACED_BY_LINK,
       async () => {
         store().finish(FORM, "1");
         store().setToken({ formId: FORM, token: "7.1893456000.s.signature" });
@@ -383,7 +384,7 @@ describe("a page that shows no response", () => {
     const result = await save(NONE);
 
     // Assert
-    expect(codeOf(result)).toBe(ERROR_CODE.SUBMISSION_REPLACED_BY_LINK);
+    expect(codeOf(result)).toBe(REPLACED_BY_LINK);
     expect(api.updateByAccessToken).not.toHaveBeenCalled();
   });
 
