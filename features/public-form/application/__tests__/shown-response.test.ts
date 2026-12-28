@@ -28,6 +28,12 @@ const api = {
   updateByToken: vi.fn(),
   updateByAccessToken: vi.fn(),
 };
+/** The form is open. */
+const forms = {
+  getPublicFormAccess: async (
+    ..._call: unknown[]
+  ): Promise<ApiResult<object>> => ApiResult.success({}),
+};
 const refused = ApiResult.validationError(
   "Invalid token",
   ERROR_CODE.SUBMISSION_TOKEN_INVALID,
@@ -68,7 +74,7 @@ describe("the response a page shows", () => {
     cookie = undefined;
     store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
     vi.mocked(EndatixApi).mockImplementation(function () {
-      return { submissions: { public: api } } as never;
+      return { submissions: { public: api }, forms } as never;
     });
     api.updateByToken.mockResolvedValue(response("1"));
     api.getByToken.mockResolvedValue(response("1"));
@@ -262,7 +268,7 @@ describe("the check", () => {
     cookie = undefined;
     store().setToken({ formId: FORM, token: TOKEN, submissionId: "1" });
     vi.mocked(EndatixApi).mockImplementation(function () {
-      return { submissions: { public: api } } as never;
+      return { submissions: { public: api }, forms } as never;
     });
   });
 
@@ -334,6 +340,35 @@ describe("the check", () => {
       expect(api.getByAccessToken).toHaveBeenCalledWith(FORM, LINK_TOKEN);
       expect(api.getByToken).not.toHaveBeenCalled();
     });
+
+    it.each([
+      [
+        "response, asking with the link's token",
+        ERROR_CODE.SUBMISSION_TOKEN_INVALID,
+        { token: LINK_TOKEN, tokenType: "AccessToken" },
+      ],
+      ["link, asking without its token", ERROR_CODE.TOKEN_EXPIRED, {}],
+    ])(
+      "says nothing on a closed form about an expired %s",
+      async (_case, code, asked) => {
+        // Arrange
+        api.getByAccessToken.mockResolvedValue(
+          ApiResult.validationError("Expired", code),
+        );
+        const access = vi
+          .spyOn(forms, "getPublicFormAccess")
+          .mockResolvedValue(
+            ApiResult.forbiddenError("Closed", ERROR_CODE.FORM_UNAVAILABLE),
+          );
+
+        // Act
+        const result = await check(shown("1"));
+
+        // Assert
+        expect(result).toEqual(ApiResult.success({}));
+        expect(access).toHaveBeenCalledWith(FORM, asked);
+      },
+    );
   });
 });
 
@@ -343,7 +378,7 @@ describe("a page that shows no response", () => {
   beforeEach(() => {
     holdsNothing();
     vi.mocked(EndatixApi).mockImplementation(function () {
-      return { submissions: { public: api } } as never;
+      return { submissions: { public: api }, forms } as never;
     });
     api.updateByToken.mockResolvedValue(response("1"));
     api.getByToken.mockResolvedValue(response("1"));

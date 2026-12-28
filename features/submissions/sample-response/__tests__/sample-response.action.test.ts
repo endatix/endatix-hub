@@ -91,7 +91,7 @@ describe("sample response actions", () => {
     ["load", () => loadSampleDefinitionAction(FORM_ID)],
     ["add", () => addSampleResponseAction(FORM_ID, {})],
   ])(
-    "%s says that the form is off when it was switched off meanwhile",
+    "%s says that the form is closed when it was closed meanwhile",
     async (_name, call) => {
       // Arrange
       const gone = ApiResult.notFoundError("Form not found.", {
@@ -105,7 +105,7 @@ describe("sample response actions", () => {
 
       // Assert
       expect(result).toMatchObject({
-        message: "This form is off, so it takes no responses.",
+        message: "This form is closed, so it takes no responses.",
       });
       expect(revalidatePath).not.toHaveBeenCalled();
     },

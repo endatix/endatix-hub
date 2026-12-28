@@ -10,6 +10,7 @@ import { ERROR_CODE } from "@/lib/endatix-api/shared/error-codes";
 import { ErrorType, Result } from "@/lib/result";
 import { reloadPage } from "@/lib/utils/reload-page";
 import {
+  ClipboardX,
   Link2Off,
   LoaderCircle,
   type LucideProps,
@@ -23,11 +24,12 @@ import styles from "./open-personal-link.module.css";
 
 type OpenPersonalLinkProps = { formId: string; token: string };
 
-type Phase = "opening" | "notFound" | "ended" | "unavailable";
+type Phase = "opening" | "notFound" | "closed" | "ended" | "unavailable";
 
 const TITLES: Record<Phase, string> = {
   opening: "Opening your survey…",
   notFound: "This link is not valid.",
+  closed: "This survey is closed.",
   ended: "Thank you. This form has already been completed.",
   unavailable: "The link could not be opened.",
 };
@@ -87,6 +89,18 @@ function PhasePage({
     );
   }
 
+  if (phase === "closed") {
+    return (
+      <PublicStatusPage
+        icon={ClipboardX}
+        layout="page"
+        message="It is not taking responses at the moment. Use your link again when the survey is open."
+        title={TITLES.closed}
+        tone="neutral"
+      />
+    );
+  }
+
   if (phase === "unavailable") {
     return (
       <PublicStatusPage
@@ -123,6 +137,8 @@ function PhasePage({
 function failedPhase(failure: Result<void>): Phase {
   if (Result.isSuccess(failure)) return "opening";
   if (failure.errorCode === ERROR_CODE.SUBMISSION_ENDED) return "ended";
+  // Stays on the link: on the form's own page a reload would open it without the person's response.
+  if (failure.errorCode === ERROR_CODE.FORM_UNAVAILABLE) return "closed";
   return failure.errorType === ErrorType.ValidationError
     ? "notFound"
     : "unavailable";

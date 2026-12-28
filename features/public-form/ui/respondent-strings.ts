@@ -7,6 +7,9 @@ import { surveyLocalization, type SurveyModel } from "survey-core";
 const HUB_STRINGS = {
   hubSecurityCheckFailed:
     "We couldn't run the security check. Disable content blockers and try again.",
+  hubNotSubmittedTitle: "Your answers are not submitted yet",
+  hubAnswersKept:
+    "Your answers are still on this page. Try again when the survey is open.",
   hubResponseExpiredTitle: "Your response has expired",
   hubResponseExpired: "It was open for too long to be continued.",
   hubResponseUnconfirmedTitle: "Your response may already be submitted",
@@ -46,8 +49,8 @@ const HUB_STRINGS = {
 } as const;
 
 export type HubStringKey = keyof typeof HUB_STRINGS;
-/** SurveyJS's own save strings that the complete page reuses as titles. */
-type SaveStringKey = "savingData" | "savingDataError";
+/** The complete page's titles around a save: SurveyJS's own, and one for a form that closed meanwhile. */
+type SaveStringKey = "savingData" | "savingDataError" | "hubNotSubmittedTitle";
 
 function registerHubStrings(): void {
   const english = (surveyLocalization.locales.en ??= {});
@@ -73,6 +76,7 @@ export function completePageTitle(
   survey: SurveyModel,
   key: SaveStringKey,
 ): Record<string, string> {
+  registerHubStrings();
   const title: Record<string, string> = {
     default: heading(
       surveyLocalization.getString(key, surveyLocalization.defaultLocale),
