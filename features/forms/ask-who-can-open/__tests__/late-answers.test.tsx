@@ -282,6 +282,7 @@ it("says why a choice that was not confirmed was refused", async () => {
   alert.getByText("No.");
   screen.getByRole("dialog", { name: QUESTION });
   screen.getByRole("button", { name: "Continue" });
+  expect(save).toHaveBeenCalledOnce();
 });
 
 it("leaves the offer to try again after a late failure", async () => {

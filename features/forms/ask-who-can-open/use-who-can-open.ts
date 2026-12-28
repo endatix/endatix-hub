@@ -148,10 +148,11 @@ function useChoice(options: WhoCanOpenOptions, reading: AccessReading) {
     // The answer to the newer choice shows what came of both.
     if (isSending.current) return;
     if (!now && isSaved) show(() => null);
-    if (answer.isOffered(choice)) settleLate(reply, isSaved);
+    if (answer.isOffered(choice))
+      settleLate(isSaved ? { kind: "saved" } : reply);
   };
-  const settleLate = (reply: SaveAccessReply, isSaved: boolean) => {
-    if (isSaved) answer.end();
+  const settleLate = (reply: SaveAccessReply) => {
+    if (reply.kind === "saved") answer.end();
     else if (reply.kind === "refused" && !doubt.hasUnanswered())
       answer.refuse(reply);
   };
