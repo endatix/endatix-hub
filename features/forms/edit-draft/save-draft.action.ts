@@ -7,6 +7,7 @@ import type {
   DraftWrite,
   WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
+import { sameSurvey } from "@/lib/survey-features/draft-autosave/same-survey";
 import { inTime } from "@/lib/utils/in-time";
 import {
   designerForms,
@@ -14,7 +15,6 @@ import {
   type DesignerOwner,
 } from "./designer-access.server";
 import { draftFailure } from "./draft-failure.server";
-import { sameSurvey } from "./same-survey";
 import { ANSWER_WITHIN_MS, NO_ANSWER } from "./time-limits";
 
 /** An autosave's reply names the new version without its survey; the designer already holds that. */
