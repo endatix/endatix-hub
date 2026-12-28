@@ -13,7 +13,7 @@ type FormAccessLineProps = FormShare & {
 
 type Change = { href?: Route; label: string };
 
-/** Says who can open the form, with a link to change it for someone who may edit the form. */
+/** Says who can open the form, with a link to change it for someone who may. */
 export function FormAccessLine({
   access,
   settingsHref,

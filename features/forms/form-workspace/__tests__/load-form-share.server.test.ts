@@ -11,7 +11,7 @@ vi.mock("../load-workspace-form.server", () => ({
 }));
 vi.mock("@/features/auth/authorization", () => ({
   authorization: async () => ({ checkPermission: mocks.checkPermission }),
-  Permissions: { Forms: { Edit: "forms.edit" } },
+  Permissions: { Forms: { Edit: "forms.edit", Publish: "forms.publish" } },
 }));
 
 const FORM = { id: "7", name: "Survey", isPublic: false, isEnabled: true };
@@ -22,7 +22,7 @@ describe("loadFormShare", () => {
     mocks.checkPermission.mockResolvedValue({ success: true });
   });
 
-  it("gives an editor the form's access, its settings page and its designer", async () => {
+  it("gives an editor who may publish the form's access, its settings page and its designer", async () => {
     // Arrange
     const formId = "7";
 
@@ -35,7 +35,22 @@ describe("loadFormShare", () => {
       settingsHref: "/forms/7/settings",
       designerHref: "/forms/7/design",
     });
-    expect(mocks.checkPermission).toHaveBeenCalledWith("forms.edit");
+  });
+
+  it.each([
+    ["forms.edit", { settingsHref: "/forms/7/settings" }],
+    ["forms.publish", {}],
+  ])("offers no designer to someone with only %s", async (granted, links) => {
+    // Arrange
+    mocks.checkPermission.mockImplementation(async (permission: string) => ({
+      success: permission === granted,
+    }));
+
+    // Act
+    const { access: _access, ...offered } = await loadFormShare("7");
+
+    // Assert
+    expect(offered).toEqual(links);
   });
 
   it("gives no page to change it without forms.edit", async () => {
