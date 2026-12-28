@@ -431,6 +431,7 @@ describe("SurveyComponent when its response can't be continued", () => {
       // The browser's cookie says that the response is finished.
       ["submission_ended", "submission_ended_before_link"],
       ["submission_token_invalid", "submission_ended_before_link"],
+      ["submission_replaced", "submission_ended_before_link"],
       // It was finished on another device: only this page knows.
       ["submission_ended", "submission_replaced_by_link"],
     ])(
@@ -441,9 +442,7 @@ describe("SurveyComponent when its response can't be continued", () => {
         await openPage(RESPONSE);
         hub.replies.save = refused(before);
         act(() => model().setValue("name", "Ada"));
-        const button = await screen.findByRole("button", {
-          name: "Start a new response",
-        });
+        const button = await screen.findByRole("button");
         button.focus();
         hub.replies.state = { body: { code: after } };
 
@@ -454,13 +453,17 @@ describe("SurveyComponent when its response can't be continued", () => {
         await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
         const next = screen.getByRole("group", { name: /already submitted/ });
         expect(document.activeElement).toBe(next);
-        expect(next.textContent).not.toMatch(/personal link|new response/);
+        expect(next.textContent).toMatch(/last changes .* were not saved/);
+        expect(next.textContent).not.toMatch(/personal link|new(er)? response/);
         expect(reloadPage).not.toHaveBeenCalled();
         expect(sessionStorage).toHaveLength(0);
       },
     );
 
-    it("does not doubt a Submit again that is known to have arrived", async () => {
+    it.each([
+      ["on return", "submission_ended_before_link"],
+      ["when a button is pressed", "submission_ended"],
+    ])("does not doubt a Submit that arrived: %s", async (_when, code) => {
       // Arrange
       await openPage(RESPONSE);
       vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
@@ -468,16 +471,19 @@ describe("SurveyComponent when its response can't be continued", () => {
         model().completeLastPage();
         await new Promise((resolve) => setTimeout(resolve, 20));
       });
-      hub.replies.state = { body: { code: "submission_ended_before_link" } };
+      hub.replies.state = { body: { code } };
 
       // Act
       await comeBack();
+      const button = screen.queryByRole("button");
+      hub.replies.state = { body: { code: "submission_ended_before_link" } };
+      if (button) fireEvent.click(button);
 
       // Assert
+      await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
       const { textContent } = await screen.findByRole("alert");
       expect(textContent).toMatch(/already submitted/);
       expect(textContent).not.toMatch(/may already|outside this page/);
-      expect(screen.queryByRole("button")).toBeNull();
     });
 
     it("asks once however often the button is pressed, and loads when the check fails", async () => {
