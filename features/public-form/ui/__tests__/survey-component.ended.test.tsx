@@ -326,6 +326,175 @@ describe("SurveyComponent when its response can't be continued", () => {
     },
   );
 
+  describe("when a personal link was opened in the same browser since", () => {
+    it.each([{ submission: RESPONSE }, { submission: undefined }])(
+      "points to that link and offers no button: $submission",
+      async ({ submission }) => {
+        // Arrange
+        if (!submission) hub.replies.open = { body: { submissionId: "7" } };
+        await openPage(submission, { limitOnePerUser: true });
+        hub.replies.save = refused("submission_replaced_by_link");
+
+        // Act
+        act(() => model().setValue("name", "Ada"));
+
+        // Assert
+        const { textContent } = await screen.findByRole("alert");
+        expect(textContent).toMatch(/can't save your answers anymore/);
+        expect(textContent).toMatch(/personal link to this form was opened/);
+        expect(textContent).toMatch(/last changes on this page were not saved/);
+        expect(textContent).not.toMatch(/newer response|per person|filled in/);
+        expect(screen.queryByTestId("survey")).toBeNull();
+        expect(screen.queryByRole("button")).toBeNull();
+        expect(sessionStorage).toHaveLength(0);
+      },
+    );
+
+    it("says so for a page whose opening was not recorded", async () => {
+      // Arrange
+      hub.replies.open = { status: 500, body: {} };
+      await openPage();
+      hub.replies.save = refused("submission_replaced_by_link");
+
+      // Act
+      act(() => model().setValue("name", "Ada"));
+
+      // Assert
+      const { textContent } = await screen.findByRole("alert");
+      expect(textContent).toMatch(/personal link to this form was opened/);
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(sentTo("save")[0].body?.shown).toBeNull();
+    });
+
+    it.each([
+      ["submission_token_invalid", "Start a new response"],
+      ["submission_ended", "Start a new response"],
+      ["submission_replaced", "Open the newer response"],
+    ])(
+      "says so when a button that was already there is pressed: %s",
+      async (code, name) => {
+        // Arrange
+        await openPage(RESPONSE);
+        hub.replies.save = refused(code);
+        act(() => model().setValue("name", "Ada"));
+        const button = await screen.findByRole("button", { name });
+        hub.replies.state = { body: { code: "submission_replaced_by_link" } };
+
+        // Act
+        fireEvent.click(button);
+
+        // Assert
+        await screen.findByText(/personal link to this form was opened/);
+        expect(screen.queryByRole("button")).toBeNull();
+        expect(reloadPage).not.toHaveBeenCalled();
+        expect(sessionStorage).toHaveLength(0);
+      },
+    );
+
+    it("takes the focus to the new screen when a button is pressed", async () => {
+      // Arrange
+      vi.mocked(document.hasFocus).mockReturnValue(true);
+      await openPage(RESPONSE);
+      hub.replies.save = refused("submission_replaced");
+      act(() => model().setValue("name", "Ada"));
+      const button = await screen.findByRole("button");
+      button.focus();
+      hub.replies.state = { body: { code: "submission_replaced_by_link" } };
+
+      // Act
+      fireEvent.click(button);
+
+      // Assert
+      const next = await screen.findByRole("group", { name: /personal link/ });
+      expect(document.activeElement).toBe(next);
+    });
+
+    it("does not doubt a finished response again when its button is pressed", async () => {
+      // Arrange
+      await openPage(RESPONSE);
+      vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      await act(async () => {
+        model().completeLastPage();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      hub.replies.state = { body: { code: "submission_ended" } };
+      await comeBack();
+      const button = await screen.findByRole("button");
+      hub.replies.state = { body: { code: "submission_replaced_by_link" } };
+
+      // Act
+      fireEvent.click(button);
+
+      // Assert
+      await screen.findByText(/personal link to this form was opened/);
+      expect(screen.getByRole("alert").textContent).not.toMatch(/may already/);
+    });
+
+    it("asks once however often the button is pressed, and loads when the check fails", async () => {
+      // Arrange
+      await openPage(RESPONSE);
+      hub.replies.save = refused("submission_replaced");
+      act(() => model().setValue("name", "Ada"));
+      const button = await screen.findByRole("button");
+      const asked = vi.mocked(fetch).mock.calls.length;
+      let fail: (error: Error) => void = () => {};
+      vi.mocked(fetch).mockImplementationOnce(
+        () => new Promise((_, reject) => (fail = reject)),
+      );
+
+      // Act
+      fireEvent.click(button);
+      fireEvent.click(button);
+
+      // Assert
+      await waitFor(() => expect(button).toHaveProperty("disabled", true));
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(asked + 1);
+      expect(vi.mocked(fetch).mock.lastCall?.[1]?.signal).toBeTruthy();
+      expect(reloadPage).not.toHaveBeenCalled();
+
+      // Act
+      await act(async () => fail(new TypeError("Failed to fetch")));
+
+      // Assert
+      await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
+    });
+
+    it("says so on return, before the person types", async () => {
+      // Arrange
+      await openPage(RESPONSE);
+      hub.replies.state = { body: { code: "submission_replaced_by_link" } };
+
+      // Act
+      await comeBack();
+
+      // Assert
+      const { textContent } = await screen.findByRole("alert");
+      expect(textContent).toMatch(/personal link to this form was opened/);
+      expect(textContent).not.toMatch(/not saved/);
+      expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("offers nothing after a Submit that may have arrived", async () => {
+      // Arrange
+      await openPage(RESPONSE);
+      vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      await act(async () => {
+        model().completeLastPage();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      hub.replies.state = { body: { code: "submission_replaced_by_link" } };
+
+      // Act
+      await comeBack();
+
+      // Assert
+      const { textContent } = await screen.findByRole("alert");
+      expect(textContent).toMatch(/may already be submitted/);
+      expect(textContent).toMatch(/personal link to this form was opened/);
+      expect(screen.queryByRole("button")).toBeNull();
+    });
+  });
+
   it("knows the response that the page itself opened", async () => {
     // Arrange
     hub.replies.open = { body: { submissionId: "7" } };
@@ -458,8 +627,9 @@ describe("SurveyComponent when its response can't be continued", () => {
       "token_expired",
       "invalid_access_token",
       "submission_token_invalid",
-      // Somebody else's link, opened in this browser: their response is not this person's.
+      // Another link, opened in this browser.
       "submission_replaced",
+      "submission_replaced_by_link",
       "submission_sign_in_required",
     ])("points to the link once a save is refused: %s", async (code) => {
       // Arrange

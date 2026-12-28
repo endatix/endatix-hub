@@ -20,6 +20,8 @@ type RespondentScreenProps = RespondentAction & {
   heading: string;
   message: string[];
   isEmbed: boolean;
+  /** The action runs: it can't be started again. */
+  isPending?: boolean;
   /** The person is on this page now, so the host may bring the screen into view. */
   onSeen: () => void;
 };
@@ -34,6 +36,7 @@ export function RespondentScreen({
   onAction,
   href,
   isEmbed,
+  isPending = false,
   onSeen,
 }: Readonly<RespondentScreenProps>) {
   const { screenRef, takesFocus } = useScreenFocus(onSeen);
@@ -57,6 +60,7 @@ export function RespondentScreen({
         {onAction && (
           <button
             className={publicStatusClassNames.action}
+            disabled={isPending}
             onClick={onAction}
             type="button"
           >

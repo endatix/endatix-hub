@@ -7,6 +7,7 @@ import { getErrorMessageWithFallback } from "@/lib/endatix-api/shared/error-code
 import { Result } from "@/lib/result";
 import { isAccessToken } from "@/lib/utils";
 import { createEndatixIdSchema } from "@/lib/utils/type-validators";
+import { REPLACED_BY_LINK } from "./replaced-by-link";
 
 /** The response a page shows, as the page names it: by ID, never by token. */
 export const ShownResponseSchema = z.object({
@@ -31,6 +32,14 @@ export function refuseOtherResponse(
 ): ApiResult<never> | undefined {
   if (!shown) {
     return undefined;
+  }
+
+  // First, because the other refusals offer a way on. Only the link continues its response.
+  if (
+    tokenStore.getAccessToken(formId) &&
+    tokenStore.getSubmissionId(formId) !== shown.submissionId
+  ) {
+    return refuseReplacedByLink();
   }
 
   if (tokenStore.isFinished(shown.submissionId)) {
@@ -64,7 +73,7 @@ export async function refuseUnshownResponse(
   const token = tokenStore.getToken(formId);
   if (Result.isError(token)) return undefined;
   if (isAccessToken(token.value)) {
-    return refusal(ERROR_CODE.SUBMISSION_REPLACED);
+    return refuseReplacedByLink();
   }
 
   const endatix = new EndatixApi(await getSession());
@@ -84,6 +93,12 @@ export async function refuseUnshownResponse(
   const isGone = held.error.errorCode === ERROR_CODE.SUBMISSION_TOKEN_INVALID;
   return isGone ? undefined : held;
 }
+
+const refuseReplacedByLink = (): ApiResult<never> =>
+  ApiResult.validationError(
+    "A personal link to this form was opened in this browser.",
+    REPLACED_BY_LINK,
+  );
 
 /** The refusal that a save or an open for this page's response gets. */
 export function refusal(errorCode: string): ApiResult<never> {
