@@ -20,7 +20,12 @@ import { openPublicForm } from "@/features/public-form/application/open-public-f
 import { ApiResult, type Submission } from "@/lib/endatix-api";
 import type { FormRuntimeContextValue } from "@/lib/form-runtime/form-runtime.context";
 
-export type EndedResponse = { end: ResponseEnd; unsaved: UnsavedAnswers };
+export type EndedResponse = {
+  end: ResponseEnd;
+  unsaved: UnsavedAnswers;
+  /** The person answers through their own link, which starts no other response. */
+  isPersonalLink: boolean;
+};
 
 type ResponsePageOptions = {
   formRuntime: FormRuntimeContextValue;
@@ -108,8 +113,7 @@ export function useResponsePage({
   const [ended, setEnded] = useState<EndedResponse>();
   const isEndedRef = useRef(false);
   const [isReloading, setIsReloading] = useState(false);
-  // A link's page keeps its own message: loading it again would open the same ended response.
-  const isLinkPage = Boolean(runtimeToken || submission?.personalization);
+  const isPersonalLink = Boolean(!runtimeToken && submission?.personalization);
 
   const getShown = useCallback(
     () => shownResponseOf(stateRef.current, runtimeToken),
@@ -148,21 +152,28 @@ export function useResponsePage({
       isEndedRef.current = true;
       commitFocusedText();
       const unsaved = submissionQueue.unsavedAnswers(stateRef.current.formId);
-      setEnded((first) => ({ end: first?.end ?? end, unsaved }));
+      // A link has one response, so whatever ended it on this page, the person needs their link again.
+      const shown = isPersonalLink && end !== "finished" ? "linkStopped" : end;
+      setEnded((first) => ({
+        end: first?.end ?? shown,
+        unsaved,
+        isPersonalLink,
+      }));
     },
-    [stateRef],
+    [stateRef, isPersonalLink],
   );
 
   const page: ResponsePage = useMemo(
     () => ({
       getShown,
       onSaved,
-      onEnded: isLinkPage ? undefined : onEnded,
+      // Such a page keeps its own message: loading it again would open the same ended response.
+      onEnded: runtimeToken ? undefined : onEnded,
       isEnded: () => isEndedRef.current,
       openFirst,
       isOpened,
     }),
-    [getShown, onSaved, onEnded, isLinkPage, openFirst, isOpened],
+    [getShown, onSaved, onEnded, runtimeToken, openFirst, isOpened],
   );
   return { page, ended, isReloading };
 }
