@@ -229,7 +229,10 @@ function listen(resume: () => void, isKept: () => boolean) {
  * designer must not reach the draft, where it would crash everyone's.
  */
 function untilSurvived({ tab, left }: Partial<DeviceCopy>) {
-  const { promise, resolve } = Promise.withResolvers<void>();
+  let resolve = () => {};
+  const survived = new Promise<void>((done) => {
+    resolve = done;
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const survive = () => {
     clearTimeout(timer);
@@ -238,7 +241,7 @@ function untilSurvived({ tab, left }: Partial<DeviceCopy>) {
   };
   if (!left) resolve();
   return {
-    survived: promise,
+    survived,
     survive,
     onShown() {
       timer ??= setTimeout(survive, SURVIVED_AFTER_MS);

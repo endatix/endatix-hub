@@ -31,6 +31,8 @@ type Tab = { scope: string; id: string };
 type StoredTab = Tab & { entry: TabEntry };
 type Kind = "tab" | "survey";
 type StoredKey = [Kind, scope: string, id: string];
+/** When a person last signed out in this browser. A page from before that may not store for them again. */
+type SignedOutKey = ["signedOut", userId: string];
 
 const stored = createStore("form-draft-copies", "copies");
 
@@ -111,22 +113,19 @@ const forgetTry = (tab: Tab) => localStorage.removeItem(triedKey(tab));
 
 /** Holds the tab's copy until it is released, or the page is gone; `undefined` while another page holds it. */
 function claim(tab: Tab) {
-  const { promise, resolve, reject } = Promise.withResolvers<
-    (() => Promise<void>) | undefined
-  >();
-  const held = Promise.withResolvers<void>();
-  const ended: Promise<void> = navigator.locks
-    .request(JSON.stringify(keyOf("tab", tab)), { ifAvailable: true }, (lock) => {
-      const release = () => {
-        held.resolve();
+  return new Promise<(() => Promise<void>) | undefined>((resolve, reject) => {
+    const hold = (letGo: () => void) =>
+      resolve(() => {
+        letGo();
         return ended;
-      };
-      resolve(lock ? release : undefined);
-      return lock ? held.promise : undefined;
-    })
-    .then(() => {});
-  ended.catch(reject);
-  return promise;
+      });
+    const ended: Promise<void> = navigator.locks
+      .request(JSON.stringify(keyOf("tab", tab)), { ifAvailable: true }, (lock) =>
+        lock ? new Promise<void>(hold) : resolve(undefined),
+      )
+      .then(() => {});
+    ended.catch(reject);
+  });
 }
 
 type Claimed = {
@@ -166,15 +165,26 @@ async function claimLeft(scope: string): Promise<Claimed | undefined> {
   return undefined;
 }
 
+/** Whether the page was loaded before this person signed out: the browser's Back can show it again. */
+async function isSignedOut(store: IDBObjectStore, scope: string) {
+  const key: SignedOutKey = ["signedOut", partsOf(scope).userId];
+  const at = await promisifyRequest<number | undefined>(store.get(key));
+  return at !== undefined && at >= performance.timeOrigin;
+}
+
 async function claimNew(scope: string, formName: string): Promise<Claimed> {
   const tab = { scope, id: crypto.randomUUID() };
   const release = (await claim(tab))!;
   const entry: TabEntry = { format: FORMAT, formName };
-  await stored("readwrite", (store) => {
+  const isOpen = await stored("readwrite", async (store) => {
+    if (await isSignedOut(store, scope)) return false;
     store.put(entry, keyOf("tab", tab));
-    return promisifyRequest(store.transaction);
+    await promisifyRequest(store.transaction);
+    return true;
   });
-  return { tab, release };
+  if (isOpen) return { tab, release };
+  await release();
+  throw new Error("This page may not keep a copy after signing out.");
 }
 
 /** Removes what no open tab holds any more: old copies, and the entries of closed tabs without one. */
@@ -293,6 +303,8 @@ export async function deleteCopiesOf(userIds: string[]): Promise<void> {
   const write = stored("readwrite", async (store) => {
     for (const tab of (await openTabs(store)).filter((one) => isTheirs(one)))
       removeFrom(store, tab);
+    for (const userId of userIds)
+      store.put(Date.now(), ["signedOut", userId] satisfies SignedOutKey);
     await promisifyRequest(store.transaction);
   });
   await within(write);

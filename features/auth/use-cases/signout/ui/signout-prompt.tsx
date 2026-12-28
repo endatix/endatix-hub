@@ -19,7 +19,14 @@ const LOOKED_UP_WITHIN_MS = 3_000;
 type SignoutPromptProps = {
   /** Whose edits this browser may have; only these are deleted. */
   userIds: string[];
+  /** Whether these are surely all of the person's ids. */
+  isConfirmed: boolean;
 };
+
+const NOT_CHECKED =
+  "Could not check whether this browser still has edits of yours that were not saved.";
+const NOT_DELETED =
+  "Could not delete your unsaved edits from this browser. If other people use it, clear its site data after you sign out.";
 
 /** The forms with edits that signing out would lose; `undefined` until this browser has been asked. */
 function useUnsavedForms(userIds: string[]) {
@@ -56,16 +63,24 @@ function UnsavedForms({ forms }: Readonly<{ forms: UnsavedForm[] }>) {
 }
 
 /** Asks before signing out, and names the forms whose edits would be lost. */
-export function SignoutPrompt({ userIds }: Readonly<SignoutPromptProps>) {
+export function SignoutPrompt({
+  userIds,
+  isConfirmed,
+}: Readonly<SignoutPromptProps>) {
+  const [isNotDeleted, setIsNotDeleted] = useState(false);
   const [isPending, startTransition] = useTransition();
   const { trackEvent, trackException } = useTrackEvent();
   const unsaved = useUnsavedForms(userIds);
 
   const handleLogout = () => {
     startTransition(async () => {
-      await forgetEdits(userIds).catch((error) =>
-        trackException(error, { operation: "auth_logout_forget_edits" }),
-      );
+      try {
+        await forgetEdits(userIds);
+      } catch (error) {
+        trackException(error, { operation: "auth_logout_forget_edits" });
+        // Told once; the next click signs out anyway.
+        if (!isNotDeleted) return setIsNotDeleted(true);
+      }
       try {
         await logoutAction();
         // Track successful logout
@@ -86,16 +101,22 @@ export function SignoutPrompt({ userIds }: Readonly<SignoutPromptProps>) {
   if (isPending) return <div>Logging out...</div>;
 
   const hasUnsaved = !!unsaved?.length;
+  const problem = isNotDeleted ? NOT_DELETED : !isConfirmed && NOT_CHECKED;
   return (
     <div className="flex flex-col items-center gap-6">
       {hasUnsaved && <UnsavedForms forms={unsaved} />}
+      {problem && (
+        <p role="alert" className="max-w-sm text-sm text-destructive">
+          {problem}
+        </p>
+      )}
       <div className="flex items-center justify-center gap-2 whitespace-nowrap">
         <Button
           className="cursor-pointer"
           disabled={!unsaved}
           onClick={handleLogout}
         >
-          Sign out
+          {isNotDeleted ? "Sign out anyway" : "Sign out"}
         </Button>
         <GoBackButton
           variant="outline"

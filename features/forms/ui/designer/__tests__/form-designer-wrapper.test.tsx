@@ -1354,6 +1354,8 @@ describe("text still being typed on the canvas", () => {
 
 describe("a form the API refuses", () => {
   const REASON = "Question 'q' has no type";
+  /** This tab keeps no copy, and says so too. */
+  const SHOWN = new RegExp(`^Not saved\\. ${REASON}`);
 
   it("keeps showing the API's reason until the form is corrected", async () => {
     // Arrange
@@ -1361,17 +1363,17 @@ describe("a form the API refuses", () => {
     await open();
     await retitle("Refused");
     await sendNow();
-    await screen.findByText(`Not saved. ${REASON}`);
+    await screen.findByText(SHOWN);
 
     // Act & Assert
     await act(async () => {
       window.dispatchEvent(new Event("focus"));
     });
-    await screen.findByText(`Not saved. ${REASON}`);
+    await screen.findByText(SHOWN);
     await press("Retry");
-    await screen.findByText(`Not saved. ${REASON}`);
+    await screen.findByText(SHOWN);
     await publish();
-    await screen.findByText(`Not saved. ${REASON}`);
+    await screen.findByText(SHOWN);
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(REASON);
     expect(save).toHaveBeenCalledOnce();
     await retitle("Corrected");

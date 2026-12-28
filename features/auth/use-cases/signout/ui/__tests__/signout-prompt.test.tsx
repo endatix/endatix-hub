@@ -49,7 +49,7 @@ describe("signing out", () => {
     await keepEdit("bob", "Not mine");
 
     // Act
-    render(<SignoutPrompt userIds={["ann"]} />);
+    render(<SignoutPrompt userIds={["ann"]} isConfirmed />);
     await pressSignOut();
 
     // Assert
@@ -63,7 +63,7 @@ describe("signing out", () => {
     await keepEdit("ann", "Exit survey", ["2", "43"]);
 
     // Act
-    render(<SignoutPrompt userIds={["ann"]} />);
+    render(<SignoutPrompt userIds={["ann"]} isConfirmed />);
     fireEvent.click(await screen.findByRole("button", { name: "Stay signed in" }));
 
     // Assert
@@ -85,7 +85,7 @@ describe("signing out", () => {
     });
 
     // Act
-    render(<SignoutPrompt userIds={["ann"]} />);
+    render(<SignoutPrompt userIds={["ann"]} isConfirmed />);
     await pressSignOut();
 
     // Assert
@@ -96,18 +96,32 @@ describe("signing out", () => {
     expect(await unsavedFormsOf(["ann"])).toEqual([]);
   });
 
-  it("goes on when this browser's storage fails", async () => {
+  it("says when it cannot delete the edits, and then signs out anyway", async () => {
     // Arrange
     vi.spyOn(IDBDatabase.prototype, "transaction").mockImplementation(() => {
       throw new DOMException("gone", "InvalidStateError");
     });
 
     // Act
-    render(<SignoutPrompt userIds={["ann"]} />);
+    render(<SignoutPrompt userIds={["ann"]} isConfirmed />);
     await pressSignOut();
 
     // Assert
+    await screen.findByText(/Could not delete your unsaved edits/);
+    expect(logoutAction).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Sign out anyway" }));
+    });
     await waitFor(() => expect(logoutAction).toHaveBeenCalledOnce());
+  });
+
+  it("says when it does not know whose edits to look for", async () => {
+    // Act
+    render(<SignoutPrompt userIds={["sub"]} isConfirmed={false} />);
+    await signOut();
+
+    // Assert
+    screen.getByText(/Could not check whether this browser still has edits/);
   });
 
   it("works in a browser without the storage", async () => {
@@ -115,7 +129,7 @@ describe("signing out", () => {
     vi.stubGlobal("indexedDB", undefined);
 
     // Act
-    render(<SignoutPrompt userIds={["ann"]} />);
+    render(<SignoutPrompt userIds={["ann"]} isConfirmed />);
     await pressSignOut();
 
     // Assert

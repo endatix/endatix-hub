@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import { brandAuthors, getBrand } from "@/lib/branding/server";
-import { signedInUserIds } from "@/features/auth/use-cases/signout/signed-in-user-ids.server";
+import { signedInUser } from "@/features/auth/use-cases/signout/signed-in-user.server";
 import { SignoutPrompt } from "@/features/auth/use-cases/signout/ui/signout-prompt";
 import { AuthLogo } from "@/features/auth/ui/auth-logo";
 import { AuthStatus } from "@/features/auth/ui/auth-status";
@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SignOutPage() {
-  const [brand, userIds] = await Promise.all([getBrand(), signedInUserIds()]);
+  const [brand, user] = await Promise.all([getBrand(), signedInUser()]);
   return (
     <>
       <AuthLogo className="mb-2" />
@@ -26,7 +26,7 @@ export default async function SignOutPage() {
         title={`Sign out of ${brand.name}?`}
         description="You can sign back in at any time."
       >
-        <SignoutPrompt userIds={userIds} />
+        <SignoutPrompt {...user} />
       </AuthStatus>
     </>
   );

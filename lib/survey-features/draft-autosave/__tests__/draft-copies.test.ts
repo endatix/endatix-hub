@@ -19,6 +19,9 @@ const scopeOf = (user: string, form = "42", tenant = "1") =>
 const mine = scopeOf("ann");
 const base = { version: "7", contentHash: "seven" };
 const copyOf = (title: string) => ({ survey: JSON.stringify({ title }), base });
+/** What is stored, beside the time of a sign-out. */
+const copies = async () =>
+  (await keys<[kind: string]>(device)).filter(([kind]) => kind !== "signedOut");
 const titleOf = (tab: TabCopy) =>
   tab.found && JSON.parse(tab.found.survey).title;
 
@@ -223,7 +226,7 @@ describe("signing out", () => {
     await deleteCopiesOf(["ann"]);
 
     // Assert
-    expect(JSON.stringify(await keys(device))).not.toContain("ann");
+    expect(JSON.stringify(await copies())).not.toContain("ann");
     expect(titleOf(await openTabCopy(scopeOf("bob"), "Survey"))).toBe("Theirs");
   });
 
@@ -239,7 +242,7 @@ describe("signing out", () => {
     // Assert
     await expect(later).rejects.toThrow();
     await open.clear();
-    expect(await keys(device)).toEqual([]);
+    expect(await copies()).toEqual([]);
   });
 
   it("wins over a write that was already on its way", async () => {
@@ -254,7 +257,7 @@ describe("signing out", () => {
     ]);
 
     // Assert
-    expect(await keys(device)).toEqual([]);
+    expect(await copies()).toEqual([]);
   });
 });
 
@@ -324,4 +327,33 @@ it("reports a storage that does not answer as not kept", async () => {
   // Assert
   await kept;
   vi.useRealTimers();
+});
+
+describe("a page from before the sign-out", () => {
+  it("may not keep a copy again, also when its designer opens anew", async () => {
+    // Arrange
+    const tab = await openTabCopy(mine, "Survey");
+    await tab.release();
+    await deleteCopiesOf(["ann"]);
+
+    // Act
+    const opening = openTabCopy(mine, "Survey");
+
+    // Assert
+    await expect(opening).rejects.toThrow("signing out");
+    expect((await openTabCopy(scopeOf("bob"), "Survey")).found).toBeUndefined();
+  });
+
+  it("does not stop a page that was loaded after it", async () => {
+    // Arrange
+    await deleteCopiesOf(["ann"]);
+    vi.stubGlobal("performance", { timeOrigin: Date.now() + 1 });
+
+    // Act
+    const tab = await openTabCopy(mine, "Survey");
+    await tab.keep(copyOf("Mine"));
+
+    // Assert
+    expect(await unsavedFormsOf(["ann"])).toHaveLength(1);
+  });
 });
