@@ -5570,6 +5570,31 @@ describe("edits that did not reach the server", () => {
       expect(save).not.toHaveBeenCalled();
     });
 
+    it("ask also when it has its old content again, since someone took the author's last save back", async () => {
+      // Arrange
+      await crashWith({ base: older, sentHash: "sent" });
+
+      // Act
+      await open({ draft: { ...opened, version: "5" } });
+
+      // Assert
+      await conflictDialog();
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it("ask nothing after a plain crash, when a save was sent but never arrived", async () => {
+      // Arrange
+      await crashWith({ sentHash: "sent" });
+
+      // Act
+      await open();
+
+      // Assert
+      await notice();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      await waitFor(() => expect(savedSurveys()).toEqual([survey("Mine")]));
+    });
+
     it("ask nothing when the other draft is the author's own last save, whose answer was lost", async () => {
       // Arrange
       const sentHash = await writerHash(theirs.jsonData);

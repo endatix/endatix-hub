@@ -2,6 +2,10 @@ import "server-only";
 
 import { auth } from "@/auth";
 import { authorization } from "@/features/auth/authorization";
+import { inTime } from "@/lib/utils/in-time";
+
+/** An API that does not answer must not keep anyone from signing out. */
+const ANSWERED_WITHIN_MS = 3_000;
 
 export type SignedInUser = {
   /** The ids the person's data is stored under in this browser. */
@@ -13,9 +17,11 @@ export type SignedInUser = {
 export async function signedInUser(): Promise<SignedInUser> {
   const session = await auth();
   if (!session) return { userIds: [], isConfirmed: true };
-  const { getAuthorizationData } = await authorization(session);
-  const actor = await getAuthorizationData();
-  const ids = [actor.success && actor.data.userId, session.user?.id];
+  const asking = authorization(session).then(({ getAuthorizationData }) =>
+    getAuthorizationData(),
+  );
+  const actor = await inTime(asking, ANSWERED_WITHIN_MS, undefined);
+  const ids = [actor?.success && actor.data.userId, session.user?.id];
   const userIds = [...new Set(ids.filter((id) => !!id) as string[])];
-  return { userIds, isConfirmed: actor.success };
+  return { userIds, isConfirmed: !!actor?.success };
 }

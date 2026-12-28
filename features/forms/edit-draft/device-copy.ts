@@ -25,10 +25,11 @@ export type DeviceCopy = {
 
 /** Whether the draft holds something that neither these edits were made on nor their author sent. */
 async function isMoved({ base, sentHash }: DraftCopy, head: FormDraft) {
-  if (sameObservation(base, head) || base.contentHash === head.contentHash)
-    return false;
-  // The last save arrived, only its answer did not.
-  return !sentHash || sentHash !== (await writerHash(head.jsonData));
+  if (sameObservation(base, head)) return false;
+  if (!sentHash) return base.contentHash !== head.contentHash;
+  // The last save arrived, only its answer did not. The old content under a newer version can mean that
+  // it arrived too, and that someone took it back.
+  return sentHash !== (await writerHash(head.jsonData));
 }
 
 async function open(

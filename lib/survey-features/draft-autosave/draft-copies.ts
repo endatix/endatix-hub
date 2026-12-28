@@ -281,8 +281,8 @@ function tabCopy({ tab, release, found }: Claimed, formName: string): TabCopy {
       last = { survey, editedAt };
     },
     clear,
-    async release({ hasCrashed } = { hasCrashed: false }) {
-      if (hasCrashed) globalThis.removeEventListener("pagehide", survived);
+    async release(options) {
+      if (options?.hasCrashed) globalThis.removeEventListener("pagehide", survived);
       else survived();
       if (!mayHoldCopy) await within(remove(tab)).catch(() => {});
       await release();
