@@ -41,3 +41,8 @@ export function formStatusOf(
     return form.isEnabled ? NOT_PUBLISHED : NOT_PUBLISHED_AND_OFF;
   return form.isEnabled ? OPEN : CLOSED;
 }
+
+/** Whether a live form has edits its respondents don't get yet. Before the first publish everything is unpublished, so nothing is marked. */
+export const hasWaitingEdits = (
+  form: Pick<Form, "publishedAt" | "hasUnpublishedChanges">,
+): boolean => form.hasUnpublishedChanges === true && !isNeverPublished(form);
