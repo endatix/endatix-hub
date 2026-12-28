@@ -5,7 +5,10 @@ import {
   hasUploads,
   keepAnswers,
 } from "@/features/public-form/application/carried-answers";
-import type { ResponseEnd } from "@/features/public-form/application/response-end";
+import {
+  isFinishedEnd,
+  type ResponseEnd,
+} from "@/features/public-form/application/response-end";
 import {
   RETURN_URL_PARAM,
   SIGNIN_PATH,
@@ -68,6 +71,11 @@ const SCREENS: Record<
     title: "hubResponseFinishedTitle",
     text: "hubResponseFinished",
     action: "hubStartNewResponse",
+  },
+  finishedBeforeLink: {
+    icon: CircleCheck,
+    title: "hubResponseFinishedTitle",
+    text: "hubResponseFinished",
   },
   replaced: {
     icon: Copy,
@@ -191,7 +199,7 @@ function signInHref(): string {
 function lossNotes(ended: EndedResponse, isLimited: boolean): HubStringKey[] {
   const { end, unsaved } = ended;
   // Finished by this page's own Submit, whose answer was lost: nothing is missing.
-  if (end === "finished" && unsaved === "maybeSubmitted") return [];
+  if (isFinishedEnd(end) && unsaved === "maybeSubmitted") return [];
   const { text } = SCREENS[screenOf(ended)];
   if (end === "replacedByLink" && unsaved === "maybeSubmitted") {
     return [text, "hubReplacedByLink"];
