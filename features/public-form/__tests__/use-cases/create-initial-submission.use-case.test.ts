@@ -18,6 +18,7 @@ vi.mock("@/features/public-form/application/submit-form-operation", () => ({
   submitFormOperation: vi.fn(),
 }));
 
+vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("next/headers", () => ({
   cookies: vi.fn().mockResolvedValue(mockCookieStore),
 }));
@@ -67,6 +68,8 @@ describe("createInitialSubmissionUseCase", () => {
         }),
       },
       mockTokenStore,
+      undefined,
+      null,
     );
   });
 
@@ -103,6 +106,8 @@ describe("createInitialSubmissionUseCase", () => {
         }),
       },
       mockTokenStore,
+      undefined,
+      null,
     );
   });
 
@@ -139,6 +144,8 @@ describe("createInitialSubmissionUseCase", () => {
         }),
       },
       mockTokenStore,
+      undefined,
+      null,
     );
   });
 
@@ -258,6 +265,8 @@ describe("createInitialSubmissionUseCase", () => {
         }),
       },
       mockTokenStore,
+      undefined,
+      null,
     );
   });
 
@@ -286,6 +295,8 @@ describe("createInitialSubmissionUseCase", () => {
         }),
       },
       mockTokenStore,
+      undefined,
+      null,
     );
   });
 
@@ -325,6 +336,8 @@ describe("createInitialSubmissionUseCase", () => {
         }),
       },
       mockTokenStore,
+      undefined,
+      null,
     );
   });
 
@@ -364,6 +377,8 @@ describe("createInitialSubmissionUseCase", () => {
         }),
       },
       mockTokenStore,
+      undefined,
+      null,
     );
   });
 });

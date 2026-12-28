@@ -259,7 +259,7 @@ function FormDesignerContent({
     canEdit,
   });
   const publishing = usePublishForm({
-    formId,
+    owner: draft.owner,
     latest: draft.latest,
     save: draft.saveToPublish,
     hold: draft.hold,
@@ -365,7 +365,7 @@ function FormDesignerContent({
         }
       />
       <PublishDialog
-        formId={formId}
+        owner={draft.owner}
         questionLinks={draft.questionLinks}
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}

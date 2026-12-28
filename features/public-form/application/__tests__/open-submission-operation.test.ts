@@ -26,6 +26,7 @@ const tokenStore = {
   setToken: vi.fn(),
   deleteToken: vi.fn(),
   isFinished: () => false,
+  needsSignIn: () => false,
   getSubmissionId: () => undefined,
 };
 

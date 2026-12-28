@@ -22,7 +22,7 @@ export async function resolveStorageGateInput(
     return gate;
   }
 
-  const stored = await readResponseToken(gate.formId);
+  const stored = await readResponseToken(gate.formId, gate.submissionId);
   return stored
     ? { ...gate, token: stored.token, tokenType: gate.tokenType ?? stored.tokenType }
     : gate;

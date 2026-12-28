@@ -11,6 +11,7 @@ vi.mock("../publication.action", () => ({
   startPublicationAction: vi.fn(),
 }));
 
+const owner = { formId: "42", scope: "designer" };
 const start = vi.mocked(startPublicationAction);
 const read = vi.mocked(readPublicationAction);
 const running = { id: "77", draftVersion: "8", status: "checking" } as never;
@@ -24,7 +25,7 @@ const ended = {
 /** Runs a publish to its end on a fake clock. */
 async function outcomeOf(fields: Partial<PublishRequest> = {}) {
   const outcome = publishDraft({
-    formId: "42",
+    owner,
     draft: { version: "8" },
     proofs: [],
     signal: new AbortController().signal,
@@ -76,7 +77,7 @@ describe("publishDraft", () => {
 
     // Assert
     expect(start.mock.calls).toEqual([
-      ["42", { version: "0", baselineToken: "b" }, [], undefined],
+      [owner, { version: "0", baselineToken: "b" }, [], undefined],
     ]);
   });
 
@@ -88,7 +89,7 @@ describe("publishDraft", () => {
     await outcomeOf();
 
     // Assert
-    expect(read).toHaveBeenCalledWith("42", "76");
+    expect(read).toHaveBeenCalledWith(owner, "76");
     expect(start).toHaveBeenCalledOnce();
   });
 
@@ -107,7 +108,7 @@ describe("publishDraft", () => {
     // The lost start may have made this run.
     expect(outcome).toMatchObject({ kind: "ended", startedHere: false });
     expect(start.mock.calls).toEqual(
-      Array.from({ length: 3 }, () => ["42", { version: "8" }, proofs, "n"]),
+      Array.from({ length: 3 }, () => [owner, { version: "8" }, proofs, "n"]),
     );
     expect(Date.now() - from).toBe(7000 + 2000 + 2000);
   });
@@ -227,7 +228,7 @@ describe("publishDraft", () => {
     read.mockResolvedValue({ kind: "run", run: running });
     const designer = new AbortController();
     const outcome = publishDraft({
-      formId: "42",
+      owner,
       draft: { version: "8" },
       proofs: [],
       signal: designer.signal,

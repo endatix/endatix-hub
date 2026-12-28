@@ -255,7 +255,7 @@ describe("discarding the unpublished changes", () => {
 
     // Assert
     screen.getByRole("alertdialog", { name: "The changes were not discarded" });
-    screen.getByText(/could not be shown here/);
+    expect(screen.getByText(/could not be shown here/)).toBeTruthy();
   });
 
   it("cannot be cancelled or sent twice while it runs", async () => {

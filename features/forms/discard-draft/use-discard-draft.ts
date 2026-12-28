@@ -94,8 +94,8 @@ type RunningPublication = FormPublication | null | "late";
  * Looks for a running publication, and gives up on a slow answer. `null` also stands for a lookup that
  * failed: the discard then goes ahead, since the API itself refuses it while the form is published.
  */
-function useTimelyLookup(formId: string) {
-  const { find, forget } = useRunningPublication(formId);
+function useTimelyLookup(owner: DesignerOwner) {
+  const { find, forget } = useRunningPublication(owner);
   return useCallback(async () => {
     const running = await inTime<RunningPublication>(
       find(),
@@ -190,7 +190,7 @@ export function useDiscardDraft({
 }: DiscardOptions) {
   const { view, show, settle } = useDiscardView(isShown);
   const send = useSend(owner, onHubUpdated);
-  const findRunning = useTimelyLookup(owner.formId);
+  const findRunning = useTimelyLookup(owner);
   /** The latest opening: an answer to an earlier one is dropped, also once the author has left. */
   const opening = useRef(0);
   const endTurn = useCallback(() => {

@@ -260,6 +260,8 @@ describe("SurveyComponent when its response can't be continued", () => {
     // Arrange
     render(page(RESPONSE, options));
     await screen.findByTestId("survey");
+    // The page listens to the survey only after it shows, and a link's page sends no open to wait for.
+    await waitFor(() => expect(model().onComplete.isEmpty).toBe(false));
     hub.replies.save = refused(code);
 
     // Act
@@ -399,8 +401,7 @@ describe("SurveyComponent when its response can't be continued", () => {
 
   it("promises no carried answers when one person may give one response", async () => {
     // Arrange
-    render(page(RESPONSE, { limitOnePerUser: true }));
-    await screen.findByTestId("survey");
+    await openPage(RESPONSE, { limitOnePerUser: true });
     hub.replies.save = refused("submission_token_invalid");
 
     // Act
@@ -414,6 +415,36 @@ describe("SurveyComponent when its response can't be continued", () => {
     expect(textContent).toMatch(/not saved/);
     expect(textContent).not.toMatch(/filled in/);
   });
+
+  it.each([
+    { limitOnePerUser: false, person: "anonymous" },
+    { limitOnePerUser: true, person: "ada" },
+  ])(
+    "leads to the sign-in, with the link's values, and promises nothing else: $person",
+    async (options) => {
+      // Arrange
+      window.history.replaceState(null, "", "/share/42?src=partner&n=1");
+      await openPage(RESPONSE, options);
+      hub.replies.save = refused("submission_sign_in_required");
+
+      // Act
+      act(() => model().setValue("name", "Ada"));
+
+      // Assert
+      const { textContent } = await screen.findByRole("alert");
+      expect(textContent).toMatch(/Sign in again to continue/);
+      expect(textContent).toMatch(/last changes on this page were not saved/);
+      expect(textContent).toMatch(/isn't yours, load this page again/);
+      expect(textContent).not.toMatch(
+        /expired|too long|filled in|per person|starts empty/,
+      );
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(
+        screen.getByRole("link", { name: "Sign in" }).getAttribute("href"),
+      ).toBe("/signin?returnUrl=%2Fshare%2F42%3Fsrc%3Dpartner%26n%3D1");
+      expect(sessionStorage).toHaveLength(0);
+    },
+  );
 
   it("leaves a personalized link as it is", async () => {
     // Arrange

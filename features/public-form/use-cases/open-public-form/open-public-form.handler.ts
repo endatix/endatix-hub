@@ -1,11 +1,10 @@
 import { openSubmissionOperation } from "@/features/public-form/application/open-submission-operation";
-import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
+import { respondentTokenStore } from "@/features/public-form/infrastructure/respondent-token-store.server";
 import {
   apiResponses,
   parseJsonBody,
   toApiResponse,
 } from "@/lib/utils/route-handlers";
-import { cookies } from "next/headers";
 import {
   OpenPublicFormRequestSchema,
   type OpenPublicFormRequest,
@@ -32,7 +31,10 @@ async function openPublicFormPostHandler(
     return body;
   }
 
-  const tokenStore = new FormTokenCookieStore(await cookies());
+  const tokenStore = await respondentTokenStore(
+    formId,
+    body.shown?.submissionId,
+  );
   return toApiResponse(
     await openSubmissionOperation(
       formId,

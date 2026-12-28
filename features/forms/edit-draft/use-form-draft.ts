@@ -213,7 +213,8 @@ export function useFormDraft({
   canEdit,
   isDialogOpen,
 }: FormDraftOptions) {
-  const owner = useMemo(() => ({ formId, scope }), [formId, scope]);
+  // A page refresh can come from another account; this tab stays with the one that opened it.
+  const [owner] = useState(() => ({ formId, scope }));
   const viewed = useViewedDraft(opened);
   const autosave = useDraftAutosave(owner, opened, canEdit);
   const { controller } = autosave;
@@ -236,7 +237,12 @@ export function useFormDraft({
   );
 
   const { readDraft, onHubUpdated } = useDraftRead(owner, controller);
-  useSavesElsewhere({ autosave, scope, readDraft, isDialogOpen });
+  useSavesElsewhere({
+    autosave,
+    scope: owner.scope,
+    readDraft,
+    isDialogOpen,
+  });
   const { refresh, onStale, movedAfterStart } = usePublicationResult(
     { controller, viewed, latest },
     readDraft,

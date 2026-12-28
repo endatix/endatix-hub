@@ -124,6 +124,8 @@ describe("the JSON changes", () => {
 
   it("still compares a survey of 900,000 characters", () => {
     // Arrange
+    // Only the length counts here: a busy machine would run out of the real time.
+    vi.spyOn(performance, "now").mockReturnValue(0);
     const survey = (title: string) =>
       JSON.stringify({ title, text: "x".repeat(900_000) });
 

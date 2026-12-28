@@ -47,6 +47,7 @@ vi.mock(
 );
 
 vi.mock("@/features/public-form/application/respondent-key.server", () => ({
+  ANONYMOUS: "anonymous",
   respondentKey: vi.fn(async (formId: string) => `who-opened-${formId}`),
 }));
 
