@@ -1183,7 +1183,7 @@ describe("text still being typed on the canvas", () => {
     expect(savedSurveys().at(-1).pages[0].elements[0].visibleIf).toBe(
       "{q} = 1",
     );
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
 
     // Act
     await type(field, "{q} = 12");
