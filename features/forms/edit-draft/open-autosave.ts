@@ -229,22 +229,32 @@ function listen(resume: () => void, isKept: () => boolean) {
  * designer must not reach the draft, where it would crash everyone's.
  */
 function untilSurvived({ tab, left }: Partial<DeviceCopy>) {
-  let resolve = () => {};
-  const survived = new Promise<void>((done) => {
-    resolve = done;
+  let isPending = !!left;
+  let settle: (hasSurvived: boolean) => void = () => {};
+  const survived = new Promise<boolean>((resolve) => {
+    settle = resolve;
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const survive = () => {
+  const finish = (hasSurvived: boolean) => {
+    isPending = false;
     clearTimeout(timer);
-    tab?.survived();
-    resolve();
+    settle(hasSurvived);
   };
-  if (!left) resolve();
+  const survive = () => {
+    tab?.survived();
+    finish(true);
+  };
+  if (!left) finish(true);
   return {
-    survived,
+    isPending: () => isPending,
     survive,
+    /** Nothing that waits is sent any more. */
+    giveUp: () => finish(false),
     onShown() {
-      timer ??= setTimeout(survive, SURVIVED_AFTER_MS);
+      if (isPending) timer ??= setTimeout(survive, SURVIVED_AFTER_MS);
+    },
+    async whenSurvived() {
+      if (!(await survived)) throw new Error("The canvas closed too early.");
     },
   };
 }
@@ -286,14 +296,15 @@ export function openAutosave(
   const { tab, left } = device;
   // The version the edits were made on, so that nothing but the author's choice can save them over a newer one.
   const base = left?.isMoved ? { ...head, ...left.base } : head;
-  const { survived, survive, onShown } = untilSurvived(device);
+  const guard = untilSurvived(device);
+  const openedOn = window.location.pathname;
   const send = sender(owner, () => controller.savedHead);
   const controller: DraftAutosave = new DraftAutosave(
     DraftAutosave.empty(base),
     {
       sessionId: crypto.randomUUID(),
       persist: persistTo(tab),
-      send: (request) => survived.then(() => send(request)),
+      send: (request) => guard.whenSurvived().then(() => send(request)),
       load: (json) => shown?.load(json),
       online: () => navigator.onLine,
       change(view) {
@@ -309,12 +320,13 @@ export function openAutosave(
   // An open designer asks for itself.
   const listening = listen(resume, () => !shown && controller.hasUnsavedWork);
   const restored = start(controller, head, left);
+  const startedWith = controller.revision;
   preloadReplay();
-  const end = () => {
+  const end = (hasCrashed = false) => {
     listening.abort();
     retry.cancel();
     unsaved.delete(scope);
-    const close = () => tab?.release();
+    const close = () => tab?.release({ hasCrashed });
     void controller.close().then(close, close);
   };
   /** Ends an autosave that no designer shows, once it has nothing left to save. */
@@ -326,8 +338,17 @@ export function openAutosave(
     // The canvas detaches in the same unmount and hands over its last edit first.
     await Promise.resolve();
     shown = undefined;
-    // The author left it: that is no crash.
-    survive();
+    if (guard.isPending()) {
+      // Only a designer that fails closes on its own address: the error page takes its place.
+      const hasCrashed = window.location.pathname === openedOn;
+      if (hasCrashed || controller.revision === startedWith) {
+        // The canvas did not prove the survey. It stays on the device, and not in this tab.
+        end(hasCrashed);
+        guard.giveUp();
+        return false;
+      }
+      guard.survive();
+    }
     // Nothing is published any more once the page is gone.
     controller.release();
     await controller.flush();
@@ -339,7 +360,7 @@ export function openAutosave(
   const autosave: LeftAutosave = {
     controller,
     restored,
-    onShown,
+    onShown: guard.onShown,
     stopped: Promise.resolve(false),
     stop() {
       unsaved.set(scope, autosave);
@@ -354,7 +375,7 @@ export function openAutosave(
       if (controller.needsSignIn) resume();
       return autosave;
     },
-    end,
+    end: () => end(),
   };
   return autosave;
 }

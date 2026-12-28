@@ -112,7 +112,13 @@ function markTry(tab: Tab) {
   }
 }
 const wasTried = (tab: Tab) => localStorage.getItem(triedKey(tab)) !== null;
-const forgetTry = (tab: Tab) => localStorage.removeItem(triedKey(tab));
+function forgetTry(tab: Tab) {
+  try {
+    localStorage.removeItem(triedKey(tab));
+  } catch {
+    // Blocked storage has no mark either, and must not keep the lock.
+  }
+}
 
 /** Holds the tab's copy until it is released, or the page is gone; `undefined` while another page holds it. */
 function claim(tab: Tab) {
@@ -129,6 +135,19 @@ function claim(tab: Tab) {
       .then(() => {});
     ended.catch(reject);
   });
+}
+
+/** Lets go of a lock when what was to be done with it fails; otherwise the caller goes on holding it. */
+async function orRelease<T>(
+  release: () => Promise<void>,
+  work: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    await release();
+    throw error;
+  }
 }
 
 type Claimed = {
@@ -161,7 +180,7 @@ async function claimLeft(scope: string): Promise<Claimed | undefined> {
     const release = await claim(tab);
     if (!release) continue;
     // Its tab may have saved everything, or someone signed out, since the list was read.
-    const found = await readCopy(tab);
+    const found = await orRelease(release, () => readCopy(tab));
     if (found) return { tab, release, found };
     await release();
   }
@@ -179,15 +198,15 @@ async function claimNew(scope: string, formName: string): Promise<Claimed> {
   const tab = { scope, id: crypto.randomUUID() };
   const release = (await claim(tab))!;
   const entry: TabEntry = { format: FORMAT, formName };
-  const isOpen = await stored("readwrite", async (store) => {
-    if (await isSignedOut(store, scope)) return false;
-    store.put(entry, keyOf("tab", tab));
-    await promisifyRequest(store.transaction);
-    return true;
-  });
-  if (isOpen) return { tab, release };
-  await release();
-  throw new Error("This page may not keep a copy after signing out.");
+  await orRelease(release, () =>
+    stored("readwrite", async (store) => {
+      if (await isSignedOut(store, scope))
+        throw new Error("This page may not keep a copy after signing out.");
+      store.put(entry, keyOf("tab", tab));
+      await promisifyRequest(store.transaction);
+    }),
+  );
+  return { tab, release };
 }
 
 /** Removes what no open tab holds any more: old copies, and the entries of closed tabs without one. */
@@ -198,9 +217,12 @@ async function tidy() {
     if (!isOver(entry)) continue;
     const release = await claim(tab);
     if (!release) continue;
-    const [now] = await readTabs(({ id }) => id === tab.id);
-    if (now && isOver(now.entry)) await remove(tab);
-    await release();
+    try {
+      const [now] = await readTabs(({ id }) => id === tab.id);
+      if (now && isOver(now.entry)) await remove(tab);
+    } finally {
+      await release();
+    }
   }
 }
 
@@ -214,13 +236,15 @@ export type TabCopy = {
   clear(): Promise<void>;
   /** What was found is on screen, and the browser survived it. */
   survived(): void;
-  /** Lets another tab have the copy, if there is one. */
-  release(): Promise<void>;
+  /** Lets another tab have the copy, if there is one; after a crash none tries it again. */
+  release(options?: { hasCrashed: boolean }): Promise<void>;
 };
 
 function tabCopy({ tab, release, found }: Claimed, formName: string): TabCopy {
   const empty: TabEntry = { format: FORMAT, formName };
+  /** What is surely stored. A write that failed, or took too long, may still have arrived. */
   let last = found && { survey: found.survey, editedAt: found.editedAt };
+  let mayHoldCopy = !!found;
   const survived = () => {
     forgetTry(tab);
     globalThis.removeEventListener("pagehide", survived);
@@ -231,13 +255,14 @@ function tabCopy({ tab, release, found }: Claimed, formName: string): TabCopy {
     globalThis.addEventListener("pagehide", survived);
   }
   const clear = async () => {
-    if (!last) return;
+    if (!mayHoldCopy) return;
+    last = undefined;
     const write = change(tab, (store) => {
       store.put(empty, keyOf("tab", tab));
       store.delete(keyOf("survey", tab));
     });
     await within(write);
-    last = undefined;
+    mayHoldCopy = false;
   };
   return {
     found,
@@ -245,6 +270,8 @@ function tabCopy({ tab, release, found }: Claimed, formName: string): TabCopy {
     async keep({ survey, ...rest }) {
       const isStored = last?.survey === survey;
       const editedAt = isStored ? last!.editedAt : Date.now();
+      last = undefined;
+      mayHoldCopy = true;
       const write = change(tab, (store) => {
         store.put({ ...empty, ...rest, editedAt }, keyOf("tab", tab));
         if (!isStored) store.put(survey, keyOf("survey", tab));
@@ -254,9 +281,10 @@ function tabCopy({ tab, release, found }: Claimed, formName: string): TabCopy {
       last = { survey, editedAt };
     },
     clear,
-    async release() {
-      survived();
-      if (!last) await within(remove(tab)).catch(() => {});
+    async release({ hasCrashed } = { hasCrashed: false }) {
+      if (hasCrashed) globalThis.removeEventListener("pagehide", survived);
+      else survived();
+      if (!mayHoldCopy) await within(remove(tab)).catch(() => {});
       await release();
     },
   };
@@ -318,7 +346,6 @@ export async function deleteLeftCopies(scope: string): Promise<void> {
   for (const tab of await readTabs((one) => one.scope === scope)) {
     const release = await claim(tab);
     if (!release) continue;
-    await remove(tab);
-    await release();
+    await remove(tab).finally(release);
   }
 }

@@ -28,15 +28,15 @@ const CLEAR_IT =
 const NOT_CHECKED = `Could not check whether this browser still has edits of yours that were not saved. ${CLEAR_IT}`;
 const NOT_DELETED = `Could not delete your unsaved edits from this browser. ${CLEAR_IT}`;
 
-/** The forms with edits that signing out would lose; `undefined` until this browser has been asked. */
+/** The forms with edits that signing out would lose; `undefined` until this browser answered, `null` when it did not. */
 function useUnsavedForms(userIds: string[]) {
-  const [forms, setForms] = useState<UnsavedForm[]>();
+  const [forms, setForms] = useState<UnsavedForm[] | null>();
   const [ids] = useState(userIds);
   useEffect(() => {
     const read = canKeepCopies()
-      ? unsavedFormsOf(ids).catch(() => [])
+      ? unsavedFormsOf(ids).catch(() => null)
       : Promise.resolve([]);
-    void inTime(read, LOOKED_UP_WITHIN_MS, []).then(setForms);
+    void inTime(read, LOOKED_UP_WITHIN_MS, null).then(setForms);
   }, [ids]);
   return forms;
 }
@@ -101,7 +101,8 @@ export function SignoutPrompt({
   if (isPending) return <div>Logging out...</div>;
 
   const hasUnsaved = !!unsaved?.length;
-  const problem = isNotDeleted ? NOT_DELETED : !isConfirmed && NOT_CHECKED;
+  const isUnknown = !isConfirmed || unsaved === null;
+  const problem = isNotDeleted ? NOT_DELETED : isUnknown && NOT_CHECKED;
   return (
     <div className="flex flex-col items-center gap-6">
       {hasUnsaved && <UnsavedForms forms={unsaved} />}
@@ -113,7 +114,7 @@ export function SignoutPrompt({
       <div className="flex items-center justify-center gap-2 whitespace-nowrap">
         <Button
           className="cursor-pointer"
-          disabled={!unsaved}
+          disabled={unsaved === undefined}
           onClick={handleLogout}
         >
           {isNotDeleted ? "Sign out anyway" : "Sign out"}

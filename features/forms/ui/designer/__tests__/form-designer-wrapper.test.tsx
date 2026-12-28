@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { Component, StrictMode } from "react";
 import { verifiedCheckpoints } from "@endatix/survey-journal/replay";
 import {
   act,
@@ -83,7 +83,11 @@ import { questionLoaderModule } from "@/lib/questions/question-loader-module";
 import FormEditor from "@/features/forms/ui/editor/form-editor";
 import FormDesignerWrapper from "../form-designer-wrapper";
 
-const mounted = vi.hoisted(() => ({ creator: undefined as unknown }));
+const mounted = vi.hoisted(() => ({
+  creator: undefined as unknown,
+  /** A survey with this title breaks the canvas as it is drawn. */
+  breaksOn: undefined as string | undefined,
+}));
 const push = vi.hoisted(() => vi.fn());
 const sendPrompt = vi.hoisted(() => vi.fn());
 const searchParams = vi.hoisted(() => new URLSearchParams());
@@ -119,6 +123,8 @@ vi.mock("survey-creator-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("survey-creator-react")>()),
   SurveyCreatorComponent: ({ creator }: { creator: unknown }) => {
     mounted.creator = creator;
+    const { title } = (creator as SurveyCreatorModel).survey;
+    if (title === mounted.breaksOn) throw new Error("Broken canvas");
     return <p>Canvas</p>;
   },
 }));
@@ -344,6 +350,14 @@ async function typeJson(text: string) {
     ).model.text = text;
   });
 }
+/** Shows an error page in place of what broke, as the Hub's `error.tsx` does. */
+class ErrorPage extends Component<React.PropsWithChildren> {
+  state = { hasFailed: false };
+  static getDerivedStateFromError = () => ({ hasFailed: true });
+  render() {
+    return this.state.hasFailed ? "Error page" : this.props.children;
+  }
+}
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const press = (name: string | RegExp) =>
   act(async () => {
@@ -440,6 +454,7 @@ beforeEach(() => {
   forgetUnsavedForTests();
   stubResizeObserver();
   mounted.creator = undefined;
+  mounted.breaksOn = undefined;
   loadQuestionClasses.mockResolvedValue([]);
   theme();
   vi.mocked(useFormAssistant).mockReturnValue({
@@ -5386,7 +5401,7 @@ describe("edits that did not reach the server", () => {
 
     // Assert
     await notice();
-    expect(creator().survey.title).toBe("Mine");
+    await waitFor(() => expect(creator().survey.title).toBe("Mine"));
   });
 
   it("are taken back out by Undo", async () => {
@@ -5647,6 +5662,94 @@ describe("edits that did not reach the server", () => {
     expect(creator().survey.title).toBe("Draft");
     expect(hasNotice()).toBe(false);
     expect(await kept()).toHaveLength(1);
+  });
+
+  describe("and break the page", () => {
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    it.each([
+      [
+        "as they are put on the canvas",
+        () => {
+          const clone = structuredClone;
+          vi.stubGlobal("structuredClone", (json: { title?: string }) => {
+            if (json.title === "Mine") throw new Error("Broken survey");
+            return clone(json);
+          });
+        },
+      ],
+      [
+        "as the canvas is drawn again",
+        () => {
+          mounted.breaksOn = "Mine";
+        },
+      ],
+    ])("%s, never reach the draft and are not tried again", async (_, breaks) => {
+      // Arrange
+      await crashWith();
+      breaks();
+
+      // Act
+      const { unmount, rerender } = render(<ErrorPage>{designer({})}</ErrorPage>);
+      await waitFor(() => {
+        rerender(<ErrorPage>{designer({})}</ErrorPage>);
+        screen.getByText("Error page");
+      });
+      await sendNow();
+      await wait(PAST_THE_DELAY);
+
+      // Assert
+      expect(save).not.toHaveBeenCalled();
+      expect(await kept()).toHaveLength(1);
+      unmount();
+      await open();
+      expect(creator().survey.title).toBe("Draft");
+      expect(hasNotice()).toBe(false);
+      expect(save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("and an author who leaves before the canvas has shown them for long", () => {
+    beforeEach(() => {
+      const { href } = window.location;
+      onTestFinished(() => window.history.replaceState(null, "", href));
+    });
+    const leave = async (unmount: () => void) => {
+      window.history.replaceState(null, "", "/forms/42");
+      unmount();
+      await wait(PAST_THE_DELAY);
+    };
+
+    it("stay on the device, unsent, and come back the next time", async () => {
+      // Arrange
+      await crashWith();
+      const { unmount } = await open();
+
+      // Act
+      await leave(unmount);
+
+      // Assert
+      expect(save).not.toHaveBeenCalled();
+      await open();
+      await notice();
+      expect(creator().survey.title).toBe("Mine");
+    });
+
+    it("are saved with an edit made on top of them", async () => {
+      // Arrange
+      await crashWith();
+      const { unmount } = await open();
+      await retitle("Newer");
+
+      // Act
+      await leave(unmount);
+
+      // Assert
+      expect(savedSurveys().at(-1)).toEqual(survey("Newer"));
+      await waitFor(async () => expect(await kept()).toEqual([]));
+    });
   });
 
   it("cannot be published before the device was asked for them", async () => {

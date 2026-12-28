@@ -198,6 +198,28 @@ describe("a restore that crashes the tab", () => {
   });
 });
 
+it("lets the next opening have the copy when reading it failed", async () => {
+  // Arrange
+  await crashWith("Mine");
+  // The first read is of the list; the second one is of the copy itself.
+  const original = IDBObjectStore.prototype.get;
+  let reads = 0;
+  vi.spyOn(IDBObjectStore.prototype, "get").mockImplementation(function (
+    this: IDBObjectStore,
+    key,
+  ) {
+    if (++reads === 2) throw new DOMException("gone", "UnknownError");
+    return original.call(this, key);
+  });
+
+  // Act
+  const failed = openTabCopy(mine, "Survey");
+
+  // Assert
+  await expect(failed).rejects.toThrow("gone");
+  expect(titleOf(await openTabCopy(mine, "Survey"))).toBe("Mine");
+});
+
 describe("signing out", () => {
   it("names the forms with unsaved edits in every organization, and only of that person", async () => {
     // Arrange
@@ -312,6 +334,46 @@ it("deletes what closed tabs left of a discarded form, not an open tab's copy", 
   // Assert
   const left = await unsavedFormsOf(["ann"]);
   expect(left.map(({ formId }) => formId).toSorted()).toEqual(["43", "44"]);
+});
+
+describe("a write that took too long, and arrived after all", () => {
+  /** Runs a write that ends only after the time limit. */
+  async function writeLate(tab: TabCopy) {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const kept = expect(tab.keep(copyOf("Late"))).rejects.toThrow("in time");
+    vi.advanceTimersByTime(5_000);
+    await kept;
+    vi.useRealTimers();
+    await vi.waitFor(async () =>
+      expect(await unsavedFormsOf(["ann"])).toHaveLength(1),
+    );
+  }
+
+  it("is deleted once the server has everything", async () => {
+    // Arrange
+    const tab = await openTabCopy(mine, "Survey");
+    await writeLate(tab);
+
+    // Act
+    await tab.clear();
+
+    // Assert
+    expect(await unsavedFormsOf(["ann"])).toEqual([]);
+  });
+
+  it("does not pass for the survey that was stored before it", async () => {
+    // Arrange
+    const tab = await openTabCopy(mine, "Survey");
+    await tab.keep(copyOf("First"));
+    await writeLate(tab);
+
+    // Act
+    await tab.keep(copyOf("First"));
+    page.closePage();
+
+    // Assert
+    expect(titleOf(await openTabCopy(mine, "Survey"))).toBe("First");
+  });
 });
 
 it("reports a storage that does not answer as not kept", async () => {

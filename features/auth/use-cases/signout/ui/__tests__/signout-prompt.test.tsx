@@ -126,6 +126,27 @@ describe("signing out", () => {
     );
   });
 
+  it.each([
+    [
+      "fails",
+      () => {
+        throw new DOMException("gone", "UnknownError");
+      },
+    ],
+    ["does not answer", () => ({}) as never],
+  ])("says that it could not look when the storage %s", async (_, answer) => {
+    // Arrange
+    await keepEdit("ann", "Intake");
+    vi.spyOn(IDBObjectStore.prototype, "getAllKeys").mockImplementation(answer);
+
+    // Act
+    render(<SignoutPrompt userIds={["ann"]} isConfirmed />);
+
+    // Assert
+    const alert = await screen.findByRole("alert", {}, { timeout: 4_000 });
+    expect(alert.textContent).toMatch(/Could not check whether/);
+  });
+
   it("works in a browser without the storage", async () => {
     // Arrange
     vi.stubGlobal("indexedDB", undefined);

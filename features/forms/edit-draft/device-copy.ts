@@ -39,14 +39,19 @@ async function open(
   const tab = await openTabCopy(scope, formName);
   const { found } = tab;
   if (!found) return { tab };
-  if (sameSurvey(found.survey, head.jsonData)) {
-    tab.survived();
-    await tab.clear().catch(() => {});
-    return { tab };
+  try {
+    if (sameSurvey(found.survey, head.jsonData)) {
+      tab.survived();
+      await tab.clear().catch(() => {});
+      return { tab };
+    }
+    const { survey, editedAt, base } = found;
+    const left = { survey, editedAt, base, isMoved: await isMoved(found, head) };
+    return { tab, left };
+  } catch (error) {
+    await tab.release();
+    throw error;
   }
-  const { survey, editedAt, base } = found;
-  const left = { survey, editedAt, base, isMoved: await isMoved(found, head) };
-  return { tab, left };
 }
 
 /** `undefined` when the device does not answer in time, or cannot: the form then opens without. */
