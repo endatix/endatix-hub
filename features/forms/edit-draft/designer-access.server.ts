@@ -7,12 +7,17 @@ import {
   isInvalidTokenError,
   isServerError,
   Permissions,
+  type AuthorizationResult,
   type Permission,
 } from "@/features/auth/authorization";
-import { EndatixApi, type ApiResult } from "@/lib/endatix-api";
+import { EndatixApi } from "@/lib/endatix-api";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { staleDraft } from "@/lib/endatix-api/forms/drafts";
-import { isPreconditionFailed } from "@/lib/endatix-api/shared/api-result";
+import {
+  ApiResult,
+  isPreconditionFailed,
+} from "@/lib/endatix-api/shared/api-result";
+import { RELOAD_PAGE } from "./owner-headers";
 
 type Access = Awaited<ReturnType<typeof authorization>>;
 
@@ -25,22 +30,38 @@ export type Refused = {
   isOutage?: true;
 };
 
+/** The same refusal as the answer of a web route. */
+export const refusedAccess = ({
+  message,
+  needsSignIn,
+}: Refused): ApiResult<never> =>
+  needsSignIn
+    ? ApiResult.authError(message)
+    : ApiResult.forbiddenError(message);
+
 const SIGNED_OUT: Refused = {
   kind: "failed",
   needsSignIn: true,
   message:
     "You are signed out. Your changes are still here: sign in from another tab, then come back here.",
 };
-const OTHER_ACCOUNT: Refused = {
+const otherAccount = (purpose: string): Refused => ({
   kind: "failed",
   needsSignIn: true,
-  message:
-    "You are signed in to another account. Sign in to the one that opened this form to save your changes.",
-};
+  message: `You are signed in to another account. Sign in to the one that opened this form to ${purpose}.`,
+});
 const UNKNOWN_ACCOUNT: Refused = {
   kind: "failed",
   message: "Could not check your account. Try again.",
 };
+
+const scopeOf = (
+  { tenantId, userId }: { tenantId: string; userId: string },
+  formId: string,
+) => JSON.stringify([tenantId, userId, formId]);
+
+const hasNoSession = (result: AuthorizationResult<unknown>) =>
+  isAuthenticationRequired(result) || isInvalidTokenError(result);
 
 /** Who an open designer belongs to: one tenant, one user, one form. `undefined` when that cannot be read. */
 export async function editorScope(
@@ -48,20 +69,22 @@ export async function editorScope(
   formId: string,
 ): Promise<string | undefined> {
   const actor = await getAuthorizationData();
-  if (!actor.success) return undefined;
-  return JSON.stringify([actor.data.tenantId, actor.data.userId, formId]);
+  return actor.success ? scopeOf(actor.data, formId) : undefined;
 }
 
 /** The designer that asks: a tab can outlive the account that opened it. */
 export type DesignerOwner = { formId: string; scope: string };
 
 async function refusedOwner(
-  access: Access,
+  { getAuthorizationData }: Access,
   { formId, scope }: DesignerOwner,
+  purpose: string,
 ): Promise<Refused | undefined> {
-  const current = await editorScope(access, formId);
-  if (current === undefined) return UNKNOWN_ACCOUNT;
-  return current === scope ? undefined : OTHER_ACCOUNT;
+  const actor = await getAuthorizationData();
+  if (!actor.success) return hasNoSession(actor) ? SIGNED_OUT : UNKNOWN_ACCOUNT;
+  return scopeOf(actor.data, formId) === scope
+    ? undefined
+    : otherAccount(purpose);
 }
 
 type DesignerAccess = {
@@ -72,28 +95,31 @@ type DesignerAccess = {
 
 /**
  * The form routes for an open designer. It answers instead of redirecting: a redirect would
- * throw away the canvas when the session ended.
+ * throw away the canvas when the session ended. `purpose` ends "Sign in to the one that opened this form to".
  */
 export async function designerForms(
   permission: Permission,
   refusal: string,
-  owner?: DesignerOwner,
+  owner: DesignerOwner,
+  purpose = "save your changes",
 ): Promise<DesignerAccess | Refused> {
+  if (!owner.scope) return { kind: "failed", message: RELOAD_PAGE };
   const session = await auth();
   if (!session?.accessToken || session.error) return SIGNED_OUT;
   const access = await authorization(session);
+  // Before the permission: another account may lack it, and has to hear that the account changed.
+  const refused = await refusedOwner(access, owner, purpose);
+  if (refused) return refused;
   const granted = await access.checkAllPermissions([
     Permissions.Access.Hub,
     permission,
   ]);
   if (!granted.success) {
     if (isServerError(granted)) return { ...UNKNOWN_ACCOUNT, isOutage: true };
-    return isAuthenticationRequired(granted) || isInvalidTokenError(granted)
+    return hasNoSession(granted)
       ? SIGNED_OUT
       : { kind: "failed", message: refusal };
   }
-  const refused = owner && (await refusedOwner(access, owner));
-  if (refused) return refused;
   return {
     forms: new EndatixApi(session.accessToken).forms,
     isAllowed: async (other) => (await access.checkPermission(other)).success,

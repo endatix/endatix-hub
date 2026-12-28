@@ -35,6 +35,221 @@ it("resets only the confirmed draft and reopens the live document without recove
   expect(editor(stored(), live).status()).toBe("saved");
 });
 
+const unpublished = {
+  ...base,
+  activeNumber: 2,
+  hasUnpublishedChanges: true,
+  liveTargetToken,
+};
+const reset = {
+  ...unpublished,
+  version: "9007199254740999",
+  contentHash: "live",
+  jsonData: '{"title":"Live"}',
+  hasUnpublishedChanges: false,
+};
+
+it("discards nothing until a save without an answer got through, and then sends that edit no more", async () => {
+  // Arrange
+  const { controller, ports, status } = editor(
+    DraftAutosave.empty(unpublished),
+    unpublished,
+  );
+  const discard = vi.fn(async () => ({ kind: "saved" as const, head: reset }));
+  const answer = Promise.withResolvers<WriteResult>();
+  ports.send.mockReturnValueOnce(answer.promise);
+  controller.edit('{"title":"Edit"}');
+  const saving = controller.flush();
+  await vi.waitFor(() => expect(ports.send).toHaveBeenCalledOnce());
+  const during = await controller.discard(unpublished, discard);
+  answer.resolve({ kind: "offline", message: "No answer." });
+  await saving;
+  const after = await controller.discard(unpublished, discard);
+  const saved = {
+    ...unpublished,
+    version: "9007199254740994",
+    contentHash: "edit",
+    jsonData: '{"title":"Edit"}',
+  };
+  ports.send.mockResolvedValueOnce({ kind: "saved", head: saved });
+  await controller.resume();
+
+  // Act
+  const result = await controller.discard(saved, discard);
+  await controller.resume();
+
+  // Assert
+  expect([during.kind, after.kind, result.kind]).toEqual([
+    "error",
+    "error",
+    "saved",
+  ]);
+  expect(discard).toHaveBeenCalledOnce();
+  expect(ports.send).toHaveBeenCalledTimes(2);
+  expect(controller.localDocument).toBe(reset.jsonData);
+  expect(status()).toBe("saved");
+});
+
+it.each(["rejected", "error", "auth", "outdated"] as const)(
+  "keeps an edit whose save was refused (%s), and discards nothing",
+  async (kind) => {
+    // Arrange
+    const { controller, ports } = editor(
+      DraftAutosave.empty(unpublished),
+      unpublished,
+    );
+    const discard = vi.fn();
+    ports.send.mockResolvedValue({ kind, message: "Refused." });
+    controller.edit('{"title":"Edit"}');
+    await controller.flush();
+
+    // Act
+    const result = await controller.discard(unpublished, discard);
+
+    // Assert
+    expect(result.kind).toBe("error");
+    expect(discard).not.toHaveBeenCalled();
+    expect(controller.localDocument).toBe('{"title":"Edit"}');
+  },
+);
+
+it("never saves over the live form from a canvas that could not show it", async () => {
+  // Arrange
+  const { controller, ports, status } = editor(
+    DraftAutosave.empty(unpublished),
+    unpublished,
+  );
+  ports.load.mockImplementationOnce(() => {
+    throw new Error("The canvas failed.");
+  });
+  const discard = async () => ({ kind: "saved" as const, head: reset });
+  await expect(controller.discard(unpublished, discard)).rejects.toThrow();
+  ports.send.mockResolvedValue({ kind: "stale", head: reset });
+
+  // Act
+  controller.edit('{"title":"On the old canvas"}');
+  await controller.flush();
+
+  // Assert
+  expect(ports.send.mock.calls[0][0].version).toBe(unpublished.version);
+  expect(status()).toBe("conflict");
+  await controller.resolve(false);
+  expect(ports.load).toHaveBeenLastCalledWith(reset.jsonData);
+  expect(controller.localDocument).toBe(reset.jsonData);
+});
+
+it.each(["refresh", "conflict"])(
+  "keeps the live form safe when the canvas still cannot show it (%s)",
+  async (retry) => {
+    // Arrange
+    const { controller, ports, status } = editor(
+      DraftAutosave.empty(unpublished),
+      unpublished,
+    );
+    ports.load.mockImplementation(() => {
+      throw new Error("The canvas failed.");
+    });
+    ports.send.mockResolvedValue({ kind: "stale", head: reset });
+    const discard = async () => ({ kind: "saved" as const, head: reset });
+    await controller.discard(unpublished, discard).catch(() => {});
+    expect(ports.change.mock.lastCall?.[0].message).toMatch(
+      /could not be shown/,
+    );
+
+    // Act
+    if (retry === "refresh")
+      await controller.refreshPublishedHead(reset).catch(() => {});
+    else {
+      controller.publicationConflict(reset);
+      await controller.resolve(false);
+      expect(status()).toBe("conflict");
+      expect(controller.editingPaused).toBe(true);
+      expect(ports.change.mock.lastCall?.[0].message).toMatch(
+        /could not be shown/,
+      );
+    }
+
+    // Assert
+    expect(controller.savedHead.version).toBe(unpublished.version);
+    controller.edit('{"title":"On the old canvas"}');
+    await controller.flush();
+    for (const [{ version }] of ports.send.mock.calls)
+      expect(version).toBe(unpublished.version);
+    expect(status()).toBe("conflict");
+  },
+);
+
+it("asks about the same recovery again when the canvas cannot show the server's draft", async () => {
+  // Arrange
+  const queue = {
+    ...DraftAutosave.empty(unpublished),
+    edits: [{ saveNo: 1, jsonData: '{"title":"Mine"}', records: [] }],
+    next: 2,
+    recovery: true,
+  };
+  const { controller, ports, status } = editor(queue, unpublished);
+  expect(status()).toBe("recovery");
+  ports.load.mockImplementation(() => {
+    throw new Error("The canvas failed.");
+  });
+
+  // Act
+  await controller.resolve(false);
+
+  // Assert
+  expect(status()).toBe("recovery");
+  expect(ports.change.mock.lastCall?.[0].message).toMatch(/could not be shown/);
+  expect(controller.hasLocalWork).toBe(true);
+});
+
+it("waits for a running discard and for the save it held back", async () => {
+  // Arrange
+  const { controller, ports } = editor(
+    DraftAutosave.empty(unpublished),
+    unpublished,
+  );
+  const answer = Promise.withResolvers<WriteResult>();
+  const discarding = controller.discard(unpublished, () => answer.promise);
+  controller.edit('{"title":"Edit"}');
+  await controller.flush();
+  ports.send.mockResolvedValue({
+    kind: "saved",
+    head: { ...unpublished, jsonData: '{"title":"Edit"}' },
+  });
+
+  // Act
+  const ended = controller.whenDiscarded();
+  answer.resolve({ kind: "offline", message: "No answer." });
+  await ended;
+
+  // Assert
+  expect(ports.send).toHaveBeenCalledOnce();
+  expect(controller.isSaved).toBe(true);
+  await discarding;
+});
+
+it("forgets what was drawn during and after a discard, once the author takes the live form", async () => {
+  // Arrange
+  const { controller, ports } = editor(
+    DraftAutosave.empty(unpublished),
+    unpublished,
+  );
+  await controller.discard(unpublished, async () => {
+    controller.edit('{"title":"During"}');
+    return { kind: "saved", head: reset };
+  });
+  controller.edit('{"title":"After"}');
+
+  // Act
+  await controller.resolve(false);
+
+  // Assert
+  expect(controller.localDocument).toBe(reset.jsonData);
+  expect(ports.load).toHaveBeenLastCalledWith(reset.jsonData);
+  expect(ports.send).not.toHaveBeenCalled();
+  expect(controller.isSaved).toBe(true);
+});
+
 it("preserves edits arriving during discard without sending them over the reset", async () => {
   const changed = {
     ...base,

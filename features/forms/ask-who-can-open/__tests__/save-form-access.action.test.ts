@@ -19,6 +19,8 @@ vi.mock("@/features/telemetry", () => ({
   TelemetryLogger: { error: vi.fn(), warn: vi.fn() },
 }));
 
+const owner = { formId: "42", scope: '["1","7","42"]' };
+const actor = { tenantId: "1", userId: "7" };
 const checkAllPermissions = vi.fn();
 const checkPermission = vi.fn();
 const request = vi.fn<typeof fetch>();
@@ -37,6 +39,7 @@ beforeEach(() => {
   vi.mocked(authorization).mockResolvedValue({
     checkAllPermissions,
     checkPermission,
+    getAuthorizationData: async () => AuthorizationResult.success(actor),
   } as never);
   checkAllPermissions.mockResolvedValue(AuthorizationResult.success(true));
   checkPermission.mockResolvedValue(AuthorizationResult.success(true));
@@ -54,7 +57,7 @@ describe("saving who can open a form", () => {
     request.mockResolvedValue(Response.json({}));
 
     // Act
-    const reply = await saveFormAccessAction("42", access);
+    const reply = await saveFormAccessAction(owner, access);
 
     // Assert
     expect(reply).toEqual({ kind: "saved" });
@@ -83,7 +86,7 @@ describe("saving who can open a form", () => {
     );
 
     // Act
-    const reply = await saveFormAccessAction("42", {
+    const reply = await saveFormAccessAction(owner, {
       isPublic: false,
       limitOnePerUser: true,
     });
@@ -108,7 +111,7 @@ describe("saving who can open a form", () => {
     request.mockResolvedValue(problem(409, { detail: "No.", ...fields }));
 
     // Act
-    const reply = await saveFormAccessAction("42", { isPublic: true });
+    const reply = await saveFormAccessAction(owner, { isPublic: true });
 
     // Assert
     expect(reply).toEqual({ kind: "refused", message: "No." });
@@ -122,7 +125,7 @@ describe("saving who can open a form", () => {
     request.mockImplementation(answer);
 
     // Act
-    const reply = await saveFormAccessAction("42", { isPublic: true });
+    const reply = await saveFormAccessAction(owner, { isPublic: true });
 
     // Assert
     expect(reply).toEqual({ kind: "unreachable" });
@@ -136,7 +139,7 @@ describe("saving who can open a form", () => {
     request.mockResolvedValue(problem(status, { detail }));
 
     // Act
-    const reply = await saveFormAccessAction("42", { isPublic: true });
+    const reply = await saveFormAccessAction(owner, { isPublic: true });
 
     // Assert
     expect(reply).toEqual({ kind: "refused", message: detail });
@@ -154,7 +157,7 @@ describe("saving who can open a form", () => {
     request.mockResolvedValue(Response.json({}));
 
     // Act
-    const reply = await saveFormAccessAction("42", choice as never);
+    const reply = await saveFormAccessAction(owner, choice as never);
 
     // Assert
     expect(reply).toEqual({
@@ -169,7 +172,7 @@ describe("saving who can open a form", () => {
     checkAllPermissions.mockResolvedValue(AuthorizationResult.error());
 
     // Act
-    const reply = await saveFormAccessAction("42", { isPublic: true });
+    const reply = await saveFormAccessAction(owner, { isPublic: true });
 
     // Assert
     expect(reply).toEqual({ kind: "unreachable" });
@@ -181,7 +184,7 @@ describe("saving who can open a form", () => {
     checkAllPermissions.mockResolvedValue(AuthorizationResult.forbidden());
 
     // Act
-    const reply = await saveFormAccessAction("42", { isPublic: true });
+    const reply = await saveFormAccessAction(owner, { isPublic: true });
 
     // Assert
     expect(reply).toEqual({
@@ -210,20 +213,23 @@ describe("reading who can open a form", () => {
     request.mockResolvedValue(Response.json(form));
 
     // Act
-    const answer = await readWhoCanOpen("42");
+    const answer = await readWhoCanOpen(owner);
 
     // Assert
-    expect(answer).toEqual({
-      access: { isEnabled: true, isPublic: false, limitOnePerUser: true },
-      settingsHref,
+    expect(answer).toMatchObject({
+      success: true,
+      data: {
+        access: { isEnabled: true, isPublic: false, limitOnePerUser: true },
+        settingsHref,
+      },
     });
   });
 
-  it("answers nothing when the form cannot be read", async () => {
+  it("answers with a failure when the form cannot be read", async () => {
     // Arrange
     request.mockResolvedValue(problem(500, { detail: "Down." }));
 
     // Act & Assert
-    expect(await readWhoCanOpen("42")).toBeNull();
+    expect(await readWhoCanOpen(owner)).toMatchObject({ success: false });
   });
 });

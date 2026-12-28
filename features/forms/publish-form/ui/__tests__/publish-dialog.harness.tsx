@@ -113,13 +113,18 @@ export const changed: DraftChanges = {
       title: "Start",
       rows: [
         {
+          key: "changed /pages/name:p/elements/name:city/title",
           kind: "changed",
           subject: "City",
           property: "title",
           before: "City",
           after: "Town",
         },
-        { kind: "removed", subject: "Country" },
+        {
+          key: "removed /pages/name:p/elements/name:country",
+          kind: "removed",
+          subject: "Country",
+        },
       ],
     },
   ],
@@ -129,6 +134,7 @@ export const reply = (changes: unknown, version = "3") =>
 
 /** Tells the page, such as its header, who can open the form. */
 export const accessTold = vi.fn<(isPublic: boolean) => void>();
+export const owner = { formId: "42", scope: "designer" };
 
 export function Host({
   version,
@@ -139,7 +145,7 @@ export function Host({
   const latest = useRef<FormDraft>(saved);
   const isShown = useRef(false);
   const publishing = usePublishForm({
-    formId: "42",
+    owner,
     latest,
     save: async () => {
       const version = savedAs();
@@ -150,6 +156,8 @@ export function Host({
     release: () => {},
     isUnsaved,
     awaitsFirstPublish: isNew,
+    opened: saved,
+    head: saved,
     isShown,
     isPaused: false,
     onStale: () => {},
@@ -162,7 +170,7 @@ export function Host({
     <>
       <button onClick={publishing.open}>Open</button>
       <PublishDialog
-        formId="42"
+        owner={owner}
         formName="City survey"
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}
@@ -201,7 +209,10 @@ export function answerWell() {
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     if (url.endsWith("/running-publication"))
       return Response.json(await findRunning());
-    if (url.endsWith("/who-can-open")) return Response.json(await whoCanOpen());
+    if (url.endsWith("/who-can-open")) {
+      const now = await whoCanOpen();
+      return now instanceof Response ? now : Response.json(now);
+    }
     if (!url.includes("/check-run")) return fetched(url);
     const checked = await checkRun(init).catch((refusal: Response) => refusal);
     if (checked instanceof Response) return checked;

@@ -1,6 +1,8 @@
 import type { Route } from "next";
 import { withBasePath } from "@/lib/hosting";
 import type { Form } from "@/types";
+import type { DesignerOwner } from "../edit-draft/designer-access.server";
+import { ownerHeaders } from "../edit-draft/owner-headers";
 
 /** Who can open a form, as it is set now. */
 export type WhoCanOpen = {
@@ -23,17 +25,26 @@ export type SaveAccessReply =
 
 const READ_WAIT_MS = 5_000;
 
-/** `null` when it could not be read. */
+/** What was read; without `now`, `refusal` says why when the server turned the author away. */
+export type AccessRead = { now: WhoCanOpen | null; refusal?: string };
+
 export async function fetchWhoCanOpen(
-  formId: string,
-): Promise<WhoCanOpen | null> {
+  owner: DesignerOwner,
+): Promise<AccessRead> {
   try {
     const response = await fetch(
-      withBasePath(`/api/hub/v0/forms/${formId}/who-can-open`),
-      { signal: AbortSignal.timeout(READ_WAIT_MS) },
+      withBasePath(`/api/hub/v0/forms/${owner.formId}/who-can-open`),
+      {
+        headers: ownerHeaders(owner),
+        signal: AbortSignal.timeout(READ_WAIT_MS),
+      },
     );
-    return response.ok ? await response.json() : null;
+    if (response.ok) return { now: await response.json() };
+    // Any other failure may pass, and says nothing to the author.
+    const isRefused = response.status >= 400 && response.status < 500;
+    const refusal = isRefused ? (await response.json()).detail : undefined;
+    return { now: null, refusal };
   } catch {
-    return null;
+    return { now: null };
   }
 }

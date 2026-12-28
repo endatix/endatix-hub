@@ -12,6 +12,7 @@ import { toast } from "@/components/ui/toast";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import { useUnmountSignal } from "../publish-form/use-unmount-signal";
 import { describeFormAccess } from "../share-form/form-access";
+import type { DesignerOwner } from "../edit-draft/designer-access.server";
 import { saveFormAccessAction } from "./save-form-access.action";
 import type { FormAccessSource } from "./use-form-access";
 import type { AccessChoice, SaveAccessReply, WhoCanOpen } from "./who-can-open";
@@ -37,10 +38,10 @@ export const problemText = (problem: AccessProblem) =>
   problem.kind === "unreachable" ? NOT_REACHED : problem.message;
 
 const sendChoice = (
-  formId: string,
+  owner: DesignerOwner,
   choice: AccessChoice,
 ): Promise<SaveAccessReply> =>
-  saveFormAccessAction(formId, choice).catch((error) =>
+  saveFormAccessAction(owner, choice).catch((error) =>
     isHubUpdated(error)
       ? { kind: "refused", message: HUB_UPDATED }
       : { kind: "unreachable" },
@@ -68,22 +69,24 @@ function useAccessRead(access: FormAccessSource, isLive: boolean) {
   const signal = useUnmountSignal();
   /** `null`: it could not be read. */
   const [known, setKnown] = useState<WhoCanOpen | null>();
+  const [refusal, setRefusal] = useState<string>();
   /** An answer to a choice was lost and nothing was read since that shows or replaces it. */
   const isUnconfirmed = useRef(false);
   const readAgain = useCallback(async () => {
     const now = await access.read();
     if (now) isUnconfirmed.current = false;
     setKnown((before) => now ?? before ?? null);
+    setRefusal(access.refusal());
     return now;
   }, [access]);
   useEffect(() => {
     if (isLive) void readAgain();
   }, [isLive, readAgain]);
-  return { known, setKnown, isUnconfirmed, readAgain, signal };
+  return { known, refusal, setKnown, isUnconfirmed, readAgain, signal };
 }
 
 type WhoCanOpenOptions = {
-  formId: string;
+  owner: DesignerOwner;
   /** Named in what is said after closing: the author may be on another page by then. */
   formName: string;
   isLive: boolean;
@@ -116,11 +119,16 @@ const isSameAccess = (one: WhoCanOpen, other: WhoCanOpen) =>
   one.access.limitOnePerUser === other.access.limitOnePerUser;
 
 /** Says after closing what the last read shows: once an answer was lost, no single choice tells it. */
-function tellLastRead(formName: string, now: WhoCanOpen | null) {
+function tellLastRead(
+  formName: string,
+  now: WhoCanOpen | null,
+  refusal?: string,
+) {
   if (!now)
     return toast.error({
       title: `We could not confirm who can open "${formName}"`,
       description:
+        refusal ??
         "An answer from the server was lost. The form's settings show who can open it.",
     });
   const { text } = describeFormAccess(now.access);
@@ -138,12 +146,12 @@ async function tellUnlessSeen(
 ) {
   const now = await access.read();
   if (!now || !lastSeen || !isSameAccess(now, lastSeen))
-    tellLastRead(formName, now);
+    tellLastRead(formName, now, access.refusal());
 }
 
 /** Says who can open a form that is live, and asks its author after the first publish. */
 export function useWhoCanOpen({
-  formId,
+  owner,
   formName,
   isLive,
   isFirst,
@@ -185,13 +193,13 @@ export function useWhoCanOpen({
   /** Sends the choice, then reads the form: an answer can be lost, and a colleague may have changed it. */
   const send = async (choice: AccessChoice) => {
     const wasUnconfirmed = isUnconfirmed.current;
-    const reply = await sendChoice(formId, choice);
+    const reply = await sendChoice(owner, choice);
     if (reply.kind === "saved") access.saved(choice.isPublic);
     const now = await readAgain();
     const isClosed = signal().aborted || !isShown.current;
     if (wasUnconfirmed && isClosed) {
       isUnconfirmed.current = false;
-      return tellLastRead(formName, now);
+      return tellLastRead(formName, now, access.refusal());
     }
     if (reply.kind === "saved" || (now && isAsChosen(now, choice))) {
       // After a lost answer the limit may be on, so it is not guessed.
@@ -231,6 +239,8 @@ export function useWhoCanOpen({
 
   return {
     known,
+    /** Why it could not be read, when the server turned the author away. */
+    refusal: read.refusal,
     readAnew,
     isAsking: canAsk && isLive && isFirst && isUndecided && !isAnswered,
     isSaving,

@@ -183,9 +183,11 @@ export class DraftDiscard {
   }
 
   private adopt(next: DraftQueue) {
-    this.core.queue = next;
-    this.core.editRevision++;
-    if (!this.core.closed) this.core.ports.load(next.base.jsonData);
+    const { core } = this;
+    core.editRevision++;
+    core.install(next, () => {
+      if (!core.closed) core.ports.load(next.base.jsonData);
+    });
   }
 
   private installed(result: WriteResult) {

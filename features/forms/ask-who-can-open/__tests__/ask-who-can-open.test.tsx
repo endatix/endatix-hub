@@ -15,6 +15,7 @@ import {
   live,
   open,
   openTo,
+  owner,
   press,
   read,
   run,
@@ -106,7 +107,7 @@ describe("asking who can open a form after its first publish", () => {
     await press("Continue");
 
     // Assert
-    expect(save).toHaveBeenCalledExactlyOnceWith("42", answer);
+    expect(save).toHaveBeenCalledExactlyOnceWith(owner, answer);
     const dialog = within(
       await screen.findByRole("dialog", { name: "Your form is live" }),
     );
@@ -135,7 +136,7 @@ describe("asking who can open a form after its first publish", () => {
     ).toBe("true");
     await press("Continue");
     await press("Enable permanently");
-    expect(save).toHaveBeenCalledExactlyOnceWith("42", {
+    expect(save).toHaveBeenCalledExactlyOnceWith(owner, {
       isPublic: false,
       limitOnePerUser: true,
     });
@@ -155,7 +156,7 @@ describe("asking who can open a form after its first publish", () => {
     // Assert
     expect(screen.queryByRole("checkbox", { name: LIMIT })).toBeNull();
     await press("Continue");
-    expect(save).toHaveBeenCalledExactlyOnceWith("42", { isPublic: true });
+    expect(save).toHaveBeenCalledExactlyOnceWith(owner, { isPublic: true });
   });
 
   it("keeps the form private on Not now, and shares", async () => {
@@ -225,6 +226,23 @@ describe("asking who can open a form after its first publish", () => {
     // Assert
     await screen.findByText(/could not check who can open/i);
     expect(screen.queryByText(/^Only people in your organization/)).toBeNull();
+  });
+
+  it("says why who can open the form is not shown, until it can be read", async () => {
+    // Arrange
+    const detail = "You are signed in to another account.";
+    whoCanOpen.mockResolvedValue(Response.json({ detail }, { status: 401 }));
+    await publish();
+    await screen.findByText(detail);
+    expect(screen.queryByText(/could not check who can open/i)).toBeNull();
+    whoCanOpen.mockResolvedValue(openTo({ isPublic: true }));
+
+    // Act
+    await press("Check again");
+
+    // Assert
+    await screen.findByText(/^Anyone with the link can open this form/);
+    expect(screen.queryByText(detail)).toBeNull();
   });
 
   it("does not claim it either when the author picked another option first", async () => {
@@ -332,7 +350,7 @@ describe("asking who can open a form after its first publish", () => {
     await press("Continue");
 
     // Assert
-    expect(save).toHaveBeenLastCalledWith("42", { isPublic: false });
+    expect(save).toHaveBeenLastCalledWith(owner, { isPublic: false });
     await screen.findByText(/One response per person is on/);
   });
 
@@ -351,7 +369,7 @@ describe("asking who can open a form after its first publish", () => {
     // Assert
     expect(screen.queryByRole("alert")).toBeNull();
     await press("Continue");
-    expect(save).toHaveBeenLastCalledWith("42", { isPublic: true });
+    expect(save).toHaveBeenLastCalledWith(owner, { isPublic: true });
   });
 
   it("says why a choice was refused, and asks again with nothing selected", async () => {
@@ -414,7 +432,7 @@ describe("asking who can open a form after its first publish", () => {
     await press("Continue without the limit");
 
     // Assert
-    expect(save).toHaveBeenLastCalledWith("42", { isPublic: false });
+    expect(save).toHaveBeenLastCalledWith(owner, { isPublic: false });
     await screen.findByText("Share link");
   });
 
@@ -465,7 +483,7 @@ describe("asking who can open a form after its first publish", () => {
 
     // Assert
     expect(save).toHaveBeenCalledTimes(3);
-    expect(save).toHaveBeenLastCalledWith("42", { isPublic: false });
+    expect(save).toHaveBeenLastCalledWith(owner, { isPublic: false });
     await screen.findByText("Share link");
   });
 

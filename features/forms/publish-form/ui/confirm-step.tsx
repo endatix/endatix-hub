@@ -6,6 +6,7 @@ import { DialogFooter } from "@/components/ui/dialog";
 import type { PublicationFinding } from "@/lib/endatix-api/forms/publication-types";
 import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import type { DesignerOwner } from "../../edit-draft/designer-access.server";
 import { useDraftCheck, type DraftCheck } from "../use-draft-check";
 import type { PublishForm } from "../use-publish-form";
 import { onSingleClick } from "./on-single-click";
@@ -24,7 +25,7 @@ function summaryOf(check: DraftCheck, isChecking: boolean, isBlocked: boolean) {
 }
 
 type ConfirmStepProps = {
-  formId: string;
+  owner: DesignerOwner;
   savedDraft: FormDraft;
   hasUnsavedChanges: boolean;
   questionLinks: () => QuestionLinks;
@@ -35,7 +36,7 @@ type ConfirmStepProps = {
 
 /** The question, with what the checks say about the draft meanwhile. Publishing never waits for them. */
 export function ConfirmStep({
-  formId,
+  owner,
   savedDraft,
   hasUnsavedChanges,
   questionLinks,
@@ -44,7 +45,7 @@ export function ConfirmStep({
   children,
 }: Readonly<ConfirmStepProps>) {
   const { check, isChecking, checkAgain } = useDraftCheck(
-    formId,
+    owner,
     savedDraft,
     hasUnsavedChanges,
   );
@@ -62,7 +63,7 @@ export function ConfirmStep({
           <output id={summary}>
             {summaryOf(check, isChecking, isBlocked)}
           </output>
-          {checkAgain && (!isChecking || check.step === "checked") && (
+          {checkAgain && (
             <Button
               variant="link"
               size="sm"

@@ -55,7 +55,7 @@ type FormDraftOptions = DesignerOwner & {
 
 /** The draft of someone who can only look: it changes when they load another one, and is never saved. */
 function useViewedDraft(scope: string, opened: FormDraft) {
-  const [head, setShown] = useState(() => newestDraft(scope, opened));
+  const [shown, setShown] = useState(() => newestDraft(scope, opened));
   /** Remembered for the browser's Back, which shows the page as it was first read. */
   const setHead = useCallback(
     (next: FormDraft) => {
@@ -66,9 +66,9 @@ function useViewedDraft(scope: string, opened: FormDraft) {
   );
   const [conflict, setConflict] = useState<FormDraft>();
   const loaded = useMemo<LoadedSurvey>(
-    () => ({ json: parseSurveyJson(head.jsonData) ?? {} }),
+    () => ({ json: parseSurveyJson(shown.jsonData) ?? {} }),
     // A refreshed badge must not load the same survey again.
-    [head.jsonData],
+    [shown.jsonData],
   );
   const settle = useCallback(
     (loadTheirs: boolean) => {
@@ -77,7 +77,7 @@ function useViewedDraft(scope: string, opened: FormDraft) {
     },
     [conflict, setHead],
   );
-  return { head, setHead, loaded, conflict, setConflict, settle };
+  return { head: shown, setHead, loaded, conflict, setConflict, settle };
 }
 
 /** The choice an author has when the draft was saved elsewhere, and whether editing waits for it. */
@@ -96,6 +96,7 @@ function useConflictChoice(
       conflict: {
         isOpen: viewed.conflict !== undefined,
         isUnreplayable,
+        problem: undefined,
         close: () => viewed.settle(false),
         review,
         loadTheirs: () => viewed.settle(true),
@@ -108,6 +109,8 @@ function useConflictChoice(
     conflict: {
       isOpen: isPaused && view?.head !== closed,
       isUnreplayable,
+      /** Why the last choice could not be carried out. */
+      problem: isPaused ? view?.message : undefined,
       close: () => setClosed(view?.head),
       review,
       loadTheirs: () => void resolve(false),
@@ -220,8 +223,9 @@ export function useFormDraft({
   canEdit,
   isDialogOpen,
 }: FormDraftOptions) {
-  const owner = useMemo(() => ({ formId, scope }), [formId, scope]);
-  const viewed = useViewedDraft(scope, opened);
+  // A page refresh can come from another account; this tab stays with the one that opened it.
+  const [owner] = useState(() => ({ formId, scope }));
+  const viewed = useViewedDraft(owner.scope, opened);
   const autosave = useDraftAutosave(owner, opened, canEdit);
   const { controller } = autosave;
   // A browser that cannot save shows the draft like someone who may not edit it.
@@ -243,7 +247,12 @@ export function useFormDraft({
   );
 
   const { readDraft, onHubUpdated } = useDraftRead(owner, controller);
-  useSavesElsewhere({ autosave, scope, readDraft, isDialogOpen });
+  useSavesElsewhere({
+    autosave,
+    scope: owner.scope,
+    readDraft,
+    isDialogOpen,
+  });
   const { refresh, onStale, movedAfterStart } = usePublicationResult(
     { controller, viewed, latest },
     readDraft,

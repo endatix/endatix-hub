@@ -39,7 +39,10 @@ import {
 import { useLeaveDesigner } from "../../edit-draft/use-leave-designer";
 import { PublishButton } from "../../publish-form/ui/publish-button";
 import { PublishDialog } from "../../publish-form/ui/publish-dialog";
-import { usePublishForm } from "../../publish-form/use-publish-form";
+import {
+  usePublishForm,
+  type PublishForm,
+} from "../../publish-form/use-publish-form";
 import type { DesignerAudience, FormEditorHandle } from "../editor/form-editor";
 import { SaveThemeButton } from "../editor/save-theme-button";
 import { AssistantVersionDialog } from "./assistant-version-dialog";
@@ -76,10 +79,10 @@ const NOT_APPLIED =
 
 /** Whether something on screen is not saved. Without the permission to edit, nothing ever is. */
 function hasUnsavedWork(
-  { view, isPaused, blockedBy }: OpenFormDraft,
+  { view, isPaused, blockedBy, isTyping }: OpenFormDraft,
   isJsonModified: boolean,
 ) {
-  return isJsonModified || !!view?.count || isPaused || !!blockedBy;
+  return isJsonModified || isTyping || !!view?.count || isPaused || !!blockedBy;
 }
 
 /** The open draft with the editor it is on: what is unsaved, and what the assistant may replace. */
@@ -158,6 +161,12 @@ function useOpenDraft(options: OpenDraftOptions) {
     assistant,
   };
 }
+
+/** A first publish needs no change: the form goes live as it is. */
+const isPublishable = (
+  { hasUnpublishedChanges }: FormDraft,
+  { isFirstPublish }: PublishForm,
+) => hasUnpublishedChanges || isFirstPublish;
 
 /** Why the author cannot publish now; `undefined` when they can. */
 function publishBlockedBy(state: {
@@ -260,15 +269,15 @@ function FormDesignerContent({
     canEdit,
   });
   const publishing = usePublishForm({
-    formId,
+    owner: draft.owner,
     latest: draft.latest,
     save: draft.saveToPublish,
     hold: draft.hold,
     release: draft.release,
     isUnsaved,
-    // A colleague's publish shows in the draft that is read again.
-    awaitsFirstPublish:
-      awaitsFirstPublish && draft.head.activeNumber === opened.activeNumber,
+    awaitsFirstPublish,
+    opened,
+    head: draft.head,
     isShown: isPublishOpen,
     isPaused: draft.isPaused,
     onStale: draft.onStale,
@@ -284,9 +293,10 @@ function FormDesignerContent({
     await whenAnswered();
     const problem = await settle();
     // What the author did while the last edit was sent also counts.
-    const isLeft = !!(problem ?? commitText()) || hasThemeEdits.current;
+    const isLeft =
+      !!(problem ?? commitText()) || isBlocked() || hasThemeEdits.current;
     return !isLeft && !controller?.hasLocalWork && !isUnanswered();
-  }, [whenAnswered, isUnanswered, settle, commitText, controller]);
+  }, [whenAnswered, isUnanswered, settle, commitText, isBlocked, controller]);
   const risk = useCallback(() => {
     const isStarting = isUnanswered();
     const isLeft =
@@ -303,7 +313,7 @@ function FormDesignerContent({
     risk,
   });
   const { onDialogClosed } = draft.assistant;
-  // A conflict closes both dialogs and asks about the draft first.
+  // A conflict closes the dialog that is open, and asks about the draft first.
   const isAsking = publishing.isOpen || discarding.view.step !== "closed";
   const canAnswer = !isAsking && !draft.isPaused;
   useEffect(() => {
@@ -348,10 +358,7 @@ function FormDesignerContent({
               blockedBy={publishBlockedBy({
                 canPublish,
                 hasJsonErrors: canEdit && hasJsonErrors,
-                hasChanges:
-                  hasUnpublishedChanges ||
-                  publishing.isFirstPublish ||
-                  isUnsaved,
+                hasChanges: isPublishable(draft.head, publishing) || isUnsaved,
               })}
               isPublishing={isPublishing}
               onClick={publishing.open}
@@ -362,6 +369,7 @@ function FormDesignerContent({
                 blockedBy={() =>
                   discardBlockedBy({
                     head: draft.head,
+                    isNeverPublished: publishing.isFirstPublish,
                     isOnline: navigator.onLine,
                     isUnsaved: isUnsaved || !controller.isSaved,
                     isPublishing: isPublishing || isStarting,
@@ -374,7 +382,7 @@ function FormDesignerContent({
         }
       />
       <PublishDialog
-        formId={formId}
+        owner={draft.owner}
         formName={headerState.name}
         questionLinks={draft.questionLinks}
         publishing={publishing}

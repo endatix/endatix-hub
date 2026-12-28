@@ -24,6 +24,8 @@ vi.mock("@/components/ui/toast", () => ({
 
 const onAccess = vi.fn();
 
+const owner = { formId: "42", scope: "designer" };
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal("fetch", async () => Response.json(openTo({})));
@@ -49,13 +51,13 @@ it.each<[string, SaveAccessReply, string]>([
     const isShown = { current: true };
     const { result } = renderHook(() =>
       useWhoCanOpen({
-        formId: "42",
+        owner,
         formName: "City survey",
         isLive: true,
         isFirst: true,
         canAsk: true,
         isShown,
-        access: useFormAccess("42", onAccess),
+        access: useFormAccess(owner, onAccess),
       }),
     );
     await waitFor(() => expect(result.current.isAsking).toBe(true));
@@ -114,13 +116,13 @@ async function loseAnswerTo(first: AccessChoice) {
   const isShown = { current: true };
   const { result, unmount } = renderHook(() =>
     useWhoCanOpen({
-      formId: "42",
+      owner,
       formName: "City survey",
       isLive: true,
       isFirst: true,
       canAsk: true,
       isShown,
-      access: useFormAccess("42", onAccess),
+      access: useFormAccess(owner, onAccess),
     }),
   );
   await waitFor(() => expect(result.current.isAsking).toBe(true));
@@ -227,4 +229,22 @@ it("does not say that a choice was not saved when the form is as chosen", async 
   expect(result.current.problem).toBeUndefined();
   expect(result.current.isAsking).toBe(false);
   expect(result.current.known?.access.isPublic).toBe(true);
+});
+
+it("says after closing why the form could not be read", async () => {
+  // Arrange
+  const { unmount, sendNext, close } = await loseAnswerTo(PUBLIC);
+  const answer = sendNext(LIMITED);
+  close();
+  unmount();
+  const detail = "You are signed in to another account.";
+  vi.stubGlobal("fetch", async () =>
+    Response.json({ detail }, { status: 401 }),
+  );
+
+  // Act
+  await answer(REFUSED);
+
+  // Assert
+  expect(told()).toEqual([{ ...NOT_CONFIRMED, description: detail }]);
 });

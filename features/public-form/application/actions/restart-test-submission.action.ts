@@ -1,10 +1,10 @@
 "use server";
 
-import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
+import type { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
+import { respondentTokenStore } from "@/features/public-form/infrastructure/respondent-token-store.server";
 import { testerSessionUseCase } from "@/features/public-form/use-cases/viewer-can-test-forms.use-case";
 import { EndatixApi } from "@/lib/endatix-api";
 import { Result, toResult, type ResultType } from "@/lib/result";
-import { cookies } from "next/headers";
 
 const NOT_ALLOWED =
   "You do not have permission to start over a test submission.";
@@ -40,7 +40,11 @@ async function restartFromCookie(
     RESTART_LOG,
   );
   if (Result.isError(restarted)) return restarted;
-  return tokenStore.setToken({ formId, token: restarted.value.token });
+  return tokenStore.setToken({
+    formId,
+    token: restarted.value.token,
+    submissionId: restarted.value.submissionId,
+  });
 }
 
 /**
@@ -56,6 +60,6 @@ export async function restartTestSubmissionAction(
   const api = await testerApi();
   if (Result.isError(api)) return api;
 
-  const tokenStore = new FormTokenCookieStore(await cookies());
+  const tokenStore = await respondentTokenStore(formId, submissionId);
   return restartFromCookie(api.value, tokenStore, { formId, submissionId });
 }

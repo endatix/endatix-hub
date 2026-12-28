@@ -10,11 +10,12 @@ export function CheckingAccess() {
 }
 
 export function AccessNotKnown({
+  refusal = "We could not check who can open this form.",
   onCheckAgain,
-}: Readonly<{ onCheckAgain: () => void }>) {
+}: Readonly<{ refusal?: string; onCheckAgain: () => void }>) {
   return (
     <p className="text-sm">
-      We could not check who can open this form.{" "}
+      {refusal}{" "}
       <Button variant="link" className="h-auto p-0" onClick={onCheckAgain}>
         Check again
       </Button>

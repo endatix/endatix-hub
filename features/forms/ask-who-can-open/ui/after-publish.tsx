@@ -115,14 +115,19 @@ function LimitLine() {
 function Access({
   formId,
   isFirst,
-  question: { known, readAnew },
+  question: { known, refusal, readAnew },
   onNavigate,
 }: Readonly<Omit<AfterPublishProps, "labelledBy">>) {
   if (known === undefined) return <CheckingAccess />;
   const share = known ?? { access: null };
   return (
     <>
-      {!known && <AccessNotKnown onCheckAgain={() => void readAnew()} />}
+      {!known && (
+        <AccessNotKnown
+          refusal={refusal}
+          onCheckAgain={() => void readAnew()}
+        />
+      )}
       {known?.access.limitOnePerUser && <LimitLine />}
       {isFirst || known?.access.isEnabled === false ? (
         <div data-share>

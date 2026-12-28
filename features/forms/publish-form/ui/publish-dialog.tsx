@@ -32,6 +32,7 @@ import {
   useWhoCanOpen,
   type WhoCanOpenQuestion,
 } from "../../ask-who-can-open/use-who-can-open";
+import type { DesignerOwner } from "../../edit-draft/designer-access.server";
 import { liveName, liveTitle, type PublishView } from "../publish-view";
 import type { PublishForm } from "../use-publish-form";
 import { ConfirmStep } from "./confirm-step";
@@ -42,7 +43,8 @@ import { PublishReceipt } from "./publish-receipt";
 import { useDisclosure, WhatChanged } from "./what-changed";
 
 type PublishDialogProps = {
-  formId: string;
+  /** The designer that publishes. Must be stable. */
+  owner: DesignerOwner;
   formName: string;
   publishing: PublishForm;
   hasUnsavedChanges: boolean;
@@ -86,18 +88,22 @@ function titleOf(view: PublishView) {
   }
 }
 
-function liveDescription(
-  run: FormPublication,
+/** The author's changes that the live version does not have, or `otherwise`. */
+function missingFromLive(
   { hasUnsavedChanges, hasUnpublishedChanges }: PublishDialogProps,
+  otherwise: string,
 ) {
-  if (run.status === "failed")
-    return "Respondents get this version, but some work after publishing did not finish.";
   if (hasUnsavedChanges)
     return "Respondents get this version. Your unsaved changes are not in it.";
   return hasUnpublishedChanges
     ? "Respondents get this version. The saved draft has newer changes that are not published."
-    : "Respondents get this version.";
+    : otherwise;
 }
+
+const liveDescription = (run: FormPublication, props: PublishDialogProps) =>
+  run.status === "failed"
+    ? "Respondents get this version, but some work after publishing did not finish."
+    : missingFromLive(props, "Respondents get this version.");
 
 function confirmDescription({
   publishing,
@@ -130,7 +136,10 @@ function descriptionOf(
     case "live":
       return liveDescription(view.run, props);
     case "alreadyLive":
-      return "Respondents already get this draft. There is nothing new to publish.";
+      return missingFromLive(
+        props,
+        "Respondents already get this draft. There is nothing new to publish.",
+      );
     case "overtaken":
       return overtakenDescription(view);
     case "unconfirmed":
@@ -209,7 +218,7 @@ function NextStep({
 
 /** What the author agrees to: the changes, a note about them, and what publishing leaves out. */
 function Confirmation({
-  formId,
+  owner,
   savedDraft,
   hasUnsavedChanges,
   isThemeUnsaved,
@@ -222,7 +231,7 @@ function Confirmation({
       {!isFirstPublish && (
         <WhatChanged
           key={`${version}:${baselineToken}`}
-          formId={formId}
+          owner={owner}
           draft={savedDraft}
           hasUnsavedChanges={hasUnsavedChanges}
           disclosure={disclosure}
@@ -244,7 +253,7 @@ type StepProps = PublishDialogProps & {
 
 /** The receipt of the author's own publish, then who can open the form that is live. */
 function LiveStep({
-  formId,
+  owner,
   publishing: { close },
   question,
   chunk,
@@ -254,7 +263,7 @@ function LiveStep({
   StepProps & { view: PublishView & { step: "live" | "alreadyLive" } }
 >) {
   const following = {
-    formId,
+    formId: owner.formId,
     isFirst: view.step === "live" && !!view.isFirst,
     question,
     onNavigate: close,
@@ -392,7 +401,7 @@ function PublishDialogBody({
   const isLive = view.step === "live" || view.step === "alreadyLive";
   const chunk = useAfterPublishChunk(view.step === "publishing" || isLive);
   const question = useWhoCanOpen({
-    formId: props.formId,
+    owner: props.owner,
     formName: props.formName,
     isLive,
     isFirst: view.step === "live" && !!view.isFirst,

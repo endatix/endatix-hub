@@ -8,6 +8,8 @@ vi.mock("../../publish-form/publication.action", () => ({
   readPublicationAction: vi.fn(),
 }));
 
+const owner = { formId: "42", scope: "designer" };
+
 /** Two reads that overlap, and what answers each. */
 function overlap() {
   const answers: ((response: Response) => void)[] = [];
@@ -16,7 +18,7 @@ function overlap() {
     () => new Promise<Response>((resolve) => answers.push(resolve)),
   );
   const onAccess = vi.fn();
-  const { result } = renderHook(() => useFormAccess("42", onAccess));
+  const { result } = renderHook(() => useFormAccess(owner, onAccess));
   const reads = [result.current.read(), result.current.read()];
   return { answers, reads, onAccess };
 }

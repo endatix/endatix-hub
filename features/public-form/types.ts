@@ -21,6 +21,8 @@ export type PublicSurveyRuntimeProps = {
   testInspector: TestInspectorView | null;
   storageConfig: ClientStorageConfig | null;
   submission?: Submission;
+  /** Tells whether the same person opened the page again; see `respondentKey`. */
+  respondentKey?: string;
   urlToken?: string;
   variant: PublicSurveyVariant;
 };

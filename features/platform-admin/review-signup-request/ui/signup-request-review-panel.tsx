@@ -292,7 +292,7 @@ function ApproveStep({
         <PanelSection
           icon={Building2}
           title="Workspace"
-          description="Suggested from the company name. You can rename it later in Tenants."
+          description="Suggested from the company name or the email address, or a general name when neither gives one. You can rename it later in Tenants."
         >
           <div className="grid gap-2">
             <Label htmlFor={nameId}>Workspace name</Label>

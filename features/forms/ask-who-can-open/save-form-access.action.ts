@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { Permissions } from "@/features/auth/authorization";
 import type { ApiError } from "@/lib/endatix-api/shared/api-result";
 import { Result, toResult } from "@/lib/result";
-import { designerForms } from "../edit-draft/designer-access.server";
+import {
+  designerForms,
+  type DesignerOwner,
+} from "../edit-draft/designer-access.server";
 import type { AccessChoice, SaveAccessReply } from "./who-can-open";
 
 const NOT_SAVED = "Could not save who can open the form.";
@@ -32,18 +35,21 @@ const isChoice = (choice: AccessChoice | null) =>
 
 /** Saves who can open the form, with the limit in the same call. */
 export async function saveFormAccessAction(
-  formId: string,
+  owner: DesignerOwner,
   choice: AccessChoice,
 ): Promise<SaveAccessReply> {
   if (!isChoice(choice)) return { kind: "refused", message: NOT_SAVED };
   const access = await designerForms(
     Permissions.Forms.Edit,
     "You don't have permission to edit this form.",
+    owner,
+    "change who can open it",
   );
   if (!("forms" in access))
     return access.isOutage
       ? { kind: "unreachable" }
       : { kind: "refused", message: access.message };
+  const { formId } = owner;
   const saved = await access.forms.update(
     formId,
     choice.isPublic

@@ -14,7 +14,7 @@ type AfterPublishFallbackProps = {
 export function AfterPublishFallback({
   formId,
   isFirst,
-  question: { known, readAnew },
+  question: { known, refusal, readAnew },
   onNavigate,
 }: Readonly<AfterPublishFallbackProps>) {
   if (known === undefined) return <CheckingAccess />;
@@ -23,7 +23,10 @@ export function AfterPublishFallback({
       {known ? (
         <FormAccessLine {...known} onNavigate={onNavigate} />
       ) : (
-        <AccessNotKnown onCheckAgain={() => void readAnew()} />
+        <AccessNotKnown
+          refusal={refusal}
+          onCheckAgain={() => void readAnew()}
+        />
       )}
       {(isFirst || known?.access.isEnabled === false) && (
         <div className="text-sm">

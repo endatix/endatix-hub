@@ -1,27 +1,36 @@
 import "server-only";
 
 import { Permissions } from "@/features/auth/authorization";
+import { ApiResult } from "@/lib/endatix-api/shared/api-result";
 import { formRoutes } from "@/lib/routes/form-routes";
-import { designerForms } from "../edit-draft/designer-access.server";
+import {
+  designerForms,
+  refusedAccess,
+  type DesignerOwner,
+} from "../edit-draft/designer-access.server";
+import { failedRead } from "../publish-form/failed-read.server";
 import type { WhoCanOpen } from "./who-can-open";
 
 /** Who can open the form, and where someone who may edit it can change that. */
 export async function readWhoCanOpen(
-  formId: string,
-): Promise<WhoCanOpen | null> {
+  owner: DesignerOwner,
+): Promise<ApiResult<WhoCanOpen>> {
   const access = await designerForms(
     Permissions.Forms.View,
     "You don't have permission to view this form.",
+    owner,
+    "see who can open it",
   );
-  if (!("forms" in access)) return null;
+  if (!("forms" in access)) return refusedAccess(access);
   const [form, canEdit] = await Promise.all([
-    access.forms.get(formId),
+    access.forms.get(owner.formId),
     access.isAllowed(Permissions.Forms.Edit),
   ]);
-  if (!form.success) return null;
+  if (!form.success)
+    return failedRead(form, "Reading who can open a form failed.");
   const { isEnabled, isPublic, limitOnePerUser = false } = form.data;
-  return {
+  return ApiResult.success({
     access: { isEnabled, isPublic, limitOnePerUser },
-    settingsHref: canEdit ? formRoutes.settings(formId) : undefined,
-  };
+    settingsHref: canEdit ? formRoutes.settings(owner.formId) : undefined,
+  });
 }

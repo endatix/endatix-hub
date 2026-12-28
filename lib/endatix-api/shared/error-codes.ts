@@ -27,6 +27,8 @@ const ERROR_CODES = Object.freeze({
   token_expired: "This link has expired.",
   token_revoked: "This link is no longer valid.",
   submission_ended: "This form has already been completed.",
+  submission_replaced: "Another response to this form was started.",
+  submission_sign_in_required: "Sign in again to continue this response.",
   unknown_error: "An unknown error occurred.",
 } as const);
 
@@ -55,6 +57,8 @@ const ERROR_CODE = Object.freeze({
   TOKEN_EXPIRED: "token_expired",
   TOKEN_REVOKED: "token_revoked",
   SUBMISSION_ENDED: "submission_ended",
+  SUBMISSION_REPLACED: "submission_replaced",
+  SUBMISSION_SIGN_IN_REQUIRED: "submission_sign_in_required",
   UNKNOWN_ERROR: "unknown_error",
 } as const);
 
