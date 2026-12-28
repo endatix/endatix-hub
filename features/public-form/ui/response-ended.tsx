@@ -6,12 +6,18 @@ import {
   keepAnswers,
 } from "@/features/public-form/application/carried-answers";
 import type { ResponseEnd } from "@/features/public-form/application/response-end";
+import {
+  RETURN_URL_PARAM,
+  SIGNIN_PATH,
+} from "@/features/auth/infrastructure/auth-constants";
+import { withBasePath } from "@/lib/hosting";
 import { reloadPage } from "@/lib/utils/reload-page";
 import {
   CircleCheck,
   CircleHelp,
   Clock,
   Copy,
+  LockKeyhole,
   type LucideIcon,
 } from "lucide-react";
 import type { SurveyModel } from "survey-core";
@@ -58,6 +64,12 @@ const SCREENS: Record<
     text: "hubResponseReplaced",
     action: "hubOpenCurrentResponse",
   },
+  signIn: {
+    icon: LockKeyhole,
+    title: "hubResponseSignInTitle",
+    text: "hubResponseSignIn",
+    action: "hubSignIn",
+  },
 };
 
 type ResponseEndedProps = {
@@ -88,7 +100,7 @@ export function ResponseEnded({
     ended.unsaved !== "none" &&
     respondentKey !== undefined &&
     hasAnswersToKeep(model);
-  const isLimited = limitOnePerUser && ended.end !== "replaced";
+  const isLimited = limitOnePerUser && startsAnother(ended.end);
   const notes = [
     ...lossNotes(ended, isLimited),
     ...startNotes({ ended, model, isLimited, carriesAnswers }),
@@ -110,11 +122,24 @@ export function ResponseEnded({
       icon={icon}
       isEmbed={isEmbed}
       message={message}
-      onAction={startAgain}
+      {...(ended.end === "signIn"
+        ? { href: signInHref() }
+        : { onAction: startAgain })}
       onSeen={onSeen}
       tone="neutral"
     />
   );
+}
+
+/** The other screens lead back to a response that is already there. */
+const startsAnother = (end: ResponseEnd) =>
+  end === "expired" || end === "finished";
+
+/** Comes back to this page, with the link's values. */
+function signInHref(): string {
+  const { pathname, search } = window.location;
+  const returnUrl = encodeURIComponent(pathname + search);
+  return `${withBasePath(SIGNIN_PATH)}?${RETURN_URL_PARAM}=${returnUrl}`;
 }
 
 /** Why the response can't be continued, and whether the server misses something that is not carried over. */
@@ -142,6 +167,7 @@ function startNotes({
   isLimited,
   carriesAnswers,
 }: StartNotes): HubStringKey[] {
+  if (end === "signIn") return ["hubResponseNotYours"];
   if (end === "replaced") return [];
   if (isLimited) return ["hubOneResponsePerPerson"];
   const leavesUploads =

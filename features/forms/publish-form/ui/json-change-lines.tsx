@@ -15,7 +15,10 @@ export function JsonChangeLines({
   if (state.step === "failed")
     return <ChangesNotLoaded message={state.message} onReadAgain={readAgain} />;
   const { changes, isOther } = state;
-  if (!changes) return <p>Too much changed to compare the JSON by line.</p>;
+  if (!changes)
+    return (
+      <p>The JSON is too long, or too much changed, to compare it by line.</p>
+    );
   return (
     <>
       {isOther && <OtherDraftNote />}

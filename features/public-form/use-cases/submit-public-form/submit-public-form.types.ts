@@ -15,7 +15,8 @@ const SubmissionDataSchema = z.object({
 export const SubmitPublicFormRequestSchema = z.object({
   submissionData: SubmissionDataSchema,
   urlToken: z.string().optional(),
-  shown: ShownResponseSchema.optional(),
+  /** `null`: the page shows no response. A page from before this field leaves it out. */
+  shown: ShownResponseSchema.nullish(),
 });
 
 export type SubmitPublicFormRequest = z.infer<

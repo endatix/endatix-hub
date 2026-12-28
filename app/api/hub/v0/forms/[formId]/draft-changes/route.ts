@@ -1,13 +1,11 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import {
   isChangesView,
   readChanges,
 } from "@/features/forms/publish-form/read-changes.server";
-import { apiResponses } from "@/lib/utils/route-handlers";
+import { apiResponses, toApiResponse } from "@/lib/utils/route-handlers";
 
 type RouteParams = { params: Promise<{ formId: string }> };
-
-const NO_STORE = { "Cache-Control": "no-store" };
 
 /**
  * GET: what publishing the saved draft would change, `?view=list` or `?view=json`. A route and not a server
@@ -18,9 +16,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   if (!isChangesView(view))
     return apiResponses.badRequest({ detail: "Unknown view." });
   const { formId } = await params;
-  const reply = await readChanges(formId, view);
-  return NextResponse.json(reply, {
-    status: "status" in reply ? reply.status : 200,
-    headers: NO_STORE,
-  });
+  const response = toApiResponse(await readChanges(formId, view));
+  response.headers.set("Cache-Control", "no-store");
+  return response;
 }

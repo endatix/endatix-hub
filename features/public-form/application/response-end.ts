@@ -6,12 +6,13 @@ import type { ShownResponse } from "./shown-response";
 import type { SubmissionOperation } from "./submit-form-operation";
 
 /** Why the response on screen can't be continued. */
-export type ResponseEnd = "expired" | "finished" | "replaced";
+export type ResponseEnd = "expired" | "finished" | "replaced" | "signIn";
 
 const ENDS: Readonly<Record<string, ResponseEnd>> = {
   [ERROR_CODE.SUBMISSION_TOKEN_INVALID]: "expired",
   [ERROR_CODE.SUBMISSION_ENDED]: "finished",
   [ERROR_CODE.SUBMISSION_REPLACED]: "replaced",
+  [ERROR_CODE.SUBMISSION_SIGN_IN_REQUIRED]: "signIn",
 };
 
 export function responseEndOf(errorCode?: string): ResponseEnd | undefined {

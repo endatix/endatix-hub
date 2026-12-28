@@ -8,14 +8,18 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-type RespondentScreenProps = {
+/** What the action does: something on this page, or another page to open. */
+type RespondentAction =
+  | { onAction: () => void; href?: never }
+  | { href: string; onAction?: never };
+
+type RespondentScreenProps = RespondentAction & {
   icon: LucideIcon;
   tone: PublicStatusTone;
   heading: string;
   message: string[];
-  /** What the button says. */
+  /** What the button or link says. */
   action: string;
-  onAction: () => void;
   isEmbed: boolean;
   /** The person is on this page now, so the host may bring the screen into view. */
   onSeen: () => void;
@@ -29,6 +33,7 @@ export function RespondentScreen({
   message,
   action,
   onAction,
+  href,
   isEmbed,
   onSeen,
 }: Readonly<RespondentScreenProps>) {
@@ -50,13 +55,24 @@ export function RespondentScreen({
         title={heading}
         tone={tone}
       >
-        <button
-          className={publicStatusClassNames.action}
-          onClick={onAction}
-          type="button"
-        >
-          {action}
-        </button>
+        {href === undefined ? (
+          <button
+            className={publicStatusClassNames.action}
+            onClick={onAction}
+            type="button"
+          >
+            {action}
+          </button>
+        ) : (
+          <a
+            className={publicStatusClassNames.action}
+            href={href}
+            // Another page takes the whole window, never the embed's frame.
+            target={isEmbed ? "_top" : undefined}
+          >
+            {action}
+          </a>
+        )}
       </PublicStatusPage>
     </div>
   );
