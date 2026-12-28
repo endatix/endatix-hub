@@ -183,7 +183,7 @@ describe("Preview as a mode of the designer", () => {
     // Assert
     expect(creator.activeTab).toBe(designer);
     expect(window.location.search).toBe("");
-    expect(window.history.length).toBe(steps + 1);
+    expect(window.history).toHaveLength(steps + 1);
   });
 
   it("adds no second step for the same tab when the author closes Preview by a tab", () => {
@@ -204,7 +204,7 @@ describe("Preview as a mode of the designer", () => {
 
     // Assert
     expect(window.location.search).toBe("");
-    expect(window.history.length).toBe(steps + 1);
+    expect(window.history).toHaveLength(steps + 1);
   });
 
   it("returns to the tab the author chose in between, when Preview is opened again", async () => {
@@ -253,7 +253,7 @@ describe("Preview as a mode of the designer", () => {
 
     // Assert
     expect(returned).toBe(logic);
-    expect(window.history.length).toBe(steps);
+    expect(window.history).toHaveLength(steps);
   });
 
   it("does not go back from a preview link opened later, after the step's page was left", () => {
