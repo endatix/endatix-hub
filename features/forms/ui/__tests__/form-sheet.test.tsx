@@ -52,4 +52,13 @@ describe("FormSheet share link", () => {
       ).toBe("/share/1001"),
     );
   });
+
+  it("stays for a form from an API of 0.9.5, which sends no publish date", async () => {
+    // Arrange & Act
+    openSheet({}, {});
+
+    // Assert
+    expect(await screen.findByText("Open")).toBeDefined();
+    expect(screen.getByRole("link", { name: "Share link" })).toBeDefined();
+  });
 });
