@@ -17,6 +17,7 @@ import {
   CircleHelp,
   Clock,
   Copy,
+  Link2Off,
   LockKeyhole,
   type LucideIcon,
 } from "lucide-react";
@@ -29,7 +30,9 @@ import type { EndedResponse } from "./use-response-page.hook";
 type Screen = ResponseEnd | "unconfirmed";
 
 const screenOf = ({ end, unsaved }: EndedResponse): Screen =>
-  end === "expired" && unsaved === "maybeSubmitted" ? "unconfirmed" : end;
+  (end === "expired" || end === "linkStopped") && unsaved === "maybeSubmitted"
+    ? "unconfirmed"
+    : end;
 
 const SCREENS: Record<
   Screen,
@@ -37,7 +40,8 @@ const SCREENS: Record<
     icon: LucideIcon;
     title: HubStringKey;
     text: HubStringKey;
-    action: HubStringKey;
+    /** Without one there is nothing to do on this page. */
+    action?: HubStringKey;
   }
 > = {
   expired: {
@@ -70,6 +74,11 @@ const SCREENS: Record<
     text: "hubResponseSignIn",
     action: "hubSignIn",
   },
+  linkStopped: {
+    icon: Link2Off,
+    title: "hubLinkStoppedTitle",
+    text: "hubLinkStopped",
+  },
 };
 
 type ResponseEndedProps = {
@@ -94,13 +103,13 @@ export function ResponseEnded({
   respondentKey,
   onSeen,
 }: Readonly<ResponseEndedProps>) {
-  const { icon, title, action } = SCREENS[screenOf(ended)];
+  const { icon, title } = SCREENS[screenOf(ended)];
   const carriesAnswers =
     ended.end === "expired" &&
     ended.unsaved !== "none" &&
     respondentKey !== undefined &&
     hasAnswersToKeep(model);
-  const isLimited = limitOnePerUser && startsAnother(ended.end);
+  const isLimited = limitOnePerUser && startsAnother(ended);
   const notes = [
     ...lossNotes(ended, isLimited),
     ...startNotes({ ended, model, isLimited, carriesAnswers }),
@@ -117,14 +126,11 @@ export function ResponseEnded({
 
   return (
     <RespondentScreen
-      action={respondentString(model, action)}
       heading={heading}
       icon={icon}
       isEmbed={isEmbed}
       message={message}
-      {...(ended.end === "signIn"
-        ? { href: signInHref() }
-        : { onAction: startAgain })}
+      {...actionOf(ended, model, startAgain)}
       onSeen={onSeen}
       tone="neutral"
     />
@@ -132,8 +138,23 @@ export function ResponseEnded({
 }
 
 /** The other screens lead back to a response that is already there. */
-const startsAnother = (end: ResponseEnd) =>
-  end === "expired" || end === "finished";
+const startsAnother = ({ end, isPersonalLink }: EndedResponse) =>
+  !isPersonalLink && (end === "expired" || end === "finished");
+
+/** A personal link starts no other response, so its page has nothing to offer. */
+function actionOf(
+  ended: EndedResponse,
+  model: SurveyModel,
+  startAgain: () => void,
+) {
+  const { action } = SCREENS[screenOf(ended)];
+  if (!action || ended.isPersonalLink) return {};
+
+  const label = { action: respondentString(model, action) };
+  return ended.end === "signIn"
+    ? { ...label, href: signInHref() }
+    : { ...label, onAction: startAgain };
+}
 
 /** Comes back to this page, with the link's values. */
 function signInHref(): string {
@@ -162,13 +183,14 @@ type StartNotes = {
 
 /** What a new response starts with. */
 function startNotes({
-  ended: { end, unsaved },
+  ended,
   model,
   isLimited,
   carriesAnswers,
 }: StartNotes): HubStringKey[] {
+  const { end, unsaved } = ended;
   if (end === "signIn") return ["hubResponseNotYours"];
-  if (end === "replaced") return [];
+  if (!startsAnother(ended)) return [];
   if (isLimited) return ["hubOneResponsePerPerson"];
   const leavesUploads =
     end === "expired" && unsaved !== "none" && hasUploads(model);

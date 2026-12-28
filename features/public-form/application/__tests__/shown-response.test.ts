@@ -23,6 +23,7 @@ const api = {
   create: vi.fn(),
   open: vi.fn(),
   getByToken: vi.fn(),
+  getByAccessToken: vi.fn(),
   updateByToken: vi.fn(),
   updateByAccessToken: vi.fn(),
 };
@@ -288,13 +289,35 @@ describe("the check", () => {
     expect(ApiResult.isError(await check(shown("1")))).toBe(true);
   });
 
-  it("leaves a personalized link to its own message", async () => {
-    // Arrange
-    store().setToken({ formId: FORM, token: "1.1.s.signature" });
+  describe("opened through a personalized link", () => {
+    const LINK_TOKEN = "1.1.s.signature";
 
-    // Act & Assert
-    expect(await check(shown("1"))).toEqual(ApiResult.success({}));
-    expect(api.getByToken).not.toHaveBeenCalled();
+    beforeEach(() => {
+      store().setToken({ formId: FORM, token: LINK_TOKEN });
+      api.getByAccessToken.mockResolvedValue(response("1"));
+    });
+
+    it.each([
+      ["open", response("1"), { isKept: true }],
+      [
+        "finished",
+        response("1", { isComplete: true }),
+        { code: ERROR_CODE.SUBMISSION_ENDED },
+      ],
+      [
+        "behind a link that stopped",
+        ApiResult.validationError("Revoked", ERROR_CODE.TOKEN_REVOKED),
+        { code: ERROR_CODE.TOKEN_REVOKED },
+      ],
+    ])("is %s: the check says so", async (_case, read, expected) => {
+      // Arrange
+      api.getByAccessToken.mockResolvedValue(read);
+
+      // Act & Assert
+      expect(await check(shown("1"))).toEqual(ApiResult.success(expected));
+      expect(api.getByAccessToken).toHaveBeenCalledWith(FORM, LINK_TOKEN);
+      expect(api.getByToken).not.toHaveBeenCalled();
+    });
   });
 });
 
