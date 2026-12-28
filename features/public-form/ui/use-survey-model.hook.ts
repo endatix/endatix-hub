@@ -15,7 +15,8 @@ import {
   applyAnswers,
   applyMissingVariables,
   dropMisfits,
-  takeAnswers,
+  forgetAnswers,
+  readAnswers,
   variablesOf,
   type CarriedResponse,
 } from "../application/carried-answers";
@@ -40,6 +41,9 @@ interface UseSurveyModelProps {
   urlToken?: string;
   page?: ResponsePage;
 }
+
+/** The new response could not be opened, so the kept answers still wait in the tab. */
+export type NotOpened = { model: Model; kept: CarriedResponse };
 
 /** survey-core's default `--sd-mobile-width`: a survey narrower than this uses its mobile layout. */
 const SURVEY_MOBILE_WIDTH = 600;
@@ -68,6 +72,7 @@ export function useSurveyModel({
 }: UseSurveyModelProps) {
   const [error, setError] = useState<string | null>(null);
   const [surveyModel, setSurveyModel] = useState<Model | null>(null);
+  const [notOpened, setNotOpened] = useState<NotOpened>();
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(true);
   const { processSearchParams, cleanupUrl } = useSearchParamsVariables(formId, {
     urlToken,
@@ -119,6 +124,7 @@ export function useSurveyModel({
     if (identityRef.current !== identity) {
       identityRef.current = identity;
       isInitializedRef.current = false;
+      setNotOpened(undefined);
       keptRef.current = undefined;
     }
 
@@ -138,12 +144,21 @@ export function useSurveyModel({
       .then(async (model) => {
         if (!active) return;
         const initialSubmission = submissionRef.current;
-        // Taken in any case: answers left behind would fill in a later response.
         const person = formRuntime?.stateRef.current.respondentKey;
         const isNew = !initialSubmission && !urlToken;
-        keptRef.current ??= openForKept(takeAnswers(formId, person), isNew ? page : undefined);
-        const { carried, isReloading } = await keptRef.current;
+        keptRef.current ??= openForKept(
+          formId,
+          person,
+          isNew ? page : undefined,
+        );
+        const { carried, unopened, isReloading } = await keptRef.current;
         if (!active || isReloading) return;
+        if (unopened) {
+          initializeLanguage?.(model);
+          setNotOpened({ model, kept: unopened });
+          isInitializedRef.current = true;
+          return;
+        }
         restoreSubmission(model, initialSubmission, setError);
         if (carried) applyAnswers(model, carried.answers);
         initializeLanguage?.(model);
@@ -194,6 +209,7 @@ export function useSurveyModel({
   return {
     error,
     surveyModel,
+    notOpened,
   };
 }
 
@@ -221,12 +237,28 @@ function restoreSubmission(
   applyVariablesToModel(model, submission.metadata);
 }
 
+type KeptOpen = {
+  /** The answers to fill in. */
+  carried?: CarriedResponse;
+  /** The answers that no response could be opened for. */
+  unopened?: CarriedResponse;
+  isReloading?: boolean;
+};
+
 /** Opens the response that kept answers are for: they may not fill in one the browser already holds. */
 async function openForKept(
-  kept: CarriedResponse | undefined,
+  formId: string,
+  person: string | undefined,
   page: ResponsePage | undefined,
-) {
-  const opened = kept && (await page?.openFirst?.());
+): Promise<KeptOpen> {
+  const kept = readAnswers(formId, person);
+  if (!kept) return {};
+
+  const opened = await page?.openFirst?.();
+  if (opened === "failed") return { unopened: kept };
+
+  // Used now or never: answers left behind would fill in a later response.
+  forgetAnswers(formId);
   return {
     carried: opened === "new" ? kept : undefined,
     isReloading: opened === "reloading",

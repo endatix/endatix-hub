@@ -404,19 +404,6 @@ describe("SurveyComponent when its response ends with answers the server lacks",
       expect(sessionStorage.getItem("endatix-carried-answers:42")).toBeNull();
     });
 
-    it("starts empty when the new response can't be opened", async () => {
-      // Act
-      await restart("/", "/", {
-        open: { status: 500, body: { status: 500, title: "Error" } },
-      });
-      await screen.findByTestId("survey");
-      await act(async () => model().setValue("name", "Bo"));
-
-      // Assert
-      await waitFor(() => expect(sentTo("save")).not.toHaveLength(0));
-      expect(JSON.stringify(sentTo("save"))).not.toMatch(/Ada/);
-    });
-
     it("takes the same link in another order or language for the same", async () => {
       // Act
       await restartAndShow("/?a=1&b=2", "/?b=2&lang=de&a=1");
