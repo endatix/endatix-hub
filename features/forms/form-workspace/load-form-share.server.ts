@@ -18,6 +18,9 @@ export async function loadFormShare(formId: string): Promise<FormShare> {
           publishedAt: form.data.publishedAt,
         }
       : null,
-    settingsHref: edit.success ? formRoutes.settings(formId) : undefined,
+    ...(edit.success && {
+      settingsHref: formRoutes.settings(formId),
+      designerHref: formRoutes.design(formId),
+    }),
   };
 }

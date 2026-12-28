@@ -144,7 +144,11 @@ export async function submitFormOperation(
       ? await refuseUnshownResponse(tokenStore, formId)
       : refuseOtherResponse(tokenStore, formId, shown);
   if (refusal) {
-    return refusal;
+    return explainClosedForm(
+      new EndatixApi(await getSession()),
+      { formId },
+      refusal,
+    );
   }
 
   const tokenResult = tokenStore.getToken(formId);

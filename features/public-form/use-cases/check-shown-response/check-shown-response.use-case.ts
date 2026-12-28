@@ -1,4 +1,7 @@
+import { getSession } from "@/features/auth";
+import { explainClosedForm } from "@/features/public-form/application/explain-closed-form";
 import {
+  refusal,
   refuseOtherResponse,
   type ShownResponse,
 } from "@/features/public-form/application/shown-response";
@@ -28,16 +31,39 @@ type CheckShownResponse = {
 
 /**
  * Whether the response on screen can still be continued. It only reads: the by-token read neither renews
- * the token nor creates a response.
+ * the token nor creates a response. On a closed form an expired response says nothing: its screen offers a
+ * new response, which a closed form does not take.
  */
-export async function checkShownResponse({
+export async function checkShownResponse(
+  query: CheckShownResponse,
+): Promise<ApiResult<ShownResponseState>> {
+  const checked = await readShownResponse(query);
+  const isExpired =
+    ApiResult.isSuccess(checked) &&
+    checked.data.code === ERROR_CODE.SUBMISSION_TOKEN_INVALID;
+  return isExpired && (await isClosed(query.formId)) ? state() : checked;
+}
+
+async function isClosed(formId: string): Promise<boolean> {
+  const answer = await explainClosedForm(
+    new EndatixApi(await getSession()),
+    { formId },
+    refusal(ERROR_CODE.SUBMISSION_TOKEN_INVALID),
+  );
+  return (
+    ApiResult.isError(answer) &&
+    answer.error.errorCode === ERROR_CODE.FORM_UNAVAILABLE
+  );
+}
+
+async function readShownResponse({
   formId,
   tokenStore,
   shown,
 }: CheckShownResponse): Promise<ApiResult<ShownResponseState>> {
-  const refusal = refuseOtherResponse(tokenStore, formId, shown);
-  if (refusal && ApiResult.isError(refusal)) {
-    return state(refusal.error.errorCode);
+  const refused = refuseOtherResponse(tokenStore, formId, shown);
+  if (refused && ApiResult.isError(refused)) {
+    return state(refused.error.errorCode);
   }
 
   const token = tokenStore.getToken(formId);

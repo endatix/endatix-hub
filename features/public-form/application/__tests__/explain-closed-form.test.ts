@@ -4,6 +4,10 @@ import { ApiResult } from "@/lib/endatix-api/shared/api-result";
 import { explainClosedForm } from "../explain-closed-form";
 
 const NOT_FOUND = ApiResult.httpStatusError<string>(404, "Form not found");
+const EXPIRED = ApiResult.validationError<string>(
+  "Expired",
+  "submission_token_invalid",
+);
 const CLOSED = ApiResult.httpStatusError(
   403,
   "It is not taking responses at the moment.",
@@ -18,12 +22,15 @@ function apiAnswering(access: ApiResult<unknown>) {
 }
 
 describe("explainClosedForm", () => {
-  it("says that the form is closed when the access check does", async () => {
+  it.each([
+    ["not found", NOT_FOUND],
+    ["an expired response", EXPIRED],
+  ])("says that the form is closed after %s", async (_, first) => {
     // Arrange
     const { api } = apiAnswering(CLOSED);
 
     // Act
-    const answer = await explainClosedForm(api, { formId: "7" }, NOT_FOUND);
+    const answer = await explainClosedForm(api, { formId: "7" }, first);
 
     // Assert
     expect(ApiResult.isError(answer) && answer.error).toMatchObject({

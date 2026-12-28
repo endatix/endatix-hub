@@ -43,6 +43,7 @@ const api = {
   getByToken: vi.fn(),
   updateByToken: vi.fn(),
 };
+const getPublicFormAccess = vi.fn();
 const shown = { submissionId: HERS, isKept: true };
 
 const signedInAs = (id?: string) =>
@@ -72,7 +73,10 @@ describe("the response that a request goes on with", () => {
     const response = (id: string, token: string) =>
       ApiResult.success({ id, token, isComplete: false });
     vi.mocked(EndatixApi).mockImplementation(function () {
-      return { submissions: { public: api } } as never;
+      return {
+        submissions: { public: api },
+        forms: { getPublicFormAccess },
+      } as never;
     });
     api.create.mockResolvedValue(response("2002", "new-token"));
     api.open.mockImplementation(async (_form, { submissionToken }) =>
@@ -82,11 +86,43 @@ describe("the response that a request goes on with", () => {
     );
     api.getByToken.mockResolvedValue(response(HERS, TOKEN));
     api.updateByToken.mockResolvedValue(response(HERS, TOKEN));
+    getPublicFormAccess.mockResolvedValue(ApiResult.success({}));
 
     signedInAs("ada");
     const store = await respondentTokenStore(FORM);
     store.setToken({ formId: FORM, token: TOKEN, submissionId: HERS });
   });
+
+  it.each([
+    ["the API says that it expired", () => {}],
+    ["the browser no longer has it", () => (cookie = undefined)],
+  ])(
+    "is not called expired on a closed form when %s",
+    async (_name, expire) => {
+      // Arrange
+      const expired = ApiResult.validationError(
+        "Expired",
+        ERROR_CODE.SUBMISSION_TOKEN_INVALID,
+      );
+      api.getByToken.mockResolvedValue(expired);
+      api.updateByToken.mockResolvedValue(expired);
+      expire();
+      const whileOpen = await (await check()).json();
+      getPublicFormAccess.mockResolvedValue(
+        ApiResult.forbiddenError("Closed", ERROR_CODE.FORM_UNAVAILABLE),
+      );
+
+      // Act
+      const checked = await (await check()).json();
+      const saved = await (await save({ shown })).json();
+
+      // Assert
+      expect(whileOpen).toEqual({ code: ERROR_CODE.SUBMISSION_TOKEN_INVALID });
+      expect(checked).toEqual({});
+      expect(saved.errorCode).toBe(ERROR_CODE.FORM_UNAVAILABLE);
+      expect(api.create).not.toHaveBeenCalled();
+    },
+  );
 
   it("is the one that the person saved", async () => {
     // Act

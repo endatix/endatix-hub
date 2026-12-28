@@ -22,7 +22,7 @@ describe("loadFormShare", () => {
     mocks.checkPermission.mockResolvedValue({ success: true });
   });
 
-  it("gives an editor the form's access and its settings page", async () => {
+  it("gives an editor the form's access, its settings page and its designer", async () => {
     // Arrange
     const formId = "7";
 
@@ -33,11 +33,12 @@ describe("loadFormShare", () => {
     expect(share).toEqual({
       access: { isPublic: false, isEnabled: true },
       settingsHref: "/forms/7/settings",
+      designerHref: "/forms/7/design",
     });
     expect(mocks.checkPermission).toHaveBeenCalledWith("forms.edit");
   });
 
-  it("gives no settings page without forms.edit", async () => {
+  it("gives no page to change it without forms.edit", async () => {
     // Arrange
     mocks.checkPermission.mockResolvedValue({ success: false });
 
@@ -46,6 +47,7 @@ describe("loadFormShare", () => {
 
     // Assert
     expect(share.settingsHref).toBeUndefined();
+    expect(share.designerHref).toBeUndefined();
   });
 
   it("leaves the access unknown when the form does not load", async () => {

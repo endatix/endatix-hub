@@ -35,7 +35,7 @@ export async function loadSampleDefinitionAction(
       }),
     },
   );
-  return withFormOffMessage(result);
+  return withFormClosedMessage(result);
 }
 
 /** Adds a completed test response. Returns its id only: the API's answer also holds its token. */
@@ -51,14 +51,14 @@ export async function addSampleResponseAction(
       mapData: ({ id }) => id,
     },
   );
-  if (Result.isError(result)) return withFormOffMessage(result);
+  if (Result.isError(result)) return withFormClosedMessage(result);
   revalidatePath(`/forms/${formId}/submissions`);
   revalidatePath(`/forms/${formId}`);
   return result;
 }
 
-/** The API answers "not found" for a form that was switched off since the page loaded. */
-function withFormOffMessage<T>(result: Result<T>): Result<T> {
+/** The API answers "not found" for a form that was closed since the page loaded. */
+function withFormClosedMessage<T>(result: Result<T>): Result<T> {
   return Result.isError(result) && result.statusCode === 404
     ? { ...result, message: FORM_TAKES_NO_RESPONSES }
     : result;

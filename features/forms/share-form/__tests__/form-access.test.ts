@@ -30,13 +30,13 @@ describe("form access", () => {
     {
       name: "not published yet",
       access: { isPublic: true, isEnabled: true, publishedAt: null },
-      who: "This form is not published yet, so no one can open it. Publish it from the designer.",
+      who: "This form is not published yet, so no one can open it.",
       copied: "Link copied. This form is not published yet",
     },
     {
       name: "off and not published yet",
       access: { isPublic: true, isEnabled: false, publishedAt: null },
-      who: "This form is not published yet, so no one can open it. Publish it from the designer.",
+      who: "This form is not published yet, so no one can open it. After it is published, it still has to be opened.",
       copied: "Link copied. This form is not published yet",
     },
     {

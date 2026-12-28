@@ -15,6 +15,7 @@ import type { AudiencePageData } from "../index";
 import { AudienceView, audienceViewTabs } from "../audience-view";
 import { MatchKeyCard } from "../../update-settings/ui/match-key-card";
 import { MatchKeySummary } from "../../update-settings/ui/match-key-summary";
+import type { LinksWaitFor } from "../../generate-links/links-wait-for";
 import { PeopleSection } from "./people-section";
 import { PropertiesSection } from "./properties-section";
 
@@ -26,8 +27,8 @@ type Props = {
   listSearch: string;
   /** What the saved form reads of its variables; `null` leaves the coverage out. */
   usage: AudienceUsage | null;
-  /** The form was never published: a personalized link opens only after that. */
-  neverPublished?: boolean;
+  /** What has to happen before a personalized link opens; absent when it opens now. */
+  linksWaitFor?: LinksWaitFor;
 };
 
 /** The match key is a setup step while it can change; once locked, People states it. */
@@ -92,7 +93,7 @@ function ActiveView(props: Readonly<Props>) {
     <PeopleView
       {...section}
       settings={settings}
-      neverPublished={props.neverPublished}
+      linksWaitFor={props.linksWaitFor}
     />
   );
 }
