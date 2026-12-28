@@ -10,6 +10,7 @@ import {
   ERROR_CODE,
   type Submission,
 } from "@/lib/endatix-api";
+import { REFUSED_TOKEN_CODES } from "@/lib/endatix-api/shared/error-codes";
 import { Result } from "@/lib/result";
 import { isAccessToken } from "@/lib/utils";
 
@@ -40,27 +41,31 @@ export async function checkShownResponse({
   }
 
   const token = tokenStore.getToken(formId);
-  // A personalized link has its own message, on its next save or load.
-  if (Result.isError(token) || isAccessToken(token.value)) {
-    return state();
-  }
+  if (Result.isError(token)) return state();
 
-  const read = await new EndatixApi().submissions.public.getByToken(
-    formId,
-    token.value,
-  );
+  const read = await readByToken(formId, token.value);
   if (ApiResult.isError(read)) return stateOfFailedRead(read);
 
   const end = endOf(read.data, shown);
   return end ? state(end) : ApiResult.success({ isKept: true });
 }
 
+/** A personalized link's token has a read of its own. */
+function readByToken(formId: string, token: string) {
+  const { public: submissions } = new EndatixApi().submissions;
+  return isAccessToken(token)
+    ? submissions.getByAccessToken(formId, token)
+    : submissions.getByToken(formId, token);
+}
+
 function stateOfFailedRead(
   read: Extract<ApiResult<Submission>, { success: false }>,
 ): ApiResult<ShownResponseState> {
-  return read.error.errorCode === ERROR_CODE.SUBMISSION_TOKEN_INVALID
-    ? state(read.error.errorCode)
-    : read;
+  const { errorCode } = read.error;
+  const isRefused =
+    errorCode === ERROR_CODE.SUBMISSION_TOKEN_INVALID ||
+    REFUSED_TOKEN_CODES.has(errorCode ?? "");
+  return isRefused ? state(errorCode) : read;
 }
 
 function endOf(submission: Submission, shown: ShownResponse) {
