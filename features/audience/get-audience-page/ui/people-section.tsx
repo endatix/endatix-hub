@@ -46,6 +46,8 @@ type PeopleSectionProps = {
   importLimits: AudienceImportLimits;
   people: AudiencePerson[];
   totalPeople: number;
+  /** The form was never published: a personalized link opens only after that. */
+  neverPublished?: boolean;
   page: number;
   pageSize: number;
   totalPages: number;

@@ -9,6 +9,7 @@ import {
   supportsTestLinks,
 } from "@/lib/endatix-api/audience/test-links";
 import type { AudiencePerson } from "@/lib/endatix-api/audience/types";
+import { explainNeverPublished } from "../shared/explain-never-published";
 import { ApiResult } from "@/lib/endatix-api/shared/api-result";
 import { Result, toResult } from "@/lib/result";
 import {
@@ -60,12 +61,13 @@ async function mintOneRun(
   api: EndatixApi,
   { formId, person, expiryMinutes }: LinkRequest,
 ): Promise<Result<TestLink>> {
+  const answer = await mintTestLinks(api, formId, {
+    membershipIds: [person.membershipId],
+    runsEach: 1,
+    expiryMinutes: testLinkExpiry(expiryMinutes),
+  });
   const minted = toResult(
-    await mintTestLinks(api, formId, {
-      membershipIds: [person.membershipId],
-      runsEach: 1,
-      expiryMinutes: testLinkExpiry(expiryMinutes),
-    }),
+    await explainNeverPublished(api, formId, answer),
     LOG,
   );
   if (Result.isError(minted)) return minted;
