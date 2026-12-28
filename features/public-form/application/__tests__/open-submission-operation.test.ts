@@ -28,6 +28,7 @@ const tokenStore = {
   isFinished: () => false,
   needsSignIn: () => false,
   getSubmissionId: () => undefined,
+  getAccessToken: () => undefined,
 };
 
 const SUBMISSION_TOKEN = "a1b2c3d4e5f6";

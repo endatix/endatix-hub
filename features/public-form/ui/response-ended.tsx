@@ -21,6 +21,7 @@ import {
   LockKeyhole,
   type LucideIcon,
 } from "lucide-react";
+import { useTransition } from "react";
 import type { SurveyModel } from "survey-core";
 import { RespondentScreen } from "./respondent-screen";
 import { respondentString, type HubStringKey } from "./respondent-strings";
@@ -29,8 +30,14 @@ import type { EndedResponse } from "./use-response-page.hook";
 /** A Submit whose answer was lost looks like an expired response: the API gives both the same code. */
 type Screen = ResponseEnd | "unconfirmed";
 
+const MAY_BE_SUBMITTED: ReadonlySet<ResponseEnd> = new Set<ResponseEnd>([
+  "expired",
+  "linkStopped",
+  "replacedByLink",
+]);
+
 const screenOf = ({ end, unsaved }: EndedResponse): Screen =>
-  (end === "expired" || end === "linkStopped") && unsaved === "maybeSubmitted"
+  unsaved === "maybeSubmitted" && MAY_BE_SUBMITTED.has(end)
     ? "unconfirmed"
     : end;
 
@@ -68,6 +75,11 @@ const SCREENS: Record<
     text: "hubResponseReplaced",
     action: "hubOpenCurrentResponse",
   },
+  replacedByLink: {
+    icon: Link2Off,
+    title: "hubLinkStoppedTitle",
+    text: "hubReplacedByLink",
+  },
   signIn: {
     icon: LockKeyhole,
     title: "hubResponseSignInTitle",
@@ -84,6 +96,8 @@ const SCREENS: Record<
 type ResponseEndedProps = {
   formId: string;
   ended: EndedResponse;
+  /** Shows the screen for it, and says so, when a personal link was opened meanwhile. */
+  endIfReplacedByLink: () => Promise<boolean>;
   model: SurveyModel;
   isEmbed: boolean;
   /** The API counts unfinished responses too, so starting again may be refused. */
@@ -97,12 +111,14 @@ type ResponseEndedProps = {
 export function ResponseEnded({
   formId,
   ended,
+  endIfReplacedByLink,
   model,
   isEmbed,
   limitOnePerUser,
   respondentKey,
   onSeen,
 }: Readonly<ResponseEndedProps>) {
+  const [isPending, startTransition] = useTransition();
   const { icon, title } = SCREENS[screenOf(ended)];
   const carriesAnswers =
     ended.end === "expired" &&
@@ -119,13 +135,18 @@ export function ResponseEnded({
   const message = notes.map((key) => respondentString(model, key));
 
   // The page load starts over by itself: it shows the response this browser holds now, or an empty form.
-  const startAgain = () => {
-    if (carriesAnswers) keepAnswers(formId, respondentKey, model);
-    reloadPage();
-  };
+  const startAgain = () =>
+    startTransition(async () => {
+      if (await endIfReplacedByLink()) return;
+      if (carriesAnswers) keepAnswers(formId, respondentKey, model);
+      reloadPage();
+    });
 
   return (
     <RespondentScreen
+      // Another end is another screen: it takes the focus, or is announced, again.
+      key={ended.end}
+      isPending={isPending}
       heading={heading}
       icon={icon}
       isEmbed={isEmbed}
@@ -141,14 +162,17 @@ export function ResponseEnded({
 const startsAnother = ({ end, isPersonalLink }: EndedResponse) =>
   !isPersonalLink && (end === "expired" || end === "finished");
 
-/** A personal link starts no other response, so its page has nothing to offer. */
+/** Only the link itself continues a personal link's response, so the page has nothing to offer. */
+const hasNoWayOn = ({ end, isPersonalLink }: EndedResponse) =>
+  isPersonalLink || end === "replacedByLink";
+
 function actionOf(
   ended: EndedResponse,
   model: SurveyModel,
   startAgain: () => void,
 ) {
   const { action } = SCREENS[screenOf(ended)];
-  if (!action || ended.isPersonalLink) return {};
+  if (!action || hasNoWayOn(ended)) return {};
 
   const label = { action: respondentString(model, action) };
   return ended.end === "signIn"
@@ -169,6 +193,9 @@ function lossNotes(ended: EndedResponse, isLimited: boolean): HubStringKey[] {
   // Finished by this page's own Submit, whose answer was lost: nothing is missing.
   if (end === "finished" && unsaved === "maybeSubmitted") return [];
   const { text } = SCREENS[screenOf(ended)];
+  if (end === "replacedByLink" && unsaved === "maybeSubmitted") {
+    return [text, "hubReplacedByLink"];
+  }
   const isLost = unsaved === "unsaved" && (isLimited || end !== "expired");
   return isLost ? [text, "hubLastChangesNotSaved"] : [text];
 }
