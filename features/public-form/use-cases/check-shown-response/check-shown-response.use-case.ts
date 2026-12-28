@@ -41,8 +41,11 @@ export async function checkShownResponse(
     ApiResult.isSuccess(checked) &&
     checked.data.code === ERROR_CODE.SUBMISSION_TOKEN_INVALID;
   if (!isExpired) return checked;
+  const { formId, tokenStore } = query;
+  const kept = tokenStore.getToken(formId);
+  const token = Result.isSuccess(kept) ? kept.value : undefined;
   const api = new EndatixApi(await getSession());
-  return (await readClosedForm(api, query)) ? state() : checked;
+  return (await readClosedForm(api, { formId, token })) ? state() : checked;
 }
 
 async function readShownResponse({

@@ -35,4 +35,18 @@ describe("updateFormSettingsAction", () => {
     const sent = JSON.parse(JSON.stringify(mocks.update.mock.calls[0]));
     expect(sent).toEqual(["7", { folderId: "9" }]);
   });
+  it("says why the API refused", async () => {
+    // Arrange
+    mocks.update.mockResolvedValue(
+      ApiResult.validationError("The folder does not exist."),
+    );
+
+    // Act
+    const result = await updateFormSettingsAction("7", { folderId: "9" });
+
+    // Assert
+    expect(Result.isError(result) && result.message).toBe(
+      "The folder does not exist.",
+    );
+  });
 });

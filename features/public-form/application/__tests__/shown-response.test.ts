@@ -30,7 +30,9 @@ const api = {
 };
 /** The form is open. */
 const forms = {
-  getPublicFormAccess: async () => ApiResult.success({}),
+  getPublicFormAccess: async (
+    ..._call: unknown[]
+  ): Promise<ApiResult<object>> => ApiResult.success({}),
 };
 const refused = ApiResult.validationError(
   "Invalid token",
@@ -337,6 +339,26 @@ describe("the check", () => {
       expect(await check(shown("1"))).toEqual(ApiResult.success(expected));
       expect(api.getByAccessToken).toHaveBeenCalledWith(FORM, LINK_TOKEN);
       expect(api.getByToken).not.toHaveBeenCalled();
+    });
+
+    it("says nothing about an expired one on a closed form, which it asks about with the link's token", async () => {
+      // Arrange
+      api.getByAccessToken.mockResolvedValue(refused);
+      const access = vi
+        .spyOn(forms, "getPublicFormAccess")
+        .mockResolvedValue(
+          ApiResult.forbiddenError("Closed", ERROR_CODE.FORM_UNAVAILABLE),
+        );
+
+      // Act
+      const result = await check(shown("1"));
+
+      // Assert
+      expect(result).toEqual(ApiResult.success({}));
+      expect(access).toHaveBeenCalledWith(FORM, {
+        token: LINK_TOKEN,
+        tokenType: "AccessToken",
+      });
     });
   });
 });

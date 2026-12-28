@@ -4,6 +4,7 @@ import { auth } from "@/auth";
 import { authorization } from "@/features/auth/authorization";
 import { EndatixApi } from "@/lib/endatix-api";
 import { Result } from "@/lib/result";
+import { toResult } from "@/lib/result/map-api-result-to-result";
 import { revalidatePath } from "next/cache";
 
 export type UpdateFormSettingsResult = Result<string>;
@@ -34,7 +35,7 @@ export async function updateFormSettingsAction(
 
   const api = new EndatixApi(session?.accessToken);
   // Only these settings: closing or opening has its own action, which also asks for forms.publish.
-  const result = await api.forms.update(formId, {
+  const updated = await api.forms.update(formId, {
     limitOnePerUser,
     submissionTokenExpiryHours,
     clearSubmissionTokenExpiryHours,
@@ -42,13 +43,12 @@ export async function updateFormSettingsAction(
     folderId,
     clearFolderId,
   });
-
-  if (!result.success) {
-    console.error("Failed to update form settings", result.error);
-    return Result.error(
-      result.error.message || "Failed to update form settings",
-    );
-  }
+  const result = toResult(updated, {
+    fallbackMessage: "Failed to update form settings",
+    logMessage: "Failed to update form settings",
+    loggerName: "forms.update-form-settings",
+  });
+  if (Result.isError(result)) return result;
 
   revalidatePath("/(main)/forms");
   revalidatePath(`/(main)/forms/${formId}`);
