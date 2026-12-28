@@ -33,6 +33,14 @@ export function refuseOtherResponse(
     return undefined;
   }
 
+  // First, because the other refusals offer a way on. Only the link continues its response.
+  if (
+    tokenStore.getAccessToken(formId) &&
+    tokenStore.getSubmissionId(formId) !== shown.submissionId
+  ) {
+    return refusal(ERROR_CODE.SUBMISSION_REPLACED_BY_LINK);
+  }
+
   if (tokenStore.isFinished(shown.submissionId)) {
     return refusal(ERROR_CODE.SUBMISSION_ENDED);
   }
@@ -64,7 +72,7 @@ export async function refuseUnshownResponse(
   const token = tokenStore.getToken(formId);
   if (Result.isError(token)) return undefined;
   if (isAccessToken(token.value)) {
-    return refusal(ERROR_CODE.SUBMISSION_REPLACED);
+    return refusal(ERROR_CODE.SUBMISSION_REPLACED_BY_LINK);
   }
 
   const endatix = new EndatixApi(await getSession());

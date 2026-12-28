@@ -10,6 +10,8 @@ export type ResponseEnd =
   | "expired"
   | "finished"
   | "replaced"
+  /** A personal link was opened in this browser since. Only that link continues its response. */
+  | "replacedByLink"
   | "signIn"
   /** The personal link the page was opened with no longer opens the response. */
   | "linkStopped";
@@ -18,6 +20,7 @@ const ENDS: Readonly<Record<string, ResponseEnd>> = {
   [ERROR_CODE.SUBMISSION_TOKEN_INVALID]: "expired",
   [ERROR_CODE.SUBMISSION_ENDED]: "finished",
   [ERROR_CODE.SUBMISSION_REPLACED]: "replaced",
+  [ERROR_CODE.SUBMISSION_REPLACED_BY_LINK]: "replacedByLink",
   [ERROR_CODE.SUBMISSION_SIGN_IN_REQUIRED]: "signIn",
   // The REFUSED_TOKEN_CODES, written out: importing the set here adds 13 to 16 KB to most Hub pages.
   [ERROR_CODE.INVALID_TOKEN]: "linkStopped",

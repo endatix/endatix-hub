@@ -144,8 +144,16 @@ describe("the response a page shows", () => {
     ],
     [
       "replaced by a personalized link",
-      ERROR_CODE.SUBMISSION_REPLACED,
+      ERROR_CODE.SUBMISSION_REPLACED_BY_LINK,
       async () => {
+        store().setToken({ formId: FORM, token: "7.1893456000.s.signature" });
+      },
+    ],
+    [
+      "finished, and a personalized link was opened since",
+      ERROR_CODE.SUBMISSION_REPLACED_BY_LINK,
+      async () => {
+        store().finish(FORM, "1");
         store().setToken({ formId: FORM, token: "7.1893456000.s.signature" });
       },
     ],
@@ -368,7 +376,7 @@ describe("a page that shows no response", () => {
     const result = await save(NONE);
 
     // Assert
-    expect(codeOf(result)).toBe(ERROR_CODE.SUBMISSION_REPLACED);
+    expect(codeOf(result)).toBe(ERROR_CODE.SUBMISSION_REPLACED_BY_LINK);
     expect(api.updateByAccessToken).not.toHaveBeenCalled();
   });
 

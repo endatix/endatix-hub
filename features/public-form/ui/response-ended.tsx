@@ -29,8 +29,14 @@ import type { EndedResponse } from "./use-response-page.hook";
 /** A Submit whose answer was lost looks like an expired response: the API gives both the same code. */
 type Screen = ResponseEnd | "unconfirmed";
 
+const MAY_BE_SUBMITTED: readonly ResponseEnd[] = [
+  "expired",
+  "linkStopped",
+  "replacedByLink",
+];
+
 const screenOf = ({ end, unsaved }: EndedResponse): Screen =>
-  (end === "expired" || end === "linkStopped") && unsaved === "maybeSubmitted"
+  unsaved === "maybeSubmitted" && MAY_BE_SUBMITTED.includes(end)
     ? "unconfirmed"
     : end;
 
@@ -67,6 +73,11 @@ const SCREENS: Record<
     title: "hubResponseReplacedTitle",
     text: "hubResponseReplaced",
     action: "hubOpenCurrentResponse",
+  },
+  replacedByLink: {
+    icon: Link2Off,
+    title: "hubLinkStoppedTitle",
+    text: "hubReplacedByLink",
   },
   signIn: {
     icon: LockKeyhole,
@@ -141,14 +152,17 @@ export function ResponseEnded({
 const startsAnother = ({ end, isPersonalLink }: EndedResponse) =>
   !isPersonalLink && (end === "expired" || end === "finished");
 
-/** A personal link starts no other response, so its page has nothing to offer. */
+/** Only the link itself continues a personal link's response, so the page has nothing to offer. */
+const hasNoWayOn = ({ end, isPersonalLink }: EndedResponse) =>
+  isPersonalLink || end === "replacedByLink";
+
 function actionOf(
   ended: EndedResponse,
   model: SurveyModel,
   startAgain: () => void,
 ) {
   const { action } = SCREENS[screenOf(ended)];
-  if (!action || ended.isPersonalLink) return {};
+  if (!action || hasNoWayOn(ended)) return {};
 
   const label = { action: respondentString(model, action) };
   return ended.end === "signIn"

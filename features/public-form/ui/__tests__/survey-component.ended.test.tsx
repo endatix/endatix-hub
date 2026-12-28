@@ -326,6 +326,66 @@ describe("SurveyComponent when its response can't be continued", () => {
     },
   );
 
+  describe("when a personal link was opened in the same browser since", () => {
+    it.each([{ submission: RESPONSE }, { submission: undefined }])(
+      "points to that link and offers no button: $submission",
+      async ({ submission }) => {
+        // Arrange
+        if (!submission) hub.replies.open = { body: { submissionId: "7" } };
+        await openPage(submission, { limitOnePerUser: true });
+        hub.replies.save = refused("submission_replaced_by_link");
+
+        // Act
+        act(() => model().setValue("name", "Ada"));
+
+        // Assert
+        const { textContent } = await screen.findByRole("alert");
+        expect(textContent).toMatch(/can't save your answers anymore/);
+        expect(textContent).toMatch(/personal link to this form was opened/);
+        expect(textContent).toMatch(/last changes on this page were not saved/);
+        expect(textContent).not.toMatch(/newer response|per person|filled in/);
+        expect(screen.queryByTestId("survey")).toBeNull();
+        expect(screen.queryByRole("button")).toBeNull();
+        expect(sessionStorage).toHaveLength(0);
+      },
+    );
+
+    it("says so on return, before the person types", async () => {
+      // Arrange
+      await openPage(RESPONSE);
+      hub.replies.state = { body: { code: "submission_replaced_by_link" } };
+
+      // Act
+      await comeBack();
+
+      // Assert
+      const { textContent } = await screen.findByRole("alert");
+      expect(textContent).toMatch(/personal link to this form was opened/);
+      expect(textContent).not.toMatch(/not saved/);
+      expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it("offers nothing after a Submit that may have arrived", async () => {
+      // Arrange
+      await openPage(RESPONSE);
+      vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      await act(async () => {
+        model().completeLastPage();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      hub.replies.state = { body: { code: "submission_replaced_by_link" } };
+
+      // Act
+      await comeBack();
+
+      // Assert
+      expect((await screen.findByRole("alert")).textContent).toMatch(
+        /may already be submitted/,
+      );
+      expect(screen.queryByRole("button")).toBeNull();
+    });
+  });
+
   it("knows the response that the page itself opened", async () => {
     // Arrange
     hub.replies.open = { body: { submissionId: "7" } };
@@ -460,6 +520,7 @@ describe("SurveyComponent when its response can't be continued", () => {
       "submission_token_invalid",
       // Somebody else's link, opened in this browser: their response is not this person's.
       "submission_replaced",
+      "submission_replaced_by_link",
       "submission_sign_in_required",
     ])("points to the link once a save is refused: %s", async (code) => {
       // Arrange
