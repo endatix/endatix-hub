@@ -35,6 +35,8 @@ export interface DraftQueue {
   replacementThrough?: number;
   recovery?: boolean;
   rejected?: boolean;
+  /** Why the server refused the survey in `request`; it holds until a correction is sent. */
+  rejection?: string;
   rawText?: string;
   /** Newest draft version whose live metadata was read; never a write precondition. */
   observedVersion?: string;

@@ -243,7 +243,7 @@ export function openAutosave(
     },
   );
   // An open designer asks for itself.
-  const listening = listen(resume, () => !shown && controller.hasLocalWork);
+  const listening = listen(resume, () => !shown && controller.hasUnsavedWork);
   controller.open(head);
   preloadReplay();
   const end = () => {
@@ -254,7 +254,8 @@ export function openAutosave(
   };
   /** Ends an autosave that no designer shows, once it has nothing left to save. */
   function endUnseen() {
-    if (!shown && !controller.hasLocalWork && !listening.signal.aborted) end();
+    if (!shown && !controller.hasUnsavedWork && !listening.signal.aborted)
+      end();
   }
   const finish = async () => {
     // The canvas detaches in the same unmount and hands over its last edit first.
