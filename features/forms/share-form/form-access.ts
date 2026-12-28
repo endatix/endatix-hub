@@ -1,9 +1,16 @@
 import type { Route } from "next";
-import { Globe, Lock, Power, type LucideIcon } from "lucide-react";
+import {
+  CircleDashed,
+  Globe,
+  Lock,
+  Power,
+  type LucideIcon,
+} from "lucide-react";
+import { isNeverPublished } from "@/lib/forms/is-never-published";
 import type { Form } from "@/types";
 
-/** The two settings that decide who can open a form. */
-export type FormAccess = Pick<Form, "isPublic" | "isEnabled">;
+/** What decides who can open a form: two settings, and whether it was ever published. */
+export type FormAccess = Pick<Form, "isPublic" | "isEnabled" | "publishedAt">;
 
 /** What sharing a form needs to know about it. */
 export type FormShare = {
@@ -25,6 +32,11 @@ const OFF: FormAccessDescription = {
   text: "This form is off, so no one can open it.",
   copiedNote: "This form is off",
 };
+const NOT_PUBLISHED: FormAccessDescription = {
+  icon: CircleDashed,
+  text: "This form is not published yet, so no one can open it. Publish it from the designer.",
+  copiedNote: "This form is not published yet",
+};
 const PUBLIC: FormAccessDescription = {
   icon: Globe,
   text: "Anyone with the link can open this form.",
@@ -35,9 +47,14 @@ const PRIVATE: FormAccessDescription = {
   copiedNote: "Only people in your organization can open it",
 };
 
+/** The form is on, and only its first publish is missing: no setting opens it. */
+export const waitsForPublish = (access: FormAccess): boolean =>
+  access.isEnabled && isNeverPublished(access);
+
 /** Off wins: a public form that is off opens for no one. */
 export function describeFormAccess(access: FormAccess): FormAccessDescription {
   if (!access.isEnabled) return OFF;
+  if (waitsForPublish(access)) return NOT_PUBLISHED;
   return access.isPublic ? PUBLIC : PRIVATE;
 }
 
