@@ -18,6 +18,8 @@ const HUB_STRINGS = {
   hubResponseReplacedTitle: "You have a newer response",
   hubResponseReplaced:
     "Another response to this form was opened in this browser. You can continue that one.",
+  hubReplacedByLink:
+    "A personal link to this form was opened in this browser. If the link is yours, open it again to continue. Otherwise, use another browser to answer.",
   hubResponseSignInTitle: "Sign in again to continue",
   hubResponseSignIn:
     "This response belongs to the account that was signed in when it was saved. Sign in with that account to continue it.",

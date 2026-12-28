@@ -116,7 +116,7 @@ export default function SurveyComponent({
   const formRuntime = useFormRuntime();
   const { stateRef, updateState } = formRuntime;
   const runtimeToken = stateRef.current.token ?? testSubmission?.writeToken;
-  const { page, ended, isReloading } = useResponsePage({
+  const { page, ended, isReloading, endIfReplacedByLink } = useResponsePage({
     formRuntime,
     runtimeToken,
     submission,
@@ -454,6 +454,7 @@ export default function SurveyComponent({
     return (
       <ResponseEnded
         ended={ended}
+        endIfReplacedByLink={endIfReplacedByLink}
         formId={formId}
         isEmbed={isEmbed}
         limitOnePerUser={limitOnePerUser}

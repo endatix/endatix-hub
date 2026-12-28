@@ -351,6 +351,10 @@ const press = (name: string | RegExp) =>
     fireEvent.click(button(name));
   });
 /** Publishes from the header's button through the confirmation. */
+const openDraftMenu = () =>
+  act(async () => {
+    fireEvent.keyDown(button("Draft actions"), { key: "Enter" });
+  });
 async function publish() {
   await press("Publish");
   await act(async () => {
@@ -487,7 +491,7 @@ describe("saving", () => {
       }),
     );
     await isSaved();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     expect(screen.getByText("Unpublished changes")).toBeTruthy();
     expect(start).not.toHaveBeenCalled();
     expect(updateFormThemeAction).not.toHaveBeenCalled();
@@ -500,7 +504,7 @@ describe("saving", () => {
 
     // Assert
     expect(save).not.toHaveBeenCalled();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("saves text the JSON tab has not applied yet, and leaves the tab open", async () => {
@@ -514,7 +518,7 @@ describe("saving", () => {
     expect(leavingAsks()).toBe(true);
     await waitFor(() => expect(savedSurveys()).toEqual([survey("Typed")]));
     await isSaved();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     expect(creator().activeTab).toBe(SURVEY_CREATOR_BUILT_IN_TAB.json);
   });
 
@@ -678,7 +682,7 @@ describe("saving", () => {
     await press("Retry");
     await isSaved();
     expect(savedSurveys().at(-1)).toEqual(survey("Edited"));
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("offers to sign in from another tab, and saves when the author comes back", async () => {
@@ -999,7 +1003,7 @@ describe("text still being typed on the canvas", () => {
     });
     await autosave();
     expect(savedSurveys()).toEqual([survey("Typed")]);
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("counts for nothing when a field is only clicked, or typed back", async () => {
@@ -1010,12 +1014,12 @@ describe("text still being typed on the canvas", () => {
     // Act & Assert
     await focus(field);
     await isSaved();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     await type(field, "Draft!");
     expect(leavingAsks()).toBe(true);
     await type(field, "Draft");
     await isSaved();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("does not show as saved between leaving the field and saving", async () => {
@@ -1082,7 +1086,7 @@ describe("text still being typed on the canvas", () => {
     expect(document.activeElement).toBe(field);
     await autosave();
     expect(savedSurveys()[0].pages[0].elements[0].name).toBe("renamed");
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     hasFocus.mockReturnValue(true);
     await act(async () => void fireEvent.focusIn(field));
     await isSaved();
@@ -1142,7 +1146,7 @@ describe("text still being typed on the canvas", () => {
     await autosave();
 
     // Assert
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("can be published: the button is not held back by a draft that is live", async () => {
@@ -1192,7 +1196,7 @@ describe("text still being typed on the canvas", () => {
     expect(savedSurveys().at(-1).pages[0].elements[0].visibleIf).toBe(
       "{q} = 1",
     );
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
 
     // Act
     await type(field, "{q} = 12");
@@ -1241,7 +1245,7 @@ describe("text still being typed on the canvas", () => {
     expect(leavingAsks()).toBe(true);
     await act(async () => field.blur());
     await autosave();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it.each(["05", "5.0"])(
@@ -1261,7 +1265,7 @@ describe("text still being typed on the canvas", () => {
       // Assert
       expect(savedSurveys()[0].pages[0].elements[0].maxLength).toBe(5);
       await isSaved();
-      expect(leavingAsks()).toBe(false);
+      await waitFor(() => expect(leavingAsks()).toBe(false));
       await type(field, "");
       expect(leavingAsks()).toBe(true);
     },
@@ -2062,7 +2066,7 @@ describe("a last save that does not succeed", () => {
       await isSaved();
       expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
       expect(save).toHaveBeenCalledTimes(2);
-      expect(leavingAsks()).toBe(false);
+      await waitFor(() => expect(leavingAsks()).toBe(false));
     },
   );
 
@@ -2107,7 +2111,7 @@ describe("a last save that does not succeed", () => {
 
     // Assert
     await isSaved();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("does not take an earlier try's late failure for the answer to a Retry", async () => {
@@ -2911,7 +2915,7 @@ describe("a draft saved elsewhere", () => {
     expect(savedSurveys().at(-1)).toEqual(survey("Typed as it opened"));
     expect(save.mock.lastCall![1].version).toBe("9");
     expect(creator().survey.title).toBe("Typed as it opened");
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("shows a last change that came as editing paused after leaving and coming back, and saves the next edit on top", async () => {
@@ -3071,7 +3075,7 @@ describe("a draft saved elsewhere", () => {
     await isSaved();
     expect(save.mock.lastCall![1].version).toBe("9");
     expect(savedSurveys()[1]).toEqual(survey("Mine"));
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     expect(isCanvasInert()).toBe(false);
   });
 
@@ -3086,7 +3090,7 @@ describe("a draft saved elsewhere", () => {
     // Assert
     await isSaved();
     expect(creator().survey.title).toBe("Theirs");
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     await retitle("Next");
     await autosave();
     expect(save.mock.lastCall![1].version).toBe("9");
@@ -3126,7 +3130,7 @@ describe("a draft saved elsewhere", () => {
     // Assert
     await isSaved();
     expect(creator().JSON).toEqual(survey("Theirs"));
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     expect(save).toHaveBeenCalledOnce();
     await retitle("Next");
     await autosave();
@@ -3588,6 +3592,24 @@ describe("what goes live is what the author confirmed", () => {
 });
 
 describe("changes that cannot be saved step by step", () => {
+  it("shows no problem before the author has chosen", async () => {
+    // Arrange
+    await open();
+    vi.mocked(verifiedCheckpoints).mockImplementationOnce(() => {
+      throw new Error("does not replay");
+    });
+    await retitle("Mine");
+
+    // Act
+    await sendNow();
+
+    // Assert
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Your last changes could not be saved step by step",
+    });
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+  });
+
   it.each([
     ["valid", JSON.stringify(survey("Typed"))],
     ["invalid", '{ "title": '],
@@ -3622,12 +3644,9 @@ describe("changes that cannot be saved step by step", () => {
 });
 
 describe("Publish", () => {
-  it.each([
-    ["0", false],
-    ["3", true],
-  ])(
-    "with nothing unpublished on version %s, is disabled: %s",
-    async (version, isDisabled) => {
+  it.each(["0", "3"])(
+    "is off with nothing unpublished on version %s of a form that was published",
+    async (version) => {
       // Arrange
       const draft = draftOf(version, "Draft", { hasUnpublishedChanges: false });
 
@@ -3635,7 +3654,7 @@ describe("Publish", () => {
       await open({ draft });
 
       // Assert
-      expect(button("Publish").hasAttribute("disabled")).toBe(isDisabled);
+      expect(button("Publish").hasAttribute("disabled")).toBe(true);
     },
   );
 
@@ -4263,6 +4282,518 @@ describe("Publish", () => {
   });
 });
 
+describe("the first publish of a form", () => {
+  const baselineToken = "a".repeat(64);
+  /** A new form as its author finds it: live since it was made, never edited, never published. */
+  const fresh = draftOf("0", "Draft", {
+    baselineToken,
+    activeNumber: 1,
+    hasUnpublishedChanges: false,
+  });
+  const openNew = (props: Props = {}) =>
+    open({ draft: fresh, awaitsFirstPublish: true, ...props });
+  const firstLive = () =>
+    publishEndsWith(
+      live({ draftVersion: "0", baselineToken, definitionNumber: "2" }),
+    );
+  const canPublish = () => !button("Publish").hasAttribute("disabled");
+
+  /** The same survey, live as v2: at version 0 only the token says that something happened. */
+  const published = {
+    ...fresh,
+    baselineToken: "b".repeat(64),
+    activeNumber: 2,
+  };
+  const ALREADY = /already get this draft/;
+
+  beforeEach(() => {
+    firstLive();
+    vi.mocked(readDraftAction).mockImplementation(async () =>
+      Result.success(start.mock.calls.length > 0 ? published : fresh),
+    );
+  });
+
+  it("goes ahead without an edit, and says so without a list of changes", async () => {
+    // Arrange
+    await openNew();
+
+    // Act
+    await press("Publish");
+
+    // Assert
+    const dialog = within(screen.getByRole("dialog"));
+    dialog.getByText(/^This form is published for the first time\./);
+    expect(dialog.queryByText(/what changed|no changes/i)).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Publish" }));
+    await screen.findByRole("dialog", { name: "Your form is live" });
+    expect(start).toHaveBeenCalledOnce();
+    expect(start.mock.lastCall![1]).toEqual({ version: "0", baselineToken });
+  });
+
+  it.each([
+    ["the draft is read again", () => {}],
+    [
+      "the draft cannot be read again",
+      () => vi.mocked(readDraftAction).mockRejectedValue(new Error("offline")),
+    ],
+  ])("turns Publish off until something changes, when %s", async (_, given) => {
+    // Arrange
+    given();
+    await openNew();
+    await publish();
+    await screen.findByText("Your form is live");
+
+    // Act
+    await press("Done");
+
+    // Assert
+    expect(canPublish()).toBe(false);
+    await retitle("Edited");
+    await autosave();
+    publishEndsWith(live({ draftVersion: "1", definitionNumber: "3" }));
+    await press("Publish");
+    expect(screen.queryByText(/for the first time/)).toBeNull();
+    await press("Close");
+    await publish();
+    await screen.findByText("v3 is live");
+  });
+
+  it("offers to discard only once there is a published version to go back to", async () => {
+    // Arrange
+    const discardItem = () => screen.getByRole("menuitem");
+    // As the API does, a save names the live version, which a new form has from the start.
+    let activeNumber = 1;
+    save.mockImplementation(async (_, { version, jsonData }) => ({
+      kind: "saved",
+      head: draftOf(`${Number(version) + 1}`, JSON.parse(jsonData).title, {
+        jsonData,
+        activeNumber,
+      }),
+    }));
+    await openNew();
+    await retitle("Edited");
+    await autosave();
+
+    // Act
+    await openDraftMenu();
+
+    // Assert
+    within(discardItem()).getByText("This form has not been published yet.");
+    expect(discardItem().getAttribute("aria-disabled")).toBe("true");
+    await act(async () => {
+      fireEvent.keyDown(discardItem(), { key: "Escape" });
+    });
+    activeNumber = 2;
+    vi.mocked(readDraftAction).mockImplementation(async () =>
+      Result.success(
+        draftOf("1", "Edited", {
+          activeNumber: start.mock.calls.length ? 2 : 1,
+          hasUnpublishedChanges: !start.mock.calls.length,
+        }),
+      ),
+    );
+    publishEndsWith(live({ draftVersion: "1", definitionNumber: "2" }));
+    await publish();
+    await screen.findByText("Your form is live");
+    await press("Done");
+    await retitle("Edited again");
+    await autosave();
+    await openDraftMenu();
+    expect(discardItem().getAttribute("aria-disabled")).not.toBe("true");
+  });
+
+  it("is said in the message when the dialog was closed meanwhile", async () => {
+    // Arrange
+    await openNew();
+    await publish();
+
+    // Act
+    await closePublish();
+
+    // Assert
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("Your form is live"),
+    );
+  });
+
+  it.each([
+    ["someone who may edit", true],
+    ["someone who may only publish", false],
+  ])(
+    "is over when the browser's Back shows %s the page from before it",
+    async (_, canEdit) => {
+      // Arrange
+      const { unmount } = await openNew({ canEdit });
+      await publish();
+      await screen.findByText("Your form is live");
+      await press("Done");
+      unmount();
+
+      // Act
+      await openNew({ canEdit });
+
+      // Assert
+      expect(canPublish()).toBe(false);
+    },
+  );
+
+  it("shows another account its own page, not what this one read since", async () => {
+    // Arrange
+    const { unmount } = await openNew({ canEdit: false });
+    await publish();
+    await screen.findByText("Your form is live");
+    await press("Done");
+    unmount();
+
+    // Act
+    await openNew({ canEdit: false, scope: `${scope}-other` });
+
+    // Assert
+    expect(canPublish()).toBe(true);
+  });
+
+  it("stays with the account that opened the form when a page refresh comes from another one", async () => {
+    // Arrange
+    const other = `${scope}-other`;
+    const { refresh, unmount } = await openNew({ canEdit: false });
+    refresh({
+      draft: fresh,
+      awaitsFirstPublish: true,
+      canEdit: false,
+      scope: other,
+    });
+
+    // Act
+    await publish();
+
+    // Assert
+    await screen.findByText("Your form is live");
+    expect(start.mock.lastCall![0]).toEqual(owner());
+    for (const [reader] of vi.mocked(readDraftAction).mock.calls)
+      expect(reader).toEqual(owner());
+    unmount();
+    const again = await openNew({ canEdit: false, scope: other });
+    expect(canPublish()).toBe(true);
+    again.unmount();
+    await openNew({ canEdit: false });
+    expect(canPublish()).toBe(false);
+  });
+
+  it("is still a first one after an edit", async () => {
+    // Arrange
+    save.mockImplementation(async (_, { jsonData }) => ({
+      kind: "saved",
+      head: { ...fresh, version: "1", jsonData, hasUnpublishedChanges: true },
+    }));
+    await openNew();
+    await retitle("Edited");
+    await autosave();
+
+    // Act
+    await press("Publish");
+
+    // Assert
+    screen.getByText(/^This form is published for the first time\./);
+  });
+
+  it("is not claimed when the form had this version already", async () => {
+    // Arrange
+    await openNew();
+    publishEndsWith(
+      live({
+        draftVersion: "0",
+        baselineToken,
+        definitionNumber: "2",
+        outcome: "unchanged",
+      }),
+    );
+
+    // Act
+    await publish();
+
+    // Assert
+    await screen.findByText("v2 is live");
+  });
+
+  it("is over when another save of the draft went live instead", async () => {
+    // Arrange: the new number cannot be read.
+    vi.mocked(readDraftAction).mockRejectedValue(new Error("offline"));
+    await openNew();
+    publishEndsWith(live({ draftVersion: "4" }));
+    await publish();
+    await screen.findByText("Your draft is not published yet");
+
+    // Act
+    await press("Close");
+
+    // Assert
+    expect(canPublish()).toBe(false);
+  });
+
+  it("is still to come after a publish that failed", async () => {
+    // Arrange
+    await openNew();
+    vi.mocked(readDraftAction).mockResolvedValue(Result.success(fresh));
+    publishEndsWith(
+      publication({ status: "failed", draftVersion: "0", baselineToken }),
+    );
+    await publish();
+    await screen.findByText("The form was not published");
+
+    // Act
+    firstLive();
+    await press("Try again");
+
+    // Assert
+    await screen.findByText("Your form is live");
+  });
+
+  it.each([
+    ["someone who may edit", true],
+    ["someone who may only publish", false],
+  ])(
+    "is not offered to %s once a colleague published the form",
+    async (_, canEdit) => {
+      // Arrange
+      await openNew({ canEdit });
+      vi.mocked(readDraftAction).mockResolvedValue(Result.success(published));
+
+      // Act
+      await press("Publish");
+
+      // Assert
+      await screen.findByRole("dialog", { name: "v2 is live" });
+      screen.getByText(ALREADY);
+      await press("Done");
+      expect(canPublish()).toBe(false);
+      expect(start).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["someone who may edit", true],
+    ["someone who may only publish", false],
+  ])(
+    "is no conflict for %s when a colleague was faster",
+    async (_, canEdit) => {
+      // Arrange
+      await openNew({ canEdit });
+      start.mockResolvedValue({ kind: "stale", head: published });
+
+      // Act
+      await publish();
+
+      // Assert
+      await screen.findByRole("dialog", { name: "v2 is live" });
+      screen.getByText(ALREADY);
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      await press("Done");
+      expect(canPublish()).toBe(false);
+    },
+  );
+
+  /** The author edits and opens Publish again while its first look for a colleague's publish still runs. */
+  async function editDuringTheFirstRead() {
+    const read = Promise.withResolvers<Result<FormDraft>>();
+    vi.mocked(readDraftAction).mockReturnValue(read.promise);
+    const saving = Promise.withResolvers<Awaited<ReturnType<typeof save>>>();
+    save.mockReturnValue(saving.promise);
+    await openNew();
+    await press("Publish");
+    await closePublish();
+    await retitle("Edited");
+    await press("Publish");
+    await act(async () => read.resolve(Result.success(published)));
+    await screen.findByText("v2 is live");
+    return saving;
+  }
+
+  it("names an edit made since that a colleague's publish does not have", async () => {
+    // Arrange & Act
+    await editDuringTheFirstRead();
+
+    // Assert
+    expect(
+      screen.getByText(/Your unsaved changes are not in it\.$/),
+    ).not.toBeNull();
+    expect(screen.queryByText(/nothing new to publish/)).toBeNull();
+  });
+
+  it("names an edit saved while a colleague's faster publish was found", async () => {
+    // Arrange
+    const started = Promise.withResolvers<Awaited<ReturnType<typeof start>>>();
+    start.mockReturnValue(started.promise);
+    const read = Promise.withResolvers<Result<FormDraft>>();
+    save.mockImplementation(async (_, { jsonData }) => ({
+      kind: "saved",
+      head: draftOf("1", "Edited", { jsonData, activeNumber: 2 }),
+    }));
+    await openNew();
+    await publish();
+    await retitle("Edited");
+    vi.mocked(readDraftAction).mockReturnValue(read.promise);
+
+    // Act
+    await act(async () => started.resolve({ kind: "stale", head: published }));
+    await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 5000 });
+    await act(async () => read.resolve(Result.success(published)));
+
+    // Assert
+    await screen.findByText("v2 is live");
+    expect(
+      screen.getByText(/newer changes that are not published\.$/),
+    ).not.toBeNull();
+    expect(screen.queryByText(/nothing new to publish/)).toBeNull();
+  });
+
+  it("names no change when a colleague published this very draft and it cannot be read again", async () => {
+    // Arrange
+    const saved = draftOf("1", "Edited", { baselineToken, activeNumber: 1 });
+    await openNew({ draft: saved });
+    vi.mocked(readDraftAction).mockRejectedValue(new Error("offline"));
+    start.mockResolvedValue({
+      kind: "stale",
+      head: {
+        ...saved,
+        baselineToken: published.baselineToken,
+        activeNumber: 2,
+        hasUnpublishedChanges: false,
+      },
+    });
+
+    // Act
+    await publish();
+
+    // Assert
+    await screen.findByText("v2 is live");
+    expect(screen.getByText(ALREADY)).not.toBeNull();
+    await press("Done");
+    expect(canPublish()).toBe(false);
+  });
+
+  it("still says that a colleague published the form when a conflict follows", async () => {
+    // Arrange
+    const saving = await editDuringTheFirstRead();
+
+    // Act
+    await act(async () =>
+      saving.resolve({ kind: "stale", head: draftOf("9", "Theirs") }),
+    );
+
+    // Assert
+    await screen.findByRole("alertdialog");
+    expect(screen.getByText("v2 is live")).not.toBeNull();
+  });
+
+  it("is said in the message when a colleague was faster and the dialog was closed", async () => {
+    // Arrange
+    let answer = () => {};
+    start.mockReturnValue(
+      new Promise((resolve) => {
+        answer = () => resolve({ kind: "stale", head: published });
+      }),
+    );
+    await openNew();
+    await publish();
+    await closePublish();
+
+    // Act
+    await act(async () => answer());
+
+    // Assert
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("v2 is live"),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("knows the draft that went live while a colleague's publish is still ending", async () => {
+    // Arrange: the draft, with its new token, is read before the running publication.
+    const running = Promise.withResolvers<Response>();
+    vi.stubGlobal("fetch", (url: string) =>
+      url.includes("running-publication")
+        ? running.promise
+        : new Promise(() => {}),
+    );
+    await openNew();
+    vi.mocked(readDraftAction).mockResolvedValue(Result.success(published));
+    const theirs = live({
+      draftVersion: "0",
+      baselineToken,
+      definitionNumber: "2",
+    });
+    publishEndsWith(theirs);
+    await press("Publish");
+    await screen.findByText("v2 is live");
+
+    // Act
+    await act(async () =>
+      running.resolve(Response.json({ ...theirs, completedAt: null })),
+    );
+
+    // Assert
+    await screen.findByText("Publishing the draft");
+    await screen.findByText(/ is live$/);
+    expect(screen.queryByText("Your draft is not published yet")).toBeNull();
+  });
+
+  it("is over when a colleague published the form while Publish asked about an edit", async () => {
+    // Arrange
+    await openNew();
+    await retitle("Edited");
+    await press("Publish");
+    save.mockImplementation(async (_, { jsonData }) => ({
+      kind: "saved",
+      head: draftOf("1", "Edited", { jsonData, activeNumber: 2 }),
+    }));
+    publishEndsWith(live({ draftVersion: "1", definitionNumber: "3" }));
+
+    // Act
+    await act(async () => {
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Publish",
+        }),
+      );
+    });
+
+    // Assert
+    expect(await screen.findByText("v3 is live")).toBeTruthy();
+  });
+
+  it("asks about edits made since a colleague published the form", async () => {
+    // Arrange
+    save.mockReturnValue(new Promise(() => {}));
+    await openNew();
+    await retitle("Edited");
+    vi.mocked(readDraftAction).mockResolvedValue(Result.success(published));
+
+    // Act
+    await press("Publish");
+
+    // Assert
+    await waitFor(() =>
+      expect(screen.queryByText(/for the first time/)).toBeNull(),
+    );
+    screen.getByRole("dialog", { name: "Publish this form?" });
+  });
+
+  it("is over when a colleague published the form", async () => {
+    // Arrange
+    await openNew();
+    expect(canPublish()).toBe(true);
+    vi.mocked(readDraftAction).mockResolvedValue(Result.success(published));
+
+    // Act
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    // Assert
+    await waitFor(() => expect(canPublish()).toBe(false));
+  });
+});
+
 describe("without the permission to edit", () => {
   it("shows a read-only canvas and no assistant", async () => {
     // Arrange
@@ -4613,12 +5144,8 @@ describe("discarding the unpublished changes", () => {
   const reset = draftOf("4", "Live", { hasUnpublishedChanges: false });
   const reads = (head: FormDraft) =>
     vi.mocked(readDraftAction).mockResolvedValue(Result.success(head));
-  const openMenu = () =>
-    act(async () => {
-      fireEvent.keyDown(button("Draft actions"), { key: "Enter" });
-    });
   async function askToDiscard() {
-    await openMenu();
+    await openDraftMenu();
     await act(async () => {
       fireEvent.click(screen.getByRole("menuitem"));
     });
@@ -4761,7 +5288,7 @@ describe("discarding the unpublished changes", () => {
     await closePublish();
 
     // Act
-    await openMenu();
+    await openDraftMenu();
 
     // Assert
     expect(screen.getByText("Wait until publishing has ended.")).toBeTruthy();

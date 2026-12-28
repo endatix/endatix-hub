@@ -5,6 +5,7 @@ import { checkShownResponse } from "@/features/public-form/use-cases/check-shown
 import { ApiResult, EndatixApi, ERROR_CODE } from "@/lib/endatix-api";
 import { Result } from "@/lib/result";
 import { openSubmissionOperation } from "../open-submission-operation";
+import { REPLACED_BY_LINK } from "../replaced-by-link";
 import { stateAfterSave } from "../response-end";
 import { submitFormOperation } from "../submit-form-operation";
 
@@ -144,8 +145,16 @@ describe("the response a page shows", () => {
     ],
     [
       "replaced by a personalized link",
-      ERROR_CODE.SUBMISSION_REPLACED,
+      REPLACED_BY_LINK,
       async () => {
+        store().setToken({ formId: FORM, token: "7.1893456000.s.signature" });
+      },
+    ],
+    [
+      "finished, and a personalized link was opened since",
+      REPLACED_BY_LINK,
+      async () => {
+        store().finish(FORM, "1");
         store().setToken({ formId: FORM, token: "7.1893456000.s.signature" });
       },
     ],
@@ -162,10 +171,17 @@ describe("the response a page shows", () => {
     // Act
     const saved = await save(shown("1"));
     const checked = await check(shown("1"));
+    const opened = await openSubmissionOperation(
+      FORM,
+      store(),
+      undefined,
+      shown("1"),
+    );
 
     // Assert
     expect(codeOf(saved)).toBe(code);
     expect(checked).toEqual(ApiResult.success({ code }));
+    expect(codeOf(opened)).toBe(code);
     expect(api.updateByToken).not.toHaveBeenCalled();
     expect(api.create).not.toHaveBeenCalled();
   });
@@ -368,7 +384,7 @@ describe("a page that shows no response", () => {
     const result = await save(NONE);
 
     // Assert
-    expect(codeOf(result)).toBe(ERROR_CODE.SUBMISSION_REPLACED);
+    expect(codeOf(result)).toBe(REPLACED_BY_LINK);
     expect(api.updateByAccessToken).not.toHaveBeenCalled();
   });
 
