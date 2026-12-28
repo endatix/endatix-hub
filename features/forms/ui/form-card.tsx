@@ -155,7 +155,7 @@ const FormCard = ({
   return (
     <Card
       className={cn(
-        "group flex h-[230px] w-full max-w-full flex-col gap-0 py-0",
+        "group flex min-h-[230px] w-full max-w-full flex-col gap-0 py-0",
         isSelected ? "border-primary bg-accent" : "",
         className,
       )}
@@ -178,7 +178,7 @@ const FormCard = ({
                 />
               )}
               {waitingEdits && (
-                <UnpublishedChangesBadge className="ml-auto shrink-0" />
+                <UnpublishedChangesBadge className="ml-auto shrink-0 font-normal" />
               )}
             </div>
           )}
@@ -190,15 +190,19 @@ const FormCard = ({
           </CardTitle>
         </div>
         <CardContent className="mt-auto shrink-0 p-4 pt-2">
-          <div className="flex min-w-0 items-center justify-between gap-2">
-            <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 grow">
               <SubmissionsLabel
                 formId={form.id}
                 submissionsCount={form?.submissionsCount}
               />
             </div>
             <div className="flex shrink-0 flex-nowrap items-center gap-1">
-              <StatusBadge tone={status.tone} label={status.label} />
+              <StatusBadge
+                tone={status.tone}
+                label={status.label}
+                className="py-0.5 font-normal"
+              />
               <Badge
                 className="pointer-events-none flex items-center gap-1 text-xs font-normal"
                 variant={form.isPublic ? "default" : "outline"}
