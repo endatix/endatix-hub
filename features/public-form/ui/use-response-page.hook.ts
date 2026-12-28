@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   checkResponse,
+  isFinishedEnd,
   shownResponseOf,
   stateAfterSave,
   type FirstOpen,
@@ -63,10 +64,6 @@ function useAskWhetherKept(
 
 /** The person has pressed a button and waits; without an answer the page loads as the button says. */
 const CHECK_BEFORE_LOAD_TIMEOUT_MS = 5_000;
-
-/** A Submit whose answer was lost is settled once the response is known to be finished. */
-const unsavedOf = ({ end, unsaved }: EndedResponse): UnsavedAnswers =>
-  end === "finished" && unsaved === "maybeSubmitted" ? "none" : unsaved;
 
 /** The page shows only "Loading..." until then. */
 const OPEN_TIMEOUT_MS = 15_000;
@@ -160,7 +157,7 @@ export function useResponsePage({
       commitFocusedText();
       const unsaved = submissionQueue.unsavedAnswers(stateRef.current.formId);
       // A link has one response, so whatever ended it on this page, the person needs their link again.
-      const shown = isPersonalLink && end !== "finished" ? "linkStopped" : end;
+      const shown = isPersonalLink && !isFinishedEnd(end) ? "linkStopped" : end;
       setEnded((first) => ({
         end: first?.end ?? shown,
         unsaved,
@@ -180,9 +177,14 @@ export function useResponsePage({
       shown,
       AbortSignal.timeout(CHECK_BEFORE_LOAD_TIMEOUT_MS),
     );
-    if (end !== "replacedByLink") return false;
+    if (end !== "replacedByLink" && end !== "finishedBeforeLink") return false;
     setEnded(
-      (before) => before && { ...before, end, unsaved: unsavedOf(before) },
+      (before) =>
+        before && {
+          ...before,
+          // The cookie doesn't know of a response that was finished on another device.
+          end: isFinishedEnd(before.end) ? "finishedBeforeLink" : end,
+        },
     );
     return true;
   }, [getShown, stateRef]);

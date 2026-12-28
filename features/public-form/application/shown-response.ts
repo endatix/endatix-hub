@@ -7,7 +7,7 @@ import { getErrorMessageWithFallback } from "@/lib/endatix-api/shared/error-code
 import { Result } from "@/lib/result";
 import { isAccessToken } from "@/lib/utils";
 import { createEndatixIdSchema } from "@/lib/utils/type-validators";
-import { REPLACED_BY_LINK } from "./replaced-by-link";
+import { FINISHED_BEFORE_LINK, REPLACED_BY_LINK } from "./replaced-by-link";
 
 /** The response a page shows, as the page names it: by ID, never by token. */
 export const ShownResponseSchema = z.object({
@@ -39,7 +39,7 @@ export function refuseOtherResponse(
     tokenStore.getAccessToken(formId) &&
     tokenStore.getSubmissionId(formId) !== shown.submissionId
   ) {
-    return refuseReplacedByLink();
+    return refuseReplacedByLink(tokenStore.isFinished(shown.submissionId));
   }
 
   if (tokenStore.isFinished(shown.submissionId)) {
@@ -94,10 +94,10 @@ export async function refuseUnshownResponse(
   return isGone ? undefined : held;
 }
 
-const refuseReplacedByLink = (): ApiResult<never> =>
+const refuseReplacedByLink = (isFinished = false): ApiResult<never> =>
   ApiResult.validationError(
     "A personal link to this form was opened in this browser.",
-    REPLACED_BY_LINK,
+    isFinished ? FINISHED_BEFORE_LINK : REPLACED_BY_LINK,
   );
 
 /** The refusal that a save or an open for this page's response gets. */
