@@ -22,8 +22,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { Result } from "@/lib/result";
+import { toActionFailure } from "@/lib/result/action-failure";
 import type { Form } from "@/types";
 import { setFormOpenAction } from "../set-form-open.action";
+
+/** A dropped connection or a redeployed Hub rejects the call, and then nobody knows if it went through. */
+const UNCONFIRMED =
+  "No answer came back. Reload the page to see whether the form is open.";
 
 type SetOpen = (isOpen: boolean, onDone?: () => void) => void;
 
@@ -32,7 +37,9 @@ function useSetFormOpen(formId: string): [boolean, SetOpen] {
   const [isPending, startTransition] = useTransition();
   const setOpen: SetOpen = (isOpen, onDone) =>
     startTransition(async () => {
-      const result = await setFormOpenAction(formId, isOpen);
+      const result = await setFormOpenAction(formId, isOpen).catch(
+        toActionFailure<void>(UNCONFIRMED),
+      );
       if (Result.isError(result)) {
         toast.error(result.message);
         return;

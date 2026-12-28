@@ -83,6 +83,25 @@ describe("CloseOrOpenForm", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("stays on the page when no answer comes back", async () => {
+    // Arrange
+    vi.mocked(setFormOpenAction).mockRejectedValue(
+      new Error("Failed to fetch"),
+    );
+    askToClose();
+
+    // Act
+    fireEvent.click(button("Close form"));
+
+    // Assert
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "No answer came back. Reload the page to see whether the form is open.",
+      ),
+    );
+    expect(screen.getByRole("alertdialog")).toBeDefined();
+  });
+
   it("cannot be sent twice or cancelled while it runs", async () => {
     // Arrange
     let answer: (result: ResultType<void>) => void = () => {};

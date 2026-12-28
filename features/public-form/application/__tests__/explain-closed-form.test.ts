@@ -40,6 +40,25 @@ describe("explainClosedForm", () => {
     });
   });
 
+  it("asks without an expired link token, which the access check refuses too", async () => {
+    // Arrange
+    const { api, getPublicFormAccess } = apiAnswering(CLOSED);
+    const call = { formId: "7", token: "1.1.s.signature" };
+    const expired = ApiResult.validationError<string>(
+      "Expired",
+      "token_expired",
+    );
+
+    // Act
+    const answer = await explainClosedForm(api, call, expired);
+
+    // Assert
+    expect(ApiResult.isError(answer) && answer.error.errorCode).toBe(
+      "form_unavailable",
+    );
+    expect(getPublicFormAccess).toHaveBeenCalledWith("7", {});
+  });
+
   it.each([
     ["the access check finds no form either", NOT_FOUND],
     ["the form can be opened", ApiResult.success({})],

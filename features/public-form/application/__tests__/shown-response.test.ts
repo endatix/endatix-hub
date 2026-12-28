@@ -341,25 +341,34 @@ describe("the check", () => {
       expect(api.getByToken).not.toHaveBeenCalled();
     });
 
-    it("says nothing about an expired one on a closed form, which it asks about with the link's token", async () => {
-      // Arrange
-      api.getByAccessToken.mockResolvedValue(refused);
-      const access = vi
-        .spyOn(forms, "getPublicFormAccess")
-        .mockResolvedValue(
-          ApiResult.forbiddenError("Closed", ERROR_CODE.FORM_UNAVAILABLE),
+    it.each([
+      [
+        "response, asking with the link's token",
+        ERROR_CODE.SUBMISSION_TOKEN_INVALID,
+        { token: LINK_TOKEN, tokenType: "AccessToken" },
+      ],
+      ["link, asking without its token", ERROR_CODE.TOKEN_EXPIRED, {}],
+    ])(
+      "says nothing on a closed form about an expired %s",
+      async (_case, code, asked) => {
+        // Arrange
+        api.getByAccessToken.mockResolvedValue(
+          ApiResult.validationError("Expired", code),
         );
+        const access = vi
+          .spyOn(forms, "getPublicFormAccess")
+          .mockResolvedValue(
+            ApiResult.forbiddenError("Closed", ERROR_CODE.FORM_UNAVAILABLE),
+          );
 
-      // Act
-      const result = await check(shown("1"));
+        // Act
+        const result = await check(shown("1"));
 
-      // Assert
-      expect(result).toEqual(ApiResult.success({}));
-      expect(access).toHaveBeenCalledWith(FORM, {
-        token: LINK_TOKEN,
-        tokenType: "AccessToken",
-      });
-    });
+        // Assert
+        expect(result).toEqual(ApiResult.success({}));
+        expect(access).toHaveBeenCalledWith(FORM, asked);
+      },
+    );
   });
 });
 
