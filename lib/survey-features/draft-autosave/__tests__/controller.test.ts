@@ -123,8 +123,8 @@ it("carries a storage choice on in memory when the device cannot store it, and s
   await controller.flush();
   ports.persist.mockRejectedValueOnce(new Error("quota"));
   await controller.resolve(false);
-  const shown = ports.change.mock.calls.map(([view]) => view.status);
-  expect(shown).toContain("unkept");
+  const kept = ports.change.mock.calls.map(([view]) => view.isKept);
+  expect(kept).toContain(false);
   expect(controller.editingPaused).toBe(false);
   expect(ports.load).toHaveBeenCalledWith(winner.jsonData);
   expect(status()).toBe("saved");
@@ -404,8 +404,8 @@ it("keeps sending while this device cannot store edits, and says they are not ke
   await controller.flush();
   expect(ports.send).toHaveBeenCalledOnce();
   expect(ports.change.mock.lastCall?.[0]).toMatchObject({
-    status: "unkept",
-    message: "Not kept on this device.",
+    status: "saved",
+    isKept: false,
   });
   ports.persist.mockResolvedValue();
   controller.edit('{"a":2}');
@@ -414,7 +414,10 @@ it("keeps sending while this device cannot store edits, and says they are not ke
     head: { ...base, version: "9", jsonData: '{"a":2}' },
   });
   await controller.flush();
-  expect(ports.change.mock.lastCall?.[0].status).toBe("saved");
+  expect(ports.change.mock.lastCall?.[0]).toMatchObject({
+    status: "saved",
+    isKept: true,
+  });
 });
 
 it("sends an edit sealed while the emptied queue is being stored", async () => {

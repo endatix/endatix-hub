@@ -17,7 +17,11 @@ import type { DesignerOwner } from "./designer-access.server";
 import { newestDraft, rememberDraft } from "./newest-draft";
 import { readDraftAction } from "./read-draft.action";
 import { fieldInUse } from "./typing-on-canvas";
-import { useDraftAutosave, type DraftAutosaving } from "./use-draft-autosave";
+import {
+  useDraftAutosave,
+  type DraftAutosaving,
+  type DraftToEdit,
+} from "./use-draft-autosave";
 
 /**
  * What a publication left of the draft this designer has. `isLive`: it made this very draft live.
@@ -46,9 +50,8 @@ function cannotEditYet({ error, isFinishing }: DraftAutosaving) {
 /** The autosave shows the draft on an editor's canvas. */
 const SHOWN_BY_AUTOSAVE: LoadedSurvey = { json: null };
 
-type FormDraftOptions = DesignerOwner & {
+type FormDraftOptions = DesignerOwner & Omit<DraftToEdit, "page"> & {
   opened: FormDraft;
-  canEdit: boolean;
   /** Publish or Discard asks about the draft on screen, so no other one may take its place. */
   isDialogOpen: RefObject<boolean>;
 };
@@ -220,13 +223,14 @@ export function useFormDraft({
   formId,
   scope,
   opened,
-  canEdit,
   isDialogOpen,
+  ...edited
 }: FormDraftOptions) {
+  const { canEdit } = edited;
   // A page refresh can come from another account; this tab stays with the one that opened it.
   const [owner] = useState(() => ({ formId, scope }));
   const viewed = useViewedDraft(owner.scope, opened);
-  const autosave = useDraftAutosave(owner, opened, canEdit);
+  const autosave = useDraftAutosave(owner, { ...edited, page: opened });
   const { controller } = autosave;
   // A browser that cannot save shows the draft like someone who may not edit it.
   const isAutosaved = canEdit && !autosave.error;

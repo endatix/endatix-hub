@@ -1,0 +1,309 @@
+import { createStore, promisifyRequest } from "idb-keyval";
+import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
+import { inTime } from "@/lib/utils/in-time";
+
+/** Raise it when an older Hub could not restore the copy. */
+const FORMAT = 1;
+const KEPT_FOR_MS = 30 * 24 * 60 * 60_000;
+/** A browser whose storage hangs must not hold back a save or a sign-out. */
+const STORED_WITHIN_MS = 5_000;
+
+/** The edits of one designer tab that the server may lack. */
+export type DraftCopy = {
+  survey: string;
+  /** The draft they were made on. */
+  base: DraftObservation & { contentHash: string };
+  /** Fingerprint of the survey sent last, while its answer is out: finding it saved is the author's own save. */
+  sentHash?: string;
+};
+
+/** Every open designer tab has one, so that signing out can take it away. The survey is stored beside it. */
+type TabEntry = {
+  format: number;
+  formName: string;
+  /** When the survey was last edited; absent while the tab has nothing unsaved. The same in every format. */
+  editedAt?: number;
+  base?: DraftCopy["base"];
+  sentHash?: string;
+};
+
+type Tab = { scope: string; id: string };
+type StoredTab = Tab & { entry: TabEntry };
+type Kind = "tab" | "survey";
+type StoredKey = [Kind, scope: string, id: string];
+
+const stored = createStore("form-draft-copies", "copies");
+
+const keyOf = (kind: Kind, { scope, id }: Tab): StoredKey => [kind, scope, id];
+/** The guard against a restore that crashes the tab: written before it, and gone once it went well. */
+const triedKey = ({ id }: Tab) => `form-draft-restoring:${id}`;
+
+/** A `scope` is `editorScope`'s tenant, user and form. */
+function partsOf(scope: string) {
+  const [, userId, formId] = JSON.parse(scope) as string[];
+  return { userId, formId };
+}
+
+function openTabs(store: IDBObjectStore) {
+  return promisifyRequest(store.getAllKeys()).then((keys) =>
+    (keys as unknown as StoredKey[])
+      .filter(([kind]) => kind === "tab")
+      .map(([, scope, id]) => ({ scope, id })),
+  );
+}
+
+function readTabs(isWanted: (tab: Tab) => boolean): Promise<StoredTab[]> {
+  return stored("readonly", async (store) => {
+    const tabs = (await openTabs(store)).filter(isWanted);
+    return Promise.all(
+      tabs.map(async (tab) => ({
+        ...tab,
+        entry: await promisifyRequest<TabEntry>(store.get(keyOf("tab", tab))),
+      })),
+    );
+  });
+}
+
+function removeFrom(store: IDBObjectStore, tab: Tab) {
+  store.delete(keyOf("tab", tab));
+  store.delete(keyOf("survey", tab));
+  forgetTry(tab);
+}
+
+const remove = (tab: Tab) =>
+  stored("readwrite", (store) => {
+    removeFrom(store, tab);
+    return promisifyRequest(store.transaction);
+  });
+
+/**
+ * Writes for an open tab, in one step with the check that nobody signed out: no copy may come back
+ * after that. `false` when somebody did.
+ */
+const change = (tab: Tab, write: (store: IDBObjectStore) => void) =>
+  stored("readwrite", async (store) => {
+    const isOpen = await promisifyRequest(store.getKey(keyOf("tab", tab)));
+    if (!isOpen) return false;
+    write(store);
+    await promisifyRequest(store.transaction);
+    return true;
+  });
+
+async function within<T>(work: Promise<T>): Promise<T> {
+  const done = await inTime(
+    work.then((result) => ({ result })),
+    STORED_WITHIN_MS,
+    undefined,
+  );
+  if (!done) throw new Error("The browser's storage did not answer in time.");
+  return done.result;
+}
+
+function markTry(tab: Tab) {
+  try {
+    localStorage.setItem(triedKey(tab), "");
+  } catch {
+    // Full storage: the edits still come back, without the guard.
+  }
+}
+const wasTried = (tab: Tab) => localStorage.getItem(triedKey(tab)) !== null;
+const forgetTry = (tab: Tab) => localStorage.removeItem(triedKey(tab));
+
+/** Holds the tab's copy until it is released, or the page is gone; `undefined` while another page holds it. */
+function claim(tab: Tab) {
+  const { promise, resolve, reject } = Promise.withResolvers<
+    (() => Promise<void>) | undefined
+  >();
+  const held = Promise.withResolvers<void>();
+  const ended: Promise<void> = navigator.locks
+    .request(JSON.stringify(keyOf("tab", tab)), { ifAvailable: true }, (lock) => {
+      const release = () => {
+        held.resolve();
+        return ended;
+      };
+      resolve(lock ? release : undefined);
+      return lock ? held.promise : undefined;
+    })
+    .then(() => {});
+  ended.catch(reject);
+  return promise;
+}
+
+type Claimed = {
+  tab: Tab;
+  release: () => Promise<void>;
+  found?: DraftCopy & { editedAt: number };
+};
+
+async function readCopy(tab: Tab): Promise<Claimed["found"]> {
+  const [entry, survey] = await stored("readonly", (store) =>
+    Promise.all([
+      promisifyRequest<TabEntry | undefined>(store.get(keyOf("tab", tab))),
+      promisifyRequest<string | undefined>(store.get(keyOf("survey", tab))),
+    ]),
+  );
+  if (!entry?.base || !entry.editedAt || survey === undefined) return undefined;
+  const { base, sentHash, editedAt } = entry;
+  return { survey, base, sentHash, editedAt };
+}
+
+/** The newest copy of this form that a closed tab left. A newer Hub's copy and one that crashed the designer stay where they are. */
+async function claimLeft(scope: string): Promise<Claimed | undefined> {
+  const tabs = await readTabs((tab) => tab.scope === scope);
+  const left = tabs
+    .filter(({ entry }) => entry.format === FORMAT && entry.editedAt)
+    .filter((tab) => !wasTried(tab))
+    .sort((a, b) => b.entry.editedAt! - a.entry.editedAt!);
+  for (const { id } of left) {
+    const tab = { scope, id };
+    const release = await claim(tab);
+    if (!release) continue;
+    // Its tab may have saved everything, or someone signed out, since the list was read.
+    const found = await readCopy(tab);
+    if (found) return { tab, release, found };
+    await release();
+  }
+  return undefined;
+}
+
+async function claimNew(scope: string, formName: string): Promise<Claimed> {
+  const tab = { scope, id: crypto.randomUUID() };
+  const release = (await claim(tab))!;
+  const entry: TabEntry = { format: FORMAT, formName };
+  await stored("readwrite", (store) => {
+    store.put(entry, keyOf("tab", tab));
+    return promisifyRequest(store.transaction);
+  });
+  return { tab, release };
+}
+
+/** Removes what no open tab holds any more: old copies, and the entries of closed tabs without one. */
+async function tidy() {
+  const isOver = ({ editedAt = 0 }: TabEntry) =>
+    Date.now() - editedAt > KEPT_FOR_MS;
+  for (const { entry, ...tab } of await readTabs(() => true)) {
+    if (!isOver(entry)) continue;
+    const release = await claim(tab);
+    if (!release) continue;
+    const [now] = await readTabs(({ id }) => id === tab.id);
+    if (now && isOver(now.entry)) await remove(tab);
+    await release();
+  }
+}
+
+/** What one open designer keeps on this device. */
+export type TabCopy = {
+  /** What an earlier tab left unsaved. */
+  found?: DraftCopy & { editedAt: number };
+  /** Rejects when this device does not keep it. */
+  keep(copy: DraftCopy): Promise<void>;
+  /** The server has everything. */
+  clear(): Promise<void>;
+  /** What was found is on screen, and the browser survived it. */
+  survived(): void;
+  /** Lets another tab have the copy, if there is one. */
+  release(): Promise<void>;
+};
+
+function tabCopy({ tab, release, found }: Claimed, formName: string): TabCopy {
+  const empty: TabEntry = { format: FORMAT, formName };
+  let last = found && { survey: found.survey, editedAt: found.editedAt };
+  const survived = () => {
+    forgetTry(tab);
+    globalThis.removeEventListener("pagehide", survived);
+  };
+  if (found) {
+    markTry(tab);
+    // Leaving is not a crash.
+    globalThis.addEventListener("pagehide", survived);
+  }
+  const clear = async () => {
+    if (!last) return;
+    const write = change(tab, (store) => {
+      store.put(empty, keyOf("tab", tab));
+      store.delete(keyOf("survey", tab));
+    });
+    await within(write);
+    last = undefined;
+  };
+  return {
+    found,
+    survived,
+    async keep({ survey, ...rest }) {
+      const isStored = last?.survey === survey;
+      const editedAt = isStored ? last!.editedAt : Date.now();
+      const write = change(tab, (store) => {
+        store.put({ ...empty, ...rest, editedAt }, keyOf("tab", tab));
+        if (!isStored) store.put(survey, keyOf("survey", tab));
+      });
+      if (!(await within(write)))
+        throw new Error("This tab may not keep a copy any more.");
+      last = { survey, editedAt };
+    },
+    clear,
+    async release() {
+      survived();
+      if (!last) await within(remove(tab)).catch(() => {});
+      await release();
+    },
+  };
+}
+
+/** `false` in a browser without the storage, or without the locks that keep two tabs apart. */
+export function canKeepCopies() {
+  try {
+    return !!globalThis.indexedDB && !!globalThis.navigator?.locks;
+  } catch {
+    // Reading `indexedDB` throws where the browser blocks all storage.
+    return false;
+  }
+}
+
+/** Opens this designer's place on the device, with the newest copy that a closed tab left. */
+export async function openTabCopy(
+  scope: string,
+  formName: string,
+): Promise<TabCopy> {
+  const claimed =
+    (await claimLeft(scope)) ?? (await claimNew(scope, formName));
+  void tidy().catch(() => {});
+  return tabCopy(claimed, formName);
+}
+
+const belongsTo = (userIds: string[]) => (tab: Tab) =>
+  userIds.includes(partsOf(tab.scope).userId);
+
+export type UnsavedForm = { formId: string; name: string };
+
+/** The forms with edits on this device that the server may lack, in every organization of the person. */
+export async function unsavedFormsOf(userIds: string[]): Promise<UnsavedForm[]> {
+  const tabs = await readTabs(belongsTo(userIds));
+  const forms = tabs
+    .filter(({ entry }) => entry.editedAt)
+    .map(({ scope, entry }): [string, string] => [
+      partsOf(scope).formId,
+      entry.formName,
+    ]);
+  return Array.from(new Map(forms), ([formId, name]) => ({ formId, name }));
+}
+
+/** Deletes a person's copies. Their open designers keep none from now on. */
+export async function deleteCopiesOf(userIds: string[]): Promise<void> {
+  const isTheirs = belongsTo(userIds);
+  const write = stored("readwrite", async (store) => {
+    for (const tab of (await openTabs(store)).filter(isTheirs))
+      removeFrom(store, tab);
+    await promisifyRequest(store.transaction);
+  });
+  await within(write);
+}
+
+/** Deletes what closed tabs left of a form whose changes were discarded. */
+export async function deleteLeftCopies(scope: string): Promise<void> {
+  for (const tab of await readTabs((one) => one.scope === scope)) {
+    const release = await claim(tab);
+    if (!release) continue;
+    await remove(tab);
+    await release();
+  }
+}

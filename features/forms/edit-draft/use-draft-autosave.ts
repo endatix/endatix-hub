@@ -8,6 +8,7 @@ import type {
   DraftAutosave,
   DraftView,
 } from "@/lib/survey-features/draft-autosave/controller";
+import { canKeepCopies } from "@/lib/survey-features/draft-autosave/draft-copies";
 import {
   attachCreatorJournal,
   type CreatorJournal,
@@ -20,8 +21,14 @@ import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.
 import { showSurvey } from "@/lib/survey-features/survey-design/ui";
 import { parseSurveyJson } from "@/lib/survey-js";
 import type { DesignerOwner } from "./designer-access.server";
+import { withDeviceCopy, type DeviceCopy } from "./device-copy";
 import { newestDraft } from "./newest-draft";
-import { earlierSave, openAutosave } from "./open-autosave";
+import {
+  earlierSave,
+  openAutosave,
+  type OpenAutosave,
+  type RestoredEdits,
+} from "./open-autosave";
 import { useTypedText } from "./typing-on-canvas";
 
 const LEFT_BEHIND =
@@ -33,8 +40,20 @@ const CANNOT_MATCH =
 const NOT_SAVED = "Your changes are not saved yet.";
 export const PAUSED = "Choose which draft to keep first.";
 
+/** The draft to edit, as the page read it. */
+export type DraftToEdit = {
+  page: FormDraft;
+  canEdit: boolean;
+  /** Named at sign-out, when this device has edits of it. */
+  formName: string;
+  /** Whether this device may keep a copy of the edits. */
+  mayKeepCopies: boolean;
+};
+
 type Opened = {
+  autosave?: OpenAutosave;
   controller?: DraftAutosave;
+  restored?: RestoredEdits;
   view?: DraftView;
   /** Why this browser cannot edit the draft at all. */
   error?: string;
@@ -61,8 +80,7 @@ function afterEarlierSave(scope: string, open: () => (() => void) | void) {
 /** Opens the draft for editing. Without `canEdit` nothing is opened, so nothing can be saved. */
 function useOpenedAutosave(
   owner: DesignerOwner,
-  page: FormDraft,
-  canEdit: boolean,
+  { canEdit, ...draft }: DraftToEdit,
 ) {
   const [opened, setOpened] = useState<Opened>(() => ({
     finishing: canEdit ? earlierSave(owner.scope)?.controller : undefined,
@@ -70,22 +88,38 @@ function useOpenedAutosave(
   const journal = useRef<CreatorJournal>(undefined);
   /** The canvas that closed last already said that something on it is lost. */
   const isLossTold = useRef(false);
+  const forgetRestored = useCallback(
+    () =>
+      setOpened((last) => {
+        if (last.autosave) last.autosave.restored = undefined;
+        return { ...last, restored: undefined };
+      }),
+    [],
+  );
   // A page refresh can bring another draft; the open canvas meets that through its next save.
-  const [first] = useState({ owner, page });
+  const [first] = useState({ owner, ...draft });
   useEffect(() => {
     if (!canEdit) return;
-    const { owner, page } = first;
-    return afterEarlierSave(owner.scope, () => {
+    const { owner, page, formName, mayKeepCopies } = first;
+    const { scope } = owner;
+    const bindings = {
+      change: (view: DraftView) => setOpened((last) => ({ ...last, view })),
+      load(json: string) {
+        journal.current?.show(json);
+        forgetRestored();
+      },
+    };
+    const start = (open: () => OpenAutosave) => {
       try {
-        const bindings = {
-          change: (view: DraftView) => setOpened((last) => ({ ...last, view })),
-          load: (json: string) => journal.current?.show(json),
-        };
-        const autosave =
-          earlierSave(owner.scope)?.reopen(bindings) ??
-          openAutosave(owner, newestDraft(owner.scope, page), bindings);
-        const { controller } = autosave;
-        setOpened((last) => ({ ...last, controller, finishing: undefined }));
+        const autosave = open();
+        const { controller, restored } = autosave;
+        setOpened((last) => ({
+          ...last,
+          autosave,
+          controller,
+          restored,
+          finishing: undefined,
+        }));
         return () => {
           void autosave.stop().then((isLeft) => {
             if (isLeft && !isLossTold.current) toast.error(STILL_HERE);
@@ -94,14 +128,24 @@ function useOpenedAutosave(
       } catch (error) {
         setOpened({ error: (error as Error).message });
       }
+    };
+    return afterEarlierSave(scope, () => {
+      // What this tab still has is newer than what it stored.
+      const left = earlierSave(scope);
+      if (left) return start(() => left.reopen(bindings));
+      const head = newestDraft(scope, page);
+      const startWith = (copy?: DeviceCopy) =>
+        start(() => openAutosave(owner, head, bindings, copy));
+      if (!mayKeepCopies || !canKeepCopies()) return startWith();
+      return withDeviceCopy([scope, formName, head], startWith);
     });
-  }, [first, canEdit]);
-  return { ...opened, journal, isLossTold };
+  }, [first, canEdit, forgetRestored]);
+  return { ...opened, journal, isLossTold, forgetRestored };
 }
 
 /** Connects a canvas to the autosave: shows the draft on it and records each edit. */
 function useCanvasConnection(
-  controller: DraftAutosave | undefined,
+  autosave: OpenAutosave | undefined,
   journal: React.RefObject<CreatorJournal | undefined>,
   isLossTold: React.RefObject<boolean>,
 ) {
@@ -116,8 +160,9 @@ function useCanvasConnection(
   }, []);
   const connect = useMemo(
     () =>
-      controller &&
+      autosave &&
       ((creator: SurveyCreatorModel) => {
+        const { controller } = autosave;
         // A draft that does not parse opens empty, as it does with the page.
         const show = (json: string) => {
           showSurvey(creator, parseSurveyJson(json) ?? {});
@@ -132,6 +177,7 @@ function useCanvasConnection(
         });
         journal.current = attached;
         canvas.current = creator;
+        autosave.onShown();
         return (isTextLost: boolean) => {
           journal.current = undefined;
           canvas.current = undefined;
@@ -142,21 +188,62 @@ function useCanvasConnection(
           unbindDefinitionSource(creator);
         };
       }),
-    [controller, journal, isLossTold, block],
+    [autosave, journal, isLossTold, block],
   );
   return { connect, blockedBy, blocked, ...typed };
 }
 
+type RestoredOptions = Pick<Opened, "controller" | "restored"> & {
+  journal: React.RefObject<CreatorJournal | undefined>;
+  /** Whether the canvas holds work that is not queued. */
+  isBlocked: () => boolean;
+  forget: () => void;
+};
+
+/** What came back from this device, as long as nothing newer would be lost with its Undo. */
+function useRestored({
+  controller,
+  restored,
+  journal,
+  isBlocked,
+  forget,
+}: RestoredOptions) {
+  if (!controller || !restored) return undefined;
+  const { editedAt, before, revision } = restored;
+  const isUndoable = () =>
+    controller.revision === revision && !controller.editingPaused;
+  if (!isUndoable()) return undefined;
+  return {
+    editedAt,
+    dismiss: forget,
+    async undo() {
+      // The canvas delivers an edit at the end of the current step.
+      await Promise.resolve();
+      if (isUndoable() && !isBlocked()) {
+        controller.edit(before);
+        journal.current?.show(before);
+      }
+      forget();
+    },
+  };
+}
+
 /** Saves an open designer's edits to the form's draft as the author works. */
-export function useDraftAutosave(
-  owner: DesignerOwner,
-  page: FormDraft,
-  canEdit: boolean,
-) {
-  const { controller, view, error, finishing, journal, isLossTold } =
-    useOpenedAutosave(owner, page, canEdit);
+export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
+  const { canEdit } = draft;
+  const {
+    autosave,
+    controller,
+    view,
+    error,
+    finishing,
+    restored,
+    forgetRestored,
+    journal,
+    isLossTold,
+  } = useOpenedAutosave(owner, draft);
   const { connect, blockedBy, blocked, isTyping, isTypingNow } =
-    useCanvasConnection(controller, journal, isLossTold);
+    useCanvasConnection(autosave, journal, isLossTold);
   const { isJsonModified, hasJsonErrors } = useSurveyDesigner();
   const [textProblem, setTextProblem] = useState<string>();
   const isTextBlocked = isJsonModified && !hasJsonErrors;
@@ -215,11 +302,21 @@ export function useDraftAutosave(
     [controller],
   );
 
+  const notice = useRestored({
+    controller,
+    restored,
+    journal,
+    isBlocked,
+    forget: forgetRestored,
+  });
+  const isUntouched = !isTyping && !isJsonModified && !blockedBy;
+
   return {
     controller,
     view,
     error,
-    isFinishing: !!finishing,
+    /** An earlier save is on its way, or this device is still asked for its copy. */
+    isFinishing: canEdit && !controller && !error,
     /** The autosave that still sends the last save. */
     finishing,
     connect,
@@ -235,6 +332,8 @@ export function useDraftAutosave(
     load,
     flush,
     resolve,
+    /** Edits that came back from this device. */
+    restored: isUntouched ? notice : undefined,
   };
 }
 

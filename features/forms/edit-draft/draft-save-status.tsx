@@ -20,7 +20,6 @@ const LABELS: Record<DraftStatus, string> = {
   saved: "Saved",
   saving: "Saving…",
   invalid: "Invalid JSON. Not saved",
-  unkept: "Not kept on this device",
   offline: "Not saved yet",
   auth: "Not saved",
   outdated: "Not saved",
@@ -134,12 +133,19 @@ function StatusActions({
   }
 }
 
-function unsettledText({ status, message, count }: DraftView) {
+function problemOf({ status, message, count }: DraftView) {
   if (status === "offline" && !message)
     return count ? "Offline. Not saved yet" : "Offline";
   if (status === "outdated" && !count) return message;
   const reason = status === "conflict" ? undefined : message;
   return [LABELS[status], reason].filter(Boolean).join(". ");
+}
+
+/** Said only where it matters: these edits are nowhere but in this tab. */
+function unsettledText(view: DraftView) {
+  const problem = problemOf(view);
+  const isOnlyHere = view.count > 0 && !view.isKept;
+  return isOnlyHere ? `${problem}. Not kept on this device` : problem;
 }
 
 /** How far the canvas is saved, when nothing is wrong. */

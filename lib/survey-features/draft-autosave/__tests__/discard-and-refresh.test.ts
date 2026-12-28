@@ -472,36 +472,21 @@ it("shows offline after a connectivity change during discard without clearing lo
   await controller.close();
 });
 
-it("shows unkept after a failed refresh write, and saved once a later refresh is stored", async () => {
+it("adopts a newer head that this device could not store", async () => {
   const { controller, ports, status } = editor();
   const head = {
     ...base,
     version: "9007199254740999",
+    contentHash: "peer-2",
     jsonData: '{"peer":2}',
     activeNumber: 2,
   };
   ports.persist.mockRejectedValueOnce(new Error("quota"));
-  await expect(controller.refreshPublishedHead(head)).rejects.toThrow("quota");
-  expect(status()).toBe("unkept");
-  const newest = {
-    ...head,
-    version: "9007199254741001",
-    contentHash: "peer-3",
-    jsonData: '{"peer":3}',
-  };
-  const durable = Promise.withResolvers<void>();
-  ports.persist.mockImplementationOnce(async () => durable.promise);
-  const refreshing = controller.refreshPublishedHead(newest);
-  expect(status()).toBe("unkept");
-  expect(ports.load).not.toHaveBeenCalled();
-  durable.resolve();
-  await refreshing;
+  expect(await controller.refreshPublishedHead(head)).toBe(true);
   expect(status()).toBe("saved");
-  expect(ports.load).toHaveBeenCalledExactlyOnceWith(
-    newest.jsonData,
-    "refresh",
-  );
-  expect(controller.savedHead).toEqual(newest);
+  expect(ports.change.mock.lastCall?.[0].isKept).toBe(false);
+  expect(ports.load).toHaveBeenCalledExactlyOnceWith(head.jsonData, "refresh");
+  expect(controller.savedHead).toEqual(head);
 });
 
 it("does not persist an older peer head behind a newer refresh", async () => {

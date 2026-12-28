@@ -18,6 +18,7 @@ import type {
   DiscardResult,
   DraftAutosave,
 } from "@/lib/survey-features/draft-autosave/controller";
+import { deleteLeftCopies } from "@/lib/survey-features/draft-autosave/draft-copies";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import { inTime } from "@/lib/utils/in-time";
 import type { DesignerOwner } from "../edit-draft/designer-access.server";
@@ -258,6 +259,8 @@ export function useDiscardDraft({
     if (autosave.editingPaused) return close();
     if (result.kind !== "saved") return show(viewAfter(result));
     settle();
+    // The author gave up every edit since the live version, also what a closed tab left.
+    void deleteLeftCopies(owner.scope).catch(() => {});
     toast.success(`The draft is back to v${liveTarget.publishedNumber}.`);
     close();
   };
