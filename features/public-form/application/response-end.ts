@@ -94,6 +94,7 @@ export type ResponseCheck = {
 export async function checkResponse(
   formId: string,
   shown: ShownResponse,
+  signal?: AbortSignal,
 ): Promise<ResponseCheck> {
   const query = new URLSearchParams({
     submissionId: shown.submissionId,
@@ -104,7 +105,7 @@ export async function checkResponse(
       withBasePath(
         `/api/public/v0/forms/${encodeURIComponent(formId)}/submissions/state?${query}`,
       ),
-      { cache: "no-store" },
+      { cache: "no-store", signal },
     );
     if (!response.ok) return {};
     const { code, isKept } = (await response.json()) as {

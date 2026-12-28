@@ -350,6 +350,75 @@ describe("SurveyComponent when its response can't be continued", () => {
       },
     );
 
+    it("says so for a page whose opening was not recorded", async () => {
+      // Arrange
+      hub.replies.open = { status: 500, body: {} };
+      await openPage();
+      hub.replies.save = refused("submission_replaced_by_link");
+
+      // Act
+      act(() => model().setValue("name", "Ada"));
+
+      // Assert
+      const { textContent } = await screen.findByRole("alert");
+      expect(textContent).toMatch(/personal link to this form was opened/);
+      expect(screen.queryByRole("button")).toBeNull();
+      expect(sentTo("save")[0].body?.shown).toBeNull();
+    });
+
+    it.each([
+      ["submission_token_invalid", "Start a new response"],
+      ["submission_ended", "Start a new response"],
+      ["submission_replaced", "Open the newer response"],
+    ])(
+      "says so when a button that was already there is pressed: %s",
+      async (code, name) => {
+        // Arrange
+        await openPage(RESPONSE);
+        hub.replies.save = refused(code);
+        act(() => model().setValue("name", "Ada"));
+        const button = await screen.findByRole("button", { name });
+        hub.replies.state = { body: { code: "submission_replaced_by_link" } };
+
+        // Act
+        fireEvent.click(button);
+
+        // Assert
+        await screen.findByText(/personal link to this form was opened/);
+        expect(screen.queryByRole("button")).toBeNull();
+        expect(reloadPage).not.toHaveBeenCalled();
+        expect(sessionStorage).toHaveLength(0);
+      },
+    );
+
+    it("asks once however often the button is pressed, and loads when the check fails", async () => {
+      // Arrange
+      await openPage(RESPONSE);
+      hub.replies.save = refused("submission_replaced");
+      act(() => model().setValue("name", "Ada"));
+      const button = await screen.findByRole("button");
+      const asked = vi.mocked(fetch).mock.calls.length;
+      let fail: (error: Error) => void = () => {};
+      vi.mocked(fetch).mockImplementationOnce(
+        () => new Promise((_, reject) => (fail = reject)),
+      );
+
+      // Act
+      fireEvent.click(button);
+      fireEvent.click(button);
+
+      // Assert
+      await waitFor(() => expect(button).toHaveProperty("disabled", true));
+      expect(vi.mocked(fetch).mock.calls).toHaveLength(asked + 1);
+      expect(reloadPage).not.toHaveBeenCalled();
+
+      // Act
+      await act(async () => fail(new TypeError("Failed to fetch")));
+
+      // Assert
+      await waitFor(() => expect(reloadPage).toHaveBeenCalledTimes(1));
+    });
+
     it("says so on return, before the person types", async () => {
       // Arrange
       await openPage(RESPONSE);
@@ -518,7 +587,7 @@ describe("SurveyComponent when its response can't be continued", () => {
       "token_expired",
       "invalid_access_token",
       "submission_token_invalid",
-      // Somebody else's link, opened in this browser: their response is not this person's.
+      // Another link, opened in this browser.
       "submission_replaced",
       "submission_replaced_by_link",
       "submission_sign_in_required",

@@ -170,10 +170,17 @@ describe("the response a page shows", () => {
     // Act
     const saved = await save(shown("1"));
     const checked = await check(shown("1"));
+    const opened = await openSubmissionOperation(
+      FORM,
+      store(),
+      undefined,
+      shown("1"),
+    );
 
     // Assert
     expect(codeOf(saved)).toBe(code);
     expect(checked).toEqual(ApiResult.success({ code }));
+    expect(codeOf(opened)).toBe(code);
     expect(api.updateByToken).not.toHaveBeenCalled();
     expect(api.create).not.toHaveBeenCalled();
   });

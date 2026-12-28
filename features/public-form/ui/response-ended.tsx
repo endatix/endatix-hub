@@ -21,6 +21,7 @@ import {
   LockKeyhole,
   type LucideIcon,
 } from "lucide-react";
+import { useTransition } from "react";
 import type { SurveyModel } from "survey-core";
 import { RespondentScreen } from "./respondent-screen";
 import { respondentString, type HubStringKey } from "./respondent-strings";
@@ -95,6 +96,8 @@ const SCREENS: Record<
 type ResponseEndedProps = {
   formId: string;
   ended: EndedResponse;
+  /** Shows the screen for it, and says so, when a personal link was opened meanwhile. */
+  endIfReplacedByLink: () => Promise<boolean>;
   model: SurveyModel;
   isEmbed: boolean;
   /** The API counts unfinished responses too, so starting again may be refused. */
@@ -108,12 +111,14 @@ type ResponseEndedProps = {
 export function ResponseEnded({
   formId,
   ended,
+  endIfReplacedByLink,
   model,
   isEmbed,
   limitOnePerUser,
   respondentKey,
   onSeen,
 }: Readonly<ResponseEndedProps>) {
+  const [isPending, startTransition] = useTransition();
   const { icon, title } = SCREENS[screenOf(ended)];
   const carriesAnswers =
     ended.end === "expired" &&
@@ -130,13 +135,18 @@ export function ResponseEnded({
   const message = notes.map((key) => respondentString(model, key));
 
   // The page load starts over by itself: it shows the response this browser holds now, or an empty form.
-  const startAgain = () => {
-    if (carriesAnswers) keepAnswers(formId, respondentKey, model);
-    reloadPage();
-  };
+  const startAgain = () =>
+    startTransition(async () => {
+      if (await endIfReplacedByLink()) return;
+      if (carriesAnswers) keepAnswers(formId, respondentKey, model);
+      reloadPage();
+    });
 
   return (
     <RespondentScreen
+      // Another end is another screen: it takes the focus, or is announced, again.
+      key={ended.end}
+      isPending={isPending}
       heading={heading}
       icon={icon}
       isEmbed={isEmbed}

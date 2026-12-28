@@ -61,6 +61,9 @@ function useAskWhetherKept(
   }, [getShown, stateRef, updateState]);
 }
 
+/** The person has pressed a button and waits; without an answer the page loads as the button says. */
+const CHECK_BEFORE_LOAD_TIMEOUT_MS = 5_000;
+
 /** The page shows only "Loading..." until then. */
 const OPEN_TIMEOUT_MS = 15_000;
 
@@ -163,6 +166,21 @@ export function useResponsePage({
     [stateRef, isPersonalLink],
   );
 
+  /** Asks before a page load that a button offers: the link may have been opened while the button was there. */
+  const endIfReplacedByLink = useCallback(async () => {
+    const shown = getShown();
+    if (!shown) return false;
+
+    const { end } = await checkResponse(
+      stateRef.current.formId,
+      shown,
+      AbortSignal.timeout(CHECK_BEFORE_LOAD_TIMEOUT_MS),
+    );
+    if (end !== "replacedByLink") return false;
+    setEnded((before) => before && { ...before, end });
+    return true;
+  }, [getShown, stateRef]);
+
   const page: ResponsePage = useMemo(
     () => ({
       getShown,
@@ -175,5 +193,5 @@ export function useResponsePage({
     }),
     [getShown, onSaved, onEnded, runtimeToken, openFirst, isOpened],
   );
-  return { page, ended, isReloading };
+  return { page, ended, isReloading, endIfReplacedByLink };
 }
