@@ -10,9 +10,11 @@ import {
 } from "react";
 import { toast } from "@/components/ui/toast";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
+import { inTime } from "@/lib/utils/in-time";
 import { useUnmountSignal } from "../publish-form/use-unmount-signal";
 import { describeFormAccess } from "../share-form/form-access";
 import type { DesignerOwner } from "../edit-draft/designer-access.server";
+import { SENT_WITHIN_MS } from "../edit-draft/time-limits";
 import { saveFormAccessAction } from "./save-form-access.action";
 import type { FormAccessSource } from "./use-form-access";
 import type { AccessChoice, SaveAccessReply, WhoCanOpen } from "./who-can-open";
@@ -37,14 +39,19 @@ const NOTHING: AccessDraft = { limitOnePerUser: false };
 export const problemText = (problem: AccessProblem) =>
   problem.kind === "unreachable" ? NOT_REACHED : problem.message;
 
+/** Sends the choice once. The browser has its own limit: a dropped connection may never say so. */
 const sendChoice = (
   owner: DesignerOwner,
   choice: AccessChoice,
 ): Promise<SaveAccessReply> =>
-  saveFormAccessAction(owner, choice).catch((error) =>
-    isHubUpdated(error)
-      ? { kind: "refused", message: HUB_UPDATED }
-      : { kind: "unreachable" },
+  inTime<SaveAccessReply>(
+    saveFormAccessAction(owner, choice).catch((error) =>
+      isHubUpdated(error)
+        ? { kind: "refused", message: HUB_UPDATED }
+        : { kind: "unreachable" },
+    ),
+    SENT_WITHIN_MS,
+    { kind: "unreachable" },
   );
 
 const limitOf = (choice: AccessChoice) =>

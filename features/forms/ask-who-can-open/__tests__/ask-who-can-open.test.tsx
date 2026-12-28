@@ -7,7 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { toast } from "@/components/ui/toast";
 import {
   accessTold,
@@ -694,6 +694,94 @@ describe("asking who can open a form after its first publish", () => {
     // Assert
     await waitFor(() => expect(accessTold).toHaveBeenLastCalledWith(true));
     expect(toast.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("a choice whose answer never comes", () => {
+  const wait = (seconds: number) =>
+    act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+  /** Sends a choice over a connection that drops without an error; `answer` brings it back. */
+  async function chooseWithoutAnswer() {
+    let answer = (_: { kind: "saved" }) => {};
+    save.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await publishFirst();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    choose(ANYONE);
+    await press("Continue");
+    return () => act(async () => answer({ kind: "saved" }));
+  }
+
+  it("can be sent again after a minute, and is not sent by itself", async () => {
+    // Arrange
+    await chooseWithoutAnswer();
+
+    // Act
+    await wait(50);
+    expect(screen.queryByRole("alert")).toBeNull();
+    await wait(11);
+
+    // Assert
+    within(screen.getByRole("alert")).getByText(
+      "We could not confirm your choice",
+    );
+    expect(save).toHaveBeenCalledOnce();
+    await press("Try again");
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
+    await screen.findByText("Share link");
+  });
+
+  it("changes nothing in the dialog when it is answered after that", async () => {
+    // Arrange
+    const answer = await chooseWithoutAnswer();
+    await wait(61);
+    const before = screen.getByRole("dialog").innerHTML;
+    whoCanOpen.mockClear();
+
+    // Act
+    await answer();
+
+    // Assert
+    expect(screen.getByRole("dialog").innerHTML).toBe(before);
+    expect(whoCanOpen).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it("is read and told when the author closes after that", async () => {
+    // Arrange
+    await chooseWithoutAnswer();
+    await wait(61);
+    whoCanOpen.mockResolvedValue(openTo({ isPublic: true }));
+
+    // Act
+    await closeDialog();
+
+    // Assert
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledExactlyOnceWith({
+        title: 'Who can open "City survey" now',
+        description: "Anyone with the link can open this form.",
+      }),
+    );
+  });
+
+  it("is told after that when the author closed before", async () => {
+    // Arrange
+    await chooseWithoutAnswer();
+    await closeDialog();
+    expect(toast.error).not.toHaveBeenCalled();
+
+    // Act
+    await wait(61);
+
+    // Assert
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        title: 'We could not confirm who can open "City survey"',
+      }),
+    );
+    expect(save).toHaveBeenCalledOnce();
   });
 });
 
