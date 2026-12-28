@@ -6,7 +6,7 @@ import type {
   DraftWrite,
 } from "@/lib/survey-features/draft-autosave/controller";
 import type { LocalEdit } from "@/lib/survey-features/draft-autosave/journal-batch";
-import { forgetUnsavedForTests, openAutosave } from "../open-autosave";
+import { earlierSave, forgetUnsavedForTests, openAutosave } from "../open-autosave";
 import { saveDraftAction, type DraftSaveReply } from "../save-draft.action";
 
 const replay = vi.hoisted(() => ({ isLoaded: false }));
@@ -58,6 +58,39 @@ it("asks before the tab closes also in a browser that only knows `returnValue`",
   // Assert
   expect(event.defaultPrevented).toBe(true);
   expect(setReturnValue).toHaveBeenCalledWith("");
+});
+
+it("lets the next designer wait until the device has edits back that were not shown", async () => {
+  // Arrange
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const tab = {
+    keep: vi.fn(async () => {}),
+    clear: vi.fn(async () => {}),
+    survived: vi.fn(),
+    release: vi.fn(() => promise),
+  };
+  const { version, contentHash } = head;
+  const left = {
+    survey: '{"title":"Mine"}',
+    editedAt: 1,
+    base: { version, contentHash },
+    isMoved: false,
+  };
+  const bindings = { change, load: vi.fn() };
+  const owner = { formId: "42", scope: "s" };
+  const autosave = openAutosave(owner, head, bindings, { tab, left });
+
+  // Act
+  const stopped = autosave.stop();
+  await vi.waitFor(() => expect(tab.release).toHaveBeenCalledOnce());
+
+  // Assert
+  expect(earlierSave("s")).toBeDefined();
+  resolve();
+  expect(await stopped).toBe(false);
+  expect(earlierSave("s")).toBeUndefined();
+  expect(tab.release).toHaveBeenCalledWith({ hasCrashed: false });
+  expect(saveDraftAction).not.toHaveBeenCalled();
 });
 
 describe("a save that hangs", () => {

@@ -5711,6 +5711,33 @@ describe("edits that did not reach the server", () => {
     });
   });
 
+  it("come back the next time when the page failed before the canvas had them", async () => {
+    // Arrange
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await crashWith();
+    loadQuestionClasses.mockReturnValue(new Promise(() => {}));
+    const page = () => <ErrorPage>{designer({})}</ErrorPage>;
+    const { rerender, unmount } = render(page());
+    await wait(200);
+    expect(mounted.creator).toBeUndefined();
+
+    // Act
+    vi.mocked(useFormAssistant).mockImplementation(() => {
+      throw new Error("The editor did not load.");
+    });
+    rerender(page());
+    screen.getByText("Error page");
+    unmount();
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(save).not.toHaveBeenCalled();
+    assistant();
+    loadQuestionClasses.mockResolvedValue([]);
+    await open();
+    await notice();
+  });
+
   describe("and an author who leaves before the canvas has shown them for long", () => {
     beforeEach(() => {
       const { href } = window.location;

@@ -145,7 +145,7 @@ async function orRelease<T>(
   try {
     return await work();
   } catch (error) {
-    await release();
+    await release().catch(() => {});
     throw error;
   }
 }

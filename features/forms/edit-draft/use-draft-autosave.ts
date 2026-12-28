@@ -169,6 +169,7 @@ function useCanvasConnection(
           block(undefined);
         };
         isLossTold.current = false;
+        autosave.onShowing();
         show(controller.onScreen);
         const attached = attachCreatorJournal(creator, controller, {
           show,

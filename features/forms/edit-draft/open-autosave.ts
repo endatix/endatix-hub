@@ -58,6 +58,8 @@ export type OpenAutosave = {
   restored?: RestoredEdits;
   /** A canvas shows the draft. */
   onShown(): void;
+  /** The canvas is about to show the draft: from here on, a failing page is blamed on it. */
+  onShowing(): void;
   /** Sends what is left, then ends; true when some of it is not saved, and stays in this tab. */
   stop(): Promise<boolean>;
 };
@@ -230,6 +232,7 @@ function listen(resume: () => void, isKept: () => boolean) {
  */
 function untilSurvived({ tab, left }: Partial<DeviceCopy>) {
   let isPending = !!left;
+  let wasShowing = false;
   let settle: (hasSurvived: boolean) => void = () => {};
   const survived = new Promise<boolean>((resolve) => {
     settle = resolve;
@@ -247,6 +250,10 @@ function untilSurvived({ tab, left }: Partial<DeviceCopy>) {
   if (!left) finish(true);
   return {
     isPending: () => isPending,
+    wasShowing: () => wasShowing,
+    onShowing() {
+      wasShowing = true;
+    },
     survive,
     /** Nothing that waits is sent any more. */
     giveUp: () => finish(false),
@@ -322,12 +329,15 @@ export function openAutosave(
   const restored = start(controller, head, left);
   const startedWith = controller.revision;
   preloadReplay();
-  const end = (hasCrashed = false) => {
+  const close = async (hasCrashed = false) => {
     listening.abort();
     retry.cancel();
+    await controller.close().catch(() => {});
+    await tab?.release({ hasCrashed });
+  };
+  const end = () => {
     unsaved.delete(scope);
-    const close = () => tab?.release({ hasCrashed });
-    void controller.close().then(close, close);
+    void close().catch(() => {});
   };
   /** Ends an autosave that no designer shows, once it has nothing left to save. */
   function endUnseen() {
@@ -340,11 +350,15 @@ export function openAutosave(
     shown = undefined;
     if (guard.isPending()) {
       // Only a designer that fails closes on its own address: the error page takes its place.
-      const hasCrashed = window.location.pathname === openedOn;
+      const hasCrashed =
+        guard.wasShowing() && window.location.pathname === openedOn;
       if (hasCrashed || controller.revision === startedWith) {
         // The canvas did not prove the survey. It stays on the device, and not in this tab.
-        end(hasCrashed);
+        const closed = close(hasCrashed);
         guard.giveUp();
+        // The next designer waits for this, and then finds it there.
+        await closed.catch(() => {});
+        unsaved.delete(scope);
         return false;
       }
       guard.survive();
@@ -360,6 +374,7 @@ export function openAutosave(
   const autosave: LeftAutosave = {
     controller,
     restored,
+    onShowing: guard.onShowing,
     onShown: guard.onShown,
     stopped: Promise.resolve(false),
     stop() {
@@ -375,7 +390,7 @@ export function openAutosave(
       if (controller.needsSignIn) resume();
       return autosave;
     },
-    end: () => end(),
+    end,
   };
   return autosave;
 }
