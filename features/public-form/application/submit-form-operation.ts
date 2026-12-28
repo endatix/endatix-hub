@@ -12,7 +12,11 @@ import {
 import type { Submission } from "@/lib/endatix-api";
 import { Result } from "@/lib/result";
 import { isAccessToken } from "@/lib/utils";
-import { refuseOtherResponse, type ShownResponse } from "./shown-response";
+import {
+  refuseOtherResponse,
+  refuseUnshownResponse,
+  type ShownResponse,
+} from "./shown-response";
 
 export type SubmissionOperation = {
   submissionId: string;
@@ -115,7 +119,7 @@ function finalizeCreateResult(
  * @param submissionData - The submission data.
  * @param tokenStore - The token store.
  * @param urlToken - The URL token.
- * @param shown - The response the page shows; the save never goes to another one.
+ * @param shown - The response the page shows; the save never goes to another one. `null` when it shows none.
  * @returns The submission operation result.
  */
 export async function submitFormOperation(
@@ -123,7 +127,7 @@ export async function submitFormOperation(
   submissionData: SubmissionData,
   tokenStore: FormTokenCookieStore,
   urlToken?: string,
-  shown?: ShownResponse,
+  shown?: ShownResponse | null,
 ): Promise<SubmissionOperationResult> {
   if (urlToken) {
     return updateExistingSubmissionViaToken(
@@ -134,7 +138,10 @@ export async function submitFormOperation(
     );
   }
 
-  const refusal = refuseOtherResponse(tokenStore, formId, shown);
+  const refusal =
+    shown === null
+      ? await refuseUnshownResponse(tokenStore, formId)
+      : refuseOtherResponse(tokenStore, formId, shown);
   if (refusal) {
     return refusal;
   }
@@ -146,7 +153,7 @@ export async function submitFormOperation(
       tokenResult.value,
       submissionData,
       tokenStore,
-      { shown },
+      { shown: shown ?? undefined },
     );
   }
 

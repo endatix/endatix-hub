@@ -13,6 +13,7 @@ const { mockCookies, mockSubmitFormOperation, mockTokenStore } = vi.hoisted(
   }),
 );
 
+vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("next/headers", () => ({
   cookies: mockCookies,
 }));

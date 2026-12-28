@@ -27,7 +27,7 @@ export async function submitPublicForm(
 ): Promise<SubmissionOperationResult> {
   return postSubmissionOperation(
     `/api/public/v0/forms/${encodeURIComponent(formId)}/submissions`,
-    { submissionData, urlToken, shown },
+    { submissionData, urlToken, shown: shown ?? null },
     {
       network: "Network error while submitting form.",
       parse: "Failed to parse submission response.",

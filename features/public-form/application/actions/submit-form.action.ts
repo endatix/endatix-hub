@@ -1,8 +1,7 @@
 "use server";
 
-import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
+import { respondentTokenStore } from "@/features/public-form/infrastructure/respondent-token-store.server";
 import { SubmissionData } from "@/features/submissions/types";
-import { cookies } from "next/headers";
 import {
   submitFormOperation,
   type SubmissionOperationResult,
@@ -22,8 +21,7 @@ export async function submitFormAction(
   submissionData: SubmissionData,
   urlToken?: string,
 ): Promise<SubmissionOperationResult> {
-  const cookieStore = await cookies();
-  const tokenStore = new FormTokenCookieStore(cookieStore);
+  const tokenStore = await respondentTokenStore(formId);
   return await submitFormOperation(
     formId,
     submissionData,

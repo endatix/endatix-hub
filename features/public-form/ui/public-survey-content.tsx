@@ -1,6 +1,6 @@
 import { getClientStorageConfig } from "@/features/asset-storage/server";
 import { respondentKey } from "@/features/public-form/application/respondent-key.server";
-import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
+import { respondentTokenStore } from "@/features/public-form/infrastructure/respondent-token-store.server";
 import type { PublicSurveyRuntimeProps } from "@/features/public-form/types";
 import { EmbedHeightReporter } from "@/features/public-form/ui/embed-height-reporter";
 import { isPersonTestSubmission } from "@/features/public-form/test-submission-mode";
@@ -10,7 +10,6 @@ import { TokenSubmissionError } from "@/features/public-form/ui/token-submission
 import { loadPublicSurveyPageUseCase } from "@/features/public-form/use-cases/load-public-survey-page.use-case";
 import { recaptchaConfig } from "@/features/recaptcha/recaptcha-config";
 import { ReCaptchaStyleFix } from "@/features/recaptcha/ui/recaptcha-style-fix";
-import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import Script from "next/script";
 
@@ -68,8 +67,7 @@ export async function PublicSurveyContent({
   urlToken,
   variant,
 }: Readonly<PublicSurveyContentProps>) {
-  const cookieStore = await cookies();
-  const tokenStore = new FormTokenCookieStore(cookieStore);
+  const tokenStore = await respondentTokenStore(formId);
   const pageResult = await loadPublicSurveyPageUseCase({
     formId,
     tokenStore,

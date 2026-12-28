@@ -2,13 +2,12 @@ import {
   ShownResponseSchema,
   type ShownResponse,
 } from "@/features/public-form/application/shown-response";
-import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
+import { respondentTokenStore } from "@/features/public-form/infrastructure/respondent-token-store.server";
 import {
   apiResponses,
   setResponseCachingHeaders,
   toApiResponse,
 } from "@/lib/utils/route-handlers";
-import { cookies } from "next/headers";
 import { checkShownResponse } from "./check-shown-response.use-case";
 
 type RouteContext = { params: Promise<{ formId: string }> };
@@ -26,7 +25,7 @@ async function getHandler(
     });
   }
 
-  const tokenStore = new FormTokenCookieStore(await cookies());
+  const tokenStore = await respondentTokenStore(formId, shown.submissionId);
   const response = toApiResponse(
     await checkShownResponse({ formId, tokenStore, shown }),
   );
