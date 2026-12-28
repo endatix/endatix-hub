@@ -121,7 +121,9 @@ describe("signing out", () => {
     await signOut();
 
     // Assert
-    screen.getByText(/Could not check whether this browser still has edits/);
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /Could not check whether .+ clear its site data/,
+    );
   });
 
   it("works in a browser without the storage", async () => {
