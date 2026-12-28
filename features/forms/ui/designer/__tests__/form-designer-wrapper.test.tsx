@@ -478,7 +478,7 @@ describe("saving", () => {
       }),
     );
     await isSaved();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     expect(screen.getByText("Unpublished changes")).toBeTruthy();
     expect(start).not.toHaveBeenCalled();
     expect(updateFormThemeAction).not.toHaveBeenCalled();
@@ -491,7 +491,7 @@ describe("saving", () => {
 
     // Assert
     expect(save).not.toHaveBeenCalled();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("saves text the JSON tab has not applied yet, and leaves the tab open", async () => {
@@ -505,7 +505,7 @@ describe("saving", () => {
     expect(leavingAsks()).toBe(true);
     await waitFor(() => expect(savedSurveys()).toEqual([survey("Typed")]));
     await isSaved();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     expect(creator().activeTab).toBe(SURVEY_CREATOR_BUILT_IN_TAB.json);
   });
 
@@ -669,7 +669,7 @@ describe("saving", () => {
     await press("Retry");
     await isSaved();
     expect(savedSurveys().at(-1)).toEqual(survey("Edited"));
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("offers to sign in from another tab, and saves when the author comes back", async () => {
@@ -990,7 +990,7 @@ describe("text still being typed on the canvas", () => {
     });
     await autosave();
     expect(savedSurveys()).toEqual([survey("Typed")]);
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("counts for nothing when a field is only clicked, or typed back", async () => {
@@ -1001,12 +1001,12 @@ describe("text still being typed on the canvas", () => {
     // Act & Assert
     await focus(field);
     await isSaved();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     await type(field, "Draft!");
     expect(leavingAsks()).toBe(true);
     await type(field, "Draft");
     await isSaved();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("does not show as saved between leaving the field and saving", async () => {
@@ -1073,7 +1073,7 @@ describe("text still being typed on the canvas", () => {
     expect(document.activeElement).toBe(field);
     await autosave();
     expect(savedSurveys()[0].pages[0].elements[0].name).toBe("renamed");
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     hasFocus.mockReturnValue(true);
     await act(async () => void fireEvent.focusIn(field));
     await isSaved();
@@ -1133,7 +1133,7 @@ describe("text still being typed on the canvas", () => {
     await autosave();
 
     // Assert
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("can be published: the button is not held back by a draft that is live", async () => {
@@ -1232,7 +1232,7 @@ describe("text still being typed on the canvas", () => {
     expect(leavingAsks()).toBe(true);
     await act(async () => field.blur());
     await autosave();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it.each(["05", "5.0"])(
@@ -1252,7 +1252,7 @@ describe("text still being typed on the canvas", () => {
       // Assert
       expect(savedSurveys()[0].pages[0].elements[0].maxLength).toBe(5);
       await isSaved();
-      expect(leavingAsks()).toBe(false);
+      await waitFor(() => expect(leavingAsks()).toBe(false));
       await type(field, "");
       expect(leavingAsks()).toBe(true);
     },
@@ -2054,7 +2054,7 @@ describe("a last save that does not succeed", () => {
       await isSaved();
       expect(save.mock.calls[1]).toEqual(save.mock.calls[0]);
       expect(save).toHaveBeenCalledTimes(2);
-      expect(leavingAsks()).toBe(false);
+      await waitFor(() => expect(leavingAsks()).toBe(false));
     },
   );
 
@@ -2099,7 +2099,7 @@ describe("a last save that does not succeed", () => {
 
     // Assert
     await isSaved();
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("does not take an earlier try's late failure for the answer to a Retry", async () => {
@@ -2903,7 +2903,7 @@ describe("a draft saved elsewhere", () => {
     expect(savedSurveys().at(-1)).toEqual(survey("Typed as it opened"));
     expect(save.mock.lastCall![1].version).toBe("9");
     expect(creator().survey.title).toBe("Typed as it opened");
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
   });
 
   it("shows a last change that came as editing paused after leaving and coming back, and saves the next edit on top", async () => {
@@ -3063,7 +3063,7 @@ describe("a draft saved elsewhere", () => {
     await isSaved();
     expect(save.mock.lastCall![1].version).toBe("9");
     expect(savedSurveys()[1]).toEqual(survey("Mine"));
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     expect(isCanvasInert()).toBe(false);
   });
 
@@ -3078,7 +3078,7 @@ describe("a draft saved elsewhere", () => {
     // Assert
     await isSaved();
     expect(creator().survey.title).toBe("Theirs");
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     await retitle("Next");
     await autosave();
     expect(save.mock.lastCall![1].version).toBe("9");
@@ -3118,7 +3118,7 @@ describe("a draft saved elsewhere", () => {
     // Assert
     await isSaved();
     expect(creator().JSON).toEqual(survey("Theirs"));
-    expect(leavingAsks()).toBe(false);
+    await waitFor(() => expect(leavingAsks()).toBe(false));
     expect(save).toHaveBeenCalledOnce();
     await retitle("Next");
     await autosave();
