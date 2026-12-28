@@ -12,6 +12,7 @@ import { toast } from "@/components/ui/toast";
 import {
   accessTold,
   answerWell,
+  findRunning,
   live,
   open,
   openTo,
@@ -19,6 +20,7 @@ import {
   press,
   read,
   run,
+  start,
   whoCanOpen,
 } from "../../publish-form/ui/__tests__/publish-dialog.harness";
 import { saveFormAccessAction } from "../save-form-access.action";
@@ -746,6 +748,80 @@ describe("a first publish with nothing to ask", () => {
     // Assert
     await screen.findByRole("dialog", { name: QUESTION });
     expect(screen.queryByText(/could not check who can open/i)).toBeNull();
+  });
+});
+
+describe("a first publish that was already running", () => {
+  /** The page never learns whether its start arrived. */
+  async function loseStart() {
+    start
+      .mockResolvedValueOnce({
+        kind: "retry",
+        mayHaveStarted: true,
+        afterSeconds: 0,
+      })
+      .mockRejectedValueOnce(new UnrecognizedActionError("gone"));
+    await publish();
+    await screen.findByText("Publishing is not confirmed");
+  }
+  async function saysItWithoutQuestion() {
+    await screen.findByText(/^Only people in your organization/);
+    screen.getByRole("link", { name: "Change who can open it" });
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(hasShare()).toBe(false);
+  }
+
+  it("does not ask an author who found a colleague's", async () => {
+    // Arrange
+    findRunning.mockResolvedValue(run({ status: "checking" }));
+
+    // Act
+    await open({ isNew: true });
+
+    // Assert
+    await saysItWithoutQuestion();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("does not ask an author whose own start came after a colleague's", async () => {
+    // Arrange
+    start.mockResolvedValue({ kind: "running", id: "77" });
+
+    // Act
+    await publish();
+
+    // Assert
+    await saysItWithoutQuestion();
+  });
+
+  it("asks an author who finds their own again after its answer was lost", async () => {
+    // Arrange
+    await loseStart();
+    await closeDialog();
+    findRunning.mockResolvedValue(run({ status: "checking" }));
+
+    // Act
+    await press("Open");
+
+    // Assert
+    await screen.findByRole("dialog", { name: QUESTION });
+  });
+
+  it("asks when a repeated start finds the one whose answer was lost", async () => {
+    // Arrange
+    start
+      .mockResolvedValueOnce({
+        kind: "retry",
+        mayHaveStarted: true,
+        afterSeconds: 0,
+      })
+      .mockResolvedValueOnce({ kind: "running", id: "77" });
+
+    // Act
+    await publish();
+
+    // Assert
+    await screen.findByRole("dialog", { name: QUESTION });
   });
 });
 

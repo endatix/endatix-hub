@@ -31,6 +31,7 @@ import {
 import { useColleaguesPublish } from "./use-colleagues-publish";
 import { useFirstPublish, type FirstPublishOptions } from "./use-first-publish";
 import { useOnePublish, usePublishDialog } from "./use-publish-dialog";
+import { useOwnPublish } from "./use-own-publish";
 import { useRunningPublication } from "./use-running-publication";
 import { useStart } from "./use-publish-start";
 import { useUnmountSignal } from "./use-unmount-signal";
@@ -162,7 +163,7 @@ function useSettle(options: PublishRunOptions) {
         note,
         isFirst,
       }: Pick<PublishTry, "draft" | "isFirst"> & { note?: string },
-      isFollowed = false,
+      by: Pick<PublishView, "isOwn" | "isFollowed">,
     ) => {
       if (outcome.kind === "stale") {
         const { head, mayFinish } = outcome;
@@ -179,7 +180,7 @@ function useSettle(options: PublishRunOptions) {
       if (outcome.kind === "ended")
         await onEnded(next.step === "live" ? draft : undefined);
       else if (outcome.isHubUpdated) onHubUpdated();
-      report({ ...next, isFollowed });
+      report({ ...next, ...by });
       return next.step === "live" && !!next.isNoteSaved;
     },
     [reportStale, report, onEnded, onHubUpdated, onFormPublished],
@@ -192,22 +193,27 @@ function usePublishRun(options: PublishRunOptions) {
   const { showStatus } = options.dialog;
   const settle = useSettle(options);
   const signal = useUnmountSignal();
+  const { mayBeOwn, track } = useOwnPublish();
   const publishOne = async ({
     draft,
     accepted = [],
     note,
     isFirst,
   }: PublishTry) => {
-    const outcome = await publishDraft({
-      owner,
-      draft,
-      proofs: proofsOf(accepted),
-      note: note || undefined,
-      signal: signal(),
-      onStarted,
-      onStatus: showStatus,
-    });
-    return !signal().aborted && settle(outcome, { draft, note, isFirst });
+    const { outcome, isOwn } = await track(draft, () =>
+      publishDraft({
+        owner,
+        draft,
+        proofs: proofsOf(accepted),
+        note: note || undefined,
+        signal: signal(),
+        onStarted,
+        onStatus: showStatus,
+      }),
+    );
+    return (
+      !signal().aborted && settle(outcome, { draft, note, isFirst }, { isOwn })
+    );
   };
   /** `asked`: the draft as it was when the author opened Publish. */
   const followOne = async (
@@ -223,7 +229,11 @@ function usePublishRun(options: PublishRunOptions) {
       id,
     );
     if (!signal().aborted) {
-      await settle(outcome, { draft, isFirst: isFirstPublish }, true);
+      await settle(
+        outcome,
+        { draft, isFirst: isFirstPublish },
+        { isOwn: mayBeOwn(draft), isFollowed: true },
+      );
     }
   };
   return { publishOne, followOne };

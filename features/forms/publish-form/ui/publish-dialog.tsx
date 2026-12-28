@@ -33,7 +33,12 @@ import {
   type WhoCanOpenQuestion,
 } from "../../ask-who-can-open/use-who-can-open";
 import type { DesignerOwner } from "../../edit-draft/designer-access.server";
-import { liveName, liveTitle, type PublishView } from "../publish-view";
+import {
+  isOwnFirst,
+  liveName,
+  liveTitle,
+  type PublishView,
+} from "../publish-view";
 import type { PublishForm } from "../use-publish-form";
 import { ConfirmStep } from "./confirm-step";
 import { onSingleClick } from "./on-single-click";
@@ -264,7 +269,7 @@ function LiveStep({
 >) {
   const following = {
     formId: owner.formId,
-    isFirst: view.step === "live" && !!view.isFirst,
+    isFirst: isOwnFirst(view),
     question,
     onNavigate: close,
   };
@@ -404,7 +409,7 @@ function PublishDialogBody({
     owner: props.owner,
     formName: props.formName,
     isLive,
-    isFirst: view.step === "live" && !!view.isFirst,
+    isFirst: isOwnFirst(view),
     canAsk: !!chunk,
     isShown: props.publishing.isShown,
     access: props.publishing.access,

@@ -35,6 +35,8 @@ type PublishStep =
 export type PublishView = PublishStep & {
   /** The end of a publication that was running when the dialog opened: the author was not asked about `draft`. */
   isFollowed?: boolean;
+  /** This page started the publication, or may have. */
+  isOwn?: boolean;
 };
 
 export const FAILED = "Publishing did not finish. Try again.";
@@ -67,6 +69,10 @@ const isReceipt = (view: PublishView): view is Receipt =>
 export const isDone = (view: PublishView): view is Receipt =>
   isReceipt(view) &&
   (view.step === "alreadyLive" || view.run.status !== "failed");
+
+/** The author published the form for the first time, so they may still have to say who can open it. */
+export const isOwnFirst = (view: PublishView) =>
+  view.step === "live" && !!view.isFirst && !!view.isOwn;
 
 /** What stops a publish until the author fixes or accepts it. */
 export const findingsToReview = ({ findings }: FormPublication) =>
