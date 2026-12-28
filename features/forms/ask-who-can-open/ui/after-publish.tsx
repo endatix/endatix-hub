@@ -14,8 +14,8 @@ import { formRoutes } from "@/lib/routes/form-routes";
 // Not from the index, which brings the Share dialog and its drawer into this chunk.
 import { FormAccessLine } from "../../share-form/ui/form-access-line";
 import { SharePanel } from "../../share-form/ui/share-panel";
+import { LIMIT_IS_ON } from "../tell-who-can-open";
 import {
-  LIMIT_IS_ON,
   problemText,
   type AccessProblem,
   type WhoCanOpenQuestion,

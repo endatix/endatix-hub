@@ -732,19 +732,20 @@ describe("a choice whose answer never comes", () => {
     await screen.findByText("Share link");
   });
 
-  it("changes nothing in the dialog when it is answered after that", async () => {
+  it("shows what the form reads when it is saved after that", async () => {
     // Arrange
     const answer = await chooseWithoutAnswer();
     await wait(61);
-    const before = screen.getByRole("dialog").innerHTML;
-    whoCanOpen.mockClear();
+    whoCanOpen.mockResolvedValue(openTo({ isPublic: true }));
 
     // Act
     await answer();
 
     // Assert
-    expect(screen.getByRole("dialog").innerHTML).toBe(before);
-    expect(whoCanOpen).not.toHaveBeenCalled();
+    screen.getByRole("dialog", { name: "Your form is live" });
+    screen.getByText(/^Anyone with the link can open this form/);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(accessTold).toHaveBeenLastCalledWith(true);
     expect(save).toHaveBeenCalledOnce();
   });
 
