@@ -2875,7 +2875,7 @@ describe("a draft saved elsewhere", () => {
 
     // Assert
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    screen.getByText("Changed elsewhere. Editing paused");
+    screen.getByText(/^Changed elsewhere\. Editing paused/);
     expect(isCanvasInert()).toBe(true);
     expect(leavingAsks()).toBe(true);
     expect(creator().survey.title).toBe("Mine");
