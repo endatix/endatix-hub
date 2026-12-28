@@ -44,7 +44,7 @@ function afterPublication(
 
 /** The canvas of someone who may edit takes no edits: this browser cannot save, or still saves the last ones. */
 function cannotEditYet({ error, isFinishing }: DraftAutosaving) {
-  return !!error || !!isFinishing;
+  return !!error || isFinishing;
 }
 
 /** The autosave shows the draft on an editor's canvas. */
@@ -268,7 +268,7 @@ export function useFormDraft({
     latest,
     loaded: isAutosaved ? SHOWN_BY_AUTOSAVE : viewed.loaded,
     isPaused,
-    isInert: isPaused || (canEdit && cannotEditYet(autosave)),
+    isInert: isPaused || cannotEditYet(autosave),
     conflict: {
       ...conflict,
       mayFinish:

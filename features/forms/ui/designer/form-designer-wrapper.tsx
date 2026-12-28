@@ -29,7 +29,10 @@ import type { FormDesignReturn } from "../../form-workspace";
 import { DiscardDialog } from "../../discard-draft/ui/discard-dialog";
 import { DraftMenu } from "../../discard-draft/ui/draft-menu";
 import { discardBlockedBy } from "../../discard-draft/discard-blocked-by";
-import { useDiscardDraft } from "../../discard-draft/use-discard-draft";
+import {
+  useDiscardDraft,
+  type DiscardDraft,
+} from "../../discard-draft/use-discard-draft";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
 import { DraftSaveStatus } from "../../edit-draft/draft-save-status";
 import { RestoredNotice } from "../../edit-draft/restored-notice";
@@ -188,6 +191,13 @@ function publishBlockedBy(state: {
   return undefined;
 }
 
+/** Whether the author has another question to answer first. A conflict closes the dialog that is open. */
+const isAskingOther = (
+  { isOpen }: PublishForm,
+  { view }: DiscardDraft,
+  { isPaused }: OpenFormDraft,
+) => isOpen || view.step !== "closed" || isPaused;
+
 /** The page Back returns to. */
 function backTo(designReturn: FormDesignReturn | undefined, formId: string) {
   return (
@@ -320,9 +330,7 @@ function FormDesignerContent({
     risk,
   });
   const { onDialogClosed } = draft.assistant;
-  // A conflict closes the dialog that is open, and asks about the draft first.
-  const isAsking = publishing.isOpen || discarding.view.step !== "closed";
-  const canAnswer = !isAsking && !draft.isPaused;
+  const canAnswer = !isAskingOther(publishing, discarding, draft);
   useEffect(() => {
     if (canAnswer) onDialogClosed();
   }, [canAnswer, onDialogClosed]);

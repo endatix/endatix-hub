@@ -63,11 +63,16 @@ export class DraftCore {
     return this.writes.catch(() => {});
   }
 
+  /** A choice the author has to make, or a page too old to save, stays on show. */
+  private isCovered(status: DraftStatus) {
+    if (status === "conflict" || status === "recovery") return false;
+    return (
+      !!this.remote || (this.status === "outdated" && status !== "outdated")
+    );
+  }
+
   show(status: DraftStatus, message?: string) {
-    const isChoice = status === "conflict" || status === "recovery";
-    if (this.remote && !isChoice) return;
-    if (this.status === "outdated" && status !== "outdated" && !isChoice)
-      return;
+    if (this.isCovered(status)) return;
     this.asked = [status, message];
     // An invalid JSON buffer is not saved.
     if (status === "saved" && this.queue.rawText !== undefined)

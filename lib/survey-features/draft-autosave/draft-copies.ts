@@ -54,7 +54,7 @@ function openTabs(store: IDBObjectStore) {
 
 function readTabs(isWanted: (tab: Tab) => boolean): Promise<StoredTab[]> {
   return stored("readonly", async (store) => {
-    const tabs = (await openTabs(store)).filter(isWanted);
+    const tabs = (await openTabs(store)).filter((tab) => isWanted(tab));
     return Promise.all(
       tabs.map(async (tab) => ({
         ...tab,
@@ -291,7 +291,7 @@ export async function unsavedFormsOf(userIds: string[]): Promise<UnsavedForm[]> 
 export async function deleteCopiesOf(userIds: string[]): Promise<void> {
   const isTheirs = belongsTo(userIds);
   const write = stored("readwrite", async (store) => {
-    for (const tab of (await openTabs(store)).filter(isTheirs))
+    for (const tab of (await openTabs(store)).filter((one) => isTheirs(one)))
       removeFrom(store, tab);
     await promisifyRequest(store.transaction);
   });
