@@ -209,6 +209,8 @@ export function useWhoCanOpen({
     setProblem(undefined);
   };
 
+  const isClosed = () => signal().aborted || !isShown.current;
+
   /** Sends the choice, then reads the form: an answer can be lost, and a colleague may have changed it. */
   const send = async (choice: AccessChoice) => {
     const wasUnconfirmed = isUnconfirmed.current;
@@ -217,16 +219,11 @@ export function useWhoCanOpen({
     const now = await readAgain();
     const isSaved =
       reply.kind === "saved" || (!!now && isAsChosen(now, choice));
-    if (signal().aborted || !isShown.current) {
+    if (isClosed()) {
       isUnconfirmed.current = false;
       const refusal = access.refusal();
-      return tellAfterClosing(formName, {
-        reply,
-        isSaved,
-        now,
-        refusal,
-        wasUnconfirmed,
-      });
+      const sent = { reply, isSaved, now, refusal, wasUnconfirmed };
+      return tellAfterClosing(formName, sent);
     }
     if (isSaved) {
       // After a lost answer the limit may be on, so it is not guessed.
