@@ -46,9 +46,7 @@ export const liveName = ({ definitionNumber }: FormPublication) =>
   versionName(definitionNumber);
 
 /** A new form's first publish makes v2, which would say nothing to its author. */
-export function liveTitle(
-  view: PublishView & { step: "live" | "alreadyLive" },
-) {
+export function liveTitle(view: Receipt) {
   if (view.step === "alreadyLive") return `${versionName(view.number)} is live`;
   return view.isFirst ? "Your form is live" : `${liveName(view.run)} is live`;
 }
@@ -59,12 +57,16 @@ export const isLiveSince = (draft: FormDraft, head: FormDraft) =>
   !head.hasUnpublishedChanges &&
   head.activeNumber !== draft.activeNumber;
 
+type Receipt = PublishView & { step: "live" | "alreadyLive" };
+
+/** It tells what respondents get now, also when the draft moves on. */
+const isReceipt = (view: PublishView): view is Receipt =>
+  view.step === "live" || view.step === "alreadyLive";
+
 /** The author has nothing left to do: an ending to tell without interrupting them. */
-export const isDone = (
-  view: PublishView,
-): view is PublishView & { step: "live" | "alreadyLive" } =>
-  view.step === "alreadyLive" ||
-  (view.step === "live" && view.run.status !== "failed");
+export const isDone = (view: PublishView): view is Receipt =>
+  isReceipt(view) &&
+  (view.step === "alreadyLive" || view.run.status !== "failed");
 
 /** What stops a publish until the author fixes or accepts it. */
 export const findingsToReview = ({ findings }: FormPublication) =>
@@ -121,6 +123,6 @@ export function isConfirmed(
 
 /** It asks about the draft as it was, which a conflict ends. */
 export function asksAboutSavedDraft(view: PublishView) {
-  if (view.step === "publishing" || view.step === "live") return false;
+  if (view.step === "publishing" || isReceipt(view)) return false;
   return view.step === "review" || !("draft" in view);
 }

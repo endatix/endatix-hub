@@ -4580,6 +4580,99 @@ describe("the first publish of a form", () => {
     },
   );
 
+  /** The author edits and opens Publish again while its first look for a colleague's publish still runs. */
+  async function editDuringTheFirstRead() {
+    const read = Promise.withResolvers<Result<FormDraft>>();
+    vi.mocked(readDraftAction).mockReturnValue(read.promise);
+    const saving = Promise.withResolvers<Awaited<ReturnType<typeof save>>>();
+    save.mockReturnValue(saving.promise);
+    await openNew();
+    await press("Publish");
+    await closePublish();
+    await retitle("Edited");
+    await press("Publish");
+    await act(async () => read.resolve(Result.success(published)));
+    await screen.findByText("v2 is live");
+    return saving;
+  }
+
+  it("names an edit made since that a colleague's publish does not have", async () => {
+    // Arrange & Act
+    await editDuringTheFirstRead();
+
+    // Assert
+    expect(
+      screen.getByText(/Your unsaved changes are not in it\.$/),
+    ).not.toBeNull();
+    expect(screen.queryByText(/nothing new to publish/)).toBeNull();
+  });
+
+  it("names an edit saved while a colleague's faster publish was found", async () => {
+    // Arrange
+    const started = Promise.withResolvers<Awaited<ReturnType<typeof start>>>();
+    start.mockReturnValue(started.promise);
+    const read = Promise.withResolvers<Result<FormDraft>>();
+    save.mockImplementation(async (_, { jsonData }) => ({
+      kind: "saved",
+      head: draftOf("1", "Edited", { jsonData, activeNumber: 2 }),
+    }));
+    await openNew();
+    await publish();
+    await retitle("Edited");
+    vi.mocked(readDraftAction).mockReturnValue(read.promise);
+
+    // Act
+    await act(async () => started.resolve({ kind: "stale", head: published }));
+    await waitFor(() => expect(save).toHaveBeenCalled(), { timeout: 5000 });
+    await act(async () => read.resolve(Result.success(published)));
+
+    // Assert
+    await screen.findByText("v2 is live");
+    expect(
+      screen.getByText(/newer changes that are not published\.$/),
+    ).not.toBeNull();
+    expect(screen.queryByText(/nothing new to publish/)).toBeNull();
+  });
+
+  it("names no change when a colleague published this very draft and it cannot be read again", async () => {
+    // Arrange
+    const saved = draftOf("1", "Edited", { baselineToken, activeNumber: 1 });
+    await openNew({ draft: saved });
+    vi.mocked(readDraftAction).mockRejectedValue(new Error("offline"));
+    start.mockResolvedValue({
+      kind: "stale",
+      head: {
+        ...saved,
+        baselineToken: published.baselineToken,
+        activeNumber: 2,
+        hasUnpublishedChanges: false,
+      },
+    });
+
+    // Act
+    await publish();
+
+    // Assert
+    await screen.findByText("v2 is live");
+    expect(screen.getByText(ALREADY)).not.toBeNull();
+    await press("Done");
+    expect(canPublish()).toBe(false);
+  });
+
+  it("still says that a colleague published the form when a conflict follows", async () => {
+    // Arrange
+    const saving = await editDuringTheFirstRead();
+
+    // Act
+    await act(async () =>
+      saving.resolve({ kind: "stale", head: draftOf("9", "Theirs") }),
+    );
+
+    // Assert
+    await screen.findByRole("alertdialog");
+    expect(screen.getByText("v2 is live")).not.toBeNull();
+  });
+
   it("is said in the message when a colleague was faster and the dialog was closed", async () => {
     // Arrange
     let answer = () => {};

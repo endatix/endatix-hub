@@ -138,6 +138,8 @@ export function Host({
     release: () => {},
     isUnsaved,
     awaitsFirstPublish: false,
+    opened: saved,
+    head: saved,
     isShown,
     isPaused: false,
     onStale: () => {},

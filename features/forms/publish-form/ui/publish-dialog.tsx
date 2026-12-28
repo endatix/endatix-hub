@@ -71,18 +71,22 @@ function titleOf(view: PublishView) {
   }
 }
 
-function liveDescription(
-  run: FormPublication,
+/** The author's changes that the live version does not have, or `otherwise`. */
+function missingFromLive(
   { hasUnsavedChanges, hasUnpublishedChanges }: PublishDialogProps,
+  otherwise: string,
 ) {
-  if (run.status === "failed")
-    return "Respondents get this version, but some work after publishing did not finish.";
   if (hasUnsavedChanges)
     return "Respondents get this version. Your unsaved changes are not in it.";
   return hasUnpublishedChanges
     ? "Respondents get this version. The saved draft has newer changes that are not published."
-    : "Respondents get this version.";
+    : otherwise;
 }
+
+const liveDescription = (run: FormPublication, props: PublishDialogProps) =>
+  run.status === "failed"
+    ? "Respondents get this version, but some work after publishing did not finish."
+    : missingFromLive(props, "Respondents get this version.");
 
 function confirmDescription({
   publishing,
@@ -115,7 +119,10 @@ function descriptionOf(
     case "live":
       return liveDescription(view.run, props);
     case "alreadyLive":
-      return "Respondents already get this draft. There is nothing new to publish.";
+      return missingFromLive(
+        props,
+        "Respondents already get this draft. There is nothing new to publish.",
+      );
     case "overtaken":
       return overtakenDescription(view);
     case "unconfirmed":

@@ -24,12 +24,13 @@ import {
   type PublishView,
 } from "./publish-view";
 import { useColleaguesPublish } from "./use-colleagues-publish";
+import { useFirstPublish, type FirstPublishOptions } from "./use-first-publish";
 import { useOnePublish, usePublishDialog } from "./use-publish-dialog";
 import { useRunningPublication } from "./use-running-publication";
 import { useStart } from "./use-publish-start";
 import { useUnmountSignal } from "./use-unmount-signal";
 
-type PublishFormOptions = {
+type PublishFormOptions = FirstPublishOptions & {
   /** The designer that publishes. Must be stable. */
   owner: DesignerOwner;
   /** The draft as last saved from this canvas. */
@@ -41,14 +42,12 @@ type PublishFormOptions = {
   release: () => void;
   /** The author has edits that are not saved. */
   isUnsaved: boolean;
-  /** The page read the form before anyone had published it. */
-  awaitsFirstPublish: boolean;
   /** Whether the dialog is open, also before React renders it. */
   isShown: RefObject<boolean>;
   /** The author must first choose a draft, so the one the dialog asks about may not be it. */
   isPaused: boolean;
   onStale: (head: FormDraft, mayFinish: boolean) => void;
-  /** `published` is the draft respondents get now; `undefined` when this publish made none live. */
+  /** `published` is the draft respondents get now; `undefined` when it is not one this publish was about. */
   onEnded: (published: FormDraft | undefined) => Promise<unknown>;
   /** Reads what became of the draft, and returns it. The canvas keeps its survey. */
   readAgain: () => Promise<FormDraft>;
@@ -149,7 +148,7 @@ function useSettle(options: PublishRunOptions) {
           return reportStale(head, draft, !!mayFinish);
         // At version 0 a publish moves the draft's token, though nobody changed the draft.
         onFormPublished();
-        await onEnded(undefined);
+        await onEnded(draft);
         return report({ step: "alreadyLive", number: head.activeNumber });
       }
       const next = viewAfter(outcome, draft, note, isFirst);
@@ -218,14 +217,13 @@ export function usePublishForm(options: PublishFormOptions) {
   const findColleagues = useColleaguesPublish({ ...options, setView });
   const once = useOnePublish(setView);
   const { begin, end, ...starting } = useStart(release);
-  // The page does not read the form again after a publish.
-  const [isPublished, setIsPublished] = useState(false);
-  const isFirstPublish = options.awaitsFirstPublish && !isPublished;
+  const { isFirstPublish, isFirstFor, onFormPublished } =
+    useFirstPublish(options);
   const { publishOne, followOne } = usePublishRun({
     ...options,
     dialog,
     isFirstPublish,
-    onFormPublished: () => setIsPublished(true),
+    onFormPublished,
     onStarted: end,
   });
   /** Kept through every try, until a version carries it. */
@@ -261,7 +259,6 @@ export function usePublishForm(options: PublishFormOptions) {
     if (!isConfirmed(view, latest.current, isUnsaved)) return void open();
     lastYes.current = checked;
     lookup.forget();
-    const liveNumber = latest.current.activeNumber;
     void once(async () => {
       begin();
       try {
@@ -270,7 +267,7 @@ export function usePublishForm(options: PublishFormOptions) {
             latest.current,
             acceptedFor(latest.current, checked),
             // A save can find that a colleague has published the form.
-            isFirstPublish && latest.current.activeNumber === liveNumber,
+            isFirstFor(latest.current),
           );
         dismiss();
       } finally {

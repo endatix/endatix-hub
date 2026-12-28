@@ -39,7 +39,10 @@ import {
 import { useLeaveDesigner } from "../../edit-draft/use-leave-designer";
 import { PublishButton } from "../../publish-form/ui/publish-button";
 import { PublishDialog } from "../../publish-form/ui/publish-dialog";
-import { usePublishForm } from "../../publish-form/use-publish-form";
+import {
+  usePublishForm,
+  type PublishForm,
+} from "../../publish-form/use-publish-form";
 import type { DesignerAudience, FormEditorHandle } from "../editor/form-editor";
 import { SaveThemeButton } from "../editor/save-theme-button";
 import { AssistantVersionDialog } from "./assistant-version-dialog";
@@ -159,6 +162,12 @@ function useOpenDraft(options: OpenDraftOptions) {
   };
 }
 
+/** A first publish needs no change: the form goes live as it is. */
+const isPublishable = (
+  { hasUnpublishedChanges }: FormDraft,
+  { isFirstPublish }: PublishForm,
+) => hasUnpublishedChanges || isFirstPublish;
+
 /** Why the author cannot publish now; `undefined` when they can. */
 function publishBlockedBy(state: {
   canPublish: boolean;
@@ -264,9 +273,9 @@ function FormDesignerContent({
     hold: draft.hold,
     release: draft.release,
     isUnsaved,
-    // A colleague's publish shows in the draft that is read again.
-    awaitsFirstPublish:
-      awaitsFirstPublish && draft.head.activeNumber === opened.activeNumber,
+    awaitsFirstPublish,
+    opened,
+    head: draft.head,
     isShown: isPublishOpen,
     isPaused: draft.isPaused,
     onStale: draft.onStale,
@@ -346,10 +355,7 @@ function FormDesignerContent({
               blockedBy={publishBlockedBy({
                 canPublish,
                 hasJsonErrors: canEdit && hasJsonErrors,
-                hasChanges:
-                  hasUnpublishedChanges ||
-                  publishing.isFirstPublish ||
-                  isUnsaved,
+                hasChanges: isPublishable(draft.head, publishing) || isUnsaved,
               })}
               isPublishing={isPublishing}
               onClick={publishing.open}
