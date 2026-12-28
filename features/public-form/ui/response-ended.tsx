@@ -30,14 +30,14 @@ import type { EndedResponse } from "./use-response-page.hook";
 /** A Submit whose answer was lost looks like an expired response: the API gives both the same code. */
 type Screen = ResponseEnd | "unconfirmed";
 
-const MAY_BE_SUBMITTED: readonly ResponseEnd[] = [
+const MAY_BE_SUBMITTED: ReadonlySet<ResponseEnd> = new Set<ResponseEnd>([
   "expired",
   "linkStopped",
   "replacedByLink",
-];
+]);
 
 const screenOf = ({ end, unsaved }: EndedResponse): Screen =>
-  unsaved === "maybeSubmitted" && MAY_BE_SUBMITTED.includes(end)
+  unsaved === "maybeSubmitted" && MAY_BE_SUBMITTED.has(end)
     ? "unconfirmed"
     : end;
 
