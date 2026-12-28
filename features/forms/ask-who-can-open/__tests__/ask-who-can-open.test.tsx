@@ -805,6 +805,7 @@ describe("a first publish that was already running", () => {
 
     // Assert
     await screen.findByRole("dialog", { name: QUESTION });
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
   });
 
   it("asks when a repeated start finds the one whose answer was lost", async () => {
@@ -822,6 +823,7 @@ describe("a first publish that was already running", () => {
 
     // Assert
     await screen.findByRole("dialog", { name: QUESTION });
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
   });
 });
 
