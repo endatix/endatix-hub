@@ -1,5 +1,6 @@
 import { getPostHog } from "@/features/analytics/posthog/server/node-client";
 import { getSession } from "@/features/auth";
+import { explainClosedForm } from "@/features/public-form/application/explain-closed-form";
 import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
 import { collectionDisposition } from "@/features/submissions/domain";
 import { SubmissionData } from "@/features/submissions/types";
@@ -143,7 +144,11 @@ export async function submitFormOperation(
       ? await refuseUnshownResponse(tokenStore, formId)
       : refuseOtherResponse(tokenStore, formId, shown);
   if (refusal) {
-    return refusal;
+    return explainClosedForm(
+      new EndatixApi(await getSession()),
+      { formId },
+      refusal,
+    );
   }
 
   const tokenResult = tokenStore.getToken(formId);
@@ -195,11 +200,19 @@ async function updateExistingSubmissionViaToken(
       fromCookie &&
       !fromCookie.shown &&
       updateResult.error.errorCode === ERROR_CODE.SUBMISSION_TOKEN_INVALID;
-    return recoverable
-      ? recoverWithNewSubmission({ formId, submissionData, tokenStore })
-      : logApiError<SubmissionOperation>(withRespondentCopy(updateResult), {
-          formId,
-        });
+    if (recoverable) {
+      return recoverWithNewSubmission({ formId, submissionData, tokenStore });
+    }
+
+    const explained = await explainClosedForm<SubmissionOperation>(
+      endatix,
+      { formId, token },
+      updateResult,
+    );
+    return logApiError(
+      ApiResult.isError(explained) ? withRespondentCopy(explained) : explained,
+      { formId },
+    );
   }
 
   // An access token stays: the opaque token in the response follows the form's privacy.
@@ -274,6 +287,10 @@ async function createSubmission(
     formId,
     submissionData,
     tokenStore,
-    await endatix.submissions.public.create(formId, submissionData),
+    await explainClosedForm(
+      endatix,
+      { formId },
+      await endatix.submissions.public.create(formId, submissionData),
+    ),
   );
 }

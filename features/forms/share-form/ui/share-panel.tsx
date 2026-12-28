@@ -15,7 +15,7 @@ type SharePanelProps = {
   share: FormShare;
   /** The main action, for a dialog that opens with the keyboard on it. */
   copyButtonRef?: Ref<HTMLButtonElement>;
-  /** Called when the panel sends the reader to the settings page. */
+  /** Called when the panel sends the reader to another page. */
   onNavigate?: () => void;
 };
 

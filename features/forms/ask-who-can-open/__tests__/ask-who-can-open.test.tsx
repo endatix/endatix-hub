@@ -789,9 +789,9 @@ describe("a choice whose answer never comes", () => {
 describe("a first publish with nothing to ask", () => {
   it.each([
     [
-      "the form is off",
+      "the form is closed",
       openTo({ isEnabled: false }),
-      "This form is off, so no one can open it.",
+      "This form is closed, so no one can open it.",
     ],
     [
       "the form is public",
@@ -941,7 +941,7 @@ describe("other publishes", () => {
     expect(hasShare()).toBe(false);
   });
 
-  it("show Share for a form that is off", async () => {
+  it("show Share for a form that is closed", async () => {
     // Arrange
     whoCanOpen.mockResolvedValue(openTo({ isEnabled: false }));
 
@@ -950,7 +950,7 @@ describe("other publishes", () => {
 
     // Assert
     await screen.findByText("Share link");
-    screen.getByText(/^This form is off/);
+    screen.getByText(/^This form is closed/);
     expect(screen.queryByRole("radio")).toBeNull();
   });
 

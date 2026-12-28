@@ -3,26 +3,28 @@ import { TextLink } from "@/components/common/text-link";
 import {
   describeFormAccess,
   waitsForPublish,
-  type FormAccess,
+  type FormShare,
 } from "../form-access";
 
-type FormAccessLineProps = {
-  access: FormAccess | null;
-  /** Absent for someone who may not edit the form: the line is then text only. */
-  settingsHref?: Route;
-  /** Called when the link to the settings is followed, so a dialog around the line can close. */
+type FormAccessLineProps = FormShare & {
+  /** Called when the line's link is followed, so a dialog around the line can close. */
   onNavigate?: () => void;
 };
 
-/** Says who can open the form, with a link to change it. */
+type Change = { href?: Route; label: string };
+
+/** Says who can open the form, with a link to change it for someone who may. */
 export function FormAccessLine({
   access,
   settingsHref,
+  designerHref,
   onNavigate,
 }: Readonly<FormAccessLineProps>) {
   if (!access) return null;
   const { icon: Icon, text } = describeFormAccess(access);
-  const changeHref = waitsForPublish(access) ? undefined : settingsHref;
+  const change: Change = waitsForPublish(access)
+    ? { href: designerHref, label: "Publish it from the designer" }
+    : { href: settingsHref, label: "Change who can open it" };
   return (
     <div className="flex items-start gap-2 text-sm">
       <Icon
@@ -31,13 +33,13 @@ export function FormAccessLine({
       />
       <p>
         {text}{" "}
-        {changeHref ? (
+        {change.href ? (
           <TextLink
-            href={changeHref}
+            href={change.href}
             onClick={onNavigate}
             className="underline"
           >
-            Change who can open it
+            {change.label}
           </TextLink>
         ) : null}
       </p>

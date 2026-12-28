@@ -8,6 +8,7 @@ import { downloadText } from "@/lib/utils/files-download";
 import { usePanelOpen } from "../use-panel-state.hook";
 import { generateAudienceLinksAction } from "./generate-audience-links.action";
 import { batchSearch, useLinksPreview } from "./use-links-preview.hook";
+import type { LinksWaitFor } from "./links-wait-for";
 import {
   LINKS_FILE_MIME,
   linksCsv,
@@ -21,8 +22,8 @@ export type GenerateLinksSetup = {
   totalPeople: number;
   /** The list's search (`?search=`); blank sends a link to every real participant without one. */
   search: string;
-  /** The form was never published: a personalized link opens only after that. */
-  neverPublished?: boolean;
+  /** What has to happen before a personalized link opens; absent when it opens now. */
+  linksWaitFor?: LinksWaitFor;
 };
 
 /** What one run produced: the links and the name of the file that holds them. */

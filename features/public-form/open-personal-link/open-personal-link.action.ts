@@ -1,5 +1,6 @@
 "use server";
 
+import { explainClosedForm } from "@/features/public-form/application/explain-closed-form";
 import { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
 import { TelemetryLogger } from "@/features/telemetry";
 import { EndatixApi } from "@/lib/endatix-api";
@@ -25,13 +26,19 @@ const OPEN_LOG = {
  * after paint, so a mail scanner's GET never marks the link Opened (endatix-hub#1211).
  *
  * An unknown link is a validation error (nothing to retry). A link whose submission has ended keeps
- * redeem's `submission_ended` code, for the already-completed page. Any other error may pass on a retry.
+ * redeem's `submission_ended` code, for the already-completed page. A closed public form answers
+ * `form_unavailable`; a private one can't, because the API doesn't say so without a sign-in. Any other error may pass on a retry.
  */
 export async function openPersonalLinkAction(
   formId: string,
   token: string,
 ): Promise<ResultType<void>> {
-  const redeemed = await new EndatixApi().audience.redeemLink(formId, token);
+  const api = new EndatixApi();
+  const redeemed = await explainClosedForm(
+    api,
+    { formId },
+    await api.audience.redeemLink(formId, token),
+  );
   const opened = toResult(redeemed, {
     ...OPEN_LOG,
     mapData: (link) => link.submissionAccessToken,
