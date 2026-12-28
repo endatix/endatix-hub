@@ -5570,24 +5570,35 @@ describe("edits that did not reach the server", () => {
       expect(save).not.toHaveBeenCalled();
     });
 
-    it("ask also when it has its old content again, since someone took the author's last save back", async () => {
+    it.each([
+      ["3", "5"],
+      ["0", "3"],
+    ])("ask also when someone took the author's last save back, from version %s to %s", async (from, to) => {
       // Arrange
-      await crashWith({ base: older, sentHash: "sent" });
+      const base = { ...older, version: from, baselineToken: "a".repeat(64) };
+      await crashWith({ base, sentHash: "sent" });
 
       // Act
-      await open({ draft: { ...opened, version: "5" } });
+      await open({ draft: { ...opened, version: to } });
 
       // Assert
       await conflictDialog();
       expect(save).not.toHaveBeenCalled();
     });
 
-    it("ask nothing when the draft was only published meanwhile", async () => {
+    it.each([
+      ["the API only wrote a snapshot of the same draft", "3", "4"],
+      ["a form without a draft was only published", "0", "0"],
+      ["the first save never arrived and someone discarded the changes", "0", "2"],
+    ])("ask nothing when %s, with a save unanswered", async (_, from, to) => {
       // Arrange
-      await crashWith({ sentHash: "sent" });
+      const base = { ...older, version: from, baselineToken: "a".repeat(64) };
+      await crashWith({ base, sentHash: "sent" });
 
       // Act
-      await open({ draft: { ...opened, version: String(Number(opened.version) + 1) } });
+      await open({
+        draft: { ...opened, version: to, baselineToken: "b".repeat(64) },
+      });
 
       // Assert
       await notice();
