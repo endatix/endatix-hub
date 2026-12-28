@@ -30,6 +30,9 @@ const loadFormsHeaderData = cache(
       requireFolderForNewForms:
         settingsRes.success &&
         settingsRes.data.requireFolderAssignment === true,
+      organizationName: settingsRes.success
+        ? settingsRes.data.name?.trim() || undefined
+        : undefined,
       folders,
     };
   },

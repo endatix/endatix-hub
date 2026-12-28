@@ -9,6 +9,8 @@ export const MAX_ROWS = 200;
 const MAX_TEXT = 120;
 
 export type ChangeRow = {
+  /** Unique in the comparison: it has one change of a kind per path, while two rows can read the same. */
+  key: string;
   kind: DraftChange["kind"];
   /** What changed, as the author knows it: "City", or "City › Sofia" for a choice. Empty for the page or form itself. */
   subject: string;
@@ -39,9 +41,10 @@ const TAG = /<\/?[a-z][^<>]*>/gi;
 /** `undefined` for anything that is not one value. */
 function textOf(value: unknown): string | undefined {
   const text = isItem(value) ? value.default : value;
-  if (text === undefined || text === null || typeof text === "object")
-    return undefined;
-  return String(text);
+  if (typeof text === "string") return text;
+  return typeof text === "number" || typeof text === "boolean"
+    ? String(text)
+    : undefined;
 }
 
 /** A text without its markup, as a reader sees it. */
@@ -111,7 +114,12 @@ function labelOf(node: unknown, segment: string): string {
 }
 
 /** Their members need no more than a name. */
-const PLAIN_LISTS = new Set(["pages", "elements", "templateElements"]);
+const PLAIN_LISTS = new Set([
+  "pages",
+  "elements",
+  "templateElements",
+  "choices",
+]);
 
 /** The path's pages, questions and choices by their titles, and the setting below them. */
 function locate(survey: unknown, path: string) {
@@ -133,7 +141,11 @@ function locate(survey: unknown, path: string) {
 function rowOf(change: DraftChange, survey: unknown): ChangeRow {
   const { labels, property } = locate(survey, change.path);
   const subject = isOnPage(change) ? labels.slice(1) : labels;
-  const row = { kind: change.kind, subject: subject.join(" › ") };
+  const row = {
+    key: `${change.kind} ${change.path}`,
+    kind: change.kind,
+    subject: subject.join(" › "),
+  };
   if (!property) return row;
   return { ...row, property, ...withoutUnset(textsOf(change)) };
 }

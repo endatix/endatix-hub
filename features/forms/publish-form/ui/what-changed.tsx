@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
+import type { DesignerOwner } from "../../edit-draft/designer-access.server";
 import type { DraftChanges } from "../draft-changes";
 import { useDraftChanges } from "../use-draft-changes";
 import { ChangeList } from "./change-list";
@@ -17,7 +18,7 @@ import { ChangesNotLoaded, OtherDraftNote } from "./changes-notes";
 import { JsonChangeLines } from "./json-change-lines";
 
 type WhatChangedProps = {
-  formId: string;
+  owner: DesignerOwner;
   /** The saved draft the author is asked about. */
   draft: DraftObservation;
   hasUnsavedChanges: boolean;
@@ -36,8 +37,10 @@ export function useDisclosure() {
 const count = (total: number) =>
   `${total.toLocaleString("en-US")} ${total === 1 ? "change" : "changes"}`;
 
-const summaryOf = ({ isListed, total }: DraftChanges) =>
-  isListed ? (total === 0 ? "No changes" : count(total)) : "Not listed";
+function summaryOf({ isListed, total }: DraftChanges) {
+  if (!isListed) return "Not listed";
+  return total === 0 ? "No changes" : count(total);
+}
 
 function ListNotes({
   changes: { isListed, total, shown },
@@ -58,7 +61,7 @@ function ListNotes({
 }
 
 function ChangesBody({
-  formId,
+  owner,
   draft,
   hasUnsavedChanges,
   disclosure: { isJson, setIsJson },
@@ -79,7 +82,7 @@ function ChangesBody({
           </p>
         )}
         {isJson ? (
-          <JsonChangeLines formId={formId} draft={draft} />
+          <JsonChangeLines owner={owner} draft={draft} />
         ) : (
           <>
             <ListNotes changes={changes} />
@@ -116,7 +119,7 @@ function NoList({
 /** What publishing changes for respondents, closed until asked for. Publishing never waits for it. */
 export function WhatChanged(props: Readonly<WhatChangedProps>) {
   const { state, readAgain } = useDraftChanges(
-    props.formId,
+    props.owner,
     "list",
     props.draft,
   );

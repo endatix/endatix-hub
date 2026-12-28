@@ -54,13 +54,16 @@ async function writeToClipboard(value: string): Promise<boolean> {
 }
 
 /** Await clipboard write; return whether it succeeded (no toast on failure). */
-export const copyValueToClipboard = async (value: string): Promise<boolean> => {
+export const copyValueToClipboard = async (
+  value: string,
+  title = TOOLTIP_TEXT_COPIED,
+): Promise<boolean> => {
   if (!(await writeToClipboard(value))) {
     return false;
   }
 
   toast.success({
-    title: "Copied to clipboard",
+    title,
     duration: ANIMATION_DURATION,
   });
 

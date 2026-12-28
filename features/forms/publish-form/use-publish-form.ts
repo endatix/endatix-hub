@@ -8,6 +8,7 @@ import type {
   FormPublication,
   PublicationFinding,
 } from "@/lib/endatix-api/forms/publication-types";
+import type { DesignerOwner } from "../edit-draft/designer-access.server";
 import {
   followPublication,
   publishDraft,
@@ -26,7 +27,8 @@ import { useStart } from "./use-publish-start";
 import { useUnmountSignal } from "./use-unmount-signal";
 
 type PublishFormOptions = {
-  formId: string;
+  /** The designer that publishes. Must be stable. */
+  owner: DesignerOwner;
   /** The draft as last saved from this canvas. */
   latest: RefObject<FormDraft>;
   /** Saves unsaved edits; `false` when they were not saved. Edits made meanwhile wait for `release`. */
@@ -52,7 +54,7 @@ const SAVED_SINCE =
 
 type PublishRunOptions = Pick<
   PublishFormOptions,
-  "formId" | "latest" | "isShown" | "onStale" | "onEnded" | "onHubUpdated"
+  "owner" | "latest" | "isShown" | "onStale" | "onEnded" | "onHubUpdated"
 > & {
   dialog: ReturnType<typeof usePublishDialog>;
   /** The start was answered. */
@@ -141,13 +143,13 @@ function useSettle(options: PublishRunOptions) {
 
 /** Publishes one draft, or follows a publication that is already running, and reports the end. */
 function usePublishRun(options: PublishRunOptions) {
-  const { formId, latest, onStarted } = options;
+  const { owner, latest, onStarted } = options;
   const { showStatus } = options.dialog;
   const settle = useSettle(options);
   const signal = useUnmountSignal();
   const publishOne = async ({ draft, accepted = [], note }: PublishTry) => {
     const outcome = await publishDraft({
-      formId,
+      owner,
       draft,
       proofs: proofsOf(accepted),
       note: note || undefined,
@@ -161,7 +163,7 @@ function usePublishRun(options: PublishRunOptions) {
     const draft = latest.current;
     showStatus(status);
     const outcome = await followPublication(
-      { formId, signal: signal(), onStatus: showStatus },
+      { owner, signal: signal(), onStatus: showStatus },
       id,
     );
     if (!signal().aborted) await settle(outcome, { draft }, true);
@@ -171,11 +173,11 @@ function usePublishRun(options: PublishRunOptions) {
 
 /** Publishes the draft this designer saved and reports how it ended, also after the dialog was closed. */
 export function usePublishForm(options: PublishFormOptions) {
-  const { formId, latest, save, hold, release } = options;
+  const { owner, latest, save, hold, release } = options;
   const { isShown, isUnsaved, isPaused } = options;
   const dialog = usePublishDialog(isShown, isPaused);
   const { isOpen, view, setView, show, dismiss } = dialog;
-  const lookup = useRunningPublication(formId);
+  const lookup = useRunningPublication(owner);
   const once = useOnePublish(setView);
   const { begin, end, ...starting } = useStart(release);
   const { publishOne, followOne } = usePublishRun({

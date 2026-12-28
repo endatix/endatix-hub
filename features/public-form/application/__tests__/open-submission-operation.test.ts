@@ -25,6 +25,9 @@ const tokenStore = {
   getToken: vi.fn(),
   setToken: vi.fn(),
   deleteToken: vi.fn(),
+  isFinished: () => false,
+  needsSignIn: () => false,
+  getSubmissionId: () => undefined,
 };
 
 const SUBMISSION_TOKEN = "a1b2c3d4e5f6";
@@ -51,6 +54,7 @@ describe("openSubmissionOperation", () => {
     expect(tokenStore.setToken).toHaveBeenCalledWith({
       formId: "1",
       token: SUBMISSION_TOKEN,
+      submissionId: "42",
     });
     expect(ApiResult.isSuccess(result) && result.data.submissionId).toBe("42");
   });
@@ -64,6 +68,22 @@ describe("openSubmissionOperation", () => {
     expect(open).toHaveBeenCalledWith("1", {
       submissionToken: SUBMISSION_TOKEN,
     });
+  });
+
+  it("refuses when the cookie turns out to hold another response than the page shows", async () => {
+    tokenStore.getToken.mockReturnValue(Result.success(SUBMISSION_TOKEN));
+    open.mockResolvedValue(ApiResult.success(viewed));
+
+    const result = await openSubmissionOperation(
+      "1",
+      tokenStore as never,
+      undefined,
+      { submissionId: "7", isKept: true },
+    );
+
+    expect(ApiResult.isError(result) && result.error.errorCode).toBe(
+      ERROR_CODE.SUBMISSION_REPLACED,
+    );
   });
 
   it("resumes a personal link's submission by the access token in the cookie", async () => {
@@ -107,6 +127,7 @@ describe("openSubmissionOperation", () => {
     expect(tokenStore.setToken).toHaveBeenCalledWith({
       formId: "1",
       token: "f00d",
+      submissionId: "43",
     });
     expect(ApiResult.isSuccess(result) && result.data.submissionId).toBe("43");
   });

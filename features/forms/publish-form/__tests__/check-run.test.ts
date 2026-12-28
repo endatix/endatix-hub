@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GET, POST } from "@/app/api/hub/v0/forms/[formId]/check-run/route";
 import { auth } from "@/auth";
+import { ownerHeaders } from "@/features/forms/edit-draft/owner-headers";
 import {
   authorization,
   AuthorizationResult,
   Permissions,
 } from "@/features/auth/authorization";
+import { TelemetryLogger } from "@/features/telemetry";
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
@@ -23,6 +25,7 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => ({
 }));
 
 const check = vi.fn();
+const owned = ownerHeaders({ formId: "42", scope: '["1","7","42"]' });
 const get = vi.fn();
 const checkAllPermissions = vi.fn();
 const URL = "http://localhost/api/hub/v0/forms/42/check-run";
@@ -32,7 +35,7 @@ const post = (body: string, type = "application/json") =>
     new NextRequest(URL, {
       method: "POST",
       body,
-      headers: { "content-type": type },
+      headers: { ...owned, "content-type": type },
     }),
     { params },
   );
@@ -42,7 +45,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(auth).mockResolvedValue({ accessToken: "token" } as never);
   checkAllPermissions.mockResolvedValue(AuthorizationResult.success());
-  vi.mocked(authorization).mockResolvedValue({ checkAllPermissions } as never);
+  vi.mocked(authorization).mockResolvedValue({
+    checkAllPermissions,
+    getAuthorizationData: async () =>
+      AuthorizationResult.success({ tenantId: "1", userId: "7" }),
+  } as never);
   vi.mocked(EndatixApi).mockImplementation(function () {
     return { forms: { publications: { check, get } } } as never;
   });
@@ -73,7 +80,10 @@ describe("the check run route", () => {
 
   it("reads the run again", async () => {
     // Act
-    const response = await GET(new NextRequest(`${URL}?id=70`), { params });
+    const response = await GET(
+      new NextRequest(`${URL}?id=70`, { headers: owned }),
+      { params },
+    );
 
     // Assert
     expect(await response.json()).toEqual(run);
@@ -114,7 +124,10 @@ describe("the check run route", () => {
     checkAllPermissions.mockResolvedValue(AuthorizationResult.forbidden());
 
     // Act
-    const response = await GET(new NextRequest(`${URL}?id=70`), { params });
+    const response = await GET(
+      new NextRequest(`${URL}?id=70`, { headers: owned }),
+      { params },
+    );
 
     // Assert
     expect(response.status).toBe(status);
@@ -133,4 +146,48 @@ describe("the check run route", () => {
     // Assert
     expect(response.status).toBe(412);
   });
+
+  const read = () =>
+    GET(new NextRequest(`${URL}?id=70`, { headers: owned }), { params });
+  it.each([
+    ["starting", check, () => post('{"version":"3"}')],
+    ["reading", get, read],
+  ])("logs a failure of %s a run", async (_, call, ask) => {
+    // Arrange
+    call.mockResolvedValue(ApiResult.serverError("Down.", { statusCode: 503 }));
+
+    // Act
+    const response = await ask();
+
+    // Assert
+    expect(response.status).toBe(503);
+    expect(TelemetryLogger.error).toHaveBeenCalledOnce();
+  });
+
+  it("does not log a run that is not there", async () => {
+    // Arrange
+    get.mockResolvedValue(ApiResult.notFoundError("No run."));
+
+    // Act
+    const response = await read();
+
+    // Assert
+    expect(response.status).toBe(404);
+    expect(TelemetryLogger.error).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, { statusCode: 200 }])(
+    "answers 502 for a run it can't read (%o)",
+    async (details) => {
+      // Arrange
+      get.mockResolvedValue(ApiResult.jsonParseError("Unreadable.", details));
+
+      // Act
+      const response = await read();
+
+      // Assert
+      expect(response.status).toBe(502);
+      expect(TelemetryLogger.error).toHaveBeenCalledOnce();
+    },
+  );
 });

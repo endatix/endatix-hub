@@ -176,3 +176,23 @@ it("cancels pending assistant proposals when the journal goes to recovery", asyn
   expect(signal.aborted).toBe(true);
   expect(controller.revision).toBeGreaterThan(revision);
 });
+
+it.each([
+  ["counts as unsaved", '{"mine":1}', true],
+  ["does not count when it is the draft itself", "{ not JSON", false],
+])(
+  "a change refused over a saved draft that is not JSON %s",
+  async (_, refused, isUnsaved) => {
+    // Arrange
+    const { controller } = editor();
+    controller.open({ ...base, version: "9", jsonData: "{ not JSON" });
+    controller.publicationConflict(winner);
+
+    // Act
+    controller.edit(refused);
+
+    // Assert
+    expect(controller.onScreen).toBe(refused);
+    expect(controller.hasUnsavedWork).toBe(isUnsaved);
+  },
+);

@@ -151,7 +151,12 @@ export default async function FormDesignerPage({
                 requireFolderForNewForms={requireFolderForNewForms}
                 assignableFolders={assignableFolders}
               >
-                <FormDraftChecks formId={formId} allowed={canEdit}>
+                <FormDraftChecks
+                  key={formId}
+                  formId={formId}
+                  scope={scope}
+                  allowed={canEdit}
+                >
                   <FormDesignerWrapper key={formId} {...props} />
                 </FormDraftChecks>
               </FormAssistantProvider>

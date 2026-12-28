@@ -8,19 +8,19 @@ vi.mock("../submission-queue/submission-queue", () => ({
 }));
 
 describe("useRecordOpen", () => {
+  const page = { getShown: () => undefined, onSaved: vi.fn() };
   const enqueueOpen = submissionQueue.enqueueOpen as ReturnType<typeof vi.fn>;
 
   beforeEach(() => enqueueOpen.mockClear());
 
   it("queues the open once per page view, however often the page re-renders", () => {
-    const onOpened = vi.fn();
     const { rerender } = renderHook(
       ({ token }) =>
         useRecordOpen({
           formId: "1",
           urlToken: token,
           isReady: true,
-          onOpened,
+          page,
         }),
       { initialProps: { token: "t" as string | undefined } },
     );
@@ -31,7 +31,7 @@ describe("useRecordOpen", () => {
     expect(enqueueOpen).toHaveBeenCalledWith({
       formId: "1",
       urlToken: "t",
-      onOpened,
+      page,
     });
   });
 
@@ -42,7 +42,7 @@ describe("useRecordOpen", () => {
         formId: "1",
         urlToken: "42.4102444800.rw.signature",
         isReady: true,
-        onOpened: vi.fn(),
+        page,
       }),
     );
 
@@ -57,7 +57,7 @@ describe("useRecordOpen", () => {
         formId: "1",
         urlToken: "42.4102444800.s.signature",
         isReady: true,
-        onOpened: vi.fn(),
+        page,
       }),
     );
 
@@ -72,7 +72,7 @@ describe("useRecordOpen", () => {
           formId: "1",
           urlToken: undefined,
           isReady,
-          onOpened: vi.fn(),
+          page,
         }),
       { initialProps: { isReady: false } },
     );

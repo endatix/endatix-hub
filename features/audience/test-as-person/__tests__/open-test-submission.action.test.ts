@@ -9,6 +9,7 @@ vi.mock("../../shared/with-hub-audience-api.server", () => ({
 }));
 
 const cookieJar = { get: vi.fn(), set: vi.fn() };
+vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => cookieJar }));
 
 const FORM_ID = "1525035735390879744";
@@ -39,6 +40,7 @@ describe("openTestSubmissionAction", () => {
     expect(JSON.parse(value)).toEqual({
       "9": "other",
       [FORM_ID]: "test-token",
+      $: "21.st-token~",
     });
     expect(options).toMatchObject({ httpOnly: true, sameSite: "strict" });
   });

@@ -8,7 +8,10 @@ const KINDS = {
   moved: { label: "Moved", variant: "secondary" },
 } as const;
 
-function Texts({ before, after }: Pick<ChangeRow, "before" | "after">) {
+function Texts({
+  before,
+  after,
+}: Readonly<Pick<ChangeRow, "before" | "after">>) {
   if (before === undefined && after === undefined) return null;
   return (
     <span className="block text-muted-foreground">
@@ -43,9 +46,8 @@ export function ChangeList({ pages }: Readonly<Pick<DraftChanges, "pages">>) {
     <section key={key} className="flex flex-col gap-2">
       <h4 className="font-semibold wrap-anywhere">{title}</h4>
       <ul className="flex flex-col gap-2">
-        {rows.map((row, index) => (
-          // The list is read once and never reordered, and two changes can read the same.
-          <Row key={index} row={row} />
+        {rows.map((row) => (
+          <Row key={row.key} row={row} />
         ))}
       </ul>
     </section>
