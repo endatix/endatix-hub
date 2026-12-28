@@ -346,8 +346,10 @@ describe("a page from before the sign-out", () => {
 
   it("does not stop a page that was loaded after it", async () => {
     // Arrange
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now - performance.now() - 1);
     await deleteCopiesOf(["ann"]);
-    vi.stubGlobal("performance", { timeOrigin: Date.now() + 1 });
+    vi.mocked(Date.now).mockReturnValue(now);
 
     // Act
     const tab = await openTabCopy(mine, "Survey");

@@ -34,6 +34,9 @@ type StoredKey = [Kind, scope: string, id: string];
 /** When a person last signed out in this browser. A page from before that may not store for them again. */
 type SignedOutKey = ["signedOut", userId: string];
 
+/** By the clock that times a sign-out: `performance.timeOrigin` may drift from it. */
+const PAGE_LOADED_AT = Date.now() - performance.now();
+
 const stored = createStore("form-draft-copies", "copies");
 
 const keyOf = (kind: Kind, { scope, id }: Tab): StoredKey => [kind, scope, id];
@@ -169,7 +172,7 @@ async function claimLeft(scope: string): Promise<Claimed | undefined> {
 async function isSignedOut(store: IDBObjectStore, scope: string) {
   const key: SignedOutKey = ["signedOut", partsOf(scope).userId];
   const at = await promisifyRequest<number | undefined>(store.get(key));
-  return at !== undefined && at >= performance.timeOrigin;
+  return at !== undefined && at >= PAGE_LOADED_AT;
 }
 
 async function claimNew(scope: string, formName: string): Promise<Claimed> {

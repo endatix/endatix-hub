@@ -23,10 +23,10 @@ type SignoutPromptProps = {
   isConfirmed: boolean;
 };
 
-const NOT_CHECKED =
-  "Could not check whether this browser still has edits of yours that were not saved.";
-const NOT_DELETED =
-  "Could not delete your unsaved edits from this browser. If other people use it, clear its site data after you sign out.";
+const CLEAR_IT =
+  "If other people use it, clear its site data after you sign out.";
+const NOT_CHECKED = `Could not check whether this browser still has edits of yours that were not saved. ${CLEAR_IT}`;
+const NOT_DELETED = `Could not delete your unsaved edits from this browser. ${CLEAR_IT}`;
 
 /** The forms with edits that signing out would lose; `undefined` until this browser has been asked. */
 function useUnsavedForms(userIds: string[]) {
