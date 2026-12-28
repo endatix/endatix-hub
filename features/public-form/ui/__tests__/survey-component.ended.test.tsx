@@ -391,6 +391,45 @@ describe("SurveyComponent when its response can't be continued", () => {
       },
     );
 
+    it("takes the focus to the new screen when a button is pressed", async () => {
+      // Arrange
+      vi.mocked(document.hasFocus).mockReturnValue(true);
+      await openPage(RESPONSE);
+      hub.replies.save = refused("submission_replaced");
+      act(() => model().setValue("name", "Ada"));
+      const button = await screen.findByRole("button");
+      button.focus();
+      hub.replies.state = { body: { code: "submission_replaced_by_link" } };
+
+      // Act
+      fireEvent.click(button);
+
+      // Assert
+      const next = await screen.findByRole("group", { name: /personal link/ });
+      expect(document.activeElement).toBe(next);
+    });
+
+    it("does not doubt a finished response again when its button is pressed", async () => {
+      // Arrange
+      await openPage(RESPONSE);
+      vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      await act(async () => {
+        model().completeLastPage();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      hub.replies.state = { body: { code: "submission_ended" } };
+      await comeBack();
+      const button = await screen.findByRole("button");
+      hub.replies.state = { body: { code: "submission_replaced_by_link" } };
+
+      // Act
+      fireEvent.click(button);
+
+      // Assert
+      await screen.findByText(/personal link to this form was opened/);
+      expect(screen.getByRole("alert").textContent).not.toMatch(/may already/);
+    });
+
     it("asks once however often the button is pressed, and loads when the check fails", async () => {
       // Arrange
       await openPage(RESPONSE);
@@ -410,6 +449,7 @@ describe("SurveyComponent when its response can't be continued", () => {
       // Assert
       await waitFor(() => expect(button).toHaveProperty("disabled", true));
       expect(vi.mocked(fetch).mock.calls).toHaveLength(asked + 1);
+      expect(vi.mocked(fetch).mock.lastCall?.[1]?.signal).toBeTruthy();
       expect(reloadPage).not.toHaveBeenCalled();
 
       // Act
@@ -448,9 +488,9 @@ describe("SurveyComponent when its response can't be continued", () => {
       await comeBack();
 
       // Assert
-      expect((await screen.findByRole("alert")).textContent).toMatch(
-        /may already be submitted/,
-      );
+      const { textContent } = await screen.findByRole("alert");
+      expect(textContent).toMatch(/may already be submitted/);
+      expect(textContent).toMatch(/personal link to this form was opened/);
       expect(screen.queryByRole("button")).toBeNull();
     });
   });

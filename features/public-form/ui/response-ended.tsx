@@ -193,6 +193,9 @@ function lossNotes(ended: EndedResponse, isLimited: boolean): HubStringKey[] {
   // Finished by this page's own Submit, whose answer was lost: nothing is missing.
   if (end === "finished" && unsaved === "maybeSubmitted") return [];
   const { text } = SCREENS[screenOf(ended)];
+  if (end === "replacedByLink" && unsaved === "maybeSubmitted") {
+    return [text, "hubReplacedByLink"];
+  }
   const isLost = unsaved === "unsaved" && (isLimited || end !== "expired");
   return isLost ? [text, "hubLastChangesNotSaved"] : [text];
 }
