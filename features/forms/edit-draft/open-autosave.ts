@@ -16,12 +16,10 @@ import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "./designer-access.server";
 import { rememberDraft } from "./newest-draft";
 import { saveDraftAction, type DraftSaveReply } from "./save-draft.action";
+import { SENT_WITHIN_MS } from "./time-limits";
 
 const FIRST_RETRY_MS = 5_000;
 const LAST_RETRY_MS = 60_000;
-
-/** The largest save, 20 MB, takes 53 s to send at 3 Mbit/s. A slower one is sent again, and whichever try is saved first counts. */
-const SAVED_WITHIN_MS = 60_000;
 
 /** Autosaves whose page closed before everything was saved, by scope. Only this tab has their edits. */
 const unsaved = new Map<string, LeftAutosave>();
@@ -175,7 +173,7 @@ function oneWaiting(owner: DesignerOwner) {
   };
 }
 
-/** Sends one save, and answers it within the limit. */
+/** Sends one save, and answers it within the limit. A slower one is sent again, and whichever try is saved first counts. */
 function sender(owner: DesignerOwner, savedHead: () => FormDraft) {
   const tries = savedByAnyTry();
   const send = oneWaiting(owner);
@@ -183,7 +181,7 @@ function sender(owner: DesignerOwner, savedHead: () => FormDraft) {
     const answer = send(request).catch(outdated);
     const reply = await inTime(
       tries(request, answer),
-      SAVED_WITHIN_MS,
+      SENT_WITHIN_MS,
       unreachable(),
     );
     if (reply.kind !== "acknowledged") return reply;
@@ -264,6 +262,8 @@ export function openAutosave(
     // Nothing is published any more once the page is gone.
     controller.release();
     await controller.flush();
+    // Until its answer the draft is not the one the next designer should open.
+    await controller.whenDiscarded();
     endUnseen();
     return unsaved.get(scope) === autosave;
   };

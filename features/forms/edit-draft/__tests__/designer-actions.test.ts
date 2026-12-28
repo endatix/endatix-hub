@@ -14,6 +14,7 @@ import {
 } from "@/features/forms/publish-form/publication.action";
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 import { Result } from "@/lib/result";
+import { discardDraftAction } from "../../discard-draft/discard-draft.action";
 import { readDraftAction } from "../read-draft.action";
 import { saveDraftAction } from "../save-draft.action";
 
@@ -31,7 +32,12 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => ({
   EndatixApi: vi.fn(),
 }));
 
-const drafts = { get: vi.fn(), replace: vi.fn(), append: vi.fn() };
+const drafts = {
+  get: vi.fn(),
+  replace: vi.fn(),
+  append: vi.fn(),
+  discard: vi.fn(),
+};
 const publications = { start: vi.fn(), get: vi.fn(), running: vi.fn() };
 const checkAllPermissions = vi.fn();
 const getAuthorizationData = vi.fn();
@@ -93,6 +99,11 @@ it("answers a save the API leaves without an answer, so the next one can be sent
 
 const start = () => startPublicationAction(owner, observed, []);
 const read = () => readPublicationAction(owner, "77");
+const reviewed = {
+  ...observed,
+  liveTarget: { publishedNumber: 4, liveTargetToken: "c".repeat(64) },
+};
+const discard = () => discardDraftAction(owner, reviewed);
 
 describe("who may call", () => {
   const save = () => saveDraftAction(owner, whole());
@@ -213,7 +224,30 @@ describe("a tab that outlives its account", () => {
   });
 
   it.each([
+    ["another user", actor("1", "8")],
+    ["a user of another organization", actor("2", "7")],
+  ])(
+    "asks for the account that opened the form to discard as %s",
+    async (_, now) => {
+      // Arrange
+      getAuthorizationData.mockResolvedValue(now);
+
+      // Act
+      const reply = await discard();
+
+      // Assert
+      expect(reply).toEqual({
+        kind: "auth",
+        message:
+          "You are signed in to another account. Sign in to the one that opened this form to discard its changes.",
+      });
+      expect(EndatixApi).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
     ["save", () => saveDraftAction(owner, whole()), "auth"],
+    ["discard", discard, "auth"],
     ["publish", start, "failed"],
     ["follow a publication", read, "failed"],
   ])(
@@ -247,6 +281,18 @@ describe("a tab that outlives its account", () => {
     // Assert
     expect(reply).toEqual({
       kind: "failed",
+      message: "Reload the page and try again.",
+    });
+    expect(EndatixApi).not.toHaveBeenCalled();
+  });
+
+  it("asks a page from before an update to reload to discard", async () => {
+    // Act
+    const reply = await discardDraftAction("42" as never, reviewed);
+
+    // Assert
+    expect(reply).toEqual({
+      kind: "error",
       message: "Reload the page and try again.",
     });
     expect(EndatixApi).not.toHaveBeenCalled();

@@ -3,6 +3,15 @@ import type { DraftPorts, DraftQueue, DraftStatus } from "./draft-queue";
 
 const NOT_KEPT = "Not kept on this device.";
 
+/** The canvas could not load a draft from the server, and still shows the one before it. */
+export class NotShownError extends Error {
+  constructor(cause: unknown) {
+    super("The saved draft could not be shown here. Reload the page.", {
+      cause,
+    });
+  }
+}
+
 /** The state the save loop, the discard flow and the published-head refresh share. */
 export class DraftCore {
   status: DraftStatus = "saved";
@@ -122,15 +131,32 @@ export class DraftCore {
   store<T>(write: () => Promise<T>) {
     const result = this.writes.catch(() => {}).then(write);
     this.writes = result.then(() => {});
-    void this.writes.catch(() => {
+    void this.writes.catch((error) => {
       // A queue write that failed is shown as "unkept" by its caller.
       if (this.unkept) return;
       this.show(
         this.remote ? this.status : "error",
-        "Could not keep changes on this device.",
+        error instanceof NotShownError
+          ? error.message
+          : "Could not keep changes on this device.",
       );
     });
     return result;
+  }
+
+  /**
+   * Takes over a queue whose survey the canvas must load. When it cannot, the old queue stays: on its
+   * old version, the server refuses to save what is still on screen.
+   */
+  install(next: DraftQueue, load: () => void) {
+    const previous = this.queue;
+    this.queue = next;
+    try {
+      load();
+    } catch (error) {
+      this.queue = previous;
+      throw new NotShownError(error);
+    }
   }
 
   /** Pending assistant proposals were made for a document the author must now review. */

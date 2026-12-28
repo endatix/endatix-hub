@@ -68,6 +68,12 @@ async function refusedOwner(
     : otherAccount(purpose);
 }
 
+type DesignerAccess = {
+  forms: EndatixApi["forms"];
+  /** Whether the author has another permission too. */
+  isAllowed: (other: Permission) => Promise<boolean>;
+};
+
 /**
  * The form routes for an open designer. It answers instead of redirecting: a redirect would
  * throw away the canvas when the session ended. `purpose` ends "Sign in to the one that opened this form to".
@@ -77,7 +83,7 @@ export async function designerForms(
   refusal: string,
   owner: DesignerOwner,
   purpose = "save your changes",
-): Promise<{ forms: EndatixApi["forms"] } | Refused> {
+): Promise<DesignerAccess | Refused> {
   if (!owner.scope) return { kind: "failed", message: RELOAD_PAGE };
   const session = await auth();
   if (!session?.accessToken || session.error) return SIGNED_OUT;
@@ -94,7 +100,10 @@ export async function designerForms(
       ? SIGNED_OUT
       : { kind: "failed", message: refusal };
   }
-  return { forms: new EndatixApi(session.accessToken).forms };
+  return {
+    forms: new EndatixApi(session.accessToken).forms,
+    isAllowed: async (other) => (await access.checkPermission(other)).success,
+  };
 }
 
 /** The draft that made the API refuse a stale version, read again when the refusal does not carry it. */
