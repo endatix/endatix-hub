@@ -368,7 +368,6 @@ describe("SurveyComponent when its response can't be continued", () => {
 
     it.each([
       ["submission_token_invalid", "Start a new response"],
-      ["submission_ended", "Start a new response"],
       ["submission_replaced", "Open the newer response"],
     ])(
       "says so when a button that was already there is pressed: %s",
@@ -409,7 +408,59 @@ describe("SurveyComponent when its response can't be continued", () => {
       expect(document.activeElement).toBe(next);
     });
 
-    it("does not doubt a finished response again when its button is pressed", async () => {
+    it("still says that the response is submitted, and offers no button", async () => {
+      // Arrange
+      await openPage(RESPONSE, { limitOnePerUser: true });
+      hub.replies.save = refused("submission_ended_before_link");
+
+      // Act
+      act(() => model().setValue("name", "Ada"));
+
+      // Assert
+      const { textContent } = await screen.findByRole("alert");
+      expect(textContent).toMatch(/already submitted/);
+      expect(textContent).toMatch(/last changes on this page were not saved/);
+      expect(textContent).not.toMatch(
+        /can't save|personal link|another browser|new response|per person/,
+      );
+      expect(screen.queryByTestId("survey")).toBeNull();
+      expect(screen.queryByRole("button")).toBeNull();
+    });
+
+    it.each([
+      // The browser's cookie says that the response is finished.
+      ["submission_ended", "submission_ended_before_link"],
+      ["submission_token_invalid", "submission_ended_before_link"],
+      // It was finished on another device: only this page knows.
+      ["submission_ended", "submission_replaced_by_link"],
+    ])(
+      "takes the button away and says that the response is submitted: %s, then %s",
+      async (before, after) => {
+        // Arrange
+        vi.mocked(document.hasFocus).mockReturnValue(true);
+        await openPage(RESPONSE);
+        hub.replies.save = refused(before);
+        act(() => model().setValue("name", "Ada"));
+        const button = await screen.findByRole("button", {
+          name: "Start a new response",
+        });
+        button.focus();
+        hub.replies.state = { body: { code: after } };
+
+        // Act
+        fireEvent.click(button);
+
+        // Assert
+        await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
+        const next = screen.getByRole("group", { name: /already submitted/ });
+        expect(document.activeElement).toBe(next);
+        expect(next.textContent).not.toMatch(/personal link|new response/);
+        expect(reloadPage).not.toHaveBeenCalled();
+        expect(sessionStorage).toHaveLength(0);
+      },
+    );
+
+    it("does not doubt a Submit again that is known to have arrived", async () => {
       // Arrange
       await openPage(RESPONSE);
       vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
@@ -417,17 +468,16 @@ describe("SurveyComponent when its response can't be continued", () => {
         model().completeLastPage();
         await new Promise((resolve) => setTimeout(resolve, 20));
       });
-      hub.replies.state = { body: { code: "submission_ended" } };
-      await comeBack();
-      const button = await screen.findByRole("button");
-      hub.replies.state = { body: { code: "submission_replaced_by_link" } };
+      hub.replies.state = { body: { code: "submission_ended_before_link" } };
 
       // Act
-      fireEvent.click(button);
+      await comeBack();
 
       // Assert
-      await screen.findByText(/personal link to this form was opened/);
-      expect(screen.getByRole("alert").textContent).not.toMatch(/may already/);
+      const { textContent } = await screen.findByRole("alert");
+      expect(textContent).toMatch(/already submitted/);
+      expect(textContent).not.toMatch(/may already|outside this page/);
+      expect(screen.queryByRole("button")).toBeNull();
     });
 
     it("asks once however often the button is pressed, and loads when the check fails", async () => {
@@ -677,10 +727,14 @@ describe("SurveyComponent when its response can't be continued", () => {
       expect((await screen.findByRole("alert")).textContent).toMatch(STOPPED);
     });
 
-    it("offers no new response when this one is finished elsewhere", async () => {
+    it.each([
+      "submission_ended",
+      // Another link was opened in this browser too.
+      "submission_ended_before_link",
+    ])("offers no new response when this one is finished: %s", async (code) => {
       // Arrange
       await openPage(LINK_RESPONSE);
-      hub.replies.save = refused("submission_ended");
+      hub.replies.save = refused(code);
 
       // Act
       act(() => model().setValue("name", "Ada"));

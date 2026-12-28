@@ -2,7 +2,7 @@ import type { FormRuntimeState } from "@/lib/form-runtime/form-runtime.context";
 import { ApiResult } from "@/lib/endatix-api";
 import { ERROR_CODE } from "@/lib/endatix-api/shared/error-codes";
 import { withBasePath } from "@/lib/hosting";
-import { REPLACED_BY_LINK } from "./replaced-by-link";
+import { FINISHED_BEFORE_LINK, REPLACED_BY_LINK } from "./replaced-by-link";
 import type { ShownResponse } from "./shown-response";
 import type { SubmissionOperation } from "./submit-form-operation";
 
@@ -10,6 +10,8 @@ import type { SubmissionOperation } from "./submit-form-operation";
 export type ResponseEnd =
   | "expired"
   | "finished"
+  /** Finished, and a personal link was opened in this browser since: no other response can start here. */
+  | "finishedBeforeLink"
   | "replaced"
   /** A personal link was opened in this browser since. Only that link continues its response. */
   | "replacedByLink"
@@ -22,6 +24,7 @@ const ENDS: Readonly<Record<string, ResponseEnd>> = {
   [ERROR_CODE.SUBMISSION_ENDED]: "finished",
   [ERROR_CODE.SUBMISSION_REPLACED]: "replaced",
   [REPLACED_BY_LINK]: "replacedByLink",
+  [FINISHED_BEFORE_LINK]: "finishedBeforeLink",
   [ERROR_CODE.SUBMISSION_SIGN_IN_REQUIRED]: "signIn",
   // The REFUSED_TOKEN_CODES, written out: importing the set here adds 13 to 16 KB to most Hub pages.
   [ERROR_CODE.INVALID_TOKEN]: "linkStopped",
@@ -33,6 +36,9 @@ const ENDS: Readonly<Record<string, ResponseEnd>> = {
 export function responseEndOf(errorCode?: string): ResponseEnd | undefined {
   return errorCode ? ENDS[errorCode] : undefined;
 }
+
+export const isFinishedEnd = (end: ResponseEnd): boolean =>
+  end === "finished" || end === "finishedBeforeLink";
 
 /**
  * `held`: the browser already holds a response; `reloading`: the page loads again to show it; `failed`:
