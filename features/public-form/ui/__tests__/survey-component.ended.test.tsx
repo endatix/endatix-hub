@@ -405,7 +405,8 @@ describe("SurveyComponent when its response can't be continued", () => {
 
       // Assert
       const next = await screen.findByRole("group", { name: /personal link/ });
-      expect(document.activeElement).toBe(next);
+      // The focus moves in an effect, which can run after the screen is there.
+      await waitFor(() => expect(document.activeElement).toBe(next));
     });
 
     it("still says that the response is submitted, and offers no button", async () => {
@@ -452,7 +453,8 @@ describe("SurveyComponent when its response can't be continued", () => {
         // Assert
         await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
         const next = screen.getByRole("group", { name: /already submitted/ });
-        expect(document.activeElement).toBe(next);
+        // The focus moves in an effect, which can run after the screen is there.
+        await waitFor(() => expect(document.activeElement).toBe(next));
         expect(next.textContent).toMatch(/last changes .* were not saved/);
         expect(next.textContent).not.toMatch(/personal link|new(er)? response/);
         expect(reloadPage).not.toHaveBeenCalled();
