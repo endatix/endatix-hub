@@ -71,22 +71,24 @@ function openInTime(
 let earlier: Promise<unknown> = Promise.resolve();
 
 /**
- * Opens the device's copy of a form for a designer that is still there: `use` gets it, and returns
+ * Opens the device's copy of a form for a designer that is still there: `edit` gets it, and returns
  * its own cleanup. One after another, so that a designer that closed at once has given the copy back
  * before the next one looks for it.
  */
 export function withDeviceCopy(
   [scope, formName, head]: Parameters<typeof openInTime>,
-  use: (copy: DeviceCopy | undefined) => (() => void) | void,
+  edit: (copy: DeviceCopy | undefined) => (() => void) | void,
 ): () => void {
   let isGone = false;
   let close: (() => void) | void;
-  earlier = earlier.then(async () => {
+  const openNext = async () => {
     if (isGone) return;
     const copy = await openInTime(scope, formName, head);
     if (isGone) await copy?.tab.release();
-    else close = use(copy);
-  });
+    else close = edit(copy);
+  };
+  // Also after one that failed: it must not keep every later designer of this page waiting.
+  earlier = earlier.then(openNext, openNext);
   return () => {
     isGone = true;
     close?.();
