@@ -128,7 +128,7 @@ describe("discarding the draft", () => {
     [
       "someone who may not, and cannot see it end",
       AuthorizationResult.forbidden(),
-      "This form is being published, so nothing was discarded. Try again later.",
+      "This form is being published. Try again later.",
     ],
   ])(
     "says to %s that the form is being published",
@@ -168,7 +168,7 @@ describe("discarding the draft", () => {
     // Assert
     expect(result).toEqual({
       kind: "error",
-      message: "The draft is busy, so nothing was discarded. Try again.",
+      message: "The draft is busy. Try again.",
     });
   });
 

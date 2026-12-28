@@ -20,16 +20,29 @@ type FormToken = {
 const RESPONSES_KEY = "$";
 /** Finished responses to remember: enough for the tabs a person has open, and the cookie stays small. */
 const FINISHED_LIMIT = 10;
+/** After the owner of a response: that person signed out. The cookie sends it as one byte. */
+const SIGNED_OUT = "!";
 const RESPONSE_ID = /^\d{1,20}$/;
 /** Browsers drop a larger cookie as a whole, with its name and attributes counted in. */
 const COOKIE_BYTES_LIMIT = 4096;
+
+/** Who reads the cookie. Without one, every token can be used. */
+export type CookieReader = {
+  /** The signed-in person; undefined when nobody is signed in. */
+  person?: string;
+  /** The response that the page already shows: it can go on when the sign-in ran out meanwhile. */
+  shownId?: string;
+};
+
+/** A response, and the signed-in person it was saved by, marked once they signed out. Nobody signed in: no owner. */
+type OpenResponse = { id: string; owner?: string };
 
 type Responses = {
   /**
    * The response of each token, by the end of the token. A Hub version from before this field changes a
    * form's token and leaves this as it is, so a token that is not in here has an unknown response.
    */
-  byTokenEnd: Map<string, string>;
+  byTokenEnd: Map<string, OpenResponse>;
   finished: string[];
 };
 
@@ -53,6 +66,7 @@ class FormTokenCookieStore {
   constructor(
     private readonly cookieStore: ReadonlyRequestCookies,
     config?: Partial<CookieConfig>,
+    private readonly reader?: CookieReader,
   ) {
     const cookieName =
       process.env.NEXT_FORMS_COOKIE_NAME ?? DEFAULT_COOKIE_NAME;
@@ -100,6 +114,7 @@ class FormTokenCookieStore {
     };
   }
 
+  /** The form's token. The one of a response that another person saved is as good as none. */
   public getToken(formId: string): Result<string> {
     if (!isFormId(formId)) {
       return Result.error("FormId is required");
@@ -113,7 +128,7 @@ class FormTokenCookieStore {
     try {
       const tokens = JSON.parse(cookie.value);
       const token = tokens[formId];
-      return typeof token === "string" && token
+      return typeof token === "string" && token && this.isUsable(token)
         ? Result.success(token)
         : Result.error("No token found for the current form");
     } catch (error) {
@@ -142,7 +157,53 @@ class FormTokenCookieStore {
     if (Result.isError(token)) return undefined;
     if (isAccessToken(token.value)) return token.value.split(".")[0];
 
-    return this.readResponses().byTokenEnd.get(endOf(token.value));
+    return this.readResponses().byTokenEnd.get(endOf(token.value))?.id;
+  }
+
+  /** Whether the response is still here, for the person who saved it once they sign in again. */
+  public needsSignIn(formId: string, submissionId: string): boolean {
+    try {
+      const token = this.readContent()[formId];
+      if (!token || this.isUsable(token)) return false;
+      return (
+        this.readResponses().byTokenEnd.get(endOf(token))?.id === submissionId
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  private isUsable(token: string): boolean {
+    const response = this.readResponses().byTokenEnd.get(endOf(token));
+    if (!this.reader || !response?.owner) return true;
+
+    const { person, shownId } = this.reader;
+    if (person) return response.owner.replace(SIGNED_OUT, "") === person;
+    return response.id === shownId && !response.owner.endsWith(SIGNED_OUT);
+  }
+
+  /** From now on a page that is still open needs the person's sign-in again to go on with their response. */
+  public signOut(): Result<void> {
+    try {
+      const content = this.readContent();
+      const responses = responsesOf(content);
+      const owned = [...responses.byTokenEnd.values()].filter(
+        ({ owner }) => owner && !owner.endsWith(SIGNED_OUT),
+      );
+      if (owned.length === 0) return Result.success(void 0);
+
+      for (const response of owned) response.owner += SIGNED_OUT;
+      this.writeContent(content, responses);
+      return Result.success(void 0);
+    } catch (error) {
+      return failure("Failed to sign out", error);
+    }
+  }
+
+  /** The person signed in now, else the one who saved the response before the sign-in ran out. */
+  private ownerFor(submissionId: string, previous?: OpenResponse) {
+    const isSame = previous?.id === submissionId;
+    return this.reader?.person ?? (isSame ? previous.owner : undefined);
   }
 
   /** Whether this browser finished the response, from any tab. */
@@ -250,9 +311,16 @@ class FormTokenCookieStore {
     try {
       const content = this.readContent();
       const responses = responsesOf(content);
+      const previous = responses.byTokenEnd.get(endOf(content[formId] ?? ""));
       // Written again at the end: the order says which form was saved last.
       delete content[formId];
-      if (submissionId) responses.byTokenEnd.set(endOf(token), submissionId);
+      if (submissionId) {
+        // A personalized link names its person itself, signed in or not.
+        const owner = isAccessToken(token)
+          ? undefined
+          : this.ownerFor(submissionId, previous);
+        responses.byTokenEnd.set(endOf(token), { id: submissionId, owner });
+      }
       this.writeContent({ ...content, [formId]: token }, responses, formId);
 
       return Result.success(void 0);
@@ -309,7 +377,7 @@ function sizeOf([formId, token]: [string, string], responses: Responses) {
 }
 
 /**
- * The responses as one text, "id.tokenEnd*id.tokenEnd~finished*finished": the cookie is sent URL-encoded,
+ * The responses as one text, "id.tokenEnd*id.tokenEnd.owner~finished*finished": the cookie is sent URL-encoded,
  * where a quote or a comma takes three bytes and these separators one. Only for the tokens still there.
  */
 function responsesText(
@@ -317,9 +385,12 @@ function responsesText(
   { byTokenEnd, finished }: Responses,
 ): string {
   const ends = Object.values(tokens).map((token) => endOf(token));
-  const open = ends
-    .filter((end) => byTokenEnd.has(end))
-    .map((end) => `${byTokenEnd.get(end)}.${end}`);
+  const open = ends.flatMap((end) => {
+    const response = byTokenEnd.get(end);
+    if (!response) return [];
+    const { id, owner } = response;
+    return [[id, end, ...(owner ? [owner] : [])].join(".")];
+  });
   return open.length + finished.length > 0
     ? `${open.join("*")}~${finished.join("*")}`
     : "";
@@ -328,9 +399,9 @@ function responsesText(
 function responsesOf(content: CookieContent): Responses {
   const [open = "", finished = ""] = (content[RESPONSES_KEY] ?? "").split("~");
   const byTokenEnd = new Map(
-    listOf(open).map((entry) => {
-      const dot = entry.indexOf(".");
-      return [entry.slice(dot + 1), entry.slice(0, dot)];
+    listOf(open).map((entry): [string, OpenResponse] => {
+      const [id, end = "", owner] = entry.split(".");
+      return [end, { id, owner }];
     }),
   );
   return {

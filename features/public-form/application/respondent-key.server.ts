@@ -3,7 +3,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { auth } from "@/auth";
 
-const ANONYMOUS = "anonymous";
+/** The key of everybody who is not signed in. */
+export const ANONYMOUS = "anonymous";
 
 /**
  * Who opened the form, as a text that only tells one person from another: nobody can read an ID, a name or

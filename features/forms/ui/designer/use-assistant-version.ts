@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState, type RefObject } from "react";
 import { Result } from "@/lib/result";
-import { sameSurvey } from "../../edit-draft/same-survey";
+import { sameSurvey } from "@/lib/survey-features/draft-autosave/same-survey";
 
 type AssistantVersionOptions = {
   /** The survey on screen, with the JSON tab's text; an error while that text is invalid. */

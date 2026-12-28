@@ -95,4 +95,18 @@ describe("submitPublicForm", () => {
       });
     }
   });
+
+  it("says so when the page shows no response", async () => {
+    // Arrange
+    const send = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(Response.json({ submissionId: "1" }));
+
+    // Act
+    await submitPublicForm("form-1", submissionData);
+
+    // Assert
+    const body = JSON.parse(String(send.mock.calls[0][1]?.body));
+    expect(body.shown).toBeNull();
+  });
 });

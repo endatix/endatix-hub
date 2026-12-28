@@ -1,8 +1,11 @@
 import { z } from "zod";
 import type { FormTokenCookieStore } from "@/features/public-form/infrastructure/cookie-store";
-import { ApiResult, ERROR_CODE } from "@/lib/endatix-api";
+import { getSession } from "@/features/auth";
+import { collectionDisposition } from "@/features/submissions/domain";
+import { ApiResult, EndatixApi, ERROR_CODE } from "@/lib/endatix-api";
 import { getErrorMessageWithFallback } from "@/lib/endatix-api/shared/error-codes";
 import { Result } from "@/lib/result";
+import { isAccessToken } from "@/lib/utils";
 import { createEndatixIdSchema } from "@/lib/utils/type-validators";
 
 /** The response a page shows, as the page names it: by ID, never by token. */
@@ -34,6 +37,10 @@ export function refuseOtherResponse(
     return refusal(ERROR_CODE.SUBMISSION_ENDED);
   }
 
+  if (tokenStore.needsSignIn(formId, shown.submissionId)) {
+    return refusal(ERROR_CODE.SUBMISSION_SIGN_IN_REQUIRED);
+  }
+
   if (Result.isError(tokenStore.getToken(formId))) {
     return shown.isKept
       ? refusal(ERROR_CODE.SUBMISSION_TOKEN_INVALID)
@@ -44,6 +51,38 @@ export function refuseOtherResponse(
   return kept && kept !== shown.submissionId
     ? refusal(ERROR_CODE.SUBMISSION_REPLACED)
     : undefined;
+}
+
+/**
+ * Why the first save of a page that shows no response waits for the person: the cookie holds one that is
+ * still open, and they choose how to go on. Undefined when there is none, or it can't be continued.
+ */
+export async function refuseUnshownResponse(
+  tokenStore: FormTokenCookieStore,
+  formId: string,
+): Promise<ApiResult<never> | undefined> {
+  const token = tokenStore.getToken(formId);
+  if (Result.isError(token)) return undefined;
+  if (isAccessToken(token.value)) {
+    return refusal(ERROR_CODE.SUBMISSION_REPLACED);
+  }
+
+  const endatix = new EndatixApi(await getSession());
+  const held = await endatix.submissions.public.getByToken(formId, token.value);
+  if (ApiResult.isSuccess(held)) {
+    const { id, collectionStatus, isComplete } = held.data;
+    if (
+      collectionDisposition(collectionStatus, isComplete === true) === "open"
+    ) {
+      return refusal(ERROR_CODE.SUBMISSION_REPLACED);
+    }
+    // Ended elsewhere, and its token still reads it: nothing to go on with.
+    tokenStore.finish(formId, id);
+    return undefined;
+  }
+
+  const isGone = held.error.errorCode === ERROR_CODE.SUBMISSION_TOKEN_INVALID;
+  return isGone ? undefined : held;
 }
 
 /** The refusal that a save or an open for this page's response gets. */

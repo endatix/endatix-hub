@@ -1,8 +1,7 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { Permissions } from "@/features/auth/authorization";
-import { FormTokenCookieStore } from "@/features/public-form/server";
+import { respondentTokenStore } from "@/features/public-form/server";
 import { withBasePath } from "@/lib/hosting";
 import { Result } from "@/lib/result";
 import { withHubAudienceApi } from "../shared/with-hub-audience-api.server";
@@ -30,7 +29,7 @@ export async function openTestSubmissionAction(
   );
   if (Result.isError(opened)) return opened;
 
-  const store = new FormTokenCookieStore(await cookies());
+  const store = await respondentTokenStore(formId);
   const stored = store.setToken({
     formId,
     token: opened.value.token,

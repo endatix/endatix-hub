@@ -1,25 +1,27 @@
 "use client";
 
 import {
-  PublicStatusPage,
-  publicStatusClassNames,
-} from "@/components/public-status/public-status-page";
-import {
   hasAnswersToKeep,
   hasUploads,
   keepAnswers,
 } from "@/features/public-form/application/carried-answers";
 import type { ResponseEnd } from "@/features/public-form/application/response-end";
+import {
+  RETURN_URL_PARAM,
+  SIGNIN_PATH,
+} from "@/features/auth/infrastructure/auth-constants";
+import { withBasePath } from "@/lib/hosting";
 import { reloadPage } from "@/lib/utils/reload-page";
 import {
   CircleCheck,
   CircleHelp,
   Clock,
   Copy,
+  LockKeyhole,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 import type { SurveyModel } from "survey-core";
+import { RespondentScreen } from "./respondent-screen";
 import { respondentString, type HubStringKey } from "./respondent-strings";
 import type { EndedResponse } from "./use-response-page.hook";
 
@@ -62,6 +64,12 @@ const SCREENS: Record<
     text: "hubResponseReplaced",
     action: "hubOpenCurrentResponse",
   },
+  signIn: {
+    icon: LockKeyhole,
+    title: "hubResponseSignInTitle",
+    text: "hubResponseSignIn",
+    action: "hubSignIn",
+  },
 };
 
 type ResponseEndedProps = {
@@ -86,14 +94,13 @@ export function ResponseEnded({
   respondentKey,
   onSeen,
 }: Readonly<ResponseEndedProps>) {
-  const { screenRef, takesFocus } = useScreenFocus(onSeen);
   const { icon, title, action } = SCREENS[screenOf(ended)];
   const carriesAnswers =
     ended.end === "expired" &&
     ended.unsaved !== "none" &&
     respondentKey !== undefined &&
     hasAnswersToKeep(model);
-  const isLimited = limitOnePerUser && ended.end !== "replaced";
+  const isLimited = limitOnePerUser && startsAnother(ended.end);
   const notes = [
     ...lossNotes(ended, isLimited),
     ...startNotes({ ended, model, isLimited, carriesAnswers }),
@@ -109,32 +116,30 @@ export function ResponseEnded({
   };
 
   return (
-    <div
-      ref={screenRef}
-      // Announced once: by the focus, which reads the label, or else as an alert.
-      {...(takesFocus
-        ? { role: "group", "aria-label": [heading, ...message].join(" ") }
-        : { role: "alert" })}
-      tabIndex={-1}
-      style={{ outline: "none" }}
-    >
-      <PublicStatusPage
-        icon={icon}
-        layout={isEmbed ? "embed" : "page"}
-        message={message}
-        title={heading}
-        tone="neutral"
-      >
-        <button
-          className={publicStatusClassNames.action}
-          onClick={startAgain}
-          type="button"
-        >
-          {respondentString(model, action)}
-        </button>
-      </PublicStatusPage>
-    </div>
+    <RespondentScreen
+      action={respondentString(model, action)}
+      heading={heading}
+      icon={icon}
+      isEmbed={isEmbed}
+      message={message}
+      {...(ended.end === "signIn"
+        ? { href: signInHref() }
+        : { onAction: startAgain })}
+      onSeen={onSeen}
+      tone="neutral"
+    />
   );
+}
+
+/** The other screens lead back to a response that is already there. */
+const startsAnother = (end: ResponseEnd) =>
+  end === "expired" || end === "finished";
+
+/** Comes back to this page, with the link's values. */
+function signInHref(): string {
+  const { pathname, search } = window.location;
+  const returnUrl = encodeURIComponent(pathname + search);
+  return `${withBasePath(SIGNIN_PATH)}?${RETURN_URL_PARAM}=${returnUrl}`;
 }
 
 /** Why the response can't be continued, and whether the server misses something that is not carried over. */
@@ -162,6 +167,7 @@ function startNotes({
   isLimited,
   carriesAnswers,
 }: StartNotes): HubStringKey[] {
+  if (end === "signIn") return ["hubResponseNotYours"];
   if (end === "replaced") return [];
   if (isLimited) return ["hubOneResponsePerPerson"];
   const leavesUploads =
@@ -170,17 +176,4 @@ function startNotes({
     carriesAnswers ? "hubAnswersCarried" : "hubStartsEmpty",
     ...(leavesUploads ? (["hubUploadsNotCarried"] as const) : []),
   ];
-}
-
-/** Takes the focus only from this page: an embed's host page may be in use. */
-function useScreenFocus(onSeen: () => void) {
-  const screenRef = useRef<HTMLDivElement>(null);
-  const onSeenRef = useRef(onSeen);
-  const [takesFocus] = useState(() => document.hasFocus());
-  useEffect(() => {
-    if (!takesFocus) return;
-    screenRef.current?.focus({ preventScroll: true });
-    onSeenRef.current();
-  }, [takesFocus]);
-  return { screenRef, takesFocus };
 }

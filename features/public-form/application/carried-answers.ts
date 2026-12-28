@@ -64,13 +64,20 @@ export function keepAnswers(
   person: string,
   model: SurveyModel,
 ): void {
-  const kept: CarriedResponse = {
-    keptAt: Date.now(),
+  keepAgain(formId, {
     person,
     link: currentLink(),
     answers: answersToKeep(model),
     variables: variablesOf(model),
-  };
+  });
+}
+
+/** Keeps for the next page load what this one could not use, from now on. */
+export function keepAgain(
+  formId: string,
+  carried: Omit<CarriedResponse, "keptAt">,
+): void {
+  const kept: CarriedResponse = { ...carried, keptAt: Date.now() };
   try {
     sessionStorage.setItem(storageKey(formId), JSON.stringify(kept));
   } catch {
@@ -121,19 +128,23 @@ function answersToKeep(model: SurveyModel): CarriedAnswers {
   return answers;
 }
 
-/** Reads what was kept and forgets it, so it is used once: by the same person, on the same link, and soon. */
-export function takeAnswers(
+/**
+ * Reads what was kept, for the same person, on the same link, and soon. Anything else is forgotten. The
+ * caller forgets what it used, so that it fills in one response only.
+ */
+export function readAnswers(
   formId: string,
   person: string | undefined,
 ): CarriedResponse | undefined {
   try {
     const kept = sessionStorage.getItem(storageKey(formId));
-    forgetAnswers(formId);
     const carried = kept ? (JSON.parse(kept) as CarriedResponse) : undefined;
-    return carried && isFor(carried, person) ? carried : undefined;
+    if (carried && isFor(carried, person)) return carried;
   } catch {
-    return undefined;
+    // Blocked or unreadable storage: there is nothing to use.
   }
+  forgetAnswers(formId);
+  return undefined;
 }
 
 export function forgetAnswers(formId: string): void {

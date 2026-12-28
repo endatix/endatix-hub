@@ -117,6 +117,8 @@ export const changed: DraftChanges = {
 export const reply = (changes: unknown, version = "3") =>
   Response.json({ draft: { version }, changes });
 
+export const owner = { formId: "42", scope: "designer" };
+
 export function Host({
   version,
   isUnsaved,
@@ -125,7 +127,7 @@ export function Host({
   const latest = useRef<FormDraft>(saved);
   const isShown = useRef(false);
   const publishing = usePublishForm({
-    formId: "42",
+    owner,
     latest,
     save: async () => {
       const version = savedAs();
@@ -147,7 +149,7 @@ export function Host({
     <>
       <button onClick={publishing.open}>Open</button>
       <PublishDialog
-        formId="42"
+        owner={owner}
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}
         isThemeUnsaved={false}

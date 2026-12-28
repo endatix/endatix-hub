@@ -23,6 +23,7 @@ async function discard(
     Permissions.Forms.Edit,
     "You don't have permission to edit this form.",
     owner,
+    "discard its changes",
   );
   if (!("forms" in access)) {
     const { needsSignIn, message } = access;

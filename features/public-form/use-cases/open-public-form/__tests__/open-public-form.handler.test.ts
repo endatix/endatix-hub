@@ -7,6 +7,7 @@ vi.mock("@/features/public-form/application/open-submission-operation", () => ({
   openSubmissionOperation,
 }));
 
+vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("next/headers", () => ({
   cookies: vi.fn().mockResolvedValue({ get: vi.fn(), set: vi.fn() }),
 }));

@@ -7,6 +7,8 @@ import {
 } from "@/lib/endatix-api/forms/draft-observation";
 import { withBasePath } from "@/lib/hosting";
 import { Result } from "@/lib/result";
+import type { DesignerOwner } from "../edit-draft/designer-access.server";
+import { ownerHeaders } from "../edit-draft/owner-headers";
 import type { ChangesReply, ChangesView, ChangesViews } from "./changes-reply";
 
 const UNREADABLE = "Could not load the changes.";
@@ -18,14 +20,16 @@ type Changes<TView extends ChangesView> =
   | { step: "ready"; changes: ChangesViews[TView]; isOther: boolean };
 
 async function readChanges<TView extends ChangesView>(
-  formId: string,
+  owner: DesignerOwner,
   view: TView,
   signal: AbortSignal,
 ): Promise<Result<ChangesReply<TView>>> {
   try {
     const response = await fetch(
-      withBasePath(`/api/hub/v0/forms/${formId}/draft-changes?view=${view}`),
-      { signal },
+      withBasePath(
+        `/api/hub/v0/forms/${owner.formId}/draft-changes?view=${view}`,
+      ),
+      { headers: ownerHeaders(owner), signal },
     );
     const body = await response.json();
     return response.ok
@@ -50,9 +54,9 @@ async function changesOf<TView extends ChangesView>(
     : { step: "ready", changes: read.value.changes, isOther: isOther() };
 }
 
-/** What publishing this saved draft would change. Mount it again for another draft. */
+/** What publishing this saved draft would change. `owner` must be stable. Mount it again for another draft. */
 export function useDraftChanges<TView extends ChangesView>(
-  formId: string,
+  owner: DesignerOwner,
   view: TView,
   { version, baselineToken }: DraftObservation,
 ) {
@@ -62,12 +66,12 @@ export function useDraftChanges<TView extends ChangesView>(
     const reading = new AbortController();
     const { signal } = reading;
     void changesOf({ version, baselineToken }, () =>
-      readChanges(formId, view, signal),
+      readChanges(owner, view, signal),
     ).then((changes) => {
       if (!signal.aborted) setState(changes);
     });
     return () => reading.abort();
-  }, [formId, view, version, baselineToken, tries]);
+  }, [owner, view, version, baselineToken, tries]);
 
   const readAgain = useCallback(() => {
     setState({ step: "loading" });

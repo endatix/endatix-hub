@@ -39,8 +39,11 @@ export class DraftCore {
 
   /** Why no save can succeed until the author acts. */
   get refusal() {
-    const isRefused = this.status === "outdated" || this.status === "tooLarge";
-    return isRefused ? this.asked[1] : undefined;
+    const { status, queue } = this;
+    if (status === "error") return queue.rejection;
+    return status === "outdated" || status === "tooLarge"
+      ? this.asked[1]
+      : undefined;
   }
   get localDocument() {
     return this.queue.edits.at(-1)?.jsonData ?? this.queue.base.jsonData;

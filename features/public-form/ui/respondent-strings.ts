@@ -18,6 +18,12 @@ const HUB_STRINGS = {
   hubResponseReplacedTitle: "You have a newer response",
   hubResponseReplaced:
     "Another response to this form was opened in this browser. You can continue that one.",
+  hubResponseSignInTitle: "Sign in again to continue",
+  hubResponseSignIn:
+    "This response belongs to the account that was signed in when it was saved. Sign in with that account to continue it.",
+  hubResponseNotYours:
+    "If it isn't yours, load this page again to start your own.",
+  hubSignIn: "Sign in",
   hubOneResponsePerPerson:
     "This form takes one response per person, so you may not be able to start another.",
   hubAnswersCarried:
@@ -28,6 +34,10 @@ const HUB_STRINGS = {
   hubLastChangesNotSaved: "Your last changes on this page were not saved.",
   hubStartNewResponse: "Start a new response",
   hubOpenCurrentResponse: "Open the newer response",
+  hubNotOpenedTitle: "We couldn't open a new response",
+  hubNotOpened:
+    "Your answers are still here. Try again, and they are filled in for you.",
+  hubTryAgain: "Try again",
 } as const;
 
 export type HubStringKey = keyof typeof HUB_STRINGS;

@@ -43,8 +43,9 @@ const UNSAVED =
 export type DiscardView =
   | { step: "closed" }
   | { step: "reading" }
-  | { step: "asking"; head: FormDraft }
-  | { step: "discarding"; head: FormDraft }
+  /** `isUnsure`: an earlier discard of the same draft may still go through. */
+  | { step: "asking"; head: FormDraft; isUnsure?: boolean }
+  | { step: "discarding"; head: FormDraft; isUnsure?: boolean }
   /** The draft or the live form is not the one this designer read: someone saved or published it. */
   | { step: "moved"; head: FormDraft; isLoading?: boolean; isUnsure?: boolean }
   /** The server may have discarded the changes, but its answer did not arrive. `message`: why that is still not known. */
@@ -94,8 +95,8 @@ type RunningPublication = FormPublication | null | "late";
  * Looks for a running publication, and gives up on a slow answer. `null` also stands for a lookup that
  * failed: the discard then goes ahead, since the API itself refuses it while the form is published.
  */
-function useTimelyLookup(formId: string) {
-  const { find, forget } = useRunningPublication(formId);
+function useTimelyLookup(owner: DesignerOwner) {
+  const { find, forget } = useRunningPublication(owner);
   return useCallback(async () => {
     const running = await inTime<RunningPublication>(
       find(),
@@ -147,7 +148,7 @@ function useSend(owner: DesignerOwner, onHubUpdated: () => void) {
 
 /** The same step, without the claim that nothing was discarded. */
 function unsureOf(view: DiscardView): DiscardView {
-  if (view.step === "moved") return { ...view, isUnsure: true };
+  if ("head" in view) return { ...view, isUnsure: true };
   if (view.step !== "failed") return view;
   const { message, isOutdated } = view;
   return {
@@ -158,22 +159,29 @@ function unsureOf(view: DiscardView): DiscardView {
 }
 
 /** The dialog's step; `isShown` tells what must wait until it is closed. */
-function useDiscardView(isShown: RefObject<boolean>) {
+function useDiscardView({
+  isShown,
+  latest,
+}: Pick<DiscardOptions, "isShown" | "latest">) {
   const [view, setView] = useState<DiscardView>({ step: "closed" });
-  /** An earlier discard may have gone through. It stays so until the draft was read, also in a dialog opened again. */
-  const isUnsure = useRef(false);
+  /**
+   * The draft of a discard without an answer. The API can still be working on it, so finding the draft
+   * unchanged settles nothing. The doubt also stays when the dialog is closed.
+   */
+  const doubted = useRef<FormDraft>(undefined);
   const show = useCallback(
     (next: DiscardView) => {
       isShown.current = next.step !== "closed";
-      if (next.step === "unconfirmed") isUnsure.current = true;
-      // The draft is still the one on screen: nothing was discarded.
-      if (next.step === "asking") isUnsure.current = false;
-      setView(isUnsure.current ? unsureOf(next) : next);
+      if (next.step === "unconfirmed") doubted.current = latest.current;
+      // Once the designer has a newer version, the API refuses a discard of the older one.
+      const isUnsure =
+        !!doubted.current && sameObservation(doubted.current, latest.current);
+      setView(isUnsure ? unsureOf(next) : next);
     },
-    [isShown],
+    [isShown, latest],
   );
   const settle = useCallback(() => {
-    isUnsure.current = false;
+    doubted.current = undefined;
   }, []);
   return { view, show, settle };
 }
@@ -188,9 +196,9 @@ export function useDiscardDraft({
   readDraft,
   onHubUpdated,
 }: DiscardOptions) {
-  const { view, show, settle } = useDiscardView(isShown);
+  const { view, show, settle } = useDiscardView({ isShown, latest });
   const send = useSend(owner, onHubUpdated);
-  const findRunning = useTimelyLookup(owner.formId);
+  const findRunning = useTimelyLookup(owner);
   /** The latest opening: an answer to an earlier one is dropped, also once the author has left. */
   const opening = useRef(0);
   const endTurn = useCallback(() => {
@@ -249,6 +257,7 @@ export function useDiscardDraft({
     // An edit made meanwhile was kept: the conflict dialog asks about it.
     if (autosave.editingPaused) return close();
     if (result.kind !== "saved") return show(viewAfter(result));
+    settle();
     toast.success(`The draft is back to v${liveTarget.publishedNumber}.`);
     close();
   };
