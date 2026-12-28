@@ -16,19 +16,28 @@ type RefusedCall = { formId: string; token?: string };
  */
 export async function explainClosedForm<T>(
   api: Pick<EndatixApi, "forms">,
-  { formId, token }: RefusedCall,
+  call: RefusedCall,
   answer: ApiResult<T>,
 ): Promise<ApiResult<T>> {
   if (!ApiResult.isError(answer)) return answer;
   if (!mayBeClosed(answer.error)) return answer;
+  const closed = await readClosedForm(api, call);
+  return closed ? withTitle(closed) : answer;
+}
+
+/** The API's own answer that the form is closed; nothing when it is open, or the caller may not know. */
+export async function readClosedForm(
+  api: Pick<EndatixApi, "forms">,
+  { formId, token }: RefusedCall,
+): Promise<ApiError | undefined> {
   const access = await api.forms.getPublicFormAccess(
     formId,
     token && isAccessToken(token) ? { token, tokenType: "AccessToken" } : {},
   );
   return ApiResult.isError(access) &&
     access.error.errorCode === ERROR_CODE.FORM_UNAVAILABLE
-    ? withTitle(access)
-    : answer;
+    ? access
+    : undefined;
 }
 
 const mayBeClosed = ({ type, errorCode }: ApiError["error"]): boolean =>

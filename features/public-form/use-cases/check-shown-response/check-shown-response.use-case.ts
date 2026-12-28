@@ -1,7 +1,6 @@
 import { getSession } from "@/features/auth";
-import { explainClosedForm } from "@/features/public-form/application/explain-closed-form";
+import { readClosedForm } from "@/features/public-form/application/explain-closed-form";
 import {
-  refusal,
   refuseOtherResponse,
   type ShownResponse,
 } from "@/features/public-form/application/shown-response";
@@ -41,19 +40,9 @@ export async function checkShownResponse(
   const isExpired =
     ApiResult.isSuccess(checked) &&
     checked.data.code === ERROR_CODE.SUBMISSION_TOKEN_INVALID;
-  return isExpired && (await isClosed(query.formId)) ? state() : checked;
-}
-
-async function isClosed(formId: string): Promise<boolean> {
-  const answer = await explainClosedForm(
-    new EndatixApi(await getSession()),
-    { formId },
-    refusal(ERROR_CODE.SUBMISSION_TOKEN_INVALID),
-  );
-  return (
-    ApiResult.isError(answer) &&
-    answer.error.errorCode === ERROR_CODE.FORM_UNAVAILABLE
-  );
+  if (!isExpired) return checked;
+  const api = new EndatixApi(await getSession());
+  return (await readClosedForm(api, query)) ? state() : checked;
 }
 
 async function readShownResponse({

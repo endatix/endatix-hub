@@ -19,14 +19,29 @@ interface UpdateFormSettingsPayload {
 
 export async function updateFormSettingsAction(
   formId: string,
-  payload: UpdateFormSettingsPayload,
+  {
+    limitOnePerUser,
+    submissionTokenExpiryHours,
+    clearSubmissionTokenExpiryHours,
+    metadata,
+    folderId,
+    clearFolderId,
+  }: UpdateFormSettingsPayload,
 ): Promise<UpdateFormSettingsResult | never> {
   const session = await auth();
   const { requireHubAccess } = await authorization(session);
   await requireHubAccess();
 
   const api = new EndatixApi(session?.accessToken);
-  const result = await api.forms.update(formId, payload);
+  // Only these settings: closing or opening has its own action, which also asks for forms.publish.
+  const result = await api.forms.update(formId, {
+    limitOnePerUser,
+    submissionTokenExpiryHours,
+    clearSubmissionTokenExpiryHours,
+    metadata,
+    folderId,
+    clearFolderId,
+  });
 
   if (!result.success) {
     console.error("Failed to update form settings", result.error);
