@@ -219,10 +219,7 @@ export class SaveLoop {
     core.remote = core.queue.base;
     core.queue = { ...core.queue, recovery: true };
     await core.keep();
-    core.show(
-      "recovery",
-      "The changes could not be replayed. Your local copy is available.",
-    );
+    core.show("recovery");
   }
 
   private async acknowledge(head: FormDraft) {
@@ -269,9 +266,9 @@ export class SaveLoop {
     retry: boolean,
   ) {
     const { queue } = this.core;
+    // A publish renames an unsaved draft (version 0) without changing its survey.
     const sameBase = result.head.contentHash === queue.base.contentHash;
-    const movedOnly =
-      sameBase && queue.base.version !== "0" && !result.acknowledged;
+    const movedOnly = sameBase && !result.acknowledged;
     if (movedOnly && !retry && !this.rebased) {
       this.rebased = true;
       this.core.queue = { ...withoutRequest(queue), base: result.head };

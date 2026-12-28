@@ -39,7 +39,10 @@ import {
 import { useLeaveDesigner } from "../../edit-draft/use-leave-designer";
 import { PublishButton } from "../../publish-form/ui/publish-button";
 import { PublishDialog } from "../../publish-form/ui/publish-dialog";
-import { usePublishForm } from "../../publish-form/use-publish-form";
+import {
+  usePublishForm,
+  type PublishForm,
+} from "../../publish-form/use-publish-form";
 import type { DesignerAudience, FormEditorHandle } from "../editor/form-editor";
 import { SaveThemeButton } from "../editor/save-theme-button";
 import { AssistantVersionDialog } from "./assistant-version-dialog";
@@ -58,6 +61,8 @@ export interface FormDesignerWrapperProps {
   themeId?: string;
   isPublic?: boolean;
   formIsEnabled?: boolean;
+  /** Nobody had published the form when the page was opened. */
+  awaitsFirstPublish?: boolean;
   /** The workspace page the designer was opened from; Back returns there. */
   designReturn?: FormDesignReturn;
   audience?: DesignerAudience | null;
@@ -157,9 +162,11 @@ function useOpenDraft(options: OpenDraftOptions) {
   };
 }
 
-/** A form that was never edited has nothing unpublished, but its first publish still makes a version. */
-const isPublishable = ({ hasUnpublishedChanges, version }: FormDraft) =>
-  hasUnpublishedChanges || version === "0";
+/** A first publish needs no change: the form goes live as it is. */
+const isPublishable = (
+  { hasUnpublishedChanges }: FormDraft,
+  { isFirstPublish }: PublishForm,
+) => hasUnpublishedChanges || isFirstPublish;
 
 /** Why the author cannot publish now; `undefined` when they can. */
 function publishBlockedBy(state: {
@@ -221,6 +228,7 @@ function FormDesignerContent({
   formName,
   themeId,
   isPublic,
+  awaitsFirstPublish = false,
   designReturn,
   ...editorProps
 }: Readonly<FormDesignerWrapperProps>) {
@@ -265,10 +273,14 @@ function FormDesignerContent({
     hold: draft.hold,
     release: draft.release,
     isUnsaved,
+    awaitsFirstPublish,
+    opened,
+    head: draft.head,
     isShown: isPublishOpen,
     isPaused: draft.isPaused,
     onStale: draft.onStale,
     onEnded: draft.refresh,
+    readAgain: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
@@ -343,7 +355,7 @@ function FormDesignerContent({
               blockedBy={publishBlockedBy({
                 canPublish,
                 hasJsonErrors: canEdit && hasJsonErrors,
-                hasChanges: isPublishable(draft.head) || isUnsaved,
+                hasChanges: isPublishable(draft.head, publishing) || isUnsaved,
               })}
               isPublishing={isPublishing}
               onClick={publishing.open}
@@ -354,6 +366,7 @@ function FormDesignerContent({
                 blockedBy={() =>
                   discardBlockedBy({
                     head: draft.head,
+                    isNeverPublished: publishing.isFirstPublish,
                     isOnline: navigator.onLine,
                     isUnsaved: isUnsaved || !controller.isSaved,
                     isPublishing: isPublishing || isStarting,
