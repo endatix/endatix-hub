@@ -84,5 +84,6 @@ describe("when what follows a publish cannot load", () => {
 
     // Assert
     await screen.findByText(/^Only people in your organization can open/);
+    expect(screen.queryByText(/could not check who can open/i)).toBeNull();
   });
 });

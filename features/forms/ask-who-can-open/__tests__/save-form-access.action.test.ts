@@ -21,6 +21,7 @@ vi.mock("@/features/telemetry", () => ({
 
 const owner = { formId: "42", scope: '["1","7","42"]' };
 const actor = { tenantId: "1", userId: "7" };
+const getAuthorizationData = vi.fn();
 const checkAllPermissions = vi.fn();
 const checkPermission = vi.fn();
 const request = vi.fn<typeof fetch>();
@@ -39,8 +40,9 @@ beforeEach(() => {
   vi.mocked(authorization).mockResolvedValue({
     checkAllPermissions,
     checkPermission,
-    getAuthorizationData: async () => AuthorizationResult.success(actor),
+    getAuthorizationData,
   } as never);
+  getAuthorizationData.mockResolvedValue(AuthorizationResult.success(actor));
   checkAllPermissions.mockResolvedValue(AuthorizationResult.success(true));
   checkPermission.mockResolvedValue(AuthorizationResult.success(true));
   vi.stubEnv("ENDATIX_BASE_URL", "https://api.test");
@@ -179,6 +181,37 @@ describe("saving who can open a form", () => {
     expect(request).not.toHaveBeenCalled();
   });
 
+  it("may be tried again when the account could not be checked", async () => {
+    // Arrange
+    getAuthorizationData.mockResolvedValue(AuthorizationResult.error());
+
+    // Act
+    const reply = await saveFormAccessAction(owner, { isPublic: true });
+
+    // Assert
+    expect(reply).toEqual({ kind: "unreachable" });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("asks for the account that opened the form before it checks the permission", async () => {
+    // Arrange
+    getAuthorizationData.mockResolvedValue(
+      AuthorizationResult.success({ ...actor, userId: "8" }),
+    );
+    checkAllPermissions.mockResolvedValue(AuthorizationResult.forbidden());
+
+    // Act
+    const reply = await saveFormAccessAction(owner, { isPublic: true });
+
+    // Assert
+    expect(reply).toEqual({
+      kind: "refused",
+      message:
+        "You are signed in to another account. Sign in to the one that opened this form to change who can open it.",
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("sends nothing without the permission to edit", async () => {
     // Arrange
     checkAllPermissions.mockResolvedValue(AuthorizationResult.forbidden());
@@ -224,6 +257,20 @@ describe("reading who can open a form", () => {
       },
     });
   });
+
+  it.each([[null], ["2026-12-28T10:00:00Z"], [undefined]])(
+    "says that the form was published at %s, as the API does",
+    async (publishedAt) => {
+      // Arrange
+      request.mockResolvedValue(Response.json({ ...form, publishedAt }));
+
+      // Act
+      const answer = await readWhoCanOpen(owner);
+
+      // Assert
+      expect(answer).toMatchObject({ data: { access: { publishedAt } } });
+    },
+  );
 
   it("answers with a failure when the form cannot be read", async () => {
     // Arrange

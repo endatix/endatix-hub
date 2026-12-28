@@ -28,9 +28,14 @@ export async function readWhoCanOpen(
   ]);
   if (!form.success)
     return failedRead(form, "Reading who can open a form failed.");
-  const { isEnabled, isPublic, limitOnePerUser = false } = form.data;
+  const {
+    isEnabled,
+    isPublic,
+    publishedAt,
+    limitOnePerUser = false,
+  } = form.data;
   return ApiResult.success({
-    access: { isEnabled, isPublic, limitOnePerUser },
+    access: { isEnabled, isPublic, publishedAt, limitOnePerUser },
     settingsHref: canEdit ? formRoutes.settings(owner.formId) : undefined,
   });
 }

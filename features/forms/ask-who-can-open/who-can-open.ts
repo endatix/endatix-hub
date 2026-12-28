@@ -6,7 +6,9 @@ import { ownerHeaders } from "../edit-draft/owner-headers";
 
 /** Who can open a form, as it is set now. */
 export type WhoCanOpen = {
-  access: Pick<Form, "isEnabled" | "isPublic"> & { limitOnePerUser: boolean };
+  access: Pick<Form, "isEnabled" | "isPublic" | "publishedAt"> & {
+    limitOnePerUser: boolean;
+  };
   /** Absent for someone who may not edit the form. */
   settingsHref?: Route;
 };

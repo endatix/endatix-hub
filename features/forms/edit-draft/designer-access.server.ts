@@ -26,7 +26,7 @@ export type Refused = {
   kind: "failed";
   message: string;
   needsSignIn?: true;
-  /** The permission could not be checked, so the same request can succeed later. */
+  /** The account or the permission could not be checked, so the same request can succeed later. */
   isOutage?: true;
 };
 
@@ -52,6 +52,7 @@ const otherAccount = (purpose: string): Refused => ({
 });
 const UNKNOWN_ACCOUNT: Refused = {
   kind: "failed",
+  isOutage: true,
   message: "Could not check your account. Try again.",
 };
 
@@ -115,7 +116,7 @@ export async function designerForms(
     permission,
   ]);
   if (!granted.success) {
-    if (isServerError(granted)) return { ...UNKNOWN_ACCOUNT, isOutage: true };
+    if (isServerError(granted)) return UNKNOWN_ACCOUNT;
     return hasNoSession(granted)
       ? SIGNED_OUT
       : { kind: "failed", message: refusal };

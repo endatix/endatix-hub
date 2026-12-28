@@ -745,6 +745,7 @@ describe("a first publish with nothing to ask", () => {
 
     // Assert
     await screen.findByRole("dialog", { name: QUESTION });
+    expect(screen.queryByText(/could not check who can open/i)).toBeNull();
   });
 });
 
@@ -783,6 +784,7 @@ describe("other publishes", () => {
     // Assert
     await screen.findByText("Share link");
     screen.getByText(/^This form is off/);
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("asks when work after the first publish did not finish", async () => {
@@ -794,6 +796,7 @@ describe("other publishes", () => {
 
     // Assert
     await screen.findByRole("dialog", { name: QUESTION });
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
   });
 
   it("never ask after one that is not confirmed", async () => {
