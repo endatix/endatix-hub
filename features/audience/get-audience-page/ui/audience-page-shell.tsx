@@ -14,6 +14,8 @@ type AudiencePageShellProps = {
   listSearch: string;
   /** What the saved form reads of its variables; `null` leaves the coverage out. */
   usage: AudienceUsage | null;
+  /** The form was never published: a personalized link opens only after that. */
+  neverPublished?: boolean;
 };
 
 export function AudiencePageShell({

@@ -26,6 +26,8 @@ type Props = {
   listSearch: string;
   /** What the saved form reads of its variables; `null` leaves the coverage out. */
   usage: AudienceUsage | null;
+  /** The form was never published: a personalized link opens only after that. */
+  neverPublished?: boolean;
 };
 
 /** The match key is a setup step while it can change; once locked, People states it. */
@@ -86,7 +88,13 @@ function ActiveView(props: Readonly<Props>) {
   };
   if (props.view === AudienceView.Properties)
     return <PropertiesSection {...section} />;
-  return <PeopleView {...section} settings={settings} />;
+  return (
+    <PeopleView
+      {...section}
+      settings={settings}
+      neverPublished={props.neverPublished}
+    />
+  );
 }
 
 export function AudiencePageClient(props: Readonly<Props>) {

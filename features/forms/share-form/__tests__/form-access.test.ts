@@ -27,6 +27,28 @@ describe("form access", () => {
       who: "This form is off, so no one can open it.",
       copied: "Link copied. This form is off",
     },
+    {
+      name: "not published yet",
+      access: { isPublic: true, isEnabled: true, publishedAt: null },
+      who: "This form is not published yet, so no one can open it. Publish it from the designer.",
+      copied: "Link copied. This form is not published yet",
+    },
+    {
+      name: "off and not published yet",
+      access: { isPublic: true, isEnabled: false, publishedAt: null },
+      who: "This form is off, so no one can open it.",
+      copied: "Link copied. This form is off",
+    },
+    {
+      name: "published",
+      access: {
+        isPublic: true,
+        isEnabled: true,
+        publishedAt: "2026-12-20T10:00:00Z",
+      },
+      who: "Anyone with the link can open this form.",
+      copied: "Link copied",
+    },
   ])("says who can open a form that is $name", ({ access, who, copied }) => {
     // Arrange
     const formAccess = access;

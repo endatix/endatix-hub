@@ -159,6 +159,20 @@ function OnlyCopyNote() {
   );
 }
 
+/** The links work, but not yet: said before they are made, since the file is often sent at once. */
+function PublishFirstNote() {
+  return (
+    <Alert variant="warning">
+      <TriangleAlert />
+      <AlertTitle>This form is not published yet</AlertTitle>
+      <AlertDescription>
+        The links open only after the form is published. Publish it before you
+        send them.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 const NOTHING_NEW =
   "Nothing new to send: everyone it is for already has a link.";
 
@@ -207,6 +221,7 @@ export function GenerateLinksPanel(setup: Readonly<GenerateLinksSetup>) {
       ) : (
         <>
           <RecipientsSection {...setup} preview={run.preview} />
+          {setup.neverPublished ? <PublishFirstNote /> : null}
           <OnlyCopyNote />
         </>
       )}

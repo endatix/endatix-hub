@@ -2,6 +2,7 @@
 
 import { Permissions } from "@/features/auth/authorization";
 import { respondentTokenStore } from "@/features/public-form/server";
+import { explainNeverPublished } from "../shared/explain-never-published";
 import { withBasePath } from "@/lib/hosting";
 import { Result } from "@/lib/result";
 import { withHubAudienceApi } from "../shared/with-hub-audience-api.server";
@@ -24,7 +25,12 @@ export async function openTestSubmissionAction(
   membershipId: string,
 ): Promise<Result<OpenedTestSubmissionLink>> {
   const opened = await withHubAudienceApi(
-    (api) => api.audience.openTestSubmission(formId, membershipId),
+    async (api) =>
+      explainNeverPublished(
+        api,
+        formId,
+        await api.audience.openTestSubmission(formId, membershipId),
+      ),
     OPEN_LOG,
   );
   if (Result.isError(opened)) return opened;
