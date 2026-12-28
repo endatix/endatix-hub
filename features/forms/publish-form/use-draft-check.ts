@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { PublicationFinding } from "@/lib/endatix-api/forms/publication-types";
+import type { DesignerOwner } from "../edit-draft/designer-access.server";
 import { checkDraft } from "./check-run";
 import { findingsToReview } from "./publish-view";
 
@@ -31,24 +32,24 @@ async function resultOf(
  * `checkAgain` once a check of this draft has ended, and keeps it from then on.
  */
 export function useDraftCheck(
-  formId: string,
+  owner: DesignerOwner,
   { version, baselineToken }: DraftObservation,
   isOff: boolean,
 ) {
   const [tries, setTries] = useState(0);
   const [result, setResult] = useState<Result>();
-  const draft = JSON.stringify([formId, version, baselineToken]);
+  const draft = JSON.stringify([owner.formId, version, baselineToken]);
   useEffect(() => {
     if (isOff) return;
     const checking = new AbortController();
     const { signal } = checking;
-    const request = { formId, draft: { version, baselineToken }, signal };
+    const request = { owner, draft: { version, baselineToken }, signal };
     const refresh = tries > 0 || undefined;
     void resultOf({ ...request, refresh }).then((check) => {
       if (!signal.aborted) setResult({ draft, tries, check });
     });
     return () => checking.abort();
-  }, [formId, version, baselineToken, draft, tries, isOff]);
+  }, [owner, version, baselineToken, draft, tries, isOff]);
 
   const checkAgain = useCallback(() => setTries((count) => count + 1), []);
   if (isOff) return { check: UNKNOWN, isChecking: false };

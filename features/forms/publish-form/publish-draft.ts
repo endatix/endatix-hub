@@ -5,6 +5,7 @@ import type {
   FormPublication,
 } from "@/lib/endatix-api/forms/publication-types";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
+import type { DesignerOwner } from "../edit-draft/designer-access.server";
 import {
   readPublicationAction,
   startPublicationAction,
@@ -22,7 +23,8 @@ const MAY_FINISH =
 const NOT_CONFIRMED = `Lost contact while publishing. ${MAY_FINISH}`;
 
 export type PublishRequest = {
-  formId: string;
+  /** The designer that publishes. */
+  owner: DesignerOwner;
   draft: DraftObservation;
   /** The warnings the author accepted. */
   proofs: AcknowledgedFindingProof[];
@@ -92,13 +94,13 @@ function unconfirmed(refusal: Unfinished<"failed">): Unconfirmed {
 async function start(
   request: PublishRequest,
 ): Promise<Started | Unconfirmed | Unfinished<"failed">> {
-  const { formId, proofs, note, signal } = request;
+  const { owner, proofs, note, signal } = request;
   // Callers pass a whole draft; its survey must not travel with every start.
   const { version, baselineToken } = request.draft;
   let mayHaveStarted = false;
   for (let tries = 1; tries <= MAX_STARTS && !signal.aborted; tries++) {
     const reply = await startPublicationAction(
-      formId,
+      owner,
       { version, baselineToken },
       proofs,
       note,
@@ -112,18 +114,18 @@ async function start(
   return { kind: "unconfirmed", message: NOT_STARTED };
 }
 
-type Following = Pick<PublishRequest, "formId" | "signal" | "onStatus">;
+type Following = Pick<PublishRequest, "owner" | "signal" | "onStatus">;
 
 /** Follows a publication until it has ended; one that this page did not start, too. */
 export async function followPublication(
-  { formId, signal, onStatus }: Following,
+  { owner, signal, onStatus }: Following,
   id: string,
 ): Promise<PublishOutcome> {
   let unknown = 0;
   while (unknown < MAX_UNKNOWN_READS && !signal.aborted) {
     await pause(POLL_MS, signal);
     if (signal.aborted) break;
-    const reply = await readPublicationAction(formId, id).catch((error) =>
+    const reply = await readPublicationAction(owner, id).catch((error) =>
       isHubUpdated(error) ? OUTDATED : ({ kind: "unknown" } as const),
     );
     if (reply.kind === "failed") return unconfirmed(reply);

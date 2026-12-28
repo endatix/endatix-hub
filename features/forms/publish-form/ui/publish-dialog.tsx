@@ -16,6 +16,7 @@ import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { reloadPage } from "@/lib/utils/reload-page";
+import type { DesignerOwner } from "../../edit-draft/designer-access.server";
 import { liveName, type PublishView } from "../publish-view";
 import type { PublishForm } from "../use-publish-form";
 import { ConfirmStep } from "./confirm-step";
@@ -26,7 +27,8 @@ import { PublishReceipt } from "./publish-receipt";
 import { useDisclosure, WhatChanged } from "./what-changed";
 
 type PublishDialogProps = {
-  formId: string;
+  /** The designer that publishes. Must be stable. */
+  owner: DesignerOwner;
   publishing: PublishForm;
   hasUnsavedChanges: boolean;
   isThemeUnsaved: boolean;
@@ -182,7 +184,7 @@ function NextStep({
 
 /** What the author agrees to: the changes, a note about them, and what publishing leaves out. */
 function Confirmation({
-  formId,
+  owner,
   savedDraft,
   hasUnsavedChanges,
   isThemeUnsaved,
@@ -194,7 +196,7 @@ function Confirmation({
     <>
       <WhatChanged
         key={`${version}:${baselineToken}`}
-        formId={formId}
+        owner={owner}
         draft={savedDraft}
         hasUnsavedChanges={hasUnsavedChanges}
         disclosure={disclosure}

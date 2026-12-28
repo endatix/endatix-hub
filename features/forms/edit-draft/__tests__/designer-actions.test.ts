@@ -91,10 +91,11 @@ it("answers a save the API leaves without an answer, so the next one can be sent
   });
 });
 
+const start = () => startPublicationAction(owner, observed, []);
+const read = () => readPublicationAction(owner, "77");
+
 describe("who may call", () => {
   const save = () => saveDraftAction(owner, whole());
-  const start = () => startPublicationAction("42", observed, []);
-  const read = () => readPublicationAction("42", "77");
 
   it.each([
     ["save", save, Permissions.Forms.Edit, "edit", "error"],
@@ -180,6 +181,90 @@ describe("a tab that outlives its account", () => {
     });
     expect(Result.isError(await readDraftAction(owner))).toBe(true);
     expect(EndatixApi).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["publish as another user", start, actor("1", "8")],
+    ["publish as a user of another organization", start, actor("2", "7")],
+    ["follow a publication as another user", read, actor("1", "8")],
+    [
+      "follow a publication as a user of another organization",
+      read,
+      actor("2", "7"),
+    ],
+  ])("asks for the account that opened the form to %s", async (_, act, now) => {
+    // Arrange
+    getAuthorizationData.mockResolvedValue(now);
+    publications.start.mockResolvedValue(ApiResult.success(run));
+    publications.get.mockResolvedValue(ApiResult.success(run));
+
+    // Act
+    const reply = await act();
+
+    // Assert
+    expect(reply).toEqual({
+      kind: "failed",
+      needsSignIn: true,
+      message:
+        "You are signed in to another account. Sign in to the one that opened this form to publish it.",
+    });
+    expect(publications.start).not.toHaveBeenCalled();
+    expect(publications.get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["save", () => saveDraftAction(owner, whole()), "auth"],
+    ["publish", start, "failed"],
+    ["follow a publication", read, "failed"],
+  ])(
+    "names the other account first when it may not %s either",
+    async (_, act, kind) => {
+      // Arrange
+      getAuthorizationData.mockResolvedValue(actor("1", "8"));
+      checkAllPermissions.mockResolvedValue(
+        AuthorizationResult.forbidden("No."),
+      );
+
+      // Act
+      const reply = await act();
+
+      // Assert
+      expect(reply).toMatchObject({
+        kind,
+        message: expect.stringContaining("another account"),
+      });
+      expect(EndatixApi).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["publish", startPublicationAction],
+    ["follow a publication", readPublicationAction],
+  ])("asks a page from before an update to reload to %s", async (_, act) => {
+    // Act: such a page sends the form's id alone.
+    const reply = await act("42" as never, "77" as never, []);
+
+    // Assert
+    expect(reply).toEqual({
+      kind: "failed",
+      message: "Reload the page and try again.",
+    });
+    expect(EndatixApi).not.toHaveBeenCalled();
+  });
+
+  it("says signed out when the token expires while the account is read", async () => {
+    // Arrange
+    const expired = AuthorizationResult.error({
+      type: AuthorizationErrorType.InvalidTokenError,
+    });
+    getAuthorizationData.mockResolvedValue(expired);
+    checkAllPermissions.mockResolvedValue(expired);
+
+    // Act & Assert
+    expect(await saveDraftAction(owner, whole())).toEqual({
+      kind: "auth",
+      message: expect.stringContaining("signed out"),
+    });
   });
 
   it("does not say signed out when the account could not be checked", async () => {
@@ -303,7 +388,7 @@ it("reads the moved draft when the refusal does not carry it", async () => {
     kind: "stale",
     head,
   });
-  expect(await startPublicationAction("42", observed, [])).toEqual({
+  expect(await startPublicationAction(owner, observed, [])).toEqual({
     kind: "stale",
     head,
   });
@@ -353,7 +438,9 @@ describe("publishing", () => {
     const proofs = [{ key: "k", reviewToken: "t" }];
 
     // Act & Assert
-    expect(await startPublicationAction("42", observed, proofs)).toEqual(reply);
+    expect(await startPublicationAction(owner, observed, proofs)).toEqual(
+      reply,
+    );
     expect(publications.start).toHaveBeenCalledExactlyOnceWith("42", observed, {
       acknowledgedFindingProofs: proofs,
     });
@@ -376,7 +463,7 @@ describe("publishing", () => {
     publications.get.mockResolvedValue(answer);
 
     // Act & Assert
-    expect((await readPublicationAction("42", "77")).kind).toBe(kind);
+    expect((await readPublicationAction(owner, "77")).kind).toBe(kind);
   });
 
   it.each([
@@ -397,7 +484,7 @@ describe("publishing", () => {
     publications.running.mockResolvedValue(answer);
 
     // Act & Assert
-    expect(await findRunningPublication("42")).toEqual(found);
+    expect(await findRunningPublication(owner)).toEqual(found);
   });
 
   it("refreshes the form's pages once the live form changed", async () => {
@@ -412,9 +499,9 @@ describe("publishing", () => {
       .mockResolvedValueOnce(ApiResult.success(ended));
 
     // Act & Assert
-    await readPublicationAction("42", "77");
+    await readPublicationAction(owner, "77");
     expect(revalidatePath).not.toHaveBeenCalled();
-    await readPublicationAction("42", "77");
+    await readPublicationAction(owner, "77");
     expect(vi.mocked(revalidatePath).mock.calls.flat()).toEqual([
       "/(main)/forms",
       "/(main)/forms/42",

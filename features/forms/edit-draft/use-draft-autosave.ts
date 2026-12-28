@@ -22,6 +22,7 @@ import { parseSurveyJson } from "@/lib/survey-js";
 import type { DesignerOwner } from "./designer-access.server";
 import { newestDraft } from "./newest-draft";
 import { earlierSave, openAutosave } from "./open-autosave";
+import { useTypedText } from "./typing-on-canvas";
 
 const LEFT_BEHIND =
   "Your last changes to the form did not reach the server and are lost.";
@@ -105,6 +106,8 @@ function useCanvasConnection(
   isLossTold: React.RefObject<boolean>,
 ) {
   const [blockedBy, setBlockedBy] = useState<string>();
+  const canvas = useRef<SurveyCreatorModel>(undefined);
+  const typed = useTypedText(() => canvas.current);
   // Leaving and publishing ask before React renders the reason.
   const blocked = useRef<string>(undefined);
   const block = useCallback((reason: string | undefined) => {
@@ -128,8 +131,10 @@ function useCanvasConnection(
           onBlocked: (error) => block(error ? CANNOT_MATCH : undefined),
         });
         journal.current = attached;
+        canvas.current = creator;
         return (isTextLost: boolean) => {
           journal.current = undefined;
+          canvas.current = undefined;
           attached.detach();
           // Said now: another canvas may take long to open, or never do.
           isLossTold.current = isTextLost || !!blocked.current;
@@ -139,7 +144,7 @@ function useCanvasConnection(
       }),
     [controller, journal, isLossTold, block],
   );
-  return { connect, blockedBy, blocked };
+  return { connect, blockedBy, blocked, ...typed };
 }
 
 /** Saves an open designer's edits to the form's draft as the author works. */
@@ -150,11 +155,8 @@ export function useDraftAutosave(
 ) {
   const { controller, view, error, finishing, journal, isLossTold } =
     useOpenedAutosave(owner, page, canEdit);
-  const { connect, blockedBy, blocked } = useCanvasConnection(
-    controller,
-    journal,
-    isLossTold,
-  );
+  const { connect, blockedBy, blocked, isTyping, isTypingNow } =
+    useCanvasConnection(controller, journal, isLossTold);
   const { isJsonModified, hasJsonErrors } = useSurveyDesigner();
   const [textProblem, setTextProblem] = useState<string>();
   const isTextBlocked = isJsonModified && !hasJsonErrors;
@@ -201,8 +203,11 @@ export function useDraftAutosave(
     [controller, blocked],
   );
 
-  /** Whether an edit on the canvas cannot be saved, also before React renders the reason. */
-  const isBlocked = useCallback(() => !!blocked.current, [blocked]);
+  /** Whether the canvas holds a blocked edit or text being typed, also before React renders it. */
+  const isBlocked = useCallback(
+    () => !!blocked.current || isTypingNow(),
+    [blocked, isTypingNow],
+  );
 
   /** Settles a conflict: this canvas replaces the other draft, or shows it. */
   const resolve = useCallback(
@@ -221,6 +226,8 @@ export function useDraftAutosave(
     /** Why an edit on screen cannot be saved. */
     blockedBy: blockedBy ?? (isTextBlocked ? textProblem : undefined),
     isBlocked,
+    /** A field on the canvas holds text that the Creator has not taken yet. */
+    isTyping,
     /** Says why the JSON tab's text cannot be saved, or that it can (`undefined`). */
     reportText: setTextProblem,
     record,

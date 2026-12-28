@@ -69,10 +69,10 @@ const NOT_APPLIED =
 
 /** Whether something on screen is not saved. Without the permission to edit, nothing ever is. */
 function hasUnsavedWork(
-  { view, isPaused, blockedBy }: OpenFormDraft,
+  { view, isPaused, blockedBy, isTyping }: OpenFormDraft,
   isJsonModified: boolean,
 ) {
-  return isJsonModified || !!view?.count || isPaused || !!blockedBy;
+  return isJsonModified || isTyping || !!view?.count || isPaused || !!blockedBy;
 }
 
 /** The open draft with the editor it is on: what is unsaved, and what the assistant may replace. */
@@ -245,7 +245,7 @@ function FormDesignerContent({
     canEdit,
   });
   const publishing = usePublishForm({
-    formId,
+    owner: draft.owner,
     latest: draft.latest,
     save: draft.saveToPublish,
     hold: draft.hold,
@@ -262,9 +262,10 @@ function FormDesignerContent({
     await whenAnswered();
     const problem = await settle();
     // What the author did while the last edit was sent also counts.
-    const isLeft = !!(problem ?? commitText()) || hasThemeEdits.current;
+    const isLeft =
+      !!(problem ?? commitText()) || isBlocked() || hasThemeEdits.current;
     return !isLeft && !controller?.hasLocalWork && !isUnanswered();
-  }, [whenAnswered, isUnanswered, settle, commitText, controller]);
+  }, [whenAnswered, isUnanswered, settle, commitText, isBlocked, controller]);
   const risk = useCallback(() => {
     const isStarting = isUnanswered();
     const isLeft =
@@ -331,7 +332,7 @@ function FormDesignerContent({
         }
       />
       <PublishDialog
-        formId={formId}
+        owner={draft.owner}
         questionLinks={draft.questionLinks}
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}
