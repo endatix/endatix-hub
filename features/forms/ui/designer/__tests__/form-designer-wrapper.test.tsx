@@ -5718,6 +5718,6 @@ describe("edits that did not reach the server", () => {
     await sendNow();
 
     // Assert
-    await screen.findByText(/No connection\..*Not kept on this device/);
+    await screen.findByText(/No connection\. Not kept on this device$/);
   });
 });

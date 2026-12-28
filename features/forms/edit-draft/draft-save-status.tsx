@@ -145,7 +145,8 @@ function problemOf({ status, message, count }: DraftView) {
 function unsettledText(view: DraftView) {
   const problem = problemOf(view);
   const isOnlyHere = view.count > 0 && !view.isKept;
-  return isOnlyHere ? `${problem}. Not kept on this device` : problem;
+  if (!isOnlyHere) return problem;
+  return `${problem?.replace(/\.$/, "")}. Not kept on this device`;
 }
 
 /** How far the canvas is saved, when nothing is wrong. */
