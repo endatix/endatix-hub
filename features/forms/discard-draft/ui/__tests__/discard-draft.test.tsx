@@ -20,6 +20,7 @@ import {
 } from "@/lib/survey-features/draft-autosave/controller";
 import { HUB_UPDATED } from "@/lib/utils/hub-updated";
 import { discardDraftAction } from "../../discard-draft.action";
+import { BUSY, PUBLISHING_UNSEEN } from "../../discard-refused";
 import { discardBlockedBy } from "../../discard-blocked-by";
 import { useDiscardDraft } from "../../use-discard-draft";
 import { DiscardDialog } from "../discard-dialog";
@@ -459,18 +460,99 @@ describe("discarding the unpublished changes", () => {
       expect(screen.queryByRole("alertdialog")).toBeNull();
     });
 
-    it("asks again once the draft turns out to be unchanged", async () => {
-      // Arrange
-      await loseAnswer();
+    describe("and the draft turns out to be unchanged", () => {
+      const DOUBT =
+        /earlier discard was not confirmed and may still go through/;
+      const askAgain = async () => {
+        await loseAnswer();
+        await press("Check the draft");
+      };
+      const openAgain = async () => {
+        await openMenu();
+        await act(async () => {
+          fireEvent.click(screen.getByRole("menuitem"));
+        });
+      };
 
-      // Act
-      await press("Check the draft");
+      it("asks again, and says that the first discard may still go through", async () => {
+        // Act
+        await askAgain();
 
-      // Assert
-      expect(button("Discard changes")).toBeTruthy();
-      discard.mockResolvedValue({ kind: "error", message: "Refused." });
-      await press("Discard changes");
-      expect(saysNothingWasDiscarded()).toBeTruthy();
+        // Assert
+        expect(button("Discard changes")).toBeTruthy();
+        expect(screen.getByText(DOUBT)).toBeTruthy();
+      });
+
+      it("still says so after Cancel, when it is opened again", async () => {
+        // Arrange
+        await askAgain();
+        await press("Cancel");
+
+        // Act
+        await openAgain();
+
+        // Assert
+        expect(button("Discard changes")).toBeTruthy();
+        expect(screen.getByText(DOUBT)).toBeTruthy();
+      });
+
+      it.each([
+        ["the draft is busy", BUSY],
+        ["the form is being published", PUBLISHING_UNSEEN],
+      ])(
+        "does not say that nothing was discarded when %s on the second yes",
+        async (_, message) => {
+          // Arrange
+          await askAgain();
+          discard.mockResolvedValue({ kind: "error", message });
+
+          // Act
+          await press("Discard changes");
+
+          // Assert
+          expect(screen.getByText(/may or may not/)).toBeTruthy();
+          expect(saysNothingWasDiscarded()).toBeNull();
+        },
+      );
+
+      it("has no doubt left once a second discard was confirmed", async () => {
+        // Arrange
+        await askAgain();
+        discard.mockResolvedValue({ kind: "saved", head: reset });
+        await press("Discard changes");
+        const next = { ...saved, version: "11" };
+        await act(() => controller.refreshPublishedHead(next));
+        readDraft.mockResolvedValueOnce(Result.success(next));
+
+        // Act
+        await openAgain();
+
+        // Assert
+        expect(button("Discard changes")).toBeTruthy();
+        expect(screen.queryByText(DOUBT)).toBeNull();
+        await press("Cancel");
+        readDraft.mockRejectedValue(new Error("offline"));
+        await openAgain();
+        expect(saysNothingWasDiscarded()).toBeTruthy();
+      });
+
+      it("has no doubt left once a newer version was saved, which the API protects from the first discard", async () => {
+        // Arrange
+        await askAgain();
+        await press("Cancel");
+        const next = { ...saved, version: "10", contentHash: "next" };
+        send.mockResolvedValue({ kind: "saved", head: next });
+        controller.edit('{"title":"Next"}');
+        await act(() => controller.flush());
+        readDraft.mockResolvedValue(Result.success(next));
+
+        // Act
+        await openAgain();
+
+        // Assert
+        expect(button("Discard changes")).toBeTruthy();
+        expect(screen.queryByText(DOUBT)).toBeNull();
+      });
     });
   });
 

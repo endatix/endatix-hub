@@ -28,7 +28,7 @@ function copyFor(view: DiscardView) {
     case "discarding":
       return {
         title: TITLE,
-        description: `The draft goes back to v${view.head.activeNumber}, the live version. Every change saved since then is removed, also those of other editors. You can't undo this. The live form does not change.`,
+        description: `${view.isUnsure ? "An earlier discard was not confirmed and may still go through. " : ""}The draft goes back to v${view.head.activeNumber}, the live version. Every change saved since then is removed, also those of other editors. You can't undo this. The live form does not change.`,
       };
     case "moved":
       if (!view.head.hasUnpublishedChanges)
