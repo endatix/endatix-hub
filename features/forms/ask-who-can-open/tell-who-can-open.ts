@@ -2,13 +2,14 @@ import type { RefObject } from "react";
 import { toast } from "@/components/ui/toast";
 import { describeFormAccess } from "../share-form/form-access";
 import type { FormAccessSource } from "./use-form-access";
-import type { SaveAccessReply, WhoCanOpen } from "./who-can-open";
+import {
+  LIMIT_IS_ON,
+  type SaveAccessReply,
+  type WhoCanOpen,
+} from "./who-can-open";
 
 export const NOT_REACHED =
   "The server could not be reached, so your choice may or may not be saved.";
-
-export const LIMIT_IS_ON =
-  "One response per person is on. It can't be turned off.";
 
 /** Whether both say the same about who can open the form. */
 const isSameAccess = (one: WhoCanOpen, other: WhoCanOpen) =>

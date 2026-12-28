@@ -167,6 +167,12 @@ it.each([
     // Act
     formIs({ isPublic: first === 0 });
     await calls[first](SAVED);
+
+    // Assert
+    screen.getByText(first === 0 ? PUBLIC_LINE : PRIVATE_LINE);
+    expect(accessTold).toHaveBeenLastCalledWith(first === 0);
+
+    // Act
     formIs({ isPublic: second === 0 });
     await calls[second](SAVED);
 

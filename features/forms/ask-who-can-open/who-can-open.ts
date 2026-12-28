@@ -13,6 +13,9 @@ export type WhoCanOpen = {
   settingsHref?: Route;
 };
 
+export const LIMIT_IS_ON =
+  "One response per person is on. It can't be turned off.";
+
 /** What the author can choose. The limit is for signed-in people only, and permanent. */
 export type AccessChoice =
   | { isPublic: true }
