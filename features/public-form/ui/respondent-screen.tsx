@@ -8,24 +8,23 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-/** What the action does: something on this page, or another page to open. */
+/** What the action does, if there is one: something on this page, or another page to open. */
 type RespondentAction =
-  | { onAction: () => void; href?: never }
-  | { href: string; onAction?: never };
+  | { action: string; onAction: () => void; href?: never }
+  | { action: string; href: string; onAction?: never }
+  | { action?: never; onAction?: never; href?: never };
 
 type RespondentScreenProps = RespondentAction & {
   icon: LucideIcon;
   tone: PublicStatusTone;
   heading: string;
   message: string[];
-  /** What the button or link says. */
-  action: string;
   isEmbed: boolean;
   /** The person is on this page now, so the host may bring the screen into view. */
   onSeen: () => void;
 };
 
-/** Takes the form's place with a message and one action, and tells a screen reader so. */
+/** Takes the form's place with a message and at most one action, and tells a screen reader so. */
 export function RespondentScreen({
   icon,
   tone,
@@ -55,7 +54,7 @@ export function RespondentScreen({
         title={heading}
         tone={tone}
       >
-        {href === undefined ? (
+        {onAction && (
           <button
             className={publicStatusClassNames.action}
             onClick={onAction}
@@ -63,7 +62,8 @@ export function RespondentScreen({
           >
             {action}
           </button>
-        ) : (
+        )}
+        {href && (
           <a
             className={publicStatusClassNames.action}
             href={href}

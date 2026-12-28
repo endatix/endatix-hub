@@ -24,6 +24,9 @@ const HUB_STRINGS = {
   hubResponseNotYours:
     "If it isn't yours, load this page again to start your own.",
   hubSignIn: "Sign in",
+  hubLinkStoppedTitle: "This page can't save your answers anymore",
+  hubLinkStopped:
+    "To continue, open the personal link from your latest invitation. If it doesn't open, ask whoever sent it to you.",
   hubOneResponsePerPerson:
     "This form takes one response per person, so you may not be able to start another.",
   hubAnswersCarried:
