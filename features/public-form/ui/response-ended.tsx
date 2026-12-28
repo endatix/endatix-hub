@@ -1,10 +1,6 @@
 "use client";
 
 import {
-  PublicStatusPage,
-  publicStatusClassNames,
-} from "@/components/public-status/public-status-page";
-import {
   hasAnswersToKeep,
   hasUploads,
   keepAnswers,
@@ -24,8 +20,8 @@ import {
   LockKeyhole,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 import type { SurveyModel } from "survey-core";
+import { RespondentScreen } from "./respondent-screen";
 import { respondentString, type HubStringKey } from "./respondent-strings";
 import type { EndedResponse } from "./use-response-page.hook";
 
@@ -98,7 +94,6 @@ export function ResponseEnded({
   respondentKey,
   onSeen,
 }: Readonly<ResponseEndedProps>) {
-  const { screenRef, takesFocus } = useScreenFocus(onSeen);
   const { icon, title, action } = SCREENS[screenOf(ended)];
   const carriesAnswers =
     ended.end === "expired" &&
@@ -114,8 +109,6 @@ export function ResponseEnded({
   const heading = respondentString(model, title);
   const message = notes.map((key) => respondentString(model, key));
 
-  const signInTarget = isEmbed ? "_top" : undefined;
-
   // The page load starts over by itself: it shows the response this browser holds now, or an empty form.
   const startAgain = () => {
     if (carriesAnswers) keepAnswers(formId, respondentKey, model);
@@ -123,41 +116,18 @@ export function ResponseEnded({
   };
 
   return (
-    <div
-      ref={screenRef}
-      // Announced once: by the focus, which reads the label, or else as an alert.
-      {...(takesFocus
-        ? { role: "group", "aria-label": [heading, ...message].join(" ") }
-        : { role: "alert" })}
-      tabIndex={-1}
-      style={{ outline: "none" }}
-    >
-      <PublicStatusPage
-        icon={icon}
-        layout={isEmbed ? "embed" : "page"}
-        message={message}
-        title={heading}
-        tone="neutral"
-      >
-        {ended.end === "signIn" ? (
-          <a
-            className={publicStatusClassNames.action}
-            href={signInHref()}
-            target={signInTarget}
-          >
-            {respondentString(model, action)}
-          </a>
-        ) : (
-          <button
-            className={publicStatusClassNames.action}
-            onClick={startAgain}
-            type="button"
-          >
-            {respondentString(model, action)}
-          </button>
-        )}
-      </PublicStatusPage>
-    </div>
+    <RespondentScreen
+      action={respondentString(model, action)}
+      heading={heading}
+      icon={icon}
+      isEmbed={isEmbed}
+      message={message}
+      {...(ended.end === "signIn"
+        ? { href: signInHref() }
+        : { onAction: startAgain })}
+      onSeen={onSeen}
+      tone="neutral"
+    />
   );
 }
 
@@ -206,17 +176,4 @@ function startNotes({
     carriesAnswers ? "hubAnswersCarried" : "hubStartsEmpty",
     ...(leavesUploads ? (["hubUploadsNotCarried"] as const) : []),
   ];
-}
-
-/** Takes the focus only from this page: an embed's host page may be in use. */
-function useScreenFocus(onSeen: () => void) {
-  const screenRef = useRef<HTMLDivElement>(null);
-  const onSeenRef = useRef(onSeen);
-  const [takesFocus] = useState(() => document.hasFocus());
-  useEffect(() => {
-    if (!takesFocus) return;
-    screenRef.current?.focus({ preventScroll: true });
-    onSeenRef.current();
-  }, [takesFocus]);
-  return { screenRef, takesFocus };
 }

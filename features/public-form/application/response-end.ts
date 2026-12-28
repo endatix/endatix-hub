@@ -19,7 +19,10 @@ export function responseEndOf(errorCode?: string): ResponseEnd | undefined {
   return errorCode ? ENDS[errorCode] : undefined;
 }
 
-/** `held`: the browser already holds a response; `reloading`: the page loads again to show it. */
+/**
+ * `held`: the browser already holds a response; `reloading`: the page loads again to show it; `failed`:
+ * nothing is known to be opened.
+ */
 export type FirstOpen = "new" | "held" | "reloading" | "failed";
 
 /** How the page takes part in a save: which response it shows, and what came of the save. */

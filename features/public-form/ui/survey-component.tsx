@@ -53,6 +53,7 @@ import {
 } from "../application/response-end";
 import { useCheckOnReturn } from "../application/use-check-on-return.hook";
 import { ResponseEnded } from "./response-ended";
+import { ResponseNotOpened } from "./response-not-opened";
 import { useResponsePage } from "./use-response-page.hook";
 import { LanguageSelector } from "./language-selector";
 import { initializeRespondentLanguage } from "../application/use-language-selection.hook";
@@ -121,7 +122,11 @@ export default function SurveyComponent({
     submission,
   });
 
-  const { error: surveyModelError, surveyModel } = useSurveyModel({
+  const {
+    error: surveyModelError,
+    surveyModel,
+    notOpened,
+  } = useSurveyModel({
     formId,
     definition,
     submission,
@@ -412,6 +417,9 @@ export default function SurveyComponent({
     registerEmbedHandlers,
   ]);
 
+  const bringIntoView = () =>
+    sendEmbedMessage("scroll", { behavior: "instant" });
+
   if (surveyModelError) {
     // The hook's message is for developers ("Failed to parse submission data"), not
     // for the respondent.
@@ -422,6 +430,17 @@ export default function SurveyComponent({
         message="Please try again later."
         title="Unable to load form"
         tone="warning"
+      />
+    );
+  }
+
+  if (notOpened) {
+    return (
+      <ResponseNotOpened
+        formId={formId}
+        isEmbed={isEmbed}
+        notOpened={notOpened}
+        onSeen={bringIntoView}
       />
     );
   }
@@ -440,7 +459,7 @@ export default function SurveyComponent({
         limitOnePerUser={limitOnePerUser}
         model={surveyModel}
         respondentKey={stateRef.current.respondentKey}
-        onSeen={() => sendEmbedMessage("scroll", { behavior: "instant" })}
+        onSeen={bringIntoView}
       />
     );
   }

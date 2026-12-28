@@ -34,6 +34,10 @@ const HUB_STRINGS = {
   hubLastChangesNotSaved: "Your last changes on this page were not saved.",
   hubStartNewResponse: "Start a new response",
   hubOpenCurrentResponse: "Open the newer response",
+  hubNotOpenedTitle: "We couldn't open a new response",
+  hubNotOpened:
+    "Your answers are still here. Try again, and they are filled in for you.",
+  hubTryAgain: "Try again",
 } as const;
 
 export type HubStringKey = keyof typeof HUB_STRINGS;

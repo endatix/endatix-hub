@@ -4,8 +4,10 @@ import {
   applyAnswers,
   dropMisfits,
   hasUploads,
+  forgetAnswers,
+  keepAgain,
   keepAnswers,
-  takeAnswers,
+  readAnswers,
 } from "../carried-answers";
 
 const FILE = [
@@ -18,7 +20,7 @@ const survey = (elements: object[], data = {}) => {
 };
 const carry = (from: SurveyModel, to: SurveyModel) => {
   keepAnswers("42", "me", from);
-  const { answers } = takeAnswers("42", "me") ?? { answers: {} };
+  const { answers } = readAnswers("42", "me") ?? { answers: {} };
   applyAnswers(to, answers);
   return dropMisfits(to, answers);
 };
@@ -224,14 +226,48 @@ describe("carried answers", () => {
     expect(hasUploads(from)).toBe(true);
   });
 
-  it("uses the answers once, and only for their form", () => {
+  it("keeps the answers until they are forgotten, and only for their form", () => {
     // Arrange
     keepAnswers("42", "me", survey([{ type: "text", name: "a" }], { a: "1" }));
 
     // Act & Assert
-    expect(takeAnswers("43", "me")).toBeUndefined();
-    expect(takeAnswers("42", "me")).toBeDefined();
-    expect(takeAnswers("42", "me")).toBeUndefined();
+    expect(readAnswers("43", "me")).toBeUndefined();
+    expect(readAnswers("42", "me")).toBeDefined();
+    expect(readAnswers("42", "me")).toBeDefined();
+    forgetAnswers("42");
+    expect(readAnswers("42", "me")).toBeUndefined();
+  });
+
+  it("forgets the answers when another person comes", () => {
+    // Arrange
+    keepAnswers("42", "me", survey([{ type: "text", name: "a" }], { a: "1" }));
+
+    // Act & Assert
+    expect(readAnswers("42", "other")).toBeUndefined();
+    expect(readAnswers("42", "me")).toBeUndefined();
+  });
+
+  it("forgets answers that are too old, unless the person asked for them again", () => {
+    // Arrange
+    vi.useFakeTimers({ toFake: ["Date"] });
+    keepAnswers("42", "me", survey([{ type: "text", name: "a" }], { a: "1" }));
+    const kept = readAnswers("42", "me")!;
+    const afterMinutes = (minutes: number) =>
+      vi.setSystemTime(Date.now() + minutes * 60_000);
+
+    // Act
+    afterMinutes(9);
+    keepAgain("42", kept);
+    afterMinutes(9);
+    const inTime = readAnswers("42", "me");
+    afterMinutes(2);
+    const tooLate = readAnswers("42", "me");
+    vi.useRealTimers();
+
+    // Assert
+    expect(inTime?.answers).toEqual(kept.answers);
+    expect(tooLate).toBeUndefined();
+    expect(sessionStorage).toHaveLength(0);
   });
 
   it("keeps the variables with the answers, but not what the survey calculates", () => {
@@ -248,7 +284,7 @@ describe("carried answers", () => {
 
     // Assert
     expect(from.getVariable("total")).toBe(3);
-    expect(takeAnswers("42", "me")?.variables).toEqual({ src: "1" });
+    expect(readAnswers("42", "me")?.variables).toEqual({ src: "1" });
   });
 
   it("starts empty when the browser blocks storage", () => {
@@ -264,6 +300,6 @@ describe("carried answers", () => {
     blocked.mockRestore();
 
     // Assert
-    expect(takeAnswers("42", "me")).toBeUndefined();
+    expect(readAnswers("42", "me")).toBeUndefined();
   });
 });
