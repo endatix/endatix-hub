@@ -333,7 +333,7 @@ function FormDesignerContent({
       !!controller?.hasLocalWork;
     return { isStarting, isUnsaved: isLeft || !isStarting };
   }, [isUnanswered, commitText, isBlocked, controller]);
-  const { isLeaving, leave } = useLeaveDesigner({
+  const { isLeaving, leave, settleToReload } = useLeaveDesigner({
     isUnsaved: isUnsaved || isThemeUnsaved,
     isStarting,
     settle: settleAll,
@@ -407,7 +407,7 @@ function FormDesignerContent({
           </>
         }
       />
-      <RecoveryNotices draft={draft} save={settleAll} />
+      <RecoveryNotices draft={draft} save={settleToReload} />
       <PublishDialog
         owner={draft.owner}
         formName={headerState.name}

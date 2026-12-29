@@ -6289,6 +6289,27 @@ describe("edits that did not reach the server", () => {
       expect(reloadPage).not.toHaveBeenCalled();
     });
 
+    it("are tried without a warning about an edit that was just saved", async () => {
+      // Arrange
+      await crashedOnRestore();
+      await open();
+      await screen.findByText(CRASHED);
+      let isWarned: boolean | undefined;
+      vi.mocked(reloadPage).mockImplementationOnce(() => {
+        const leaving = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(leaving);
+        isWarned = leaving.defaultPrevented;
+      });
+      await retitle("Sent first");
+
+      // Act
+      await press("Try again");
+
+      // Assert
+      await waitFor(() => expect(reloadPage).toHaveBeenCalledOnce());
+      expect(isWarned).toBe(false);
+    });
+
     it("are not tried while an edit on screen is not saved: the reload would leave it behind", async () => {
       // Arrange
       await crashedOnRestore();

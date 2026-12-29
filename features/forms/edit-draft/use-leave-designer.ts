@@ -58,6 +58,27 @@ type LeaveOptions = {
 };
 
 /**
+ * `settle`, for a caller that reloads right after it: the guard on closing the tab goes only once
+ * React has rendered that all is saved, and until then the browser would still warn.
+ */
+function useSettleToReload(isAtRisk: boolean, settle: () => Promise<boolean>) {
+  const isGuarded = useRef(isAtRisk);
+  const waiting = useRef<(() => void)[]>([]);
+  // Declared after the guard's own effect: React has removed it by the time this runs.
+  useEffect(() => {
+    isGuarded.current = isAtRisk;
+    if (!isAtRisk) for (const go of waiting.current.splice(0)) go();
+  }, [isAtRisk]);
+  return useCallback(async () => {
+    if (!(await settle())) return false;
+    if (isGuarded.current)
+      await new Promise<void>((go) => waiting.current.push(go));
+    // What the author did meanwhile counts as well.
+    return settle();
+  }, [settle]);
+}
+
+/**
  * Leaves the designer only once its edits are saved, or the author agrees to leave them unsaved: by Back,
  * by any link in the Hub, and by closing or reloading the tab, where a browser can only ask.
  */
@@ -116,5 +137,6 @@ export function useLeaveDesigner({
     return () => document.removeEventListener("click", follow, true);
   }, [isAtRisk, leave]);
 
-  return { isLeaving, leave };
+  const settleToReload = useSettleToReload(isAtRisk, settle);
+  return { isLeaving, leave, settleToReload };
 }
