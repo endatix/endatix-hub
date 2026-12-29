@@ -7,6 +7,8 @@ const FORMAT = 1;
 const KEPT_FOR_MS = 30 * 24 * 60 * 60_000;
 /** A browser whose storage hangs must not hold back a save or a sign-out. */
 const STORED_WITHIN_MS = 5_000;
+/** Shorter, so that the designer still gets the copy it opens with. */
+const LISTED_WITHIN_MS = 2_000;
 
 /** The edits of one designer tab that the server may lack. */
 export type DraftCopy = {
@@ -261,8 +263,7 @@ export function retryCopy(scope: string, id: string): void {
   try {
     localStorage.setItem(triedKey(tab), AGAIN);
   } catch {
-    // Full storage takes no new value, but still lets the old one go.
-    forgetTry(tab);
+    // Full storage: the copy stays set aside, which is safer than without its mark.
   }
 }
 
@@ -395,7 +396,8 @@ export async function openTabCopy(
 ): Promise<TabCopy> {
   const claimed = (await claimLeft(scope)) ?? (await claimNew(scope, formName));
   // Before this one is marked as tried. The form opens also when the others cannot be listed.
-  const setAside = await setAsideCopies(scope).catch(() => []);
+  const listed = setAsideCopies(scope).catch(() => []);
+  const setAside = await inTime(listed, LISTED_WITHIN_MS, []);
   void tidy().catch(() => {});
   return tabCopy(claimed, formName, setAside);
 }

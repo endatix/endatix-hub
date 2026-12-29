@@ -29,12 +29,16 @@ const RELOAD_WITHIN_MS = 60_000;
 const SAVED_WITHIN_MS = 5_000;
 
 /** A reload that does not happen must leave no mark for a later one to find. */
-function atReload(mark: () => void) {
-  window.addEventListener("pagehide", mark, { once: true });
-  setTimeout(
-    () => window.removeEventListener("pagehide", mark),
-    RELOAD_WITHIN_MS,
-  );
+function atReload(mark: () => void, unmounted: AbortSignal) {
+  const armed = new AbortController();
+  const disarm = () => armed.abort();
+  const { signal } = armed;
+  window.addEventListener("pagehide", mark, { once: true, signal });
+  // An author who goes on with the page turned the reload down.
+  for (const type of ["pointerdown", "keydown"])
+    window.addEventListener(type, disarm, { capture: true, signal });
+  unmounted.addEventListener("abort", disarm, { signal });
+  setTimeout(disarm, RELOAD_WITHIN_MS);
 }
 
 const textOf = ({ reason, editedAt }: SetAsideCopy) =>
@@ -63,13 +67,14 @@ async function restoreByReload(
   { copy, scope, save }: SetAsideNoticeProps,
   signal: () => AbortSignal,
 ) {
+  if (!(await isSetAside(scope, copy.id))) return void toast.error(NOT_NOW);
+  // Nothing is awaited between this and the reload, so no later edit is left behind.
   const isSaved = await inTime(save(), SAVED_WITHIN_MS, false).catch(
     () => false,
   );
   if (!isSaved) return void toast.error(SAVE_FIRST);
-  if (!(await isSetAside(scope, copy.id))) return void toast.error(NOT_NOW);
   if (signal().aborted) return;
-  atReload(() => retryCopy(scope, copy.id));
+  atReload(() => retryCopy(scope, copy.id), signal());
   reloadPage();
 }
 

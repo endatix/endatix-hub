@@ -63,6 +63,7 @@ import {
   openTabCopy,
   unsavedFormsOf,
   type DraftCopy,
+  isSetAside,
 } from "@/lib/survey-features/draft-autosave/draft-copies";
 import type {
   FormPublication,
@@ -115,6 +116,16 @@ vi.mock("@endatix/survey-journal/replay", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/utils/reload-page", () => ({ reloadPage: vi.fn() }));
+vi.mock(
+  "@/lib/survey-features/draft-autosave/draft-copies",
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import("@/lib/survey-features/draft-autosave/draft-copies")
+      >();
+    return { ...original, isSetAside: vi.fn(original.isSetAside) };
+  },
+);
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   usePathname: () => "/forms/42/design",
@@ -6204,6 +6215,51 @@ describe("edits that did not reach the server", () => {
       page.closePage();
       const next = await openTabCopy(scope, "Survey");
       expect(next.found?.survey).toBe(mine);
+    });
+
+    it("are not tried by a later reload when the author stayed on the page", async () => {
+      // Arrange
+      // A crashed page hears no more events; jsdom's one window would.
+      const listen = vi.spyOn(window, "addEventListener").mockReturnValue();
+      await crashedOnRestore();
+      listen.mockRestore();
+      await open();
+      await screen.findByText(CRASHED);
+      await press("Try again");
+      await waitFor(() => expect(reloadPage).toHaveBeenCalledOnce());
+
+      // Act
+      window.dispatchEvent(new Event("pointerdown"));
+      window.dispatchEvent(new Event("pagehide"));
+      page.closePage();
+      const next = await openTabCopy(scope, "Survey");
+
+      // Assert
+      expect(next.found).toBeUndefined();
+      expect(next.setAside).toHaveLength(1);
+    });
+
+    it("are not tried when an edit made during the lookup is not saved", async () => {
+      // Arrange
+      await crashedOnRestore();
+      await open();
+      await screen.findByText(CRASHED);
+      let found!: () => void;
+      const lookup = new Promise<void>((resolve) => (found = resolve));
+      vi.mocked(isSetAside).mockImplementationOnce(async () => {
+        await lookup;
+        return true;
+      });
+      save.mockResolvedValue({ kind: "offline", message: "No connection." });
+
+      // Act
+      await press("Try again");
+      await retitle("Unsent");
+      await act(async () => found());
+
+      // Assert
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(reloadPage).not.toHaveBeenCalled();
     });
 
     it("are not tried while an edit on screen is not saved: the reload would leave it behind", async () => {

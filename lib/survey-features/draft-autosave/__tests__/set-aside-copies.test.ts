@@ -199,4 +199,53 @@ describe("a copy that is set aside", () => {
     // Assert
     expect(await readSetAsideCopy(mine, tab.setAside[0].id)).toBeUndefined();
   });
+
+  it("stays set aside when the browser cannot store that it is to be tried", async () => {
+    // Arrange
+    await crashWith("Mine");
+    await crashOnRestore();
+    const before = await openTabCopy(mine, "Survey");
+    const [{ id }] = before.setAside;
+    page.closePage();
+    const full = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new DOMException("full", "QuotaExceededError");
+      });
+
+    // Act
+    retryCopy(mine, id);
+    full.mockRestore();
+    const tab = await openTabCopy(mine, "Survey");
+
+    // Assert
+    expect(tab.found).toBeUndefined();
+    expect(tab.setAside.map((copy) => copy.id)).toEqual([id]);
+  });
+
+  it("does not keep the form from opening when listing it never ends", async () => {
+    // Arrange
+    await crashWith("Mine");
+    await crashOnRestore();
+    // Its tidying up reads too, and has ended by now.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The first read of a tab looks for a copy to restore; the next one lists the others.
+    const original = IDBObjectStore.prototype.get;
+    let reads = 0;
+    const stalled = vi
+      .spyOn(IDBObjectStore.prototype, "get")
+      .mockImplementation(function (this: IDBObjectStore, key) {
+        const isTab = (key as string[])[0] === "tab";
+        return isTab && ++reads === 2
+          ? ({} as never)
+          : original.call(this, key);
+      });
+
+    // Act
+    const tab = await openTabCopy(mine, "Survey");
+    stalled.mockRestore();
+
+    // Assert
+    expect(tab.setAside).toEqual([]);
+  });
 });
