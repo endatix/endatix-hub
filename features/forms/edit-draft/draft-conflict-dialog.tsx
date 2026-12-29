@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import type { OpenFormDraft } from "./use-form-draft";
+import { whenEdited } from "./when-edited";
 
 type DraftConflictDialogProps = {
   /** Without `keepMine` there is no version of one's own to keep. */
@@ -42,12 +43,23 @@ function copyFor({
   };
 }
 
+/** When each of the two was last changed, as far as that is known. */
+function timesOf({ mineAt, theirsAt }: DraftConflictDialogProps["conflict"]) {
+  return [
+    mineAt && `Your version is from ${whenEdited(mineAt)}.`,
+    theirsAt && `The saved draft is from ${whenEdited(theirsAt)}.`,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** Shown when a save cannot go on without the author. Nothing has been overwritten. */
 export function DraftConflictDialog({
   conflict,
 }: Readonly<DraftConflictDialogProps>) {
   const canKeep = !!conflict.keepMine;
   const { title, description } = copyFor(conflict);
+  const times = timesOf(conflict);
   return (
     <AlertDialog
       open={conflict.isOpen}
@@ -59,6 +71,7 @@ export function DraftConflictDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
+          {times && <p className="text-sm text-muted-foreground">{times}</p>}
           {conflict.problem && (
             <p role="alert" className="text-sm text-destructive">
               {conflict.problem}

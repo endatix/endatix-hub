@@ -17,6 +17,8 @@ export class DraftCore {
   remote?: FormDraft;
   closed = false;
   editRevision = 0;
+  /** When the author last changed the survey. */
+  editedAt?: number;
   editLifetime = new AbortController();
   /** A canvas edit arrived while editing was paused, so the canvas is ahead of the queue. */
   droppedEdits = false;

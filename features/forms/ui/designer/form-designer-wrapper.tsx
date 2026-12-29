@@ -37,6 +37,7 @@ import {
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
 import { DraftSaveStatus } from "../../edit-draft/draft-save-status";
 import { RestoredNotice } from "../../edit-draft/restored-notice";
+import { SetAsideNotice } from "../../edit-draft/set-aside-notice";
 import {
   useFormDraft,
   type OpenFormDraft,
@@ -408,6 +409,15 @@ function FormDesignerContent({
         }
       />
       {draft.restored && <RestoredNotice {...draft.restored} />}
+      {draft.setAside?.map((copy) => (
+        <SetAsideNotice
+          key={copy.id}
+          copy={copy}
+          scope={draft.owner.scope}
+          save={draft.settle}
+          dismiss={draft.dismissSetAside}
+        />
+      ))}
       <PublishDialog
         owner={draft.owner}
         formName={headerState.name}

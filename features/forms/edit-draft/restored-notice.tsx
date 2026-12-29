@@ -1,17 +1,8 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { formatDetailsDateTime } from "@/lib/date-utils";
 import type { OpenFormDraft } from "./use-form-draft";
-
-const timeFormatter = new Intl.DateTimeFormat("en-US", { timeStyle: "short" });
-
-/** The time alone for today, which is nearly always. */
-function whenEdited(editedAt: number) {
-  const date = new Date(editedAt);
-  const isToday = date.toDateString() === new Date().toDateString();
-  return isToday ? timeFormatter.format(date) : formatDetailsDateTime(date);
-}
+import { whenEdited } from "./when-edited";
 
 /** Says that edits came back by themselves, and takes them back out if the author did not want them. */
 export function RestoredNotice({

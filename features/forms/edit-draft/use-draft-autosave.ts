@@ -8,7 +8,10 @@ import type {
   DraftAutosave,
   DraftView,
 } from "@/lib/survey-features/draft-autosave/controller";
-import { canKeepCopies } from "@/lib/survey-features/draft-autosave/draft-copies";
+import {
+  canKeepCopies,
+  type SetAsideCopy,
+} from "@/lib/survey-features/draft-autosave/draft-copies";
 import {
   attachCreatorJournal,
   type CreatorJournal,
@@ -54,6 +57,7 @@ type Opened = {
   autosave?: OpenAutosave;
   controller?: DraftAutosave;
   restored?: RestoredEdits;
+  setAside?: SetAsideCopy[];
   view?: DraftView;
   /** Why this browser cannot edit the draft at all. */
   error?: string;
@@ -96,6 +100,18 @@ function useOpenedAutosave(
       }),
     [],
   );
+  /** Without `id`: all of them. */
+  const dismissSetAside = useCallback(
+    (id?: string) =>
+      setOpened((last) => {
+        const setAside = id
+          ? last.setAside?.filter((copy) => copy.id !== id)
+          : [];
+        if (last.autosave) last.autosave.setAside = setAside ?? [];
+        return { ...last, setAside };
+      }),
+    [],
+  );
   // A page refresh can bring another draft; the open canvas meets that through its next save.
   const [first] = useState({ owner, ...draft });
   useEffect(() => {
@@ -112,12 +128,13 @@ function useOpenedAutosave(
     const start = (open: () => OpenAutosave) => {
       try {
         const autosave = open();
-        const { controller, restored } = autosave;
+        const { controller, restored, setAside } = autosave;
         setOpened((last) => ({
           ...last,
           autosave,
           controller,
           restored,
+          setAside,
           finishing: undefined,
         }));
         return () => {
@@ -140,7 +157,7 @@ function useOpenedAutosave(
       return withDeviceCopy([scope, formName, head], startWith);
     });
   }, [first, canEdit, forgetRestored]);
-  return { ...opened, journal, isLossTold, forgetRestored };
+  return { ...opened, journal, isLossTold, forgetRestored, dismissSetAside };
 }
 
 /** Connects a canvas to the autosave: shows the draft on it and records each edit. */
@@ -240,6 +257,8 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     finishing,
     restored,
     forgetRestored,
+    setAside,
+    dismissSetAside,
     journal,
     isLossTold,
   } = useOpenedAutosave(owner, draft);
@@ -333,6 +352,9 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     load,
     flush,
     resolve,
+    /** Edits on this device that only the author can bring back. */
+    setAside,
+    dismissSetAside,
     /** Edits that came back from this device. */
     restored: isUntouched ? notice : undefined,
   };

@@ -96,6 +96,9 @@ export class DraftAutosave {
   get revision() {
     return this.core.editRevision;
   }
+  get editedAt() {
+    return this.core.editedAt;
+  }
   get savedHead() {
     return this.core.queue.base;
   }
@@ -141,8 +144,7 @@ export class DraftAutosave {
       rawText: valid === undefined ? raw : undefined,
     };
     if (valid !== undefined) this.edit(valid);
-    if (["saved", "invalid"].includes(core.status))
-      core.show("saved");
+    if (["saved", "invalid"].includes(core.status)) core.show("saved");
     void core.keep();
   }
 
@@ -160,15 +162,18 @@ export class DraftAutosave {
     return true;
   }
 
-  edit(jsonData: string, records: LocalEdit["records"] = []) {
+  /** `at`: when it was made, for one that comes back from the device. */
+  edit(jsonData: string, records: LocalEdit["records"] = [], at = Date.now()) {
     const { core } = this;
     if (this.refused()) {
       core.refusedEdit = jsonData;
+      core.editedAt = at;
       return;
     }
     const unseen = unseenRecords(records, core.queue.lastSeq);
     if (!unseen.length && jsonData === core.localDocument) return;
     core.editRevision++;
+    core.editedAt = at;
     core.queue = queueEdit(core.queue, jsonData, unseen);
     const kept = core.keep();
     if (this.paused()) core.reshow();

@@ -50,11 +50,12 @@ function cannotEditYet({ error, isFinishing }: DraftAutosaving) {
 /** The autosave shows the draft on an editor's canvas. */
 const SHOWN_BY_AUTOSAVE: LoadedSurvey = { json: null };
 
-type FormDraftOptions = DesignerOwner & Omit<DraftToEdit, "page"> & {
-  opened: FormDraft;
-  /** Publish or Discard asks about the draft on screen, so no other one may take its place. */
-  isDialogOpen: RefObject<boolean>;
-};
+type FormDraftOptions = DesignerOwner &
+  Omit<DraftToEdit, "page"> & {
+    opened: FormDraft;
+    /** Publish or Discard asks about the draft on screen, so no other one may take its place. */
+    isDialogOpen: RefObject<boolean>;
+  };
 
 /** The draft of someone who can only look: it changes when they load another one, and is never saved. */
 function useViewedDraft(scope: string, opened: FormDraft) {
@@ -86,7 +87,7 @@ function useViewedDraft(scope: string, opened: FormDraft) {
 /** The choice an author has when the draft was saved elsewhere, and whether editing waits for it. */
 function useConflictChoice(
   viewed: ReturnType<typeof useViewedDraft>,
-  { view, resolve }: DraftAutosaving,
+  { controller, view, resolve }: DraftAutosaving,
   isAutosaved: boolean,
 ) {
   const [closed, setClosed] = useState<FormDraft>();
@@ -100,6 +101,8 @@ function useConflictChoice(
         isOpen: viewed.conflict !== undefined,
         isUnreplayable,
         problem: undefined,
+        mineAt: undefined,
+        theirsAt: viewed.conflict?.lastModifiedAt,
         close: () => viewed.settle(false),
         review,
         loadTheirs: () => viewed.settle(true),
@@ -114,6 +117,10 @@ function useConflictChoice(
       isUnreplayable,
       /** Why the last choice could not be carried out. */
       problem: isPaused ? view?.message : undefined,
+      mineAt: controller?.hasUnsavedWork ? controller.editedAt : undefined,
+      // Of a conflict only: any other head can carry the time of an earlier save.
+      theirsAt:
+        view?.status === "conflict" ? view.head.lastModifiedAt : undefined,
       close: () => setClosed(view?.head),
       review,
       loadTheirs: () => void resolve(false),

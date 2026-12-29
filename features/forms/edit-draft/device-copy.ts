@@ -23,7 +23,7 @@ const OPENED_WITHIN_MS = 5_000;
 export type DeviceCopy = {
   tab: TabCopy;
   /** `isMoved`: the draft changed elsewhere since, so the author has to choose. */
-  left?: { survey: string; editedAt: number; base: DraftCopy["base"]; isMoved: boolean };
+  left?: DraftCopy & { editedAt: number; isMoved: boolean };
 };
 
 /**
@@ -58,8 +58,7 @@ async function open(
       await tab.clear().catch(() => {});
       return { tab };
     }
-    const { survey, editedAt, base } = found;
-    const left = { survey, editedAt, base, isMoved: await isMoved(found, head) };
+    const left = { ...found, isMoved: await isMoved(found, head) };
     return { tab, left };
   } catch (error) {
     await tab.release();
@@ -128,18 +127,32 @@ function sentHashes() {
   };
 }
 
-/** Stores the last edit of a queue, and removes the copy once the server has it. */
-export function persistTo(tab: TabCopy | undefined) {
+type Sent = Pick<DraftCopy, "base" | "sentHash">;
+
+/**
+ * Stores the last edit of a queue, and removes the copy once the server has it. What a `restored` copy
+ * says it sent stays with it until a new save is sent or the draft under it changes: without it, a
+ * reload could not tell that the draft lost that save again, and would not ask.
+ */
+export function persistTo(tab: TabCopy | undefined, restored?: Sent) {
   const hashOf = sentHashes();
+  let sent = restored;
+  /** The fingerprint to store beside an edit made on `base`. */
+  const sentOn = async (base: Sent["base"], request?: DraftWrite) => {
+    if (request) sent = { base, sentHash: await hashOf(request) };
+    else if (sent && !sameObservation(sent.base, base)) sent = undefined;
+    return sent?.sentHash;
+  };
   return async ({ edits, request, base }: DraftQueue): Promise<void> => {
     const edit = edits.at(-1);
     if (!edit) return tab?.clear();
     if (!tab) throw new Error("This designer keeps no copy on the device.");
     const { version, baselineToken, contentHash } = base;
+    const made = { version, baselineToken, contentHash };
     return tab.keep({
       survey: edit.jsonData,
-      base: { version, baselineToken, contentHash },
-      sentHash: request && (await hashOf(request)),
+      base: made,
+      sentHash: await sentOn(made, request),
     });
   };
 }

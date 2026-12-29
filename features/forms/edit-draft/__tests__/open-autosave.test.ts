@@ -6,7 +6,11 @@ import type {
   DraftWrite,
 } from "@/lib/survey-features/draft-autosave/controller";
 import type { LocalEdit } from "@/lib/survey-features/draft-autosave/journal-batch";
-import { earlierSave, forgetUnsavedForTests, openAutosave } from "../open-autosave";
+import {
+  earlierSave,
+  forgetUnsavedForTests,
+  openAutosave,
+} from "../open-autosave";
 import { saveDraftAction, type DraftSaveReply } from "../save-draft.action";
 
 const replay = vi.hoisted(() => ({ isLoaded: false }));
@@ -64,6 +68,7 @@ it("lets the next designer wait until the device has edits back that were not sh
   // Arrange
   const { promise, resolve } = Promise.withResolvers<void>();
   const tab = {
+    setAside: [],
     keep: vi.fn(async () => {}),
     clear: vi.fn(async () => {}),
     survived: vi.fn(),
