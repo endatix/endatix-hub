@@ -188,7 +188,8 @@ const FormCard = ({
   return (
     <Card
       className={cn(
-        "group flex min-h-[230px] w-full max-w-full flex-col gap-0 py-0",
+        // The tallest usual card, so the pager stays put between pages; on a phone the badges wrap.
+        "group flex min-h-[15.125rem] w-full max-w-full flex-col gap-0 py-0 max-sm:min-h-[17rem]",
         isSelected ? "border-primary bg-accent" : "",
         className,
       )}
