@@ -673,9 +673,16 @@ describe("Preview as a mode of the designer", () => {
     seed = (seed * 48271) % 2147483647;
     return seed / 2147483647;
   };
-  /** Lets a Back or Forward arrive, when the browser had somewhere to go. */
-  const settle = () =>
-    act(() => new Promise<void>((resolve) => setTimeout(resolve, 3)));
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const settle = () => act(() => sleep(3));
+  /** Waits for the move to arrive, however busy the machine; a browser with nowhere to go says nothing. */
+  const move = (to: "back" | "forward") =>
+    act(async () => {
+      const moved = wentBack();
+      window.history[to]();
+      await Promise.race([moved, sleep(50)]);
+    });
 
   it.each([1, 2, 3])(
     "closes Preview by its button without leaving the page, whatever came before (seed %i)",
@@ -719,8 +726,8 @@ describe("Preview as a mode of the designer", () => {
             act(() => {
               creator.activeTab = event === "logic" ? logic : designer;
             });
-          else if (event === "back") window.history.back();
-          else if (event === "forward") window.history.forward();
+          else if (event === "back") await move("back");
+          else if (event === "forward") await move("forward");
           else if (event === "refuse") isRefusing = !isRefusing;
           // As Next does after a rename or a publish.
           else window.history.replaceState(null, "", window.location.href);
@@ -732,8 +739,7 @@ describe("Preview as a mode of the designer", () => {
               failures.push(events.join(" "));
               break;
             }
-            window.history.forward();
-            await settle();
+            await move("forward");
           }
           follow(rerender);
           if (
