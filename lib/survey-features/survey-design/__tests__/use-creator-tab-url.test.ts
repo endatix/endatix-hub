@@ -5,7 +5,6 @@ import { SurveyCreatorModel } from "survey-creator-core";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 import { useCreatorTabUrl } from "../ui/use-creator-tab-url";
 import { hidePreviewTab, togglePreview } from "../use-cases/preview-mode";
-import { forgetPreviewStep } from "../use-cases/tab-query";
 
 let searchParams = new URLSearchParams();
 
@@ -117,15 +116,16 @@ describe("Preview as a mode of the designer", () => {
     hidePreviewTab(creator);
     const next: { rerender?: () => void } = {};
     // Next listens first, and React renders its new address before the hook's own listener runs.
+    // In the capture phase, as Chromium keeps the order of registration on `window` and jsdom does not.
     const nextHearsFirst = () => {
       // Another page is not rendered by this one.
       if (window.location.pathname !== "/forms/1/design") return;
       const { rerender } = next;
       if (rerender) act(() => follow(rerender));
     };
-    window.addEventListener("popstate", nextHearsFirst);
+    window.addEventListener("popstate", nextHearsFirst, true);
     onTestFinished(() =>
-      window.removeEventListener("popstate", nextHearsFirst),
+      window.removeEventListener("popstate", nextHearsFirst, true),
     );
     const hook = renderHook(() =>
       useCreatorTabUrl(creator, { isPreviewStep: true }),
@@ -134,15 +134,35 @@ describe("Preview as a mode of the designer", () => {
     return {
       ...hook,
       unmount() {
-        window.removeEventListener("popstate", nextHearsFirst);
+        window.removeEventListener("popstate", nextHearsFirst, true);
         hook.unmount();
       },
     };
   };
 
+  /** jsdom has no Navigation API. A key per entry, kept when the entry is written anew. */
+  let entries = 0;
+  const giveEntriesKeys = () => {
+    const push = window.history.pushState.bind(window.history);
+    const replace = window.history.replaceState.bind(window.history);
+    const keyed = (state: object | null, key: unknown) => ({ ...state, key });
+    vi.spyOn(window.history, "pushState").mockImplementation(
+      (state, unused, url) => push(keyed(state, `${++entries}`), unused, url),
+    );
+    vi.spyOn(window.history, "replaceState").mockImplementation(
+      (state, unused, url) =>
+        replace(keyed(state, window.history.state?.key), unused, url),
+    );
+    vi.stubGlobal("navigation", {
+      get currentEntry() {
+        return { key: window.history.state?.key };
+      },
+    });
+  };
+
   beforeEach(() => {
     searchParams = new URLSearchParams();
-    forgetPreviewStep();
+    giveEntriesKeys();
     window.history.pushState(null, "", "/forms/1/design");
   });
 
@@ -284,7 +304,6 @@ describe("Preview as a mode of the designer", () => {
     const { rerender } = openDesigner(creator);
     act(() => togglePreview(creator));
     follow(rerender);
-    forgetPreviewStep();
     window.history.pushState(null, "", "/forms/1/design?tab=preview");
     const back = vi.spyOn(window.history, "back");
 
@@ -545,6 +564,50 @@ describe("Preview as a mode of the designer", () => {
     expect(creator.activeTab).toBe(logic);
   });
 
+  it("still knows the way back after a rename, Back and Forward", async () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => {
+      creator.activeTab = logic;
+    });
+    act(() => togglePreview(creator));
+    follow(rerender);
+    window.history.replaceState(null, "", window.location.href);
+    for (const move of ["back", "forward"] as const) {
+      const moved = wentBack();
+      window.history[move]();
+      await moved;
+      follow(rerender);
+    }
+
+    // Act
+    const back = wentBack();
+    act(() => togglePreview(creator));
+    await back;
+
+    // Assert
+    expect(creator.activeTab).toBe(logic);
+  });
+
+  it("opens Designer after a rename in a browser without the Navigation API", () => {
+    // Arrange
+    vi.stubGlobal("navigation", undefined);
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => togglePreview(creator));
+    follow(rerender);
+    window.history.replaceState(null, "", window.location.href);
+    const back = vi.spyOn(window.history, "back");
+
+    // Act
+    act(() => togglePreview(creator));
+
+    // Assert
+    expect(back).not.toHaveBeenCalled();
+    expect(creator.activeTab).toBe(designer);
+  });
+
   /** A seeded order of events, so a failure can be run again. */
   const randomFrom = (seed: number) => () => {
     seed = (seed * 48271) % 2147483647;
@@ -564,7 +627,6 @@ describe("Preview as a mode of the designer", () => {
       const failures: string[] = [];
 
       for (let round = 0; round < 100; round++) {
-        forgetPreviewStep();
         window.history.pushState(null, "", "/before");
         const search = pick(["", "?tab=test", "?tab=preview"]);
         window.history.pushState(null, "", `/forms/1/design${search}`);

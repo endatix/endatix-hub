@@ -8,24 +8,22 @@ import {
 const PREVIEW_STEP = "endatixPreviewStep";
 type PreviewStep = { from: string | null };
 
-/** Next drops the mark from the current entry when it writes the entry anew, as after a rename or a publish. */
-let currentStep: PreviewStep | undefined;
+/**
+ * Next drops the mark from an entry it writes anew, as after a rename, so it is kept by the entry's key too.
+ * Never "the current mark" until a `popstate`: Next renders the next entry before any other listener hears of it.
+ */
+const steps = new Map<string, PreviewStep>();
 
-/** The current entry is another one now: a mark is never carried from one entry to another. */
-export function forgetPreviewStep(): void {
-  currentStep = undefined;
-  globalThis.window.removeEventListener("popstate", forgetPreviewStep, true);
-}
+/** Without the Navigation API an entry has only its own mark. */
+const entryKey = () => globalThis.window.navigation?.currentEntry?.key;
 
 const readPreviewStep = (): PreviewStep | undefined =>
-  globalThis.window.history.state?.[PREVIEW_STEP] ?? currentStep;
+  globalThis.window.history.state?.[PREVIEW_STEP] ??
+  steps.get(entryKey() ?? "");
 
-/** Kept until the browser moves to another entry. */
 function rememberPreviewStep(step: PreviewStep) {
-  currentStep = step;
-  // In the capture phase, so before Next hears of the move and React reads the step for the old entry.
-  globalThis.window.addEventListener("popstate", forgetPreviewStep, true);
-  return { [PREVIEW_STEP]: step };
+  const key = entryKey();
+  if (key) steps.set(key, step);
 }
 
 /** After a move or a reload, the entry's own mark is what a rewrite of the entry must not lose. */
@@ -72,9 +70,11 @@ export function writeTabQuery(
   const opensPreview =
     isPreviewStep && isPreviewQuery(nextQueryValue) && !isPreviewQuery(from);
   if (opensPreview && step?.from !== from) {
-    history.pushState(rememberPreviewStep({ from }), "", address);
+    history.pushState({ [PREVIEW_STEP]: { from } }, "", address);
+    rememberPreviewStep({ from });
   } else if (step) {
-    history.replaceState(rememberPreviewStep(step), "", address);
+    history.replaceState({ [PREVIEW_STEP]: step }, "", address);
+    rememberPreviewStep(step);
   } else {
     history.replaceState(null, "", address);
   }

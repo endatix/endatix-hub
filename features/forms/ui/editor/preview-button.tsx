@@ -2,9 +2,7 @@
 
 import { Eye } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
-import { forgetPreviewStep } from "@/lib/survey-features/survey-design/ui";
 import {
   CREATOR_TAB_QUERY_KEY,
   parseCreatorTabUrlSlug,
@@ -15,8 +13,6 @@ import {
 export function PreviewButton({
   onToggle,
 }: Readonly<{ onToggle: () => void }>) {
-  // Leaving the designer: its history entry is no longer the current one.
-  useEffect(() => forgetPreviewStep, []);
   const tab = parseCreatorTabUrlSlug(
     useSearchParams().get(CREATOR_TAB_QUERY_KEY),
   );
