@@ -29,4 +29,10 @@ describe("buildListFormsEndpoint", () => {
     expect(endpoint).toContain("modifiedFrom=2024-02-01");
     expect(endpoint).not.toContain("modifiedTo=");
   });
+
+  it.each([true, false])("sends isPublished %s", (isPublished) => {
+    expect(buildListFormsEndpoint({ isPublished })).toContain(
+      `isPublished=${isPublished}`,
+    );
+  });
 });

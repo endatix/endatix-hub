@@ -11,6 +11,8 @@ export interface FormsListRequest
   search?: string;
   isEnabled?: boolean;
   isPublic?: boolean;
+  /** `true`: published at least once, closed ones too. `false`: never published. Older APIs ignore it. */
+  isPublished?: boolean;
   /** Advanced filter expression when typed fields are not sufficient. */
   filter?: string;
   folderId?: string;

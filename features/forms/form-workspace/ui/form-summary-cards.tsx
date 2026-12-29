@@ -6,7 +6,9 @@ import { cn } from "@/lib/utils";
 import type { Form } from "@/types";
 import { formatRelativeOrCompactDateTime } from "@/lib/date-utils";
 import { formRoutes } from "@/lib/routes/form-routes";
-import { formStatusOf } from "../form-status";
+import { lastChangedAt, sendsLiveVersion } from "@/lib/forms/live-version";
+import { formStatusDetail, formStatusOf } from "../form-status";
+import { VersionCard } from "./version-card";
 
 function submissionsCard(form: Form, pending: boolean) {
   const count = form.submissionsCount ?? 0;
@@ -22,7 +24,13 @@ function submissionsCard(form: Form, pending: boolean) {
   );
 }
 
-function statusCard(form: Form, settings: Route, pending: boolean) {
+type StatusCardOptions = { mayPublish: boolean; pending: boolean };
+
+function statusCard(
+  form: Form,
+  settings: Route,
+  { mayPublish, pending }: StatusCardOptions,
+) {
   const status = formStatusOf(form);
   const designer = formRoutes.design(form.id);
   return (
@@ -31,7 +39,7 @@ function statusCard(form: Form, settings: Route, pending: boolean) {
       icon={Power}
       label="Status"
       value={<StatusBadge tone={status.tone} label={status.label} />}
-      detail={status.detail}
+      detail={formStatusDetail(status, mayPublish)}
       href={status.state === "notPublished" ? designer : settings}
     />
   );
@@ -82,7 +90,7 @@ function modifiedCard(form: Form, pending: boolean) {
       label="Last changed"
       value={
         <span className="text-base">
-          {formatRelativeOrCompactDateTime(form.modifiedAt, now)}
+          {formatRelativeOrCompactDateTime(lastChangedAt(form), now)}
         </span>
       }
       detail={`Created ${formatRelativeOrCompactDateTime(form.createdAt, now)}`}
@@ -92,17 +100,20 @@ function modifiedCard(form: Form, pending: boolean) {
 
 type FormSummaryCardsProps = {
   form: Form;
+  /** Whether this person may publish, so is asked to. */
+  mayPublish: boolean;
   /** The facts are being read again (a preview opened on a list row). */
   pending?: boolean;
   className?: string;
 };
 
 /**
- * The form's facts as cards: what came back, whether it is collecting, who can answer, and
- * when it last changed. Each card opens the page where it is explored or changed.
+ * The form's facts as cards: what came back, whether it is collecting, which version is live, who
+ * can answer, and when it last changed. Each card opens the page where it is explored or changed.
  */
 export function FormSummaryCards({
   form,
+  mayPublish,
   pending = false,
   className,
 }: Readonly<FormSummaryCardsProps>) {
@@ -110,7 +121,10 @@ export function FormSummaryCards({
   return (
     <div className={cn("grid-card-list [--grid-card-min:200px]", className)}>
       {submissionsCard(form, pending)}
-      {statusCard(form, settings, pending)}
+      {statusCard(form, settings, { mayPublish, pending })}
+      {sendsLiveVersion(form) && (
+        <VersionCard form={form} mayPublish={mayPublish} pending={pending} />
+      )}
       {visibilityCard(form, settings, pending)}
       {modifiedCard(form, pending)}
     </div>

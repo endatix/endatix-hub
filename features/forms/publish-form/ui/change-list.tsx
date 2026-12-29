@@ -25,7 +25,7 @@ function Texts({
 }
 
 function Row({
-  row: { kind, subject, property, ...texts },
+  row: { kind, subject, property, before, after },
 }: Readonly<{ row: ChangeRow }>) {
   const { label, variant } = KINDS[kind];
   return (
@@ -34,7 +34,7 @@ function Row({
       <span className="wrap-anywhere">
         {subject && <span className="font-medium">{subject}</span>}{" "}
         {property && <span className="text-muted-foreground">{property}</span>}
-        <Texts {...texts} />
+        <Texts before={before} after={after} />
       </span>
     </li>
   );

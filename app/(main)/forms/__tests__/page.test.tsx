@@ -8,7 +8,10 @@ import { loadFormsEmptyState } from "@/features/forms/list-forms/load-forms-empt
 import FormsPage from "../page";
 
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
-vi.mock("@/features/auth/authorization", () => ({ authorization: vi.fn() }));
+vi.mock("@/features/auth/authorization", () => ({
+  authorization: vi.fn(),
+  Permissions: { Forms: { Publish: "forms.publish" } },
+}));
 vi.mock("@/features/asset-storage/server", () => ({
   AssetStorageProvider: ({ children }: { children: ReactNode }) => children,
 }));
@@ -23,6 +26,7 @@ vi.mock("@/features/forms/form-workspace/form-workspace-flags.server", () => ({
 }));
 vi.mock("@/features/forms/list-forms/list-forms.server", () => ({
   getFormsListPromise: vi.fn(),
+  listsPublishStates: vi.fn(),
 }));
 vi.mock("@/features/forms/list-forms/load-forms-empty-state.server", () => ({
   loadFormsEmptyState: vi.fn(),
@@ -43,12 +47,17 @@ vi.mock("@/components/table", () => ({
 }));
 
 const requireHubAccess = vi.fn();
+const checkPermission = vi.fn();
 const visit = (search?: string) =>
   FormsPage({ searchParams: Promise.resolve({ search }) });
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.mocked(authorization).mockResolvedValue({ requireHubAccess } as never);
+  checkPermission.mockResolvedValue({ success: true });
+  vi.mocked(authorization).mockResolvedValue({
+    requireHubAccess,
+    checkPermission,
+  } as never);
   vi.mocked(getFormsHeaderDataCached).mockResolvedValue({
     requireFolderForNewForms: false,
     folders: [],
