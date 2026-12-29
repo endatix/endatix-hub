@@ -35,11 +35,13 @@ function atReload(mark: () => void, unmounted: AbortSignal) {
   const { signal } = armed;
   window.addEventListener("pagehide", mark, { once: true, signal });
   // Only a browser that asks can be turned down, and the author then goes on with the page.
-  const watch = (asked: Event) => {
+  const stayed = (asked: Event) => {
     if (!asked.defaultPrevented) return;
     for (const type of ["pointerdown", "keydown"])
       window.addEventListener(type, disarm, { capture: true, signal });
   };
+  // Read once every listener has spoken: a guard can listen after this one.
+  const watch = (asked: Event) => setTimeout(stayed, 0, asked);
   window.addEventListener("beforeunload", watch, { signal });
   unmounted.addEventListener("abort", disarm, { signal });
   setTimeout(disarm, RELOAD_WITHIN_MS);

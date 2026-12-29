@@ -6225,15 +6225,16 @@ describe("edits that did not reach the server", () => {
       listen.mockRestore();
       await open();
       await screen.findByText(CRASHED);
-      // As the designer's guard does, which listens since before the click.
-      const ask = (event: Event) => event.preventDefault();
-      window.addEventListener("beforeunload", ask);
       await press("Try again");
       await waitFor(() => expect(reloadPage).toHaveBeenCalledOnce());
 
       // Act: the browser asks, and the author stays.
+      // The designer's guard listens only from the edit on, so after the mark's.
+      const ask = (event: Event) => event.preventDefault();
+      window.addEventListener("beforeunload", ask);
       window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
       window.removeEventListener("beforeunload", ask);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
       window.dispatchEvent(new Event("pointerdown"));
       window.dispatchEvent(new Event("pagehide"));
       page.closePage();
