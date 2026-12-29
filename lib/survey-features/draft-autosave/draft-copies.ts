@@ -232,7 +232,7 @@ export async function isSetAside(scope: string, id: string): Promise<boolean> {
   const release = await claim({ scope, id });
   if (!release) return false;
   try {
-    const [one] = await readTabs((tab) => tab.id === id);
+    const [one] = await within(readTabs((tab) => tab.id === id));
     return !!one && setAsideReason(one) === "crashed";
   } finally {
     await release();

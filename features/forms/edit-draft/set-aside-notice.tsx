@@ -10,16 +10,21 @@ import {
   type SetAsideCopy,
 } from "@/lib/survey-features/draft-autosave/draft-copies";
 import { downloadText } from "@/lib/utils/files-download";
+import { inTime } from "@/lib/utils/in-time";
 import { reloadPage } from "@/lib/utils/reload-page";
 import { useUnmountSignal } from "../publish-form/use-unmount-signal";
 import { whenEdited } from "./when-edited";
 
-const GONE = "That copy is no longer on this device, or another tab has it.";
+const GONE = "That copy is no longer on this device.";
+const NOT_NOW =
+  "That copy cannot be tried right now. Another tab may have it open.";
 const NOT_READ = "This browser's storage did not answer. Try again.";
 const SAVE_FIRST =
   "Trying again reloads the page. Save what is on screen first, theme changes included.";
-/** Longer than a page takes to start unloading. */
-const RELOAD_WITHIN_MS = 10_000;
+/** A slow server answers the reload only after this long at worst. */
+const RELOAD_WITHIN_MS = 60_000;
+/** As leaving the designer waits for its last save. */
+const SAVED_WITHIN_MS = 5_000;
 
 /** A reload that does not happen must leave no mark for a later one to find. */
 function atReload(mark: () => void) {
@@ -50,48 +55,58 @@ function useSetAsideActions({
   save,
   dismiss,
 }: SetAsideNoticeProps) {
-  const [isBusy, setIsBusy] = useState(false);
+  const [isTrying, setIsTrying] = useState(false);
+  const [isReading, setIsReading] = useState(false);
   const signal = useUnmountSignal();
-  const gone = () => {
+  const download = async () => {
+    const survey = await readSetAsideCopy(scope, copy.id);
+    if (survey !== undefined)
+      return downloadText(survey, "local-form-draft.json", "application/json");
     toast.error(GONE);
     dismiss(copy.id);
   };
-  const download = async () => {
-    const survey = await readSetAsideCopy(scope, copy.id);
-    if (survey === undefined) return gone();
-    downloadText(survey, "local-form-draft.json", "application/json");
-  };
   const tryAgain = async () => {
-    if (!(await save())) return void toast.error(SAVE_FIRST);
-    if (!(await isSetAside(scope, copy.id))) return gone();
+    const isSaved = await inTime(save(), SAVED_WITHIN_MS, false).catch(
+      () => false,
+    );
+    if (!isSaved) return void toast.error(SAVE_FIRST);
+    if (!(await isSetAside(scope, copy.id))) return void toast.error(NOT_NOW);
     if (signal().aborted) return;
     atReload(() => retryCopy(scope, copy.id));
     reloadPage();
   };
-  const run = (action: () => Promise<unknown>) => async () => {
-    setIsBusy(true);
-    try {
-      await action();
-    } catch {
-      toast.error(NOT_READ);
-    } finally {
-      setIsBusy(false);
-    }
+  // Apart, so that a save that hangs never holds back the download.
+  const run =
+    (setIsPending: (is: boolean) => void, action: () => Promise<unknown>) =>
+    async () => {
+      setIsPending(true);
+      try {
+        await action();
+      } catch {
+        toast.error(NOT_READ);
+      } finally {
+        setIsPending(false);
+      }
+    };
+  return {
+    download: run(setIsReading, download),
+    tryAgain: run(setIsTrying, tryAgain),
+    isReading,
+    isTrying,
   };
-  return { download: run(download), tryAgain: run(tryAgain), isBusy };
 }
 
 /** Edits on this device that only the author can bring back. */
 export function SetAsideNotice(props: Readonly<SetAsideNoticeProps>) {
   const { copy, dismiss } = props;
-  const { download, tryAgain, isBusy } = useSetAsideActions(props);
+  const { download, tryAgain, isReading, isTrying } = useSetAsideActions(props);
   return (
     <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-4 py-2 text-sm">
       <output>{textOf(copy)}</output>
       <Button
         size="sm"
         variant="outline"
-        disabled={isBusy}
+        disabled={isReading}
         onClick={() => void download()}
       >
         Download my copy
@@ -100,7 +115,7 @@ export function SetAsideNotice(props: Readonly<SetAsideNoticeProps>) {
         <Button
           size="sm"
           variant="outline"
-          disabled={isBusy}
+          disabled={isTrying}
           onClick={() => void tryAgain()}
         >
           Try again

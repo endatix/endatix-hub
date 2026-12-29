@@ -6222,7 +6222,7 @@ describe("edits that did not reach the server", () => {
       expect(reloadPage).not.toHaveBeenCalled();
     });
 
-    it("are not tried when another tab has taken their copy meanwhile", async () => {
+    it("are not tried when their copy cannot be claimed", async () => {
       // Arrange
       await crashedOnRestore();
       await open();
@@ -6233,8 +6233,9 @@ describe("edits that did not reach the server", () => {
       await press("Try again");
 
       // Assert
-      await waitFor(() => expect(screen.queryByText(CRASHED)).toBeNull());
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
       expect(reloadPage).not.toHaveBeenCalled();
+      expect(screen.getByText(CRASHED)).toBeTruthy();
     });
 
     it("can only be downloaded when a newer Hub wrote them", async () => {
@@ -6268,7 +6269,7 @@ describe("edits that did not reach the server", () => {
       // Assert
       await waitFor(() => expect(screen.queryByText(CRASHED)).toBeNull());
       expect(toast.error).toHaveBeenCalledWith(
-        "That copy is no longer on this device, or another tab has it.",
+        "That copy is no longer on this device.",
       );
       expect(copies).toEqual([]);
     });
