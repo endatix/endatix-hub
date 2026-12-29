@@ -70,6 +70,8 @@ export interface FormDesignerWrapperProps {
   themeId?: string;
   isPublic?: boolean;
   formIsEnabled?: boolean;
+  /** The author chose who can respond in the Publish dialog. */
+  onAccess?: (isPublic: boolean) => void;
   /** Nobody had published the form when the page was opened. */
   awaitsFirstPublish?: boolean;
   /** The workspace page the designer was opened from; Back returns there. */
@@ -269,6 +271,7 @@ function FormDesignerContent({
   formName,
   themeId,
   isPublic,
+  onAccess,
   awaitsFirstPublish = false,
   designReturn,
   myUserId,
@@ -329,7 +332,10 @@ function FormDesignerContent({
     onEnded: draft.refresh,
     readAgain: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
-    onAccess: setChosenPublic,
+    onAccess: (chosen) => {
+      setChosenPublic(chosen);
+      onAccess?.(chosen);
+    },
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);

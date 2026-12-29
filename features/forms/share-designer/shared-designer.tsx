@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { DesignerRuntimeAccess } from "@/lib/designer-runtime";
 import type { DraftEditor } from "../edit-draft/draft-editor";
 import FormDesignerWrapper, {
@@ -21,6 +21,8 @@ export function SharedDesigner({
   const { formId, scope, draft, myUserId, canEdit } = designer;
   const root = useRef<HTMLElement>(null);
   const publishingRef = useRef<boolean>(null);
+  // Kept here: the designer is replaced when it opens for editing, and the page does not read the form again.
+  const [chosenPublic, setChosenPublic] = useState<boolean>();
   const { opened, other, isTakingOver, takeOver } = useSharedDraft({
     formId,
     scope,
@@ -47,7 +49,7 @@ export function SharedDesigner({
       ref={root}
       tabIndex={-1}
       aria-label="Form designer"
-      className="flex h-full flex-col outline-none"
+      className="flex h-full flex-col outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       <EditingNotice
         name={other}
@@ -61,6 +63,8 @@ export function SharedDesigner({
           <FormDesignerWrapper
             {...designer}
             key={opened.id}
+            isPublic={chosenPublic ?? designer.isPublic}
+            onAccess={setChosenPublic}
             draft={opened.draft}
             awaitsFirstPublish={awaitsFirstPublish}
             canEdit={canEdit && !opened.isWatching}

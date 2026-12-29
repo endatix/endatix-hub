@@ -35,6 +35,8 @@ vi.mock("../../ui/designer/form-designer-wrapper", () => ({
     canEdit,
     publishingRef,
     awaitsFirstPublish,
+    isPublic,
+    onAccess,
   }: FormDesignerWrapperProps) {
     useImperativeHandle(publishingRef, () => publishing.isRunning);
     const runtime = useOptionalDesignerRuntime();
@@ -48,6 +50,10 @@ vi.mock("../../ui/designer/form-designer-wrapper", () => ({
           {String(runtime?.canCreateListCopy)}
         </p>
         <p data-testid="first-publish">{String(awaitsFirstPublish)}</p>
+        <p data-testid="access">{isPublic ? "public" : "private"}</p>
+        <button type="button" onClick={() => onAccess?.(true)}>
+          Make public
+        </button>
         <input aria-label="Title" />
       </>
     );
@@ -227,6 +233,20 @@ describe("SharedDesigner", () => {
       expect(notice()).toBe("You can edit this form now.");
     },
   );
+
+  it("keeps the access chosen in the Publish dialog after Take over", async () => {
+    // Arrange
+    serverHas(draftBy(ADA, "8"));
+    await open(draftBy(ADA, "8"));
+    fireEvent.click(screen.getByRole("button", { name: "Make public" }));
+
+    // Act
+    await takeOver();
+
+    // Assert
+    expect(designer()).toBe("editable 8");
+    expect(screen.getByTestId("access").textContent).toBe("public");
+  });
 
   it("offers no image conversion or list copy until the author can edit", async () => {
     // Arrange
