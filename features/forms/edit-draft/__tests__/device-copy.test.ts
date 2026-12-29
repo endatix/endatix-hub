@@ -8,7 +8,11 @@ import { stubWebLocks } from "@/test/stubs/web-locks";
 import { withDeviceCopy, type DeviceCopy } from "../device-copy";
 
 const scope = JSON.stringify(["1", "ann", "42"]);
-const head = { version: "7", contentHash: "seven", jsonData: "{}" } as FormDraft;
+const head = {
+  version: "7",
+  contentHash: "seven",
+  jsonData: "{}",
+} as FormDraft;
 
 let page: ReturnType<typeof stubWebLocks>;
 beforeEach(() => {
@@ -33,6 +37,8 @@ it("opens for the next designer also when the one before it failed", async () =>
 it("leaves the copy to the next designer when it could not be compared with the draft", async () => {
   // Arrange
   const tab = await openTabCopy(scope, "Survey");
+  // Its tidying up ends while the tab still lives.
+  await new Promise((resolve) => setTimeout(resolve, 20));
   const base = { version: "6", contentHash: "six" };
   await tab.keep({ survey: '{"title":"Mine"}', base, sentHash: "sent" });
   page.closePage();

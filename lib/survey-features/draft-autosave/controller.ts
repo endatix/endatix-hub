@@ -96,6 +96,14 @@ export class DraftAutosave {
   get revision() {
     return this.core.editRevision;
   }
+  /** When the author made what is on screen; unknown once another draft took its place. */
+  get editedAt() {
+    const { edited, refusedEdit, localDocument } = this.core;
+    // As text: this is read while rendering, and a survey can be many megabytes.
+    return edited?.survey === (refusedEdit ?? localDocument)
+      ? edited?.at
+      : undefined;
+  }
   get savedHead() {
     return this.core.queue.base;
   }
@@ -141,8 +149,7 @@ export class DraftAutosave {
       rawText: valid === undefined ? raw : undefined,
     };
     if (valid !== undefined) this.edit(valid);
-    if (["saved", "invalid"].includes(core.status))
-      core.show("saved");
+    if (["saved", "invalid"].includes(core.status)) core.show("saved");
     void core.keep();
   }
 
@@ -160,15 +167,18 @@ export class DraftAutosave {
     return true;
   }
 
-  edit(jsonData: string, records: LocalEdit["records"] = []) {
+  /** `at`: when it was made, for one that comes back from the device. */
+  edit(jsonData: string, records: LocalEdit["records"] = [], at = Date.now()) {
     const { core } = this;
     if (this.refused()) {
       core.refusedEdit = jsonData;
+      core.edited = { at, survey: jsonData };
       return;
     }
     const unseen = unseenRecords(records, core.queue.lastSeq);
     if (!unseen.length && jsonData === core.localDocument) return;
     core.editRevision++;
+    core.edited = { at, survey: jsonData };
     core.queue = queueEdit(core.queue, jsonData, unseen);
     const kept = core.keep();
     if (this.paused()) core.reshow();

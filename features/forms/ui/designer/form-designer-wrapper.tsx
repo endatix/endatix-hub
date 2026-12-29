@@ -36,7 +36,7 @@ import {
 } from "../../discard-draft/use-discard-draft";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
 import { DraftSaveStatus } from "../../edit-draft/draft-save-status";
-import { RestoredNotice } from "../../edit-draft/restored-notice";
+import { RecoveryNotices } from "../../edit-draft/set-aside-notice";
 import {
   useFormDraft,
   type OpenFormDraft,
@@ -333,7 +333,7 @@ function FormDesignerContent({
       !!controller?.hasLocalWork;
     return { isStarting, isUnsaved: isLeft || !isStarting };
   }, [isUnanswered, commitText, isBlocked, controller]);
-  const { isLeaving, leave } = useLeaveDesigner({
+  const { isLeaving, leave, settleToReload } = useLeaveDesigner({
     isUnsaved: isUnsaved || isThemeUnsaved,
     isStarting,
     settle: settleAll,
@@ -407,7 +407,7 @@ function FormDesignerContent({
           </>
         }
       />
-      {draft.restored && <RestoredNotice {...draft.restored} />}
+      <RecoveryNotices draft={draft} save={settleToReload} />
       <PublishDialog
         owner={draft.owner}
         formName={headerState.name}

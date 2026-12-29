@@ -24,7 +24,7 @@ import type {
   TabTranslationPlugin,
 } from "survey-creator-core";
 import "fake-indexeddb/auto";
-import { clear, createStore } from "idb-keyval";
+import { clear, createStore, keys, update } from "idb-keyval";
 import { writerHash } from "@endatix/survey-journal/hash";
 import { webcrypto } from "node:crypto";
 import { performance as nodePerformance } from "node:perf_hooks";
@@ -63,6 +63,7 @@ import {
   openTabCopy,
   unsavedFormsOf,
   type DraftCopy,
+  isSetAside,
 } from "@/lib/survey-features/draft-autosave/draft-copies";
 import type {
   FormPublication,
@@ -115,6 +116,16 @@ vi.mock("@endatix/survey-journal/replay", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/utils/reload-page", () => ({ reloadPage: vi.fn() }));
+vi.mock(
+  "@/lib/survey-features/draft-autosave/draft-copies",
+  async (importOriginal) => {
+    const original =
+      await importOriginal<
+        typeof import("@/lib/survey-features/draft-autosave/draft-copies")
+      >();
+    return { ...original, isSetAside: vi.fn(original.isSetAside) };
+  },
+);
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   usePathname: () => "/forms/42/design",
@@ -3151,6 +3162,24 @@ describe("a draft saved elsewhere", () => {
     expect(isCanvasInert()).toBe(false);
   });
 
+  it("says when each of the two was last changed", async () => {
+    // Arrange
+    await open();
+    save.mockResolvedValueOnce({
+      kind: "stale",
+      head: { ...theirs, lastModifiedAt: "2020-03-04T10:00:00Z" },
+    });
+    await retitle("Mine");
+
+    // Act
+    await sendNow();
+
+    // Assert
+    const dialog = await conflictDialog();
+    expect(dialog.textContent).toMatch(/Your version is from \d{1,2}:\d\d/);
+    expect(dialog.textContent).toMatch(/The saved draft is from .*2020/);
+  });
+
   it("loads the saved draft over the canvas, and saves on top of it", async () => {
     // Arrange
     await open();
@@ -5800,23 +5829,30 @@ describe("edits that did not reach the server", () => {
     it.each([
       ["3", "5"],
       ["0", "3"],
-    ])("ask also when someone took the author's last save back, from version %s to %s", async (from, to) => {
-      // Arrange
-      const base = { ...older, version: from, baselineToken: "a".repeat(64) };
-      await crashWith({ base, sentHash: "sent" });
+    ])(
+      "ask also when someone took the author's last save back, from version %s to %s",
+      async (from, to) => {
+        // Arrange
+        const base = { ...older, version: from, baselineToken: "a".repeat(64) };
+        await crashWith({ base, sentHash: "sent" });
 
-      // Act
-      await open({ draft: { ...opened, version: to } });
+        // Act
+        await open({ draft: { ...opened, version: to } });
 
-      // Assert
-      await conflictDialog();
-      expect(save).not.toHaveBeenCalled();
-    });
+        // Assert
+        await conflictDialog();
+        expect(save).not.toHaveBeenCalled();
+      },
+    );
 
     it.each([
       ["the API only wrote a snapshot of the same draft", "3", "4"],
       ["a form without a draft was only published", "0", "0"],
-      ["the first save never arrived and someone discarded the changes", "0", "2"],
+      [
+        "the first save never arrived and someone discarded the changes",
+        "0",
+        "2",
+      ],
     ])("ask nothing when %s, with a save unanswered", async (_, from, to) => {
       // Arrange
       const base = { ...older, version: from, baselineToken: "a".repeat(64) };
@@ -5961,29 +5997,34 @@ describe("edits that did not reach the server", () => {
           mounted.breaksOn = "Mine";
         },
       ],
-    ])("%s, never reach the draft and are not tried again", async (_, breaks) => {
-      // Arrange
-      await crashWith();
-      breaks();
+    ])(
+      "%s, never reach the draft and are not tried again",
+      async (_, breaks) => {
+        // Arrange
+        await crashWith();
+        breaks();
 
-      // Act
-      const { unmount, rerender } = render(<ErrorPage>{designer({})}</ErrorPage>);
-      await waitFor(() => {
-        rerender(<ErrorPage>{designer({})}</ErrorPage>);
-        screen.getByText("Error page");
-      });
-      await sendNow();
-      await wait(PAST_THE_DELAY);
+        // Act
+        const { unmount, rerender } = render(
+          <ErrorPage>{designer({})}</ErrorPage>,
+        );
+        await waitFor(() => {
+          rerender(<ErrorPage>{designer({})}</ErrorPage>);
+          screen.getByText("Error page");
+        });
+        await sendNow();
+        await wait(PAST_THE_DELAY);
 
-      // Assert
-      expect(save).not.toHaveBeenCalled();
-      expect(await kept()).toHaveLength(1);
-      unmount();
-      await open();
-      expect(creator().survey.title).toBe("Draft");
-      expect(hasNotice()).toBe(false);
-      expect(save).not.toHaveBeenCalled();
-    });
+        // Assert
+        expect(save).not.toHaveBeenCalled();
+        expect(await kept()).toHaveLength(1);
+        unmount();
+        await open();
+        expect(creator().survey.title).toBe("Draft");
+        expect(hasNotice()).toBe(false);
+        expect(save).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it("come back the next time when the page failed before the canvas had them", async () => {
@@ -6110,6 +6151,246 @@ describe("edits that did not reach the server", () => {
     // Assert
     await waitFor(() => expect(creator().survey.title).toBe("Live"));
     await waitFor(async () => expect(await kept()).toEqual([]));
+    expect(
+      screen.queryByText(/The designer stopped while showing them/),
+    ).toBeNull();
+  });
+
+  describe("but are not restored by themselves", () => {
+    const CRASHED = /The designer stopped while showing them/;
+    const NEWER =
+      /A newer version of the Hub kept edits from .+ on this device/;
+
+    /** Its first restore ends with its page, before the canvas has shown it for long. */
+    async function crashedOnRestore() {
+      await crashWith();
+      await openTabCopy(scope, "Survey");
+      page.closePage();
+    }
+    async function keptByNewerHub() {
+      await crashWith();
+      const device = createStore("form-draft-copies", "copies");
+      const [entry] = (await keys<[kind: string]>(device)).filter(
+        ([kind]) => kind === "tab",
+      );
+      await update<object>(entry, (old) => ({ ...old, format: 2 }), device);
+    }
+    const textOf = (copy: Blob) =>
+      new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.readAsText(copy);
+      });
+
+    it("can be downloaded after they crashed the designer, as often as needed", async () => {
+      // Arrange
+      await crashedOnRestore();
+      const copies = catchDownloads();
+      await open();
+      await screen.findByText(CRASHED);
+
+      // Act
+      await press("Download my copy");
+      await press("Download my copy");
+
+      // Assert
+      await waitFor(() => expect(copies).toHaveLength(2));
+      expect(await textOf(copies[1])).toBe(mine);
+      expect(await kept()).toHaveLength(1);
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it("are tried once more when the author asks, after the page loads again", async () => {
+      // Arrange
+      await crashedOnRestore();
+      await open();
+      await screen.findByText(CRASHED);
+
+      // Act
+      await press("Try again");
+
+      // Assert
+      await waitFor(() => expect(reloadPage).toHaveBeenCalledOnce());
+      window.dispatchEvent(new Event("pagehide"));
+      page.closePage();
+      const next = await openTabCopy(scope, "Survey");
+      expect(next.found?.survey).toBe(mine);
+    });
+
+    it("are not tried by a later reload when the author stayed on the page", async () => {
+      // Arrange
+      // A crashed page hears no more events; jsdom's one window would.
+      const listen = vi.spyOn(window, "addEventListener").mockReturnValue();
+      await crashedOnRestore();
+      listen.mockRestore();
+      await open();
+      await screen.findByText(CRASHED);
+      await press("Try again");
+      await waitFor(() => expect(reloadPage).toHaveBeenCalledOnce());
+
+      // Act: the browser asks, and the author stays.
+      // The designer's guard listens only from the edit on, so after the mark's.
+      const ask = (event: Event) => event.preventDefault();
+      window.addEventListener("beforeunload", ask);
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+      window.removeEventListener("beforeunload", ask);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      window.dispatchEvent(new Event("pointerdown"));
+      window.dispatchEvent(new Event("pagehide"));
+      page.closePage();
+      const next = await openTabCopy(scope, "Survey");
+
+      // Assert
+      expect(next.found).toBeUndefined();
+      expect(next.setAside).toHaveLength(1);
+    });
+
+    it("are still tried when the author clicks while a slow server answers the reload", async () => {
+      // Arrange
+      // A crashed page hears no more events; jsdom's one window would.
+      const listen = vi.spyOn(window, "addEventListener").mockReturnValue();
+      await crashedOnRestore();
+      listen.mockRestore();
+      await open();
+      await screen.findByText(CRASHED);
+      await press("Try again");
+      await waitFor(() => expect(reloadPage).toHaveBeenCalledOnce());
+
+      // Act
+      window.dispatchEvent(new Event("pointerdown"));
+      window.dispatchEvent(new Event("pagehide"));
+      page.closePage();
+      const next = await openTabCopy(scope, "Survey");
+
+      // Assert
+      expect(next.found?.survey).toBe(mine);
+    });
+
+    it("are not tried when an edit made during the lookup is not saved", async () => {
+      // Arrange
+      await crashedOnRestore();
+      await open();
+      await screen.findByText(CRASHED);
+      let found!: () => void;
+      const lookup = new Promise<void>((resolve) => (found = resolve));
+      vi.mocked(isSetAside).mockImplementationOnce(async () => {
+        await lookup;
+        return true;
+      });
+      save.mockResolvedValue({ kind: "offline", message: "No connection." });
+
+      // Act
+      await press("Try again");
+      await retitle("Unsent");
+      await act(async () => found());
+
+      // Assert
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(reloadPage).not.toHaveBeenCalled();
+    });
+
+    it("are tried without a warning about an edit that was just saved", async () => {
+      // Arrange
+      await crashedOnRestore();
+      await open();
+      await screen.findByText(CRASHED);
+      let isWarned: boolean | undefined;
+      vi.mocked(reloadPage).mockImplementationOnce(() => {
+        const leaving = new Event("beforeunload", { cancelable: true });
+        window.dispatchEvent(leaving);
+        isWarned = leaving.defaultPrevented;
+      });
+      await retitle("Sent first");
+
+      // Act
+      await press("Try again");
+
+      // Assert
+      await waitFor(() => expect(reloadPage).toHaveBeenCalledOnce());
+      expect(isWarned).toBe(false);
+    });
+
+    it("are not tried while an edit on screen is not saved: the reload would leave it behind", async () => {
+      // Arrange
+      await crashedOnRestore();
+      await open();
+      await screen.findByText(CRASHED);
+      save.mockResolvedValue({ kind: "offline", message: "No connection." });
+      await retitle("Unsent");
+
+      // Act
+      await press("Try again");
+
+      // Assert
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(reloadPage).not.toHaveBeenCalled();
+    });
+
+    it("are not tried when their copy cannot be claimed", async () => {
+      // Arrange
+      await crashedOnRestore();
+      await open();
+      await screen.findByText(CRASHED);
+      await clear(createStore("form-draft-copies", "copies"));
+
+      // Act
+      await press("Try again");
+
+      // Assert
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(reloadPage).not.toHaveBeenCalled();
+      expect(screen.getByText(CRASHED)).toBeTruthy();
+    });
+
+    it("can only be downloaded when a newer Hub wrote them", async () => {
+      // Arrange
+      await keptByNewerHub();
+      const copies = catchDownloads();
+      await open();
+      await screen.findByText(NEWER);
+
+      // Act
+      await press("Download my copy");
+
+      // Assert
+      await waitFor(() => expect(copies).toHaveLength(1));
+      expect(await textOf(copies[0])).toBe(mine);
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+      expect(await kept()).toHaveLength(1);
+    });
+
+    it("say when their copy is gone, and take the notice away", async () => {
+      // Arrange
+      await crashedOnRestore();
+      const copies = catchDownloads();
+      await open();
+      await screen.findByText(CRASHED);
+      await clear(createStore("form-draft-copies", "copies"));
+
+      // Act
+      await press("Download my copy");
+
+      // Assert
+      await waitFor(() => expect(screen.queryByText(CRASHED)).toBeNull());
+      expect(toast.error).toHaveBeenCalledWith(
+        "That copy is no longer on this device.",
+      );
+      expect(copies).toEqual([]);
+    });
+
+    it("are no longer offered once the author dismisses the notice", async () => {
+      // Arrange
+      await crashedOnRestore();
+      await open();
+      await screen.findByText(CRASHED);
+
+      // Act
+      await press("Dismiss");
+
+      // Assert
+      expect(screen.queryByText(CRASHED)).toBeNull();
+      expect(await kept()).toHaveLength(1);
+    });
   });
 
   it("are said to be only in this tab when the device cannot keep them", async () => {

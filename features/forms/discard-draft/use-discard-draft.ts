@@ -65,6 +65,8 @@ type DiscardOptions = {
   isPaused: boolean;
   readDraft: () => Promise<Result<FormDraft>>;
   onHubUpdated: () => void;
+  /** Takes away the offer of what the discard deletes. */
+  dismissSetAside?: () => void;
 };
 
 const failed = (message: string): DiscardView => ({
@@ -196,6 +198,7 @@ export function useDiscardDraft({
   isPaused,
   readDraft,
   onHubUpdated,
+  dismissSetAside,
 }: DiscardOptions) {
   const { view, show, settle } = useDiscardView({ isShown, latest });
   const send = useSend(owner, onHubUpdated);
@@ -261,6 +264,7 @@ export function useDiscardDraft({
     settle();
     // The author gave up every edit since the live version, also what a closed tab left.
     void deleteLeftCopies(owner.scope).catch(() => {});
+    dismissSetAside?.();
     toast.success(`The draft is back to v${liveTarget.publishedNumber}.`);
     close();
   };

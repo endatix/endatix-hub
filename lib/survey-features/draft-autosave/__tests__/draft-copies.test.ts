@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
-import { webcrypto } from "node:crypto";
-import { clear, createStore, keys, update } from "idb-keyval";
+import { keys, update } from "idb-keyval";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import "fake-indexeddb/auto";
-import { stubWebLocks } from "@/test/stubs/web-locks";
 import {
   deleteCopiesOf,
   deleteLeftCopies,
@@ -11,41 +8,28 @@ import {
   unsavedFormsOf,
   type TabCopy,
 } from "../draft-copies";
+import {
+  DAY_MS,
+  copies,
+  copyOf,
+  crashWith,
+  device,
+  freshDevice,
+  mine,
+  page,
+  scopeOf,
+  titleOf,
+} from "./copies";
 
-const DAY_MS = 24 * 60 * 60_000;
-const device = createStore("form-draft-copies", "copies");
-const scopeOf = (user: string, form = "42", tenant = "1") =>
-  JSON.stringify([tenant, user, form]);
-const mine = scopeOf("ann");
-const base = { version: "7", contentHash: "seven" };
-const copyOf = (title: string) => ({ survey: JSON.stringify({ title }), base });
-/** What is stored, beside the time of a sign-out. */
-const copies = async () =>
-  (await keys<[kind: string]>(device)).filter(([kind]) => kind !== "signedOut");
-const titleOf = (tab: TabCopy) =>
-  tab.found && JSON.parse(tab.found.survey).title;
-
-let page: ReturnType<typeof stubWebLocks>;
-beforeEach(async () => {
-  page = stubWebLocks();
-  vi.stubGlobal("crypto", webcrypto);
-  localStorage.clear();
-  await clear(device);
-});
-
-/** A designer that kept an edit and then crashed. */
-async function crashWith(title: string, scope = mine, name = "Survey") {
-  const tab = await openTabCopy(scope, name);
-  // Its tidying up ends while the tab still lives.
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  await tab.keep(copyOf(title));
-  page.closePage();
-}
+beforeEach(freshDevice);
 
 describe("a copy left by a crash", () => {
   it("comes back for its own person and form only, with the time of the edit", async () => {
     // Arrange
-    vi.useFakeTimers({ now: Date.parse("2026-12-28T14:32:00Z"), toFake: ["Date"] });
+    vi.useFakeTimers({
+      now: Date.parse("2026-12-28T14:32:00Z"),
+      toFake: ["Date"],
+    });
     await crashWith("Mine");
     vi.setSystemTime(Date.parse("2026-12-28T15:00:00Z"));
 

@@ -519,3 +519,33 @@ it("forgets what reached the canvas during a conflict when the author takes the 
   expect(ports.send).not.toHaveBeenCalled();
   expect(controller.localDocument).toBe(peer.jsonData);
 });
+
+it("gives no time for another draft that took the author's edit's place", async () => {
+  // Arrange
+  const { controller, ports } = editor();
+  ports.send.mockImplementationOnce(async ({ jsonData }) => ({
+    kind: "saved",
+    head: { ...base, version: "9007199254740994", jsonData },
+  }));
+  controller.edit('{"title":"mine"}', [], 1_000);
+  await controller.flush();
+  const peer = {
+    ...base,
+    version: "9007199254740995",
+    contentHash: "peer",
+    jsonData: '{"title":"peer"}',
+  };
+  await controller.refreshPublishedHead(peer);
+  ports.send.mockResolvedValue({
+    kind: "stale",
+    head: { ...peer, version: "9007199254740996", jsonData: "{}" },
+  });
+  controller.publicationConflict({ ...peer, version: "9007199254740996" });
+
+  // Act
+  await controller.resolve(true);
+
+  // Assert
+  expect(controller.localDocument).toBe(peer.jsonData);
+  expect(controller.editedAt).toBeUndefined();
+});

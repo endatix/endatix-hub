@@ -10,6 +10,7 @@ import {
   type WriteResult,
 } from "@/lib/survey-features/draft-autosave/controller";
 import { unreachable } from "@/lib/survey-features/draft-autosave/draft-queue";
+import type { SetAsideCopy } from "@/lib/survey-features/draft-autosave/draft-copies";
 import { preloadReplay } from "@/lib/survey-features/draft-autosave/journal-batch";
 import { inTime } from "@/lib/utils/in-time";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
@@ -56,6 +57,8 @@ export type OpenAutosave = {
   controller: DraftAutosave;
   /** Until the author has seen the notice, or it no longer fits. */
   restored?: RestoredEdits;
+  /** Copies on this device that only the author can bring back. */
+  setAside: SetAsideCopy[];
   /** A canvas shows the draft. */
   onShown(): void;
   /** The canvas is about to show the draft: from here on, a failing page is blamed on it. */
@@ -85,6 +88,8 @@ function acknowledgedHead(
     recordsSinceSnapshot,
     jsonData,
     baselineToken: undefined,
+    // The reply does not say when; the time of an earlier save would pass for it.
+    lastModifiedAt: undefined,
     hasUnpublishedChanges: true,
   };
 }
@@ -274,7 +279,7 @@ function start(
 ): RestoredEdits | undefined {
   if (!left?.isMoved) controller.open(head);
   if (!left) return undefined;
-  controller.edit(left.survey);
+  controller.edit(left.survey, [], left.editedAt);
   if (left.isMoved) {
     controller.publicationConflict(head);
     return undefined;
@@ -310,7 +315,7 @@ export function openAutosave(
     DraftAutosave.empty(base),
     {
       sessionId: crypto.randomUUID(),
-      persist: persistTo(tab),
+      persist: persistTo(tab, left),
       send: (request) => guard.whenSurvived().then(() => send(request)),
       load: (json) => shown?.load(json),
       online: () => navigator.onLine,
@@ -374,6 +379,7 @@ export function openAutosave(
   const autosave: LeftAutosave = {
     controller,
     restored,
+    setAside: tab?.setAside ?? [],
     onShowing: guard.onShowing,
     onShown: guard.onShown,
     stopped: Promise.resolve(false),
