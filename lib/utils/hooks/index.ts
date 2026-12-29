@@ -4,3 +4,4 @@ export { useDebouncedResize } from "./use-debounced-resize.hook";
 export { useFreshRecord, type FreshRecord } from "./use-fresh-record.hook";
 export { useUnmountCleanup } from "./use-unmount-cleanup.hook";
 export { useLateValue } from "./use-late-value.hook";
+export { useRefreshWhenRestored } from "./use-refresh-when-restored.hook";

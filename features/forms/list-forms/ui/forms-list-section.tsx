@@ -8,6 +8,7 @@ import { PagedListFooter } from "@/components/ui/paged-list-footer";
 import FormsList from "@/features/forms/ui/forms-list";
 import { normalizePagedResponse } from "@/lib/endatix-api/shared/paged-response";
 import { usePagedListUrl } from "@/components/table";
+import { useRefreshWhenRestored } from "@/lib/utils/hooks";
 import { Result } from "@/lib/result";
 import type { FormsListResult } from "../list-forms.server";
 import type { FormWorkspaceFlags } from "../../form-workspace";
@@ -39,6 +40,7 @@ export function FormsListSection({
   const listResult = use(formsPromise);
   const router = useRouter();
   const { updateUrl, searchParams } = usePagedListUrl();
+  useRefreshWhenRestored(listResult);
 
   if (Result.isError(listResult)) {
     return (

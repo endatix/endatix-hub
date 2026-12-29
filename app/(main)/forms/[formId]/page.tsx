@@ -1,3 +1,4 @@
+import { RefreshWhenRestored } from "@/components/common/refresh-when-restored";
 import { authorization, Permissions } from "@/features/auth/authorization";
 import { mayCloseForm } from "@/features/forms/close-form/may-close-form.server";
 import { CloseOrOpenForm } from "@/features/forms/close-form/ui/close-or-open-form";
@@ -37,6 +38,7 @@ type OverviewProps = { form: Form; mayClose: boolean; mayPublish: boolean };
 function FormOverview({ form, mayClose, mayPublish }: Readonly<OverviewProps>) {
   return (
     <div className="container py-6">
+      <RefreshWhenRestored read={form} />
       <FormWorkspaceHeader
         title={form.name}
         description={form.description}
