@@ -5565,6 +5565,26 @@ describe("edits that did not reach the server", () => {
     await isSaved();
   });
 
+  it("show in Preview, and Undo takes them out of it too", async () => {
+    // Arrange
+    await crashWith();
+    await open();
+    await notice();
+    const { preview } = SURVEY_CREATOR_BUILT_IN_TAB;
+    const previewed = () =>
+      creator().getPlugin<
+        ICreatorPlugin & { model: { survey: { title: string } } }
+      >(preview).model.survey.title;
+
+    // Act
+    await press("Preview");
+
+    // Assert
+    await waitFor(() => expect(previewed()).toBe("Mine"));
+    await press("Undo");
+    await waitFor(() => expect(previewed()).toBe("Draft"));
+  });
+
   it("can be undone also after they were saved", async () => {
     // Arrange
     await crashWith();
