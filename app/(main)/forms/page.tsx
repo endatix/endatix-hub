@@ -1,10 +1,13 @@
 import { Suspense } from "react";
 import { auth } from "@/auth";
-import { authorization } from "@/features/auth/authorization";
+import { authorization, Permissions } from "@/features/auth/authorization";
 import { AssetStorageProvider } from "@/features/asset-storage/server";
 import { FolderNavigationCards } from "@/features/folders/list-folders";
 import { getFormsHeaderDataCached } from "@/features/folders/view-forms-header";
-import { getFormsListPromise } from "@/features/forms/list-forms/list-forms.server";
+import {
+  getFormsListPromise,
+  listsPublishStates,
+} from "@/features/forms/list-forms/list-forms.server";
 import {
   loadFormsEmptyState,
   type FormsEmptyStateModel,
@@ -63,6 +66,9 @@ export default async function FormsPage({
     buildFolderContextById(headerData.folders ?? []),
   );
 
+  const mayPublishPromise = checkPermission(Permissions.Forms.Publish).then(
+    (grant) => grant.success,
+  );
   const emptyStatePromise = loadFormsEmptyState({
     checkPermission,
     viewMode,
@@ -72,7 +78,10 @@ export default async function FormsPage({
 
   return (
     <PagedListUrlProvider>
-      <FormsListToolbar variant="root" />
+      <FormsListToolbar
+        variant="root"
+        publishStatesPromise={listsPublishStates(formsPromise)}
+      />
       {!hideFolders && (
         <Suspense fallback={<FolderCardsSkeleton />}>
           <FormsFoldersSection headerDataPromise={headerDataPromise} />
@@ -87,6 +96,7 @@ export default async function FormsPage({
             formsPromise={formsPromise}
             folderContextByIdPromise={folderContextByIdPromise}
             emptyStatePromise={emptyStatePromise}
+            mayPublishPromise={mayPublishPromise}
           />
         </PagedListFrame>
       </AssetStorageProvider>
@@ -98,16 +108,20 @@ async function FormsListSectionWithFolders({
   formsPromise,
   folderContextByIdPromise,
   emptyStatePromise,
+  mayPublishPromise,
 }: Readonly<{
   formsPromise: ReturnType<typeof getFormsListPromise>;
   folderContextByIdPromise: Promise<ReadonlyMap<string, FormFolderContext>>;
   emptyStatePromise: Promise<FormsEmptyStateModel>;
+  mayPublishPromise: Promise<boolean>;
 }>) {
-  const [folderContextById, workspaceFlags, emptyState] = await Promise.all([
-    folderContextByIdPromise,
-    getFormWorkspaceFlags(),
-    emptyStatePromise,
-  ]);
+  const [folderContextById, workspaceFlags, emptyState, mayPublish] =
+    await Promise.all([
+      folderContextByIdPromise,
+      getFormWorkspaceFlags(),
+      emptyStatePromise,
+      mayPublishPromise,
+    ]);
 
   return (
     <FormsListSection
@@ -115,6 +129,7 @@ async function FormsListSectionWithFolders({
       scope="root"
       folderContextById={folderContextById}
       workspaceFlags={workspaceFlags}
+      mayPublish={mayPublish}
       emptyState={<FormsEmptyState {...emptyState} />}
       filteredEmptyState={<NoMatchingFormsEmptyState />}
     />

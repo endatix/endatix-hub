@@ -20,6 +20,19 @@ export type FormsListScope =
   | { kind: "root" }
   | { kind: "folder"; folderId: string };
 
+/** `enabled` and `disabled` stay as they were, so saved links keep working. */
+const STATUS_FILTERS = {
+  enabled: { isEnabled: true, isPublished: true },
+  disabled: { isEnabled: false, isPublished: true },
+  unpublished: { isEnabled: undefined, isPublished: false },
+} as const;
+
+function isStatusFilter(
+  value: string | null | undefined,
+): value is keyof typeof STATUS_FILTERS {
+  return value != null && Object.hasOwn(STATUS_FILTERS, value);
+}
+
 const allStatusesValue = "__all_statuses__";
 const allVisibilityValue = "__all_visibility__";
 export const allBrowseScopesValue = "__all_browse_scopes__";
@@ -42,8 +55,7 @@ export function hasActiveFormsListFiltersFromParams(
 
   return (
     Boolean(search) ||
-    status === "enabled" ||
-    status === "disabled" ||
+    isStatusFilter(status) ||
     visibility === "public" ||
     visibility === "private"
   );
@@ -153,13 +165,15 @@ export function parseFormsListParams(
   const status = searchParams?.status;
   const visibility = searchParams?.visibility;
 
-  const isEnabled = parseFormsIsEnabledFilter(status);
+  const statusFilter = isStatusFilter(status)
+    ? STATUS_FILTERS[status]
+    : { isEnabled: undefined };
   const isPublic = parseFormsIsPublicFilter(visibility);
 
   const base: FormsListRequest = {
     ...paging,
     search: searchParams?.search?.trim() || undefined,
-    isEnabled,
+    ...statusFilter,
     isPublic,
   };
 
@@ -172,20 +186,6 @@ export function parseFormsListParams(
   }
 
   return { ...base, unassignedOnly: true };
-}
-
-function parseFormsIsEnabledFilter(
-  value: string | undefined,
-): boolean | undefined {
-  if (value === "enabled") {
-    return true;
-  }
-
-  if (value === "disabled") {
-    return false;
-  }
-
-  return undefined;
 }
 
 function parseFormsIsPublicFilter(
@@ -205,7 +205,7 @@ function parseFormsIsPublicFilter(
 export function parseFormsStatusFilter(
   value: string | null | undefined,
 ): string {
-  if (value === "enabled" || value === "disabled") {
+  if (isStatusFilter(value)) {
     return value;
   }
 

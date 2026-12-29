@@ -1,4 +1,5 @@
-import { authorization } from "@/features/auth/authorization";
+import { RefreshWhenRestored } from "@/components/common/refresh-when-restored";
+import { authorization, Permissions } from "@/features/auth/authorization";
 import { mayCloseForm } from "@/features/forms/close-form/may-close-form.server";
 import { CloseOrOpenForm } from "@/features/forms/close-form/ui/close-or-open-form";
 import { FormWorkspaceHeader } from "@/features/forms/form-workspace";
@@ -19,21 +20,35 @@ export default async function FormOverviewPage({ params }: Readonly<Params>) {
   const form = await loadWorkspaceForm(formId, "overview");
   if (Result.isError(form)) return <FormLoadError result={form} />;
 
-  const mayClose = await mayCloseForm(form.value, access);
-  return <FormOverview form={form.value} mayClose={mayClose} />;
+  const [mayClose, publishGrant] = await Promise.all([
+    mayCloseForm(form.value, access),
+    access.checkPermission(Permissions.Forms.Publish),
+  ]);
+  return (
+    <FormOverview
+      form={form.value}
+      mayClose={mayClose}
+      mayPublish={publishGrant.success}
+    />
+  );
 }
 
-type OverviewProps = { form: Form; mayClose: boolean };
+type OverviewProps = { form: Form; mayClose: boolean; mayPublish: boolean };
 
-function FormOverview({ form, mayClose }: Readonly<OverviewProps>) {
+function FormOverview({ form, mayClose, mayPublish }: Readonly<OverviewProps>) {
   return (
     <div className="container py-6">
+      <RefreshWhenRestored read={form} />
       <FormWorkspaceHeader
         title={form.name}
         description={form.description}
         actions={mayClose ? <CloseOrOpenForm form={form} /> : null}
       />
-      <FormSummaryCards form={form} className="[--grid-card-min:260px]" />
+      <FormSummaryCards
+        form={form}
+        mayPublish={mayPublish}
+        className="[--grid-card-min:260px]"
+      />
     </div>
   );
 }

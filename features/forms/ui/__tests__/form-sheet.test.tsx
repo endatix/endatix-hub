@@ -62,3 +62,40 @@ describe("FormSheet share link", () => {
     expect(screen.getByRole("link", { name: "Share link" })).toBeDefined();
   });
 });
+
+describe("FormSheet version", () => {
+  const live = {
+    publishedAt: "2024-03-12T10:00:00Z",
+    publishedBy: "501",
+    activeNumber: 2,
+    draftModifiedAt: null,
+  };
+
+  it("names the publisher once the form is read again", async () => {
+    // Arrange & Act
+    openSheet(live, { ...live, publishedByName: "Ana Petrova" });
+
+    // Assert
+    expect(await screen.findByText(/by Ana Petrova/)).toBeDefined();
+  });
+
+  it("claims a publish without a name when that read fails", async () => {
+    // Arrange
+    vi.mocked(getFormAction).mockResolvedValue(Result.error("Down"));
+
+    // Act
+    render(
+      <FormSheet
+        open
+        onOpenChange={vi.fn()}
+        selectedForm={{ ...listed, ...live }}
+      />,
+    );
+
+    // Assert
+    expect(
+      await screen.findByText(/^Published Mar 12, 10:00 AM/),
+    ).toBeDefined();
+    expect(screen.queryByText(/Live since/)).toBeNull();
+  });
+});
