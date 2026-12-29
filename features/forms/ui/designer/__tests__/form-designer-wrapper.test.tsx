@@ -35,6 +35,7 @@ import {
 } from "vitest";
 import { toast } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { saveFormAccessAction } from "@/features/forms/ask-who-can-open/save-form-access.action";
 import { discardDraftAction } from "@/features/forms/discard-draft/discard-draft.action";
 import { readDraftAction } from "@/features/forms/edit-draft/read-draft.action";
 import {
@@ -191,6 +192,9 @@ vi.mock("@/lib/themes/creator-theme", () => ({
 
 vi.mock("@/features/forms/edit-draft/read-draft.action", () => ({
   readDraftAction: vi.fn(),
+}));
+vi.mock("@/features/forms/ask-who-can-open/save-form-access.action", () => ({
+  saveFormAccessAction: vi.fn(),
 }));
 vi.mock("@/features/forms/discard-draft/discard-draft.action", () => ({
   discardDraftAction: vi.fn(),
@@ -441,7 +445,11 @@ beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("performance", nodePerformance);
   // The list of changes never loads: no publish may wait for it.
-  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  vi.stubGlobal("fetch", (url: string) =>
+    String(url).endsWith("/who-can-open")
+      ? Promise.resolve(Response.json(null))
+      : new Promise(() => {}),
+  );
   save.mockImplementation(async (_, { version, jsonData }) => ({
     kind: "saved",
     head: draftOf(`${Number(version) + 1}`, JSON.parse(jsonData).title, {
@@ -4293,6 +4301,21 @@ describe("the first publish of a form", () => {
     activeNumber: 2,
   };
   const ALREADY = /already get this draft/;
+  const answersPrivate = () =>
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(
+        url.endsWith("/who-can-open")
+          ? {
+              access: {
+                isEnabled: true,
+                isPublic: false,
+                limitOnePerUser: false,
+              },
+              settingsHref: "/forms/42/settings",
+            }
+          : null,
+      ),
+    );
 
   beforeEach(() => {
     firstLive();
@@ -4344,6 +4367,36 @@ describe("the first publish of a form", () => {
     await press("Close");
     await publish();
     await screen.findByText("v3 is live");
+  });
+
+  it("shows in the header who can open the form once the author chose", async () => {
+    // Arrange
+    let isPublic = false;
+    const whoCanOpen = () => ({
+      access: { isEnabled: true, isPublic, limitOnePerUser: false },
+      settingsHref: "/forms/42/settings",
+    });
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(url.endsWith("/who-can-open") ? whoCanOpen() : null),
+    );
+    vi.mocked(saveFormAccessAction).mockImplementation(async (_, choice) => {
+      isPublic = choice.isPublic;
+      return { kind: "saved" };
+    });
+    await openNew({ isPublic: false });
+    await publish();
+    fireEvent.click(
+      await screen.findByRole("radio", { name: "Anyone with the link" }),
+    );
+
+    // Act
+    await press("Continue");
+
+    // Assert
+    await screen.findByText("Share link");
+    await press("Done");
+    expect(screen.getByText("Public")).toBeTruthy();
+    expect(screen.queryByText("Private")).toBeNull();
   });
 
   it("offers to discard only once there is a published version to go back to", async () => {
@@ -4543,6 +4596,7 @@ describe("the first publish of a form", () => {
     "is not offered to %s once a colleague published the form",
     async (_, canEdit) => {
       // Arrange
+      answersPrivate();
       await openNew({ canEdit });
       vi.mocked(readDraftAction).mockResolvedValue(Result.success(published));
 
@@ -4552,6 +4606,8 @@ describe("the first publish of a form", () => {
       // Assert
       await screen.findByRole("dialog", { name: "v2 is live" });
       screen.getByText(ALREADY);
+      await screen.findByText(/^Only people in your organization can open/);
+      expect(screen.queryByRole("radio")).toBeNull();
       await press("Done");
       expect(canPublish()).toBe(false);
       expect(start).not.toHaveBeenCalled();
@@ -4565,6 +4621,7 @@ describe("the first publish of a form", () => {
     "is no conflict for %s when a colleague was faster",
     async (_, canEdit) => {
       // Arrange
+      answersPrivate();
       await openNew({ canEdit });
       start.mockResolvedValue({ kind: "stale", head: published });
 
@@ -4574,6 +4631,8 @@ describe("the first publish of a form", () => {
       // Assert
       await screen.findByRole("dialog", { name: "v2 is live" });
       screen.getByText(ALREADY);
+      await screen.findByText(/^Only people in your organization can open/);
+      expect(screen.queryByRole("radio")).toBeNull();
       expect(screen.queryByRole("alertdialog")).toBeNull();
       await press("Done");
       expect(canPublish()).toBe(false);

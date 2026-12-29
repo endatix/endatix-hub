@@ -4,8 +4,8 @@ import { Permissions } from "@/features/auth/authorization";
 import { ApiResult } from "@/lib/endatix-api/shared/api-result";
 import {
   designerForms,
+  refusedAccess,
   type DesignerOwner,
-  type Refused,
 } from "../edit-draft/designer-access.server";
 import type { ChangesReply, ChangesView } from "./changes-reply";
 import { listChanges } from "./draft-changes";
@@ -14,11 +14,6 @@ import { jsonChanges } from "./json-changes.server";
 
 export const isChangesView = (view: string | null): view is ChangesView =>
   view === "list" || view === "json";
-
-const refusedAccess = ({ message, needsSignIn }: Refused): ApiResult<never> =>
-  needsSignIn
-    ? ApiResult.authError(message)
-    : ApiResult.forbiddenError(message);
 
 const versionOf = (eTag: string) =>
   eTag.replace(/^W\//, "").replaceAll('"', "");

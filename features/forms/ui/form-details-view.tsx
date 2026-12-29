@@ -11,7 +11,6 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog,
   AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -19,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { getFormattedDate } from "@/lib/utils";
+import { EnableLimitDialog } from "@/features/forms/ask-who-can-open/ui/enable-limit-dialog";
 import { StatusBadge } from "@/components/common/status-badge";
 import { CloseOrOpenForm } from "@/features/forms/close-form/ui/close-or-open-form";
 import { formStatusOf } from "@/features/forms/form-workspace/form-status";
@@ -232,35 +232,11 @@ export function FormDetailsView({
         initialSettings={form.webHookSettingsJson}
       />
 
-      <AlertDialog
+      <EnableLimitDialog
         open={isEnableLimitWarningOpen}
         onOpenChange={onEnableLimitWarningOpenChange}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Enable &quot;one response per person&quot;?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              After you turn this on, each signed-in person can submit this form
-              only once.{" "}
-              <strong>
-                To protect the integrity of collected responses, this setting is
-                permanent.
-              </strong>{" "}
-              <strong>
-                You will also not be able to make the form public later.
-              </strong>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={onConfirmEnableLimitOnePerUser}>
-              Enable permanently
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        onConfirm={onConfirmEnableLimitOnePerUser}
+      />
 
       <AlertDialog
         open={isEnableLimitErrorOpen}

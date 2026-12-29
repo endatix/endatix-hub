@@ -235,6 +235,8 @@ function FormDesignerContent({
   const router = useRouter();
   const { hasJsonErrors } = useSurveyDesigner();
   const [isThemeUnsaved, setIsThemeUnsaved] = useState(false);
+  /** Chosen in the Publish dialog; the page does not read the form again. */
+  const [chosenPublic, setChosenPublic] = useState<boolean>();
   const isPublishOpen = useRef(false);
   const isDiscardOpen = useRef(false);
   const isDialogOpen = useMemo(
@@ -282,6 +284,7 @@ function FormDesignerContent({
     onEnded: draft.refresh,
     readAgain: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
+    onAccess: setChosenPublic,
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);
@@ -323,7 +326,7 @@ function FormDesignerContent({
     formId,
     formName,
     themeId,
-    isPublic,
+    isPublic: chosenPublic ?? isPublic,
     loaded: draft.loaded,
     autosave: canEdit ? draft : undefined,
     isPaused: draft.isInert,
@@ -336,7 +339,7 @@ function FormDesignerContent({
     <div className="isolate flex h-full flex-col">
       <FormEditorHeader
         {...headerState}
-        isPublic={isPublic}
+        isPublic={shared.isPublic}
         hasUnpublishedChanges={hasUnpublishedChanges}
         canEdit={canEdit}
         backLabel={`Back to ${back.label}`}
@@ -380,6 +383,7 @@ function FormDesignerContent({
       />
       <PublishDialog
         owner={draft.owner}
+        formName={headerState.name}
         questionLinks={draft.questionLinks}
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}
