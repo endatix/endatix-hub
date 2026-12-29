@@ -13,6 +13,8 @@ import { downloadText } from "@/lib/utils/files-download";
 import { inTime } from "@/lib/utils/in-time";
 import { reloadPage } from "@/lib/utils/reload-page";
 import { useUnmountSignal } from "../publish-form/use-unmount-signal";
+import { RestoredNotice } from "./restored-notice";
+import type { OpenFormDraft } from "./use-form-draft";
 import { whenEdited } from "./when-edited";
 
 const GONE = "That copy is no longer on this device.";
@@ -125,5 +127,26 @@ export function SetAsideNotice(props: Readonly<SetAsideNoticeProps>) {
         Dismiss
       </Button>
     </div>
+  );
+}
+
+/** What an earlier visit left on this device: what was restored, and what could not be. */
+export function RecoveryNotices({
+  draft: { restored, setAside, owner, dismissSetAside },
+  save,
+}: Readonly<{ draft: OpenFormDraft; save: SetAsideNoticeProps["save"] }>) {
+  return (
+    <>
+      {restored && <RestoredNotice {...restored} />}
+      {setAside?.map((copy) => (
+        <SetAsideNotice
+          key={copy.id}
+          copy={copy}
+          scope={owner.scope}
+          save={save}
+          dismiss={dismissSetAside}
+        />
+      ))}
+    </>
   );
 }

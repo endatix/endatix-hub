@@ -84,12 +84,24 @@ function useViewedDraft(scope: string, opened: FormDraft) {
   return { head: shown, setHead, loaded, conflict, setConflict, settle };
 }
 
+const changedAt = (draft: FormDraft | undefined) => draft?.lastModifiedAt;
+
+/** When one's own version and the saved draft were last changed, as far as that is known. */
+function lastChanges({ controller, view }: DraftAutosaving) {
+  return {
+    mineAt: controller?.hasUnsavedWork ? controller.editedAt : undefined,
+    // Of a conflict only: any other head can carry the time of an earlier save.
+    theirsAt: view?.status === "conflict" ? changedAt(view.head) : undefined,
+  };
+}
+
 /** The choice an author has when the draft was saved elsewhere, and whether editing waits for it. */
 function useConflictChoice(
   viewed: ReturnType<typeof useViewedDraft>,
-  { controller, view, resolve }: DraftAutosaving,
+  autosave: DraftAutosaving,
   isAutosaved: boolean,
 ) {
+  const { view, resolve } = autosave;
   const [closed, setClosed] = useState<FormDraft>();
   const isUnreplayable = view?.status === "recovery";
   const isPaused = isUnreplayable || view?.status === "conflict";
@@ -102,7 +114,7 @@ function useConflictChoice(
         isUnreplayable,
         problem: undefined,
         mineAt: undefined,
-        theirsAt: viewed.conflict?.lastModifiedAt,
+        theirsAt: changedAt(viewed.conflict),
         close: () => viewed.settle(false),
         review,
         loadTheirs: () => viewed.settle(true),
@@ -117,10 +129,7 @@ function useConflictChoice(
       isUnreplayable,
       /** Why the last choice could not be carried out. */
       problem: isPaused ? view?.message : undefined,
-      mineAt: controller?.hasUnsavedWork ? controller.editedAt : undefined,
-      // Of a conflict only: any other head can carry the time of an earlier save.
-      theirsAt:
-        view?.status === "conflict" ? view.head.lastModifiedAt : undefined,
+      ...lastChanges(autosave),
       close: () => setClosed(view?.head),
       review,
       loadTheirs: () => void resolve(false),
