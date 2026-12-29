@@ -186,6 +186,7 @@ export function buildListFormsEndpoint(request: FormsListRequest): string {
     ["search", request.search],
     ["isEnabled", request.isEnabled],
     ["isPublic", request.isPublic],
+    ["isPublished", request.isPublished],
     ["sortBy", request.sortBy],
     ["sortDir", request.sortDir],
     ["folderId", request.folderId],

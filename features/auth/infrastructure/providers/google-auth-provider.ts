@@ -67,7 +67,8 @@ export class GoogleAuthProvider implements IAuthProvider {
     const { token, user, trigger, account, session } = params;
 
     if (user && account?.provider === this.id) {
-      token.id = user.id;
+      // Google's own ID of the person: Auth.js makes a new `user.id` at each sign-in.
+      token.id = account.providerAccountId;
       token.email = user.email;
       token.name = user.name;
       token.provider = this.id;

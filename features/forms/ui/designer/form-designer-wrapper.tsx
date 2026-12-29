@@ -18,16 +18,26 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   type RefObject,
 } from "react";
 import { useFormAssistant } from "@/features/forms/use-cases/design-form/form-assistant.context";
 import { toast } from "@/components/ui/toast";
 import { Result } from "@/lib/result";
+import { togglePreview } from "@/lib/survey-features/survey-design/ui";
 import { parseSurveyJson } from "@/lib/survey-js";
 import type { FormDesignReturn } from "../../form-workspace";
+import { DiscardDialog } from "../../discard-draft/ui/discard-dialog";
+import { DraftMenu } from "../../discard-draft/ui/draft-menu";
+import { discardBlockedBy } from "../../discard-draft/discard-blocked-by";
+import {
+  useDiscardDraft,
+  type DiscardDraft,
+} from "../../discard-draft/use-discard-draft";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
 import { DraftSaveStatus } from "../../edit-draft/draft-save-status";
+import { RecoveryNotices } from "../../edit-draft/set-aside-notice";
 import {
   useFormDraft,
   type OpenFormDraft,
@@ -35,8 +45,12 @@ import {
 import { useLeaveDesigner } from "../../edit-draft/use-leave-designer";
 import { PublishButton } from "../../publish-form/ui/publish-button";
 import { PublishDialog } from "../../publish-form/ui/publish-dialog";
-import { usePublishForm } from "../../publish-form/use-publish-form";
+import {
+  usePublishForm,
+  type PublishForm,
+} from "../../publish-form/use-publish-form";
 import type { DesignerAudience, FormEditorHandle } from "../editor/form-editor";
+import { PreviewButton } from "../editor/preview-button";
 import { SaveThemeButton } from "../editor/save-theme-button";
 import { AssistantVersionDialog } from "./assistant-version-dialog";
 import { useAssistantVersion } from "./use-assistant-version";
@@ -49,11 +63,15 @@ export interface FormDesignerWrapperProps {
   draft: FormDraft;
   canEdit: boolean;
   canPublish: boolean;
+  /** Whether this device may keep a copy of the edits: not of a support session's. */
+  mayKeepCopies: boolean;
   formName: string;
   options?: ICreatorOptions;
   themeId?: string;
   isPublic?: boolean;
   formIsEnabled?: boolean;
+  /** Nobody had published the form when the page was opened. */
+  awaitsFirstPublish?: boolean;
   /** The workspace page the designer was opened from; Back returns there. */
   designReturn?: FormDesignReturn;
   audience?: DesignerAudience | null;
@@ -65,8 +83,8 @@ export interface FormDesignerWrapperProps {
 
 type OpenDraftOptions = Pick<
   FormDesignerWrapperProps,
-  "formId" | "scope" | "canEdit"
-> & { opened: FormDraft; isPublishOpen: RefObject<boolean> };
+  "formId" | "scope" | "canEdit" | "formName" | "mayKeepCopies"
+> & { opened: FormDraft; isDialogOpen: RefObject<boolean> };
 
 const FINISHING = "Your last save has not finished yet. Try again in a moment.";
 const NOT_APPLIED =
@@ -74,10 +92,10 @@ const NOT_APPLIED =
 
 /** Whether something on screen is not saved. Without the permission to edit, nothing ever is. */
 function hasUnsavedWork(
-  { view, isPaused, blockedBy }: OpenFormDraft,
+  { view, isPaused, blockedBy, isTyping }: OpenFormDraft,
   isJsonModified: boolean,
 ) {
-  return isJsonModified || !!view?.count || isPaused || !!blockedBy;
+  return isJsonModified || isTyping || !!view?.count || isPaused || !!blockedBy;
 }
 
 /** The open draft with the editor it is on: what is unsaved, and what the assistant may replace. */
@@ -87,12 +105,20 @@ function useOpenDraft(options: OpenDraftOptions) {
   const editor = useRef<FormEditorHandle | null>(null);
   const draft = useFormDraft(options);
   const { controller, latest, isFinishing } = draft;
-  const { flush, load, conflict } = draft;
+  const { flush, load, conflict, restored } = draft;
 
   const onEditorReady = useCallback((ready: FormEditorHandle) => {
     editor.current = ready;
   }, []);
+  const questionLinks = useCallback(
+    () => editor.current?.questionLinks() ?? (() => undefined),
+    [],
+  );
   const saveTheme = useCallback(async () => editor.current?.saveTheme(), []);
+  const openOrClosePreview = useCallback(
+    () => togglePreview(editor.current?.getCreator() ?? null),
+    [],
+  );
   /** Queues what the JSON tab holds; the reason when it cannot. */
   const commitText = useCallback(() => {
     const text = editor.current?.commitText();
@@ -107,11 +133,15 @@ function useOpenDraft(options: OpenDraftOptions) {
   const release = useCallback(() => controller?.release(), [controller]);
   const saveToPublish = useCallback(async () => {
     const problem = isFinishing ? FINISHING : await settle({ hold: true });
-    if (!problem) return true;
+    if (!problem) {
+      // Undo would take back what is being published.
+      restored?.dismiss();
+      return true;
+    }
     if (controller?.editingPaused) conflict.review();
     else toast.error(problem);
     return false;
-  }, [isFinishing, settle, controller, conflict]);
+  }, [isFinishing, settle, controller, conflict, restored]);
 
   const isUnsaved = canEdit && hasUnsavedWork(draft, isJsonModified);
   useEffect(
@@ -135,13 +165,15 @@ function useOpenDraft(options: OpenDraftOptions) {
   const assistant = useAssistantVersion({
     readSurvey,
     onUse: loadAnswer,
-    isPublishOpen: options.isPublishOpen,
+    isDialogOpen: options.isDialogOpen,
   });
 
   return {
     ...draft,
     onEditorReady,
+    questionLinks,
     saveTheme,
+    openOrClosePreview,
     commitText,
     settle,
     saveToPublish,
@@ -151,6 +183,12 @@ function useOpenDraft(options: OpenDraftOptions) {
     assistant,
   };
 }
+
+/** A first publish needs no change: the form goes live as it is. */
+const isPublishable = (
+  { hasUnpublishedChanges }: FormDraft,
+  { isFirstPublish }: PublishForm,
+) => hasUnpublishedChanges || isFirstPublish;
 
 /** Why the author cannot publish now; `undefined` when they can. */
 function publishBlockedBy(state: {
@@ -164,6 +202,13 @@ function publishBlockedBy(state: {
   if (!state.hasChanges) return "The live form already matches this draft.";
   return undefined;
 }
+
+/** Whether the author has another question to answer first. A conflict closes the dialog that is open. */
+const isAskingOther = (
+  { isOpen }: PublishForm,
+  { view }: DiscardDraft,
+  { isPaused }: OpenFormDraft,
+) => isOpen || view.step !== "closed" || isPaused;
 
 /** The page Back returns to. */
 function backTo(designReturn: FormDesignReturn | undefined, formId: string) {
@@ -220,9 +265,11 @@ function FormDesignerContent({
   draft: opened,
   canEdit,
   canPublish,
+  mayKeepCopies,
   formName,
   themeId,
   isPublic,
+  awaitsFirstPublish = false,
   designReturn,
   myUserId,
   publishingRef,
@@ -231,13 +278,26 @@ function FormDesignerContent({
   const router = useRouter();
   const { hasJsonErrors } = useSurveyDesigner();
   const [isThemeUnsaved, setIsThemeUnsaved] = useState(false);
+  /** Chosen in the Publish dialog; the page does not read the form again. */
+  const [chosenPublic, setChosenPublic] = useState<boolean>();
   const isPublishOpen = useRef(false);
+  const isDiscardOpen = useRef(false);
+  const isDialogOpen = useMemo(
+    () => ({
+      get current() {
+        return isPublishOpen.current || isDiscardOpen.current;
+      },
+    }),
+    [],
+  );
   const draft = useOpenDraft({
     formId,
     scope,
     opened,
     canEdit,
-    isPublishOpen,
+    formName,
+    mayKeepCopies,
+    isDialogOpen,
   });
   const { isUnsaved, settle, commitText, controller, isBlocked } = draft;
   const { hasUnpublishedChanges } = draft.head;
@@ -254,26 +314,34 @@ function FormDesignerContent({
     canEdit,
   });
   const publishing = usePublishForm({
-    formId,
+    owner: draft.owner,
     latest: draft.latest,
     save: draft.saveToPublish,
     hold: draft.hold,
     release: draft.release,
     isUnsaved,
+    awaitsFirstPublish,
+    opened,
+    head: draft.head,
     isShown: isPublishOpen,
     isPaused: draft.isPaused,
     onStale: draft.onStale,
     onEnded: draft.refresh,
+    readAgain: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
+    onAccess: setChosenPublic,
   });
+  const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
+  const draftMenu = useRef<HTMLButtonElement>(null);
   const { isStarting, isUnanswered, whenAnswered } = publishing;
   const settleAll = useCallback(async () => {
     await whenAnswered();
     const problem = await settle();
     // What the author did while the last edit was sent also counts.
-    const isLeft = !!(problem ?? commitText()) || hasThemeEdits.current;
+    const isLeft =
+      !!(problem ?? commitText()) || isBlocked() || hasThemeEdits.current;
     return !isLeft && !controller?.hasLocalWork && !isUnanswered();
-  }, [whenAnswered, isUnanswered, settle, commitText, controller]);
+  }, [whenAnswered, isUnanswered, settle, commitText, isBlocked, controller]);
   const risk = useCallback(() => {
     const isStarting = isUnanswered();
     const isLeft =
@@ -283,26 +351,26 @@ function FormDesignerContent({
       !!controller?.hasLocalWork;
     return { isStarting, isUnsaved: isLeft || !isStarting };
   }, [isUnanswered, commitText, isBlocked, controller]);
-  const { isLeaving, leave } = useLeaveDesigner({
+  const { isLeaving, leave, settleToReload } = useLeaveDesigner({
     isUnsaved: isUnsaved || isThemeUnsaved,
     isStarting,
     settle: settleAll,
     risk,
   });
   usePublishingRef(publishingRef, publishing);
-  const { onPublishClosed } = draft.assistant;
-  // A conflict closes Publish and asks about the draft first.
-  const canAnswer = !publishing.isOpen && !draft.isPaused;
+  const { onDialogClosed } = draft.assistant;
+  const canAnswer = !isAskingOther(publishing, discarding, draft);
   useEffect(() => {
-    if (canAnswer) onPublishClosed();
-  }, [canAnswer, onPublishClosed]);
+    if (canAnswer) onDialogClosed();
+  }, [canAnswer, onDialogClosed]);
 
+  const isPublishing = publishing.view.step === "publishing";
   const shared = {
     ...editorProps,
     formId,
     formName,
     themeId,
-    isPublic,
+    isPublic: chosenPublic ?? isPublic,
     loaded: draft.loaded,
     autosave: canEdit ? draft : undefined,
     isPaused: draft.isInert,
@@ -311,10 +379,11 @@ function FormDesignerContent({
   };
 
   return (
-    <div className="flex h-full flex-col">
+    // Isolated, so the Creator's own layers stay below the dialogs.
+    <div className="isolate flex h-full flex-col">
       <FormEditorHeader
         {...headerState}
-        isPublic={isPublic}
+        isPublic={shared.isPublic}
         hasUnpublishedChanges={hasUnpublishedChanges}
         canEdit={canEdit}
         backLabel={`Back to ${back.label}`}
@@ -328,24 +397,47 @@ function FormDesignerContent({
           isThemeUnsaved && <SaveThemeButton onSave={draft.saveTheme} />
         }
         publishAction={
-          <PublishButton
-            blockedBy={publishBlockedBy({
-              canPublish,
-              hasJsonErrors: canEdit && hasJsonErrors,
-              hasChanges: hasUnpublishedChanges || isUnsaved,
-            })}
-            isPublishing={publishing.view.step === "publishing"}
-            onClick={publishing.open}
-          />
+          <>
+            <PreviewButton onToggle={draft.openOrClosePreview} />
+            <PublishButton
+              blockedBy={publishBlockedBy({
+                canPublish,
+                hasJsonErrors: canEdit && hasJsonErrors,
+                hasChanges: isPublishable(draft.head, publishing) || isUnsaved,
+              })}
+              isPublishing={isPublishing}
+              onClick={publishing.open}
+            />
+            {controller && (
+              <DraftMenu
+                trigger={draftMenu}
+                blockedBy={() =>
+                  discardBlockedBy({
+                    head: draft.head,
+                    isNeverPublished: publishing.isFirstPublish,
+                    isOnline: navigator.onLine,
+                    isUnsaved: isUnsaved || !controller.isSaved,
+                    isPublishing: isPublishing || isStarting,
+                  })
+                }
+                onDiscard={() => void discarding.open()}
+              />
+            )}
+          </>
         }
       />
+      <RecoveryNotices draft={draft} save={settleToReload} />
       <PublishDialog
+        owner={draft.owner}
+        formName={headerState.name}
+        questionLinks={draft.questionLinks}
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}
         isThemeUnsaved={isThemeUnsaved}
         savedDraft={draft.head}
         hasUnpublishedChanges={hasUnpublishedChanges}
       />
+      <DiscardDialog discarding={discarding} trigger={draftMenu} />
       <DraftConflictDialog conflict={draft.conflict} myUserId={myUserId} />
       <AssistantVersionDialog {...draft.assistant.dialog} />
       <DesignerEditor

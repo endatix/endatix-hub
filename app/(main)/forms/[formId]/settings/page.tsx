@@ -1,4 +1,5 @@
 import { authorization } from "@/features/auth/authorization";
+import { mayCloseForm } from "@/features/forms/close-form/may-close-form.server";
 import { FormWorkspaceHeader } from "@/features/forms/form-workspace";
 import { loadWorkspaceForm } from "@/features/forms/form-workspace/load-workspace-form.server";
 import { FormLoadError } from "@/features/forms/form-workspace/ui/form-load-error";
@@ -17,21 +18,24 @@ type Params = { params: Promise<{ formId: string }> };
  * until the settings revamp splits it by concern.
  */
 export default async function FormSettingsPage({ params }: Readonly<Params>) {
-  const { requireHubAccess } = await authorization();
-  await requireHubAccess();
+  const access = await authorization();
+  await access.requireHubAccess();
 
   const { formId } = await params;
   const form = await loadWorkspaceForm(formId, "settings");
   if (Result.isError(form)) return <FormLoadError result={form} />;
 
-  return <FormSettings form={form.value} />;
+  const mayClose = await mayCloseForm(form.value, access);
+  return <FormSettings form={form.value} mayClose={mayClose} />;
 }
 
-function FormSettings({ form }: Readonly<{ form: Form }>) {
+type SettingsProps = { form: Form; mayClose: boolean };
+
+function FormSettings({ form, mayClose }: Readonly<SettingsProps>) {
   return (
     <div className="container py-6">
       <FormWorkspaceHeader title="Settings" />
-      <FormDetails form={form} enableEditing />
+      <FormDetails form={form} enableEditing mayClose={mayClose} />
       <Suspense fallback={null}>
         <PdfSettingsSection formId={form.id} />
       </Suspense>

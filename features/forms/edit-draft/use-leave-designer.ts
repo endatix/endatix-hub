@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { inTime } from "@/lib/utils/in-time";
 import { useUnmountSignal } from "../publish-form/use-unmount-signal";
 
 const LEAVE_WAIT_MS = 5_000;
@@ -14,15 +15,6 @@ function questionOf({ isStarting, isUnsaved }: LeaveRisk) {
   return [...reasons, "Are you sure you want to leave?"]
     .filter(Boolean)
     .join(" ");
-}
-
-/** What `settled` answers, or `false` when that takes longer than leaving should. */
-function inTime(settled: Promise<boolean>): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout>;
-  const late = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => resolve(false), LEAVE_WAIT_MS);
-  });
-  return Promise.race([settled, late]).finally(() => clearTimeout(timer));
 }
 
 /** The link a plain click follows in this tab to another page, if any. */
@@ -66,7 +58,29 @@ type LeaveOptions = {
 };
 
 /**
- * Leaves the designer only once its edits are saved, or the author agrees to lose them: by Back,
+ * `settle`, for a caller that reloads right after it: the guard on closing the tab goes only once
+ * React has rendered that all is saved, and until then the browser would still warn.
+ */
+function useSettleToReload(isAtRisk: boolean, settle: () => Promise<boolean>) {
+  const isGuarded = useRef(isAtRisk);
+  const waiting = useRef<(() => void)[]>([]);
+  // Declared after the guard's own effect: React has removed it by the time this runs.
+  useEffect(() => {
+    isGuarded.current = isAtRisk;
+    if (!isAtRisk) for (const go of waiting.current.splice(0)) go();
+  }, [isAtRisk]);
+  return useCallback(async () => {
+    // Saved again after each wait: what the author did meanwhile counts as well.
+    for (;;) {
+      if (!(await settle())) return false;
+      if (!isGuarded.current) return true;
+      await new Promise<void>((go) => waiting.current.push(go));
+    }
+  }, [settle]);
+}
+
+/**
+ * Leaves the designer only once its edits are saved, or the author agrees to leave them unsaved: by Back,
  * by any link in the Hub, and by closing or reloading the tab, where a browser can only ask.
  */
 export function useLeaveDesigner({
@@ -84,7 +98,9 @@ export function useLeaveDesigner({
       if (isRunning.current) return;
       isRunning.current = true;
       setIsLeaving(true);
-      const isSaved = await inTime(settle()).catch(() => false);
+      const isSaved = await inTime(settle(), LEAVE_WAIT_MS, false).catch(
+        () => false,
+      );
       isRunning.current = false;
       if (signal().aborted) return;
       setIsLeaving(false);
@@ -122,5 +138,6 @@ export function useLeaveDesigner({
     return () => document.removeEventListener("click", follow, true);
   }, [isAtRisk, leave]);
 
-  return { isLeaving, leave };
+  const settleToReload = useSettleToReload(isAtRisk, settle);
+  return { isLeaving, leave, settleToReload };
 }

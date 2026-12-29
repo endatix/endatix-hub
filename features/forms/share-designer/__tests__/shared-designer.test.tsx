@@ -15,6 +15,7 @@ import {
 } from "@/lib/designer-runtime";
 import { Result } from "@/lib/result";
 import { lastEditor } from "../../edit-draft/draft-editor";
+import { ownerHeaders } from "../../edit-draft/owner-headers";
 import { rememberDraft } from "../../edit-draft/newest-draft";
 import { readDraftAction } from "../../edit-draft/read-draft.action";
 import type { FormDesignerWrapperProps } from "../../ui/designer/form-designer-wrapper";
@@ -91,6 +92,7 @@ async function open(page: FormDraft, canEdit = true) {
         myUserId={ME}
         canEdit={canEdit}
         canPublish
+        mayKeepCopies={false}
       />
     </DesignerRuntimeProvider>,
   );
@@ -309,6 +311,7 @@ describe("SharedDesigner", () => {
     // Assert
     expect(answers).toHaveBeenCalledExactlyOnceWith(
       "/api/hub/v0/forms/42/draft-editor",
+      { headers: ownerHeaders({ formId: "42", scope }) },
     );
     expect(notice()).toContain("Ada Lovelace is editing.");
   });

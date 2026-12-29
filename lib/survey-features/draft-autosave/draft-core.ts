@@ -1,7 +1,14 @@
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { DraftPorts, DraftQueue, DraftStatus } from "./draft-queue";
 
-const NOT_KEPT = "Not kept on this device.";
+/** The canvas could not load a draft from the server, and still shows the one before it. */
+export class NotShownError extends Error {
+  constructor(cause: unknown) {
+    super("The saved draft could not be shown here. Reload the page.", {
+      cause,
+    });
+  }
+}
 
 /** The state the save loop, the discard flow and the published-head refresh share. */
 export class DraftCore {
@@ -10,6 +17,8 @@ export class DraftCore {
   remote?: FormDraft;
   closed = false;
   editRevision = 0;
+  /** When the author last changed the survey, and to what. */
+  edited?: { at: number; survey: string };
   editLifetime = new AbortController();
   /** A canvas edit arrived while editing was paused, so the canvas is ahead of the queue. */
   droppedEdits = false;
@@ -20,7 +29,7 @@ export class DraftCore {
   private writes: Promise<void> = Promise.resolve();
   /** The last device write failed: edits still go to the server, but a reload would lose them. */
   private unkept = false;
-  /** The status and message last asked for, before `qualified` adjusted them. */
+  /** The status and message last asked for, before `show` adjusted them. */
   private asked: [DraftStatus, string?] = ["saved"];
 
   constructor(
@@ -30,8 +39,11 @@ export class DraftCore {
 
   /** Why no save can succeed until the author acts. */
   get refusal() {
-    const isRefused = this.status === "outdated" || this.status === "tooLarge";
-    return isRefused ? this.asked[1] : undefined;
+    const { status, queue } = this;
+    if (status === "error") return queue.rejection;
+    return status === "outdated" || status === "tooLarge"
+      ? this.asked[1]
+      : undefined;
   }
   get localDocument() {
     return this.queue.edits.at(-1)?.jsonData ?? this.queue.base.jsonData;
@@ -53,13 +65,20 @@ export class DraftCore {
     return this.writes.catch(() => {});
   }
 
+  /** A choice the author has to make, or a page too old to save, stays on show. */
+  private isCovered(status: DraftStatus) {
+    if (status === "conflict" || status === "recovery") return false;
+    return (
+      !!this.remote || (this.status === "outdated" && status !== "outdated")
+    );
+  }
+
   show(status: DraftStatus, message?: string) {
-    const isChoice = status === "conflict" || status === "recovery";
-    if (this.remote && !isChoice) return;
-    if (this.status === "outdated" && status !== "outdated" && !isChoice)
-      return;
+    if (this.isCovered(status)) return;
     this.asked = [status, message];
-    [status, message] = this.qualified(status, message);
+    // An invalid JSON buffer is not saved.
+    if (status === "saved" && this.queue.rawText !== undefined)
+      status = "invalid";
     this.status = status;
     if (this.closed) return;
     const head = this.remote ?? this.queue.base;
@@ -69,19 +88,8 @@ export class DraftCore {
       head,
       count: this.queue.edits.length,
       isHeld: this.hasHeldEdits,
+      isKept: !this.unkept,
     });
-  }
-
-  /** An invalid JSON buffer is not saved, and nor is work this device could not keep. */
-  private qualified(
-    status: DraftStatus,
-    message?: string,
-  ): [DraftStatus, string?] {
-    if (status === "saved" && this.queue.rawText !== undefined)
-      return ["invalid", message];
-    if (this.unkept && (status === "saved" || status === "saving"))
-      return ["unkept", NOT_KEPT];
-    return [status, message];
   }
 
   /** Shows the last status again, with its message, for the current queue and device state. */
@@ -119,15 +127,32 @@ export class DraftCore {
   store<T>(write: () => Promise<T>) {
     const result = this.writes.catch(() => {}).then(write);
     this.writes = result.then(() => {});
-    void this.writes.catch(() => {
-      // A queue write that failed is shown as "unkept" by its caller.
+    void this.writes.catch((error) => {
+      // A queue write that failed is already shown, as `isKept`.
       if (this.unkept) return;
       this.show(
         this.remote ? this.status : "error",
-        "Could not keep changes on this device.",
+        error instanceof NotShownError
+          ? error.message
+          : "Could not keep changes on this device.",
       );
     });
     return result;
+  }
+
+  /**
+   * Takes over a queue whose survey the canvas must load. When it cannot, the old queue stays: on its
+   * old version, the server refuses to save what is still on screen.
+   */
+  install(next: DraftQueue, load: () => void) {
+    const previous = this.queue;
+    this.queue = next;
+    try {
+      load();
+    } catch (error) {
+      this.queue = previous;
+      throw new NotShownError(error);
+    }
   }
 
   /** Pending assistant proposals were made for a document the author must now review. */

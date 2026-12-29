@@ -13,6 +13,7 @@ import {
   ResponsivePanelTitle,
 } from "@/components/ui/responsive-panel";
 import { useFreshRecord } from "@/lib/utils/hooks";
+import { isNeverPublished } from "@/lib/forms/is-never-published";
 import { Form } from "@/types";
 import { getFormAction } from "../application/actions/get-form.action";
 import {
@@ -28,17 +29,20 @@ interface FormSheetProps {
   onOpenChange: (open: boolean) => void;
   selectedForm: Form | null;
   workspaceFlags?: FormWorkspaceFlags;
+  mayPublish?: boolean;
 }
 
 function FormPreviewFooter({ form }: Readonly<{ form: Form }>) {
   return (
     <ResponsivePanelFooter>
-      <Button variant="outline" asChild>
-        <Link href={`/share/${form.id}` as Route} target="_blank">
-          <Link2 />
-          Share link
-        </Link>
-      </Button>
+      {!isNeverPublished(form) && (
+        <Button variant="outline" asChild>
+          <Link href={`/share/${form.id}` as Route} target="_blank">
+            <Link2 />
+            Share link
+          </Link>
+        </Button>
+      )}
       <FormDesignButton formId={form.id} variant="default" />
     </ResponsivePanelFooter>
   );
@@ -61,16 +65,19 @@ function FormPreviewHeader({ form }: Readonly<{ form: Form }>) {
 type PreviewBodyProps = {
   form: Form;
   flags: FormWorkspaceFlags;
+  mayPublish: boolean;
   refreshing: boolean;
 };
 
 /**
  * Share link opens the public page in a new tab, like the card's quick link; the Share dialog
- * would stack an overlay on this one (DESIGN.md §5 Overlays rule 5).
+ * would stack an overlay on this one (DESIGN.md §5 Overlays rule 5). A never-published form has
+ * no page to open yet.
  */
 function FormPreviewBody({
   form,
   flags,
+  mayPublish,
   refreshing,
 }: Readonly<PreviewBodyProps>) {
   return (
@@ -79,6 +86,7 @@ function FormPreviewBody({
       <ResponsivePanelBody className="gap-6">
         <FormSummaryCards
           form={form}
+          mayPublish={mayPublish}
           pending={refreshing}
           className="[--grid-card-min:180px]"
         />
@@ -96,12 +104,18 @@ function FormPreviewBody({
 function FormPreviewContent({
   snapshot,
   flags,
-}: Readonly<{ snapshot: Form; flags: FormWorkspaceFlags }>) {
+  mayPublish,
+}: Readonly<{
+  snapshot: Form;
+  flags: FormWorkspaceFlags;
+  mayPublish: boolean;
+}>) {
   const fresh = useFreshRecord(snapshot, snapshot.id, getFormAction);
   return (
     <FormPreviewBody
       form={fresh.record}
       flags={flags}
+      mayPublish={mayPublish}
       refreshing={fresh.refreshing}
     />
   );
@@ -114,6 +128,7 @@ function FormPreviewContent({
 const FormSheet = ({
   selectedForm,
   workspaceFlags = NO_OPTIONAL_SECTIONS,
+  mayPublish = false,
   open,
   onOpenChange,
 }: FormSheetProps) => {
@@ -124,7 +139,11 @@ const FormSheet = ({
       onOpenChange={onOpenChange}
       desktopType="complex"
     >
-      <FormPreviewContent snapshot={selectedForm} flags={workspaceFlags} />
+      <FormPreviewContent
+        snapshot={selectedForm}
+        flags={workspaceFlags}
+        mayPublish={mayPublish}
+      />
     </ResponsivePanel>
   );
 };

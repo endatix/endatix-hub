@@ -16,6 +16,16 @@ export type Form = {
   folderId: string | null;
   /** Null while the form has never been published. An API that does not send it means that someone has. */
   publishedAt?: string | null;
+  /** The live version's number. Null until the first publish. */
+  activeNumber?: number | null;
+  /** Null while nobody has published, or for a publish from before publishers were recorded. */
+  publishedBy?: string | null;
+  /** Only a read of one form sends it, and not for someone who has left the organization. */
+  publishedByName?: string;
+  /** When the draft was last edited or discarded. Null without a draft; absent from an older API. */
+  draftModifiedAt?: string | null;
+  /** Whether saved edits wait for a publish. Absent from an older API, which has no drafts. */
+  hasUnpublishedChanges?: boolean;
 };
 
 export type FormDefinition = {

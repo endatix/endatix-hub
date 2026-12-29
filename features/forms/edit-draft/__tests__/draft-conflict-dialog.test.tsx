@@ -18,6 +18,9 @@ const show = (draft: FormDraft, myUserId: string | undefined, canKeep = true) =>
       myUserId={myUserId}
       conflict={{
         isOpen: true,
+        mineAt: undefined,
+        theirsAt: undefined,
+        problem: undefined,
         isUnreplayable: false,
         mayFinish: false,
         theirs: draft,

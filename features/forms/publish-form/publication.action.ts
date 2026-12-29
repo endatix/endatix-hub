@@ -20,6 +20,7 @@ import { Result, toResult } from "@/lib/result";
 import {
   designerForms,
   movedDraft,
+  type DesignerOwner,
   type Refused,
 } from "../edit-draft/designer-access.server";
 
@@ -38,7 +39,13 @@ export type ReadReply =
   | { kind: "unknown" }
   | Refused;
 
-const NO_GRANT = "You don't have permission to publish this form.";
+const publisherForms = (owner: DesignerOwner) =>
+  designerForms(
+    Permissions.Forms.Publish,
+    "You don't have permission to publish this form.",
+    owner,
+    "publish it",
+  );
 
 function refused(error: ApiError, fallbackMessage: string): Refused {
   const failure = toResult(error, {
@@ -71,14 +78,17 @@ function startRefusal(error: ApiError): StartReply {
 
 /** Starts publishing exactly the observed draft; follow the run with `readPublicationAction`. */
 export async function startPublicationAction(
-  formId: string,
+  owner: DesignerOwner,
   observed: DraftObservation,
   acknowledgedFindingProofs: AcknowledgedFindingProof[],
+  note?: string,
 ): Promise<StartReply> {
-  const access = await designerForms(Permissions.Forms.Publish, NO_GRANT);
+  const access = await publisherForms(owner);
   if (!("forms" in access)) return access;
+  const { formId } = owner;
   const started = await access.forms.publications.start(formId, observed, {
     acknowledgedFindingProofs,
+    note,
   });
   if (started.success) return { kind: "run", run: started.data };
   const head = await movedDraft(access.forms, formId, started);
@@ -94,11 +104,12 @@ function readRefusal(error: ApiError): ReadReply {
 }
 
 export async function readPublicationAction(
-  formId: string,
+  owner: DesignerOwner,
   publicationId: string,
 ): Promise<ReadReply> {
-  const access = await designerForms(Permissions.Forms.Publish, NO_GRANT);
+  const access = await publisherForms(owner);
   if (!("forms" in access)) return access;
+  const { formId } = owner;
   const read = await access.forms.publications.get(formId, publicationId);
   if (!read.success) return readRefusal(read);
   // Not the designer: it reads its draft itself, and rendering it again could cost the open canvas.

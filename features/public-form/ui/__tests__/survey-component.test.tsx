@@ -66,8 +66,10 @@ vi.mock("@/features/public-form/application/submit-public-form", () => ({
 vi.mock("../../application/submission-queue", () => {
   return {
     useRecordOpen: mockUseRecordOpen,
+    submissionQueue: { forgetUnsavedAnswers: vi.fn() },
     useSubmissionQueue: vi.fn(() => ({
       enqueueSubmission: mockEnqueueSubmission,
+      sendSubmit: (_data: unknown, send: () => unknown) => send(),
       clearQueue: mockClearQueue,
       waitForInFlightPartial: mockWaitForInFlightPartial,
     })),
@@ -250,10 +252,10 @@ describe("SurveyComponent - open", () => {
   it("tells the runtime which response a partial save wrote to", () => {
     // Arrange
     renderSurveyComponent();
-    const onSaved = vi.mocked(useSubmissionQueue).mock.lastCall?.[2];
+    const page = vi.mocked(useSubmissionQueue).mock.lastCall?.[2];
 
     // Act
-    onSaved?.({ submissionId: "77" });
+    page?.onSaved({ submissionId: "77" } as never);
 
     // Assert
     const storage = mockUseStorageWithSurvey.mock.lastCall?.[0] as {
@@ -998,6 +1000,7 @@ describe("SurveyComponent - reCAPTCHA on submit", () => {
       defaultProps.formId,
       expect.objectContaining({ reCaptchaToken: "fresh-token" }),
       undefined,
+      undefined,
     );
   });
 
@@ -1023,6 +1026,30 @@ describe("SurveyComponent - reCAPTCHA on submit", () => {
     const event = await complete();
 
     expectFailureState(event);
+  });
+
+  it("says the answers wait, not that an error occurred, when the form closed meanwhile", async () => {
+    // Arrange
+    mockSubmitPublicForm.mockResolvedValue({
+      success: false,
+      error: {
+        type: "ForbiddenError",
+        message: "This survey is closed.",
+        errorCode: "form_unavailable",
+      },
+    });
+    renderSurveyComponent();
+
+    // Act
+    const event = await complete();
+
+    // Assert
+    expect(realSurveyModel.completedHtml).toBe(
+      "<h3>Your answers are not submitted yet</h3>",
+    );
+    expect(event.showSaveError).toHaveBeenCalledWith(
+      "This survey is closed. Your answers are still on this page. Try again when the survey is open.",
+    );
   });
 
   it("shows the API's reCAPTCHA refusal as the save failure", async () => {
@@ -1072,6 +1099,7 @@ describe("SurveyComponent - reCAPTCHA on submit", () => {
         reCaptchaToken: "second-token",
         jsonData: expect.stringContaining('"question1": "test"'),
       }),
+      undefined,
       undefined,
     );
     expect(retried.showSaveSuccess).toHaveBeenCalled();

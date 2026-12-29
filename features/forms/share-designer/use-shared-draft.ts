@@ -46,7 +46,12 @@ function firstOpened(options: SharedDraftOptions): Opened {
  * from then on the author is only told. The server still refuses a save against an older draft.
  */
 export function useSharedDraft(options: SharedDraftOptions) {
-  const { formId, scope, editor, myUserId, canEdit, publishingRef } = options;
+  const { editor, myUserId, canEdit, publishingRef } = options;
+  // The account that opened the page: a page read again must not change who the designer asks for.
+  const [owner] = useState<DesignerOwner>(() => ({
+    formId: options.formId,
+    scope: options.scope,
+  }));
   const [opened, setOpened] = useState(() => firstOpened(options));
   // What is open now: a check can answer after Take over and before the next render.
   const openedRef = useRef(opened);
@@ -64,7 +69,7 @@ export function useSharedDraft(options: SharedDraftOptions) {
     if (!openedRef.current.isWatching)
       return Result.success(openedRef.current.draft);
     if (publishingRef.current) return PUBLISHING;
-    opening.current ??= readDraft({ formId, scope }).finally(() => {
+    opening.current ??= readDraft(owner).finally(() => {
       opening.current = null;
     });
     const read = await opening.current;
@@ -78,7 +83,7 @@ export function useSharedDraft(options: SharedDraftOptions) {
       setOther(undefined);
     }
     return read;
-  }, [formId, scope, publishingRef]);
+  }, [owner, publishingRef]);
 
   const receive = (read: DraftEditor) => {
     const name = otherEditor(read, myUserId);
@@ -93,7 +98,7 @@ export function useSharedDraft(options: SharedDraftOptions) {
     const isNews = BigInt(read.version) > BigInt(draft.version);
     setOther(isNews ? name : undefined);
   };
-  useDraftEditor(formId, canEdit ? scope : null, receive);
+  useDraftEditor(canEdit ? owner : null, receive);
 
   const takeOver = async () => {
     if (isTakingOver) return;

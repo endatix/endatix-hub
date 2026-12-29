@@ -4,7 +4,7 @@ import {
   hasBaseline,
   sameObservation,
 } from "@/lib/endatix-api/forms/draft-observation";
-import { DraftCore } from "./draft-core";
+import { DraftCore, NotShownError } from "./draft-core";
 import { DraftDiscard, type DiscardRequest } from "./draft-discard";
 import {
   emptyQueue,
@@ -16,6 +16,7 @@ import {
 import type { LocalEdit } from "./journal-batch";
 import { refreshPublishedHead } from "./published-head";
 import { queueEdit, resolvedQueue, unseenRecords } from "./queue-edit";
+import { sameSurvey } from "./same-survey";
 import { SaveLoop } from "./save-loop";
 
 export type {
@@ -62,6 +63,17 @@ export class DraftAutosave {
   get localDocument() {
     return this.core.localDocument;
   }
+  /** What the author last saw on the canvas: also a change that came while editing was paused, and is not queued. */
+  get onScreen() {
+    return this.core.refusedEdit ?? this.core.localDocument;
+  }
+  /** Whether the draft lacks something of the author's: queued, or only on the canvas since editing paused. */
+  get hasUnsavedWork() {
+    const { hasLocalWork, refusedEdit, localDocument } = this.core;
+    if (hasLocalWork || refusedEdit === undefined) return hasLocalWork;
+    // The canvas also hands over what is saved already, such as after an undo.
+    return !sameSurvey(refusedEdit, localDocument);
+  }
   get isSaved() {
     return this.core.isSaved;
   }
@@ -84,8 +96,19 @@ export class DraftAutosave {
   get revision() {
     return this.core.editRevision;
   }
+  /** When the author made what is on screen; unknown once another draft took its place. */
+  get editedAt() {
+    const { edited, refusedEdit, localDocument } = this.core;
+    // As text: this is read while rendering, and a survey can be many megabytes.
+    return edited?.survey === (refusedEdit ?? localDocument)
+      ? edited?.at
+      : undefined;
+  }
   get savedHead() {
     return this.core.queue.base;
+  }
+  get needsSignIn() {
+    return this.core.status === "auth";
   }
   get refusal() {
     return this.core.refusal;
@@ -126,8 +149,7 @@ export class DraftAutosave {
       rawText: valid === undefined ? raw : undefined,
     };
     if (valid !== undefined) this.edit(valid);
-    if (["saved", "invalid", "unkept"].includes(core.status))
-      core.show("saved");
+    if (["saved", "invalid"].includes(core.status)) core.show("saved");
     void core.keep();
   }
 
@@ -145,15 +167,18 @@ export class DraftAutosave {
     return true;
   }
 
-  edit(jsonData: string, records: LocalEdit["records"] = []) {
+  /** `at`: when it was made, for one that comes back from the device. */
+  edit(jsonData: string, records: LocalEdit["records"] = [], at = Date.now()) {
     const { core } = this;
     if (this.refused()) {
       core.refusedEdit = jsonData;
+      core.edited = { at, survey: jsonData };
       return;
     }
     const unseen = unseenRecords(records, core.queue.lastSeq);
     if (!unseen.length && jsonData === core.localDocument) return;
     core.editRevision++;
+    core.edited = { at, survey: jsonData };
     core.queue = queueEdit(core.queue, jsonData, unseen);
     const kept = core.keep();
     if (this.paused()) core.reshow();
@@ -199,6 +224,14 @@ export class DraftAutosave {
     return this.discards.discard(observed, send);
   }
 
+  /** Settles, never rejects, once no discard runs and the save it held back was tried. */
+  async whenDiscarded() {
+    const { running } = this.discards;
+    if (!running) return;
+    await running.catch(() => {});
+    await this.flush();
+  }
+
   reloadAfterDiscard(reload: () => void, options?: { anyway?: boolean }) {
     return this.discards.reloadAfterDiscard(reload, options);
   }
@@ -212,13 +245,20 @@ export class DraftAutosave {
     this.core.publicationConflict(head, message);
   }
 
-  refreshPublishedHead(head: FormDraft): Promise<void> {
+  /** `false` when the canvas could not show it; the status then says so. */
+  async refreshPublishedHead(head: FormDraft): Promise<boolean> {
     const blocked = () =>
       this.core.editingPaused ||
       this.core.heldAfter !== Infinity ||
       !!this.discards.running ||
       this.discards.unreadableWinner;
-    return refreshPublishedHead(this.core, blocked, head);
+    try {
+      await refreshPublishedHead(this.core, blocked, head);
+      return true;
+    } catch (error) {
+      if (error instanceof NotShownError) return false;
+      throw error;
+    }
   }
 
   reviewHead(reviewed: FormDraft, fresh: FormDraft) {
@@ -267,6 +307,11 @@ export class DraftAutosave {
     if (!core.hasLocalWork)
       core.queue = queueEdit(core.queue, core.localDocument, []);
     return core.queue.edits.length > 0;
+  }
+
+  /** Tells the view the state again, for a designer that takes this autosave over. */
+  reshow() {
+    this.core.reshow();
   }
 
   async resume() {
@@ -322,7 +367,7 @@ export class DraftAutosave {
   }
 
   /**
-   * A failed device write does not hold the choice back: the editor carries on in memory, shown as unkept.
+   * A failed device write does not hold the choice back: the editor carries on in memory, shown as not kept.
    * An edit or a newer conflict during the write wins, and the device gets the queue in memory back.
    */
   private async adopt(next: DraftQueue, { keepLocal, keepCanvas }: Kept) {
@@ -334,12 +379,24 @@ export class DraftAutosave {
       await core.keep();
       return;
     }
-    core.queue = next;
     // "Mine" is what is on screen, also when it got there after the pause began.
     const onScreen = keepLocal ? core.refusedEdit : undefined;
-    const dropped = this.leaveConflict();
-    if (onScreen !== undefined) this.edit(onScreen);
-    else if (!keepCanvas || dropped) core.ports.load(core.localDocument);
+    const { droppedEdits, refusedEdit, status } = core;
+    try {
+      core.install(next, () => {
+        const dropped = this.leaveConflict();
+        if (onScreen !== undefined) this.edit(onScreen);
+        else if (!keepCanvas || dropped) core.ports.load(core.localDocument);
+      });
+    } catch (error) {
+      if (!remote || !(error instanceof NotShownError)) throw error;
+      // The author has to choose again, about the same two surveys.
+      core.publicationConflict(remote);
+      core.show(status, error.message);
+      Object.assign(core, { droppedEdits, refusedEdit });
+      await core.keep();
+      return;
+    }
     core.show("saving");
     await this.flush();
   }

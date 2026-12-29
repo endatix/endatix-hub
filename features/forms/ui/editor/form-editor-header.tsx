@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowLeftIcon } from "lucide-react";
 import { FormEditorHeaderState } from "./use-form-editor-header.hook";
+import { UnpublishedChangesBadge } from "../unpublished-changes-badge";
 import FormPublicStatus from "./form-public-status";
 
 interface FormEditorHeaderProps extends FormEditorHeaderState {
@@ -97,9 +98,7 @@ export default function FormEditorHeader({
       </div>
       <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap">
         {canEdit ? saveStatus : <Badge variant="outline">View only</Badge>}
-        {hasUnpublishedChanges && (
-          <Badge variant="outline">Unpublished changes</Badge>
-        )}
+        {hasUnpublishedChanges && <UnpublishedChangesBadge />}
         {themeAction}
         {publishAction}
       </div>

@@ -69,7 +69,8 @@ vi.mock("@/lib/survey-features/json-editor/use-monaco-json-tab.hook", () => ({
 vi.mock("@/lib/survey-features/json-editor/use-json-editor.hook", () => ({
   useJsonEditor: () => ({
     registerJsonEditor: () => vi.fn(),
-    prepareSave: () => Result.success({ payload: { title: "Edited" }, acknowledge: () => true }),
+    prepareSave: () =>
+      Result.success({ payload: { title: "Edited" }, acknowledge: () => true }),
   }),
 }));
 
@@ -119,6 +120,7 @@ vi.mock("@/lib/survey-features/data-lists", () => ({
 }));
 
 vi.mock("@/lib/survey-features/survey-design/ui", () => ({
+  hidePreviewTab: vi.fn(),
   useCreatorTabUrl: vi.fn(),
   useCreatorJson: vi.fn(),
   useLoadedSurvey: vi.fn(),

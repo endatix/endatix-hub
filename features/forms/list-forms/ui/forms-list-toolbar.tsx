@@ -13,6 +13,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 import { usePagedListUrl } from "@/components/table";
+import { useLateValue } from "@/lib/utils/hooks";
 import {
   allBrowseScopesValue,
   allStatusesValue,
@@ -29,9 +30,50 @@ import {
 
 interface FormsListToolbarProps {
   variant: "root" | "folder";
+  /** Whether the API can filter by publish state; known once the list is read. */
+  publishStatesPromise?: Promise<boolean>;
 }
 
-export function FormsListToolbar({ variant }: Readonly<FormsListToolbarProps>) {
+type StatusSelectProps = {
+  value: string;
+  publishStatesPromise?: Promise<boolean>;
+  onChange: (status: string | null) => void;
+};
+
+function StatusSelect({
+  value,
+  publishStatesPromise,
+  onChange,
+}: Readonly<StatusSelectProps>) {
+  const publishStates = useLateValue(publishStatesPromise, true);
+  // A selected option stays, so the control can show what the URL says.
+  const offersUnpublished = publishStates || value === "unpublished";
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) =>
+        onChange(next === allStatusesValue ? null : next)
+      }
+    >
+      <SelectTrigger className="w-full sm:w-[160px]" aria-label="Form status">
+        <SelectValue placeholder="Status" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={allStatusesValue}>All statuses</SelectItem>
+        <SelectItem value="enabled">Open</SelectItem>
+        <SelectItem value="disabled">Closed</SelectItem>
+        {offersUnpublished ? (
+          <SelectItem value="unpublished">Not published yet</SelectItem>
+        ) : null}
+      </SelectContent>
+    </Select>
+  );
+}
+
+export function FormsListToolbar({
+  variant,
+  publishStatesPromise,
+}: Readonly<FormsListToolbarProps>) {
   const { search, setSearch, updateUrl, searchParams } = usePagedListUrl();
   const statusFilter = parseFormsStatusFilter(searchParams.get("status"));
   const visibilityFilter = parseFormsVisibilityFilter(
@@ -133,27 +175,11 @@ export function FormsListToolbar({ variant }: Readonly<FormsListToolbarProps>) {
               </SelectContent>
             </Select>
           ) : null}
-          <Select
+          <StatusSelect
             value={statusFilter}
-            onValueChange={(value) =>
-              updateUrl({
-                status: value === allStatusesValue ? null : value,
-                page: "1",
-              })
-            }
-          >
-            <SelectTrigger
-              className="w-full sm:w-[160px]"
-              aria-label="Form status"
-            >
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={allStatusesValue}>All statuses</SelectItem>
-              <SelectItem value="enabled">Enabled</SelectItem>
-              <SelectItem value="disabled">Disabled</SelectItem>
-            </SelectContent>
-          </Select>
+            publishStatesPromise={publishStatesPromise}
+            onChange={(status) => updateUrl({ status, page: "1" })}
+          />
           <Select
             value={visibilityFilter}
             onValueChange={(value) =>

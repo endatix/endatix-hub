@@ -11,7 +11,6 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog,
   AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
@@ -19,6 +18,11 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { getFormattedDate } from "@/lib/utils";
+import { lastChangedAt } from "@/lib/forms/live-version";
+import { EnableLimitDialog } from "@/features/forms/ask-who-can-open/ui/enable-limit-dialog";
+import { StatusBadge } from "@/components/common/status-badge";
+import { CloseOrOpenForm } from "@/features/forms/close-form/ui/close-or-open-form";
+import { formStatusOf } from "@/features/forms/form-workspace/form-status";
 import { WebhookSettings } from "./webhook-settings";
 import {
   formatOrganizationDefaultLabel,
@@ -45,7 +49,7 @@ export type FormDetailsViewProps = {
   form: Form;
   enableEditing: boolean;
   pending: boolean;
-  isEnabled: boolean;
+  mayClose: boolean;
   isPublic: boolean;
   limitOnePerUser: boolean;
   tokenExpiryHoursInput: string;
@@ -57,7 +61,6 @@ export type FormDetailsViewProps = {
   isEnableLimitWarningOpen: boolean;
   isEnableLimitErrorOpen: boolean;
   enableLimitErrorMessage: string;
-  enabledLabel: string;
   visibilityLabel: string;
   limitOnePerUserDisabled: boolean;
   visibilityDisabled: boolean;
@@ -65,7 +68,6 @@ export type FormDetailsViewProps = {
   limitOnePerUserDisabledReason: string | undefined;
   isTokenExpiryDirty: boolean;
   isTokenExpiryOverridden: boolean;
-  onToggleEnabled: (enabled: boolean) => void;
   onToggleVisibility: (publicValue: boolean) => void;
   onLimitOnePerUserChange: (checked: boolean) => void;
   onConfirmEnableLimitOnePerUser: () => void;
@@ -83,7 +85,7 @@ export function FormDetailsView({
   form,
   enableEditing,
   pending,
-  isEnabled,
+  mayClose,
   isPublic,
   limitOnePerUser,
   tokenExpiryHoursInput,
@@ -95,7 +97,6 @@ export function FormDetailsView({
   isEnableLimitWarningOpen,
   isEnableLimitErrorOpen,
   enableLimitErrorMessage,
-  enabledLabel,
   visibilityLabel,
   limitOnePerUserDisabled,
   visibilityDisabled,
@@ -103,7 +104,6 @@ export function FormDetailsView({
   limitOnePerUserDisabledReason,
   isTokenExpiryDirty,
   isTokenExpiryOverridden,
-  onToggleEnabled,
   onToggleVisibility,
   onLimitOnePerUserChange,
   onConfirmEnableLimitOnePerUser,
@@ -131,7 +131,7 @@ export function FormDetailsView({
         <div className="grid grid-cols-4 items-center gap-4 py-2">
           <span className="self-start text-right">Modified on</span>
           <span className="col-span-3 text-sm text-muted-foreground">
-            {getFormattedDate(form.modifiedAt)}
+            {getFormattedDate(lastChangedAt(form))}
           </span>
         </div>
 
@@ -148,14 +148,7 @@ export function FormDetailsView({
           </div>
         </div>
 
-        <StatusRow
-          enableEditing={enableEditing}
-          isEnabled={isEnabled}
-          enabledLabel={enabledLabel}
-          pending={pending}
-          formEnabled={form.isEnabled}
-          onToggle={onToggleEnabled}
-        />
+        <StatusRow form={form} mayClose={mayClose} />
 
         <VisibilityRow
           enableEditing={enableEditing}
@@ -240,35 +233,11 @@ export function FormDetailsView({
         initialSettings={form.webHookSettingsJson}
       />
 
-      <AlertDialog
+      <EnableLimitDialog
         open={isEnableLimitWarningOpen}
         onOpenChange={onEnableLimitWarningOpenChange}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Enable &quot;one response per person&quot;?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              After you turn this on, each signed-in person can submit this form
-              only once.{" "}
-              <strong>
-                To protect the integrity of collected responses, this setting is
-                permanent.
-              </strong>{" "}
-              <strong>
-                You will also not be able to make the form public later.
-              </strong>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={onConfirmEnableLimitOnePerUser}>
-              Enable permanently
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        onConfirm={onConfirmEnableLimitOnePerUser}
+      />
 
       <AlertDialog
         open={isEnableLimitErrorOpen}
@@ -293,40 +262,17 @@ export function FormDetailsView({
 }
 
 function StatusRow({
-  enableEditing,
-  isEnabled,
-  enabledLabel,
-  pending,
-  formEnabled,
-  onToggle,
-}: Readonly<{
-  enableEditing: boolean;
-  isEnabled: boolean;
-  enabledLabel: string;
-  pending: boolean;
-  formEnabled: boolean;
-  onToggle: (enabled: boolean) => void;
-}>) {
+  form,
+  mayClose,
+}: Readonly<{ form: Form; mayClose: boolean }>) {
+  const status = formStatusOf(form);
   return (
     <div className="grid grid-cols-4 items-center gap-4 py-2">
-      <span className="self-start text-right">Status</span>
-      <div className="col-span-3 flex items-center space-x-2">
-        {enableEditing ? (
-          <>
-            <Switch
-              id="form-status"
-              checked={isEnabled}
-              onCheckedChange={onToggle}
-              disabled={pending}
-              aria-readonly
-            />
-            <Label htmlFor="form-status">{enabledLabel}</Label>
-          </>
-        ) : (
-          <Badge variant={formEnabled ? "default" : "secondary"}>
-            {enabledLabel}
-          </Badge>
-        )}
+      <span className="text-right">Status</span>
+      <div className="col-span-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <StatusBadge tone={status.tone} label={status.label} />
+        <span className="text-sm text-muted-foreground">{status.detail}</span>
+        {mayClose ? <CloseOrOpenForm form={form} /> : null}
       </div>
     </div>
   );

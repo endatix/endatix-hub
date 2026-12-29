@@ -92,6 +92,24 @@ const calls = [
 
 const versionedCalls = calls.slice(0, 3);
 
+it.each([
+  ["the unfinished publication", () => Response.json(queued), queued],
+  ["none", () => new Response(null, { status: 204 }), null],
+])("finds %s", async (_, response, data) => {
+  // Arrange
+  fetchMock.mockResolvedValueOnce(response());
+
+  // Act
+  const result = await forms.publications.running(formId);
+
+  // Assert
+  expect(result).toEqual({ success: true, data });
+  expect(lastRequest()).toMatchObject({
+    url: `${publications}/running`,
+    method: "GET",
+  });
+});
+
 it("starts a publication of the observed draft with only its version", async () => {
   // Arrange
   reply(queued, 202);

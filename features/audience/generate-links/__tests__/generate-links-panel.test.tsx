@@ -49,6 +49,30 @@ const generateButton = () =>
   screen.getByRole("button", GENERATE) as HTMLButtonElement;
 
 describe("GenerateLinksPanel", () => {
+  it.each([
+    ["publish", "after the form is published. Publish it"],
+    ["publishAndOpen", "after the form is published and opened."],
+    ["open", "while the form is open. Open it"],
+    [undefined, null],
+  ] as const)("says what the links wait for: %s", async (waitFor, note) => {
+    render(
+      <GenerateLinksPanel
+        formId="42"
+        identifierKind={AudienceIdentifierKind.Email}
+        totalPeople={2}
+        search=""
+        linksWaitFor={waitFor}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Personalized links" }));
+
+    await screen.findByText("2 of 2 participants get a new link");
+    const notes = screen.queryAllByText(/^The links open only/);
+    expect(notes.map((element) => element.textContent)).toEqual(
+      note ? [expect.stringContaining(note)] : [],
+    );
+  });
+
   const downloadText = vi.fn();
 
   beforeEach(() => {

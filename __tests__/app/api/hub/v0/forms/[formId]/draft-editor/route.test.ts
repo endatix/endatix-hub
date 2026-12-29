@@ -7,6 +7,7 @@ import {
   AuthorizationResult,
   Permissions,
 } from "@/features/auth/authorization";
+import { ownerHeaders } from "@/features/forms/edit-draft/owner-headers";
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 
 vi.mock("@/auth", () => ({ auth: vi.fn() }));
@@ -21,8 +22,11 @@ vi.mock("@/lib/endatix-api", async (importOriginal) => ({
 
 const get = vi.fn();
 const checkAllPermissions = vi.fn();
-const read = () =>
-  GET({} as NextRequest, { params: Promise.resolve({ formId: "42" }) });
+const own = ownerHeaders({ formId: "42", scope: '["1","7","42"]' });
+const read = (headers: HeadersInit = own) =>
+  GET({ headers: new Headers(headers) } as NextRequest, {
+    params: Promise.resolve({ formId: "42" }),
+  });
 
 describe("GET draft-editor", () => {
   beforeEach(() => {
@@ -30,6 +34,8 @@ describe("GET draft-editor", () => {
     checkAllPermissions.mockResolvedValue(AuthorizationResult.success());
     vi.mocked(authorization).mockResolvedValue({
       checkAllPermissions,
+      getAuthorizationData: async () =>
+        AuthorizationResult.success({ tenantId: "1", userId: "7" }),
     } as never);
     vi.mocked(EndatixApi).mockImplementation(function () {
       return { forms: { drafts: { get } } } as never;
@@ -80,6 +86,27 @@ describe("GET draft-editor", () => {
       Permissions.Access.Hub,
       Permissions.Forms.Edit,
     ]);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("reads nothing for another account than the one that opened the page", async () => {
+    // Arrange
+    const other = ownerHeaders({ formId: "42", scope: '["1","8","42"]' });
+
+    // Act
+    const response = await read(other);
+
+    // Assert
+    expect(await response.json()).toBeNull();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it("asks a page that does not name its designer to reload", async () => {
+    // Act
+    const response = await read({});
+
+    // Assert
+    expect(response.status).toBe(400);
     expect(get).not.toHaveBeenCalled();
   });
 });

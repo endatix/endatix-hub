@@ -1,7 +1,7 @@
 "use client";
 import { type ColumnDef } from "@/components/table/hub-table-features";
 
-import { ShareDialog } from "@/features/forms/ui/share-dialog";
+import type { FormShare } from "@/features/forms/share-form";
 import {
   rememberSubmissionListReturnTo,
   serializeSubmissionListSearchParams,
@@ -16,7 +16,7 @@ import { collectionStatusFacetGroups } from "@/features/submissions/ui/describe-
 import { countActiveSubmissionFacets } from "@/features/submissions/ui/filters/submissions-facets";
 import { SubmissionsListToolbar } from "@/features/submissions/ui/submissions-list-toolbar";
 import { useSubmissionExportListFilters } from "@/features/submissions/ui/submission-export-list-filters";
-import { NoSubmissionsEmptyState } from "@/features/submissions/ui/submissions-empty-state";
+import { ShareFormEmptyState } from "@/features/submissions/ui/share-form-empty-state";
 import {
   buildSubmissionDataColumns,
   buildSubmissionSystemColumns,
@@ -56,6 +56,7 @@ type SubmissionsWithFiltersProps = {
   useReportingExport?: boolean;
   /** Export, and Rebuild inside its dialog. */
   exportAccess: SubmissionExportAccess;
+  share: FormShare;
   definitionFields?: DefinitionField[];
   page: PagedResponse<Submission>;
   listState: SubmissionListUrlState;
@@ -122,6 +123,7 @@ function SubmissionsContent({
   hasAnySubmissions,
   useReportingExport = false,
   exportAccess,
+  share,
   collectionStatusFilter,
   statusFilter,
   testSubmissionFilter,
@@ -148,6 +150,7 @@ function SubmissionsContent({
   hasAnySubmissions: boolean;
   useReportingExport?: boolean;
   exportAccess: SubmissionExportAccess;
+  share: FormShare;
   collectionStatusFilter: Set<string>;
   statusFilter: Set<string>;
   testSubmissionFilter: Set<string>;
@@ -173,7 +176,6 @@ function SubmissionsContent({
   const { resetToDefault: resetVisibility, hasCustomVisibility } =
     useColumnVisibility();
   const [isClient, setIsClient] = useState(false);
-  const [isShareDialogOpen, setIsShareDialogOpen] = useState(false);
 
   const hasSorting = sorting.length > 0;
   const activeFacetCount = countActiveSubmissionFacets({
@@ -227,18 +229,7 @@ function SubmissionsContent({
 
   let tableRegion: ReactNode;
   if (isTrueEmptyState) {
-    tableRegion = (
-      <>
-        <NoSubmissionsEmptyState
-          onShareForm={() => setIsShareDialogOpen(true)}
-        />
-        <ShareDialog
-          formId={formId}
-          open={isShareDialogOpen}
-          onOpenChange={setIsShareDialogOpen}
-        />
-      </>
-    );
+    tableRegion = <ShareFormEmptyState formId={formId} share={share} />;
   } else {
     tableRegion = (
       <SubmissionsTable
@@ -336,6 +327,7 @@ export function SubmissionsWithFilters({
   hasAnySubmissions,
   useReportingExport = false,
   exportAccess,
+  share,
   definitionFields = [],
   page,
   listState,
@@ -685,6 +677,7 @@ export function SubmissionsWithFilters({
           hasAnySubmissions={hasAnySubmissions}
           useReportingExport={useReportingExport}
           exportAccess={exportAccess}
+          share={share}
           collectionStatusFilter={collectionStatusFilter}
           statusFilter={statusFilter}
           testSubmissionFilter={testSubmissionFilter}

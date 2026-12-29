@@ -22,7 +22,8 @@ const MEMBERSHIP_ID = "1526934587983265792";
 const SEVEN_DAYS = 60 * 24 * 7;
 
 const mintTestLinks = vi.mocked(mintRoute);
-const api = {};
+const getForm = vi.fn();
+const api = { forms: { get: getForm } };
 
 const { checks, grant } = grantedChecks();
 
@@ -43,6 +44,23 @@ describe("downloadTestLinksAction", () => {
           expiresAt: "2026-11-06T10:00:00Z",
         },
       ]),
+    );
+  });
+
+  it("says to publish first when nobody has published the form", async () => {
+    mintTestLinks.mockResolvedValue(ApiResult.notFoundError("Form not found."));
+    getForm.mockResolvedValue(
+      ApiResult.success({ isEnabled: true, publishedAt: null }),
+    );
+
+    const result = await downloadTestLinksAction(FORM_ID, {
+      membershipIds: null,
+      runsEach: 1,
+      expiryMinutes: SEVEN_DAYS,
+    });
+
+    expect(Result.isError(result) && result.message).toBe(
+      "This form is not published yet. Publish it first, then you can test it.",
     );
   });
 

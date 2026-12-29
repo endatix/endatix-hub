@@ -10,11 +10,20 @@ const { updateByAccessToken, create, captureException } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/endatix-api", async () => {
-  const actual = await vi.importActual("@/lib/endatix-api");
+  const actual =
+    await vi.importActual<typeof import("@/lib/endatix-api")>(
+      "@/lib/endatix-api",
+    );
   return {
     ...actual,
     EndatixApi: vi.fn().mockImplementation(function () {
-      return { submissions: { public: { updateByAccessToken, create } } };
+      return {
+        submissions: { public: { updateByAccessToken, create } },
+        // The form is open.
+        forms: {
+          getPublicFormAccess: async () => actual.ApiResult.success({}),
+        },
+      };
     }),
   };
 });
@@ -63,6 +72,7 @@ describe("submitFormOperation with a personalized link's cookie access token", (
     expect(tokenStore.setToken).toHaveBeenCalledWith({
       formId: "form-1",
       token: LINK_TOKEN,
+      submissionId: "submission-123",
     });
     expect(ApiResult.isSuccess(result)).toBe(true);
   });

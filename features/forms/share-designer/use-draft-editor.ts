@@ -3,25 +3,30 @@
 import { useCallback, useEffect } from "react";
 import { withBasePath } from "@/lib/hosting";
 import { useReadOnFocus } from "@/lib/survey-features/draft-autosave/use-read-on-focus";
+import type { DesignerOwner } from "../edit-draft/designer-access.server";
 import type { DraftEditor } from "../edit-draft/draft-editor";
+import { ownerHeaders } from "../edit-draft/owner-headers";
 
 const EVERY_MS = 20_000;
 
 /**
  * Reads who edits the draft: at once, because the browser's Back shows a page as it was first read, then
- * on return to the tab and every 20 s while it is visible. Without `scope` nothing is read.
+ * on return to the tab and every 20 s while it is visible. Without `owner` nothing is read;
+ * it must be stable.
  */
 export function useDraftEditor(
-  formId: string,
-  scope: string | null,
+  owner: DesignerOwner | null,
   receive: (editor: DraftEditor) => void,
 ) {
+  const scope = owner?.scope ?? null;
   const read = useCallback(async (): Promise<DraftEditor | null> => {
+    if (!owner) return null;
     const response = await fetch(
-      withBasePath(`/api/hub/v0/forms/${formId}/draft-editor`),
+      withBasePath(`/api/hub/v0/forms/${owner.formId}/draft-editor`),
+      { headers: ownerHeaders(owner) },
     );
     return response.ok ? response.json() : null;
-  }, [formId]);
+  }, [owner]);
   const check = useReadOnFocus(scope, read, (editor) => {
     if (editor) receive(editor);
   });

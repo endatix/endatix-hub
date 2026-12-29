@@ -4,7 +4,10 @@ import { toast } from "@/components/ui/toast";
 import { LoadingState } from "@/components/common/loading-state";
 import { TelemetryLogger } from "@/features/telemetry";
 import { customQuestions } from "@/customizations/questions/question-registry";
-import { CreatorImageStorage, useStorageWithCreator } from "@/features/asset-storage/client";
+import {
+  CreatorImageStorage,
+  useStorageWithCreator,
+} from "@/features/asset-storage/client";
 import { useSurveyLicenseKey } from "@/features/config/survey-license-provider";
 import { designerRuntimeDeps } from "./designer-runtime-deps";
 import {
@@ -41,8 +44,13 @@ import {
 } from "@/lib/survey-features/json-editor/use-json-editor.hook";
 import { useQuestionLoops } from "@/lib/survey-features/question-loops";
 import { useRichTextEditing } from "@/lib/survey-features/rich-text";
+import {
+  questionLinks,
+  type QuestionLinks,
+} from "@/lib/survey-features/survey-design/question-link";
 import { useLoopAwareSummaryTableEditing } from "@/lib/survey-features/summary-table";
 import {
+  hidePreviewTab,
   useCreatorTabUrl,
   useLoadedSurvey,
   type LoadedSurvey,
@@ -55,13 +63,11 @@ import { useMonacoJsonTab } from "@/lib/survey-features/json-editor/use-monaco-j
 import { JsonTabLoading } from "@/lib/survey-features/json-editor/ui/json-tab-loading";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import { useUnmountCleanup } from "@/lib/utils/hooks";
-import { logJsonEditsNotTracked, logMonacoLoadFailure } from "./json-tab-telemetry";
 import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+  logJsonEditsNotTracked,
+  logMonacoLoadFailure,
+} from "./json-tab-telemetry";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDesignerAudience } from "./use-designer-audience";
 import type { Question } from "survey-core";
 import { JsonObject, Serializer, slk, SvgRegistry } from "survey-core";
@@ -143,6 +149,10 @@ export interface FormEditorHandle {
   saveTheme: () => Promise<void>;
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
   survey: () => Result<object> | undefined;
+  /** The Creator once the draft is on the canvas; `null` until then. */
+  getCreator: () => SurveyCreator | null;
+  /** The links to the questions on the canvas now. */
+  questionLinks: () => QuestionLinks;
 }
 
 interface FormEditorProps {
@@ -225,13 +235,13 @@ function FormEditor({
     useRef<ReturnType<typeof loadBuiltInCustomQuestionClasses>>(undefined);
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [bindAudience, findParticipantDialog] = useDesignerAudience(formId, audience);
+  const [bindAudience, findParticipantDialog] = useDesignerAudience(
+    formId,
+    audience,
+  );
 
-  const {
-    setHasJsonErrors,
-    setIsOnJsonTab,
-    setIsJsonModified,
-  } = useSurveyDesigner();
+  const { setHasJsonErrors, setIsOnJsonTab, setIsJsonModified } =
+    useSurveyDesigner();
 
   const { registerStorageHandlers, isStorageReady } = useStorageWithCreator({
     itemId: formId,
@@ -262,10 +272,7 @@ function FormEditor({
     SpecializedSurveyQuestionType[]
   >([]);
   const { recordCanvas } = autosave;
-  const markFormModified = useCallback(
-    () => recordCanvas?.(),
-    [recordCanvas],
-  );
+  const markFormModified = useCallback(() => recordCanvas?.(), [recordCanvas]);
   useRichTextEditing(creator);
   useLoopAwareSummaryTableEditing(creator);
   const {
@@ -299,7 +306,7 @@ function FormEditor({
   const keepCreatorCleanup = useUnmountCleanup();
 
   const hasDraft = canShowDraft(loaded, autosave);
-  useCreatorTabUrl(hasDraft ? creator : null);
+  useCreatorTabUrl(hasDraft ? creator : null, { isPreviewStep: true });
 
   const saveCustomQuestion = useCallback(
     async (element: Question, questionName: string, questionTitle: string) => {
@@ -403,8 +410,11 @@ function FormEditor({
       commitText,
       saveTheme,
       survey: () => (creator ? getJsonModel(creator) : undefined),
+      // Not before the draft is on it: a tab chosen until then is kept in the address.
+      getCreator: () => (hasDraft ? creator : null),
+      questionLinks: () => (creator ? questionLinks(creator) : () => undefined),
     });
-  }, [commitText, saveTheme, creator, onEditorReady]);
+  }, [commitText, saveTheme, creator, hasDraft, onEditorReady]);
 
   // Provide property grid controller to parent
   useEffect(() => {
@@ -487,6 +497,7 @@ function FormEditor({
         initQuestionLoopsGlobals();
         initFormDiagnosticsGlobals();
         const newCreator = new SurveyCreator(creatorOptions);
+        hidePreviewTab(newCreator);
         const unbindMonacoTab = bindMonacoTab(newCreator);
         applyEndatixCreatorTheme(
           newCreator,
@@ -651,7 +662,9 @@ function FormEditor({
           <LoadingState label="Loading designer..." />
         </div>
       ) : creator ? (
-        <CreatorImageStorage creator={creator} itemType="form" itemId={formId}><SurveyCreatorComponent creator={creator} /></CreatorImageStorage>
+        <CreatorImageStorage creator={creator} itemType="form" itemId={formId}>
+          <SurveyCreatorComponent creator={creator} />
+        </CreatorImageStorage>
       ) : (
         <div>Error loading form editor</div>
       )}

@@ -17,6 +17,7 @@ import {
   ENDATIX_AUTH_PROVIDER_ID,
   RETURN_URL_PARAM,
 } from "@/features/auth/infrastructure";
+import { toAuthRedirectUrl } from "@/features/auth/utils";
 import SigninForm from "@/features/auth/use-cases/signin/ui/signin-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -43,6 +44,7 @@ const SignInPage = async ({ searchParams }: SignInPageProps) => {
       <SignedInSuccessMessage
         username={authSession.user.name ?? authSession.user.email ?? ""}
         isSignedIn={!!authSession.user}
+        returnUrl={returnUrl}
       />
     );
   }
@@ -77,11 +79,13 @@ const SignInPage = async ({ searchParams }: SignInPageProps) => {
 interface SignedInMessageProps {
   username: string;
   isSignedIn: boolean;
+  returnUrl?: string;
 }
 
 const SignedInSuccessMessage = ({
   username,
   isSignedIn,
+  returnUrl,
 }: SignedInMessageProps) => {
   if (isSignedIn)
     return (
@@ -93,17 +97,27 @@ const SignedInSuccessMessage = ({
               You are now signed in as {username}
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <p>Let’s start creating forms!</p>
-          </CardContent>
-          <CardFooter>
-            <Link href="/forms">
-              <Button className="mr-8">
-                <Rocket className="h-4 w-4" />
-                Go to Forms
+          {returnUrl ? (
+            <CardFooter>
+              <Button asChild>
+                <a href={toAuthRedirectUrl(returnUrl)}>Continue</a>
               </Button>
-            </Link>
-          </CardFooter>
+            </CardFooter>
+          ) : (
+            <>
+              <CardContent>
+                <p>Let’s start creating forms!</p>
+              </CardContent>
+              <CardFooter>
+                <Link href="/forms">
+                  <Button className="mr-8">
+                    <Rocket className="h-4 w-4" />
+                    Go to Forms
+                  </Button>
+                </Link>
+              </CardFooter>
+            </>
+          )}
         </Card>
         <p className="max-w-lg px-6 text-sm leading-relaxed text-balance text-muted-foreground">
           Or{" "}

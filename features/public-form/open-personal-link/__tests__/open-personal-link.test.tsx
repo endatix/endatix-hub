@@ -81,6 +81,25 @@ describe("OpenPersonalLink", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it("says the survey is closed, and stays on the link so that it opens later", async () => {
+    // Arrange
+    openPersonalLinkAction.mockResolvedValue(
+      Result.error("Closed", undefined, "form_unavailable"),
+    );
+
+    // Act
+    render(<OpenPersonalLink formId={FORM_ID} token={LINK_TOKEN} />);
+
+    // Assert
+    expect(
+      await screen.findByRole("heading", { name: "This survey is closed." }),
+    ).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(
+      "This survey is closed.",
+    );
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("offers Try again when the link could not be opened, and opens it on the retry", async () => {
     openPersonalLinkAction
       .mockResolvedValueOnce(Result.error("Busy"))

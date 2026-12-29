@@ -18,6 +18,7 @@ type FormDataProps = {
   showFolderContext?: boolean;
   folderContextById?: ReadonlyMap<string, FormFolderContext>;
   workspaceFlags?: FormWorkspaceFlags;
+  mayPublish?: boolean;
 };
 
 const FormsList = ({
@@ -25,6 +26,7 @@ const FormsList = ({
   showFolderContext = false,
   folderContextById,
   workspaceFlags = NO_OPTIONAL_SECTIONS,
+  mayPublish = false,
 }: FormDataProps) => {
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
@@ -113,6 +115,7 @@ const FormsList = ({
         onOpenChange={handleOnOpenChange}
         selectedForm={selectedForm ?? null}
         workspaceFlags={workspaceFlags}
+        mayPublish={mayPublish}
       />
 
       {saveAsTemplateForm && (

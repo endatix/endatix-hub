@@ -4,12 +4,14 @@ import { ErrorType, Result } from "@/lib/result";
 import { openPersonalLinkAction } from "../open-personal-link.action";
 
 const redeemLink = vi.fn();
+const getPublicFormAccess = vi.fn();
 const cookieJar = { get: vi.fn(), set: vi.fn() };
 
 vi.mock("@/lib/endatix-api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/endatix-api")>()),
   EndatixApi: class {
     audience = { redeemLink };
+    forms = { getPublicFormAccess };
   },
 }));
 vi.mock("next/headers", () => ({ cookies: async () => cookieJar }));
@@ -21,6 +23,29 @@ describe("openPersonalLinkAction", () => {
   beforeEach(() => {
     process.env.NEXT_FORMS_COOKIE_NAME = "FPSK";
     cookieJar.get.mockReturnValue(undefined);
+    getPublicFormAccess.mockResolvedValue(
+      ApiResult.notFoundError("Form not found."),
+    );
+  });
+
+  it("answers form_unavailable when the form is closed, and sets no cookie", async () => {
+    // Arrange
+    redeemLink.mockResolvedValue(ApiResult.notFoundError("Link not found"));
+    getPublicFormAccess.mockResolvedValue(
+      ApiResult.forbiddenError(
+        "It is not taking responses at the moment.",
+        "form_unavailable",
+        { problemTitle: "This survey is closed" },
+      ),
+    );
+
+    // Act
+    const opened = await openPersonalLinkAction(FORM_ID, LINK_TOKEN);
+
+    // Assert
+    expect(Result.isError(opened) && opened.errorCode).toBe("form_unavailable");
+    expect(getPublicFormAccess).toHaveBeenCalledExactlyOnceWith(FORM_ID, {});
+    expect(cookieJar.set).not.toHaveBeenCalled();
   });
 
   it("redeems the link and keeps the submission access token in the form cookie", async () => {
