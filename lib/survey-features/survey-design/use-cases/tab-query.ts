@@ -27,6 +27,12 @@ function rememberPreviewStep(step: PreviewStep) {
   return { [PREVIEW_STEP]: step };
 }
 
+/** After a move or a reload, the entry's own mark is what a rewrite of the entry must not lose. */
+export function recallPreviewStep(): void {
+  const step = readPreviewStep();
+  if (step) rememberPreviewStep(step);
+}
+
 type TabQueryOptions = {
   /** Preview gets a history entry of its own, so the browser's Back returns to the editing. */
   isPreviewStep?: boolean;
@@ -61,7 +67,9 @@ export function writeTabQuery(
   const address = `${url.pathname}${url.search}${url.hash}`;
   const step = isPreviewStep ? readPreviewStep() : undefined;
   const from = readTabQuery();
-  const opensPreview = isPreviewStep && isPreviewQuery(nextQueryValue);
+  // Not an address that names Preview already, such as a link with `?tab=test`: only its spelling changes.
+  const opensPreview =
+    isPreviewStep && isPreviewQuery(nextQueryValue) && !isPreviewQuery(from);
   if (opensPreview && step?.from !== from) {
     history.pushState(rememberPreviewStep({ from }), "", address);
   } else if (step) {

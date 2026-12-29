@@ -439,6 +439,55 @@ describe("Preview as a mode of the designer", () => {
     expect(window.location.search).toBe("?tab=json");
   });
 
+  it.each(["?tab=test", "?tab=preview&q=a%20b"])(
+    "adds no step for a link that already names Preview (%s)",
+    (search) => {
+      // Arrange
+      window.history.replaceState(null, "", `/forms/1/design${search}`);
+      searchParams = new URLSearchParams(search);
+      const creator = newCreator();
+      const steps = window.history.length;
+      const back = vi.spyOn(window.history, "back");
+
+      // Act
+      openDesigner(creator);
+      const added = window.history.length - steps;
+      act(() => togglePreview(creator));
+
+      // Assert
+      expect(added).toBe(0);
+      expect(back).not.toHaveBeenCalled();
+      expect(creator.activeTab).toBe(designer);
+    },
+  );
+
+  it("still knows the way back after Forward into Preview and a rename", async () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => {
+      creator.activeTab = logic;
+    });
+    act(() => togglePreview(creator));
+    follow(rerender);
+    for (const move of ["back", "forward"] as const) {
+      const moved = wentBack();
+      window.history[move]();
+      await moved;
+      follow(rerender);
+    }
+    // As Next does after a rename or a publish.
+    window.history.replaceState(null, "", window.location.href);
+
+    // Act
+    const back = wentBack();
+    act(() => togglePreview(creator));
+    await back;
+
+    // Assert
+    expect(creator.activeTab).toBe(logic);
+  });
+
   /** A seeded order of events, so a failure can be run again. */
   const randomFrom = (seed: number) => () => {
     seed = (seed * 48271) % 2147483647;
@@ -449,7 +498,7 @@ describe("Preview as a mode of the designer", () => {
     act(() => new Promise<void>((resolve) => setTimeout(resolve, 3)));
 
   it.each([1, 2, 3])(
-    "never leaves the page by its button, whatever came before (seed %i)",
+    "closes Preview by its button without leaving the page, whatever came before (seed %i)",
     async (seed) => {
       // Arrange
       const random = randomFrom(seed);
@@ -460,15 +509,17 @@ describe("Preview as a mode of the designer", () => {
       for (let round = 0; round < 100; round++) {
         forgetPreviewStep();
         window.history.pushState(null, "", "/before");
-        window.history.pushState(null, "", "/forms/1/design");
-        searchParams = new URLSearchParams();
+        const search = pick(["", "?tab=test", "?tab=preview"]);
+        window.history.pushState(null, "", `/forms/1/design${search}`);
+        searchParams = new URLSearchParams(search);
         const creator = newCreator();
         let isRefusing = false;
+        // As broken JSON text or an unfinished rule does; Preview itself lets go.
         creator.onActiveTabChanging.add((_, options) => {
-          if (isRefusing) options.allow = false;
+          if (isRefusing && creator.activeTab === logic) options.allow = false;
         });
         const { rerender, unmount } = openDesigner(creator);
-        const events: string[] = [];
+        const events: string[] = [search];
 
         // Act
         for (let step = 0; step < 10; step++) {
@@ -483,6 +534,7 @@ describe("Preview as a mode of the designer", () => {
             "rewrite",
           ]);
           events.push(event);
+          const wasPreview = creator.activeTab === preview;
           if (event === "button") act(() => togglePreview(creator));
           else if (event === "designer" || event === "logic")
             act(() => {
@@ -505,6 +557,10 @@ describe("Preview as a mode of the designer", () => {
             await settle();
           }
           follow(rerender);
+          if (event === "button" && wasPreview && creator.activeTab === preview) {
+            failures.push(events.join(" "));
+            break;
+          }
         }
         unmount();
         if (failures.length) break;

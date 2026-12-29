@@ -14,6 +14,7 @@ import { bindSetTabToUrl } from "../use-cases/set-tab-to-url";
 import {
   forgetPreviewStep,
   readTabQuery,
+  recallPreviewStep,
   writeTabQuery,
 } from "../use-cases/tab-query";
 
@@ -51,9 +52,11 @@ function bindHistoryToTab(
   const onPopState = () => {
     // Before the address is written: the step belongs to the entry the browser just left.
     forgetPreviewStep();
-    if (window.location.pathname === pathname)
-      showTabOfAddress(creator, options);
+    if (window.location.pathname !== pathname) return;
+    recallPreviewStep();
+    showTabOfAddress(creator, options);
   };
+  recallPreviewStep();
   window.addEventListener("popstate", onPopState);
   return () => window.removeEventListener("popstate", onPopState);
 }
