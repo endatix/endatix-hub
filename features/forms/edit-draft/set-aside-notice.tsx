@@ -62,19 +62,28 @@ async function downloadCopy({ copy, scope, dismiss }: SetAsideNoticeProps) {
   dismiss(copy.id);
 }
 
-/** Saves, then has the copy restored by the page loaded next. */
-async function restoreByReload(
-  { copy, scope, save }: SetAsideNoticeProps,
-  signal: () => AbortSignal,
-) {
-  if (!(await isSetAside(scope, copy.id))) return void toast.error(NOT_NOW);
-  // Nothing is awaited between this and the reload, so no later edit is left behind.
+/** Saves what is on screen, and says why the page cannot be reloaded, if it cannot. */
+async function whyNotReload({ copy, scope, save }: SetAsideNoticeProps) {
+  if (!(await isSetAside(scope, copy.id))) return NOT_NOW;
+  // Saved last: an edit made during an earlier wait would be left behind.
   const isSaved = await inTime(save(), SAVED_WITHIN_MS, false).catch(
     () => false,
   );
-  if (!isSaved) return void toast.error(SAVE_FIRST);
+  return isSaved ? undefined : SAVE_FIRST;
+}
+
+/** Saves, then has the copy restored by the page loaded next. */
+async function restoreByReload(
+  props: SetAsideNoticeProps,
+  signal: () => AbortSignal,
+) {
+  const problem = await whyNotReload(props);
+  if (problem) {
+    toast.error(problem);
+    return;
+  }
   if (signal().aborted) return;
-  atReload(() => retryCopy(scope, copy.id), signal());
+  atReload(() => retryCopy(props.scope, props.copy.id), signal());
   reloadPage();
 }
 
