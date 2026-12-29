@@ -16,6 +16,7 @@ import { inTime } from "@/lib/utils/in-time";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "./designer-access.server";
 import { persistTo, type DeviceCopy } from "./device-copy";
+import { addLeavingSave } from "../leaving-saves";
 import { rememberDraft } from "./newest-draft";
 import { saveDraftAction, type DraftSaveReply } from "./save-draft.action";
 import { SENT_WITHIN_MS } from "./time-limits";
@@ -386,6 +387,7 @@ export function openAutosave(
     stop() {
       unsaved.set(scope, autosave);
       autosave.stopped = finish();
+      addLeavingSave(autosave.stopped);
       return autosave.stopped;
     },
     reopen(next) {

@@ -11,6 +11,7 @@ import {
   forgetUnsavedForTests,
   openAutosave,
 } from "../open-autosave";
+import { leavingSaves } from "../../leaving-saves";
 import { saveDraftAction, type DraftSaveReply } from "../save-draft.action";
 
 const replay = vi.hoisted(() => ({ isLoaded: false }));
@@ -260,4 +261,27 @@ describe("a save that hangs", () => {
     expect(titles).toEqual(["First", "First", "First"]);
     expect(controller.isSaved).toBe(true);
   });
+});
+
+it("says a save is leaving as soon as its designer closes, until the save is answered", async () => {
+  // Arrange
+  const { promise, resolve } = Promise.withResolvers<DraftSaveReply>();
+  vi.mocked(saveDraftAction).mockReturnValue(promise);
+  const autosave = open();
+  autosave.controller.edit('{"title":"Edited"}');
+  onTestFinished(forgetUnsavedForTests);
+
+  // Act
+  const stopped = autosave.stop();
+  const leaving = leavingSaves();
+
+  // Assert
+  expect(leaving).toBeDefined();
+  resolve({
+    kind: "saved",
+    head: { ...head, version: "4", jsonData: '{"title":"Edited"}' },
+  });
+  await stopped;
+  await leaving;
+  expect(leavingSaves()).toBeUndefined();
 });

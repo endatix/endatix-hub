@@ -1,7 +1,7 @@
-import { RefreshWhenRestored } from "@/components/common/refresh-when-restored";
 import { authorization, Permissions } from "@/features/auth/authorization";
 import { mayCloseForm } from "@/features/forms/close-form/may-close-form.server";
 import { CloseOrOpenForm } from "@/features/forms/close-form/ui/close-or-open-form";
+import { RefreshWhenRestored } from "@/features/forms/ui/refresh-when-restored";
 import { FormWorkspaceHeader } from "@/features/forms/form-workspace";
 import { loadWorkspaceForm } from "@/features/forms/form-workspace/load-workspace-form.server";
 import { FormLoadError } from "@/features/forms/form-workspace/ui/form-load-error";
