@@ -14,7 +14,7 @@ export interface DraftEditor extends Saved {
 /** `now` is the server's time: the browser's clock can be wrong. */
 export function lastEditor(draft: FormDraft, now: number): DraftEditor {
   const { version, lastModifiedBy, lastModifiedByName, lastModifiedAt } = draft;
-  const savedAt = lastModifiedAt ? Date.parse(lastModifiedAt) : NaN;
+  const savedAt = lastModifiedAt ? Date.parse(lastModifiedAt) : Number.NaN;
   return {
     version,
     lastModifiedBy,

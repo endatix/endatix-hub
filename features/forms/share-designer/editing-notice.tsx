@@ -25,29 +25,29 @@ export function EditingNotice({
   return (
     <div
       data-slot="editing-notice"
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 border-info-border bg-info-background px-6 text-sm text-info-foreground has-[p]:border-b has-[p]:py-2"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 border-info-border bg-info-background px-6 text-sm text-info-foreground has-[strong]:border-b has-[strong]:py-2"
     >
-      <div role="status" className="flex min-w-0 flex-1 items-center gap-3">
+      <output className="flex min-w-0 flex-1 items-center gap-3">
         {isShown && (
           <>
             <UserRoundPen
               aria-hidden="true"
               className="size-4 shrink-0 text-info"
             />
-            <p className="min-w-0 break-words">
+            <span className="min-w-0 break-words">
               <strong className="font-medium">
                 {name ? `${name} is editing.` : "Nobody else is editing now."}
               </strong>{" "}
               {isWatching
                 ? "You see the draft as it was when it opened here. Take over to edit the last saved one."
                 : "If you both change the draft, you choose which version to keep."}
-            </p>
+            </span>
           </>
         )}
         {!isShown && hasOpened && (
           <span className="sr-only">You can edit this form now.</span>
         )}
-      </div>
+      </output>
       {isWatching && (
         <Button
           size="sm"

@@ -50,9 +50,10 @@ function copyFor(props: DraftConflictDialogProps) {
       description:
         "Your version is still on screen. Save it as a whole, or go back to the draft as it was last saved; the other one is lost.",
     };
+  const finishing = mayFinish ? `${MAY_FINISH} ` : "";
   return {
     title: MOVED,
-    description: `${whoSaved(props)} Your version is still on screen and nothing was overwritten. ${mayFinish ? `${MAY_FINISH} ` : ""}Choose which one to keep; the other one is lost.`,
+    description: `${whoSaved(props)} Your version is still on screen and nothing was overwritten. ${finishing}Choose which one to keep; the other one is lost.`,
   };
 }
 
