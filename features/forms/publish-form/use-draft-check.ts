@@ -44,8 +44,7 @@ export function useDraftCheck(
     const checking = new AbortController();
     const { signal } = checking;
     const request = { owner, draft: { version, baselineToken }, signal };
-    const refresh = tries > 0 || undefined;
-    void resultOf({ ...request, refresh }).then((check) => {
+    void resultOf(request).then((check) => {
       if (!signal.aborted) setResult({ draft, tries, check });
     });
     return () => checking.abort();

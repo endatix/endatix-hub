@@ -15,6 +15,8 @@ import {
   findRunning,
   open,
   press,
+  read,
+  refused,
   run,
   savedAs,
   start,
@@ -49,7 +51,7 @@ describe("the check when the dialog opens", () => {
 
     // Assert
     expect(await screen.findByText("No problems found.")).toBeTruthy();
-    expect(bodies()).toEqual([{ version: "3" }]);
+    expect(bodies()).toEqual([{ version: "3", refresh: true }]);
     expect(button("Publish").ariaDisabled).not.toBe("true");
   });
 
@@ -84,7 +86,7 @@ describe("the check when the dialog opens", () => {
     // Assert
     await screen.findByText("No problems found.");
     expect(bodies()).toEqual([
-      { version: "3" },
+      { version: "3", refresh: true },
       { version: "3", refresh: true },
     ]);
     expect(button("Publish").ariaDisabled).not.toBe("true");
@@ -120,7 +122,7 @@ describe("the check when the dialog opens", () => {
     expect(checkRun).toHaveBeenCalledTimes(2);
   });
 
-  it("starts a failed check again, once", async () => {
+  it("leaves a failed check to the publish", async () => {
     // Arrange
     checkRun.mockResolvedValue(
       run({ status: "failed", completedAt: "2026-12-22T10:00:02Z" }),
@@ -131,10 +133,7 @@ describe("the check when the dialog opens", () => {
 
     // Assert
     await screen.findByText("The draft is checked when you publish.");
-    expect(bodies()).toEqual([
-      { version: "3" },
-      { version: "3", refresh: true },
-    ]);
+    expect(bodies()).toHaveLength(1);
     expect(button("Publish").ariaDisabled).not.toBe("true");
   });
 
@@ -174,7 +173,10 @@ describe("the check when the dialog opens", () => {
 
     // Assert
     await waitFor(() =>
-      expect(bodies()).toEqual([{ version: "3" }, { version: "4" }]),
+      expect(bodies()).toEqual([
+        { version: "3", refresh: true },
+        { version: "4", refresh: true },
+      ]),
     );
     await screen.findByText(warning.message);
     expect(screen.getByRole("checkbox").ariaChecked).toBe("false");
@@ -358,5 +360,148 @@ describe("the check when the dialog opens", () => {
     // Assert
     expect(start).toHaveBeenCalledTimes(2);
     expect(startedWith()[2]).toEqual([{ key: "a", reviewToken: "token-a" }]);
+  });
+});
+
+/** The API's finding about a live form that changed outside the draft: no place, a blank key suffix. */
+const liveChanged = (liveHash: string) =>
+  finding("draft/live-changed:", "", {
+    code: "draft/live-changed",
+    message: "The live form was changed outside this draft.",
+    path: {},
+    data: { liveContentHash: liveHash },
+    reviewToken: `token-${liveHash}`,
+  });
+const changedLive = liveChanged("one");
+const proofOf = (liveHash: string) => [
+  { key: "draft/live-changed:", reviewToken: `token-${liveHash}` },
+];
+/** The publication that stops because the live form changed after the check. */
+const refusesOnce = (liveHash = "one") =>
+  read.mockResolvedValueOnce({
+    kind: "run",
+    run: refused(liveChanged(liveHash)),
+  });
+
+describe("a live form that changed outside the draft", () => {
+  it("is asked for afresh every time the dialog opens", async () => {
+    // Arrange
+    await open();
+    await screen.findByText("No problems found.");
+    await press("Cancel");
+
+    // Act
+    await press("Open");
+
+    // Assert
+    await screen.findByText("No problems found.");
+    expect(bodies()).toEqual([
+      { version: "3", refresh: true },
+      { version: "3", refresh: true },
+    ]);
+  });
+
+  it("publishes nothing when the author cancels", async () => {
+    // Arrange
+    checkRun.mockResolvedValue(checkedRun(changedLive));
+    await open();
+    await screen.findByText(changedLive.message);
+
+    // Act
+    await press("Cancel");
+
+    // Assert
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("starts one publication for a double click on the yes", async () => {
+    // Arrange
+    checkRun.mockResolvedValue(checkedRun(changedLive));
+    await open();
+    await screen.findByText(changedLive.message);
+    await tick();
+
+    // Act
+    await act(async () => {
+      fireEvent.click(button("Publish anyway"), { detail: 1 });
+      fireEvent.click(button("Publish anyway"), { detail: 2 });
+    });
+
+    // Assert
+    expect(start).toHaveBeenCalledOnce();
+    expect(startedWith()[2]).toEqual(proofOf("one"));
+  });
+
+  it("warns when the publication is refused for it, without saying the live form is unchanged", async () => {
+    // Arrange
+    refusesOnce();
+    await open();
+    await screen.findByText("No problems found.");
+
+    // Act
+    await press("Publish");
+
+    // Assert
+    await screen.findByText("Review before publishing");
+    expect(screen.getByText(changedLive.message)).toBeTruthy();
+    expect(screen.getByText("Nothing was published.")).toBeTruthy();
+    expect(screen.queryByText(/live form is unchanged/)).toBeNull();
+    expect(button("Publish anyway").disabled).toBe(true);
+  });
+
+  it("publishes with the yes to the refusal", async () => {
+    // Arrange
+    refusesOnce();
+    await open();
+    await press("Publish");
+    await screen.findByText(changedLive.message);
+    await tick();
+
+    // Act
+    await press("Publish anyway");
+
+    // Assert
+    await screen.findByText("v5 is live");
+    expect(startedWith()[2]).toEqual(proofOf("one"));
+  });
+
+  it("sends the same yes again after a lost answer, and warns about a refusal", async () => {
+    // Arrange
+    checkRun.mockResolvedValue(checkedRun(changedLive));
+    start.mockRejectedValueOnce(new Error("offline"));
+    refusesOnce("two");
+    await open();
+    await screen.findByText(changedLive.message);
+    await tick();
+
+    // Act
+    await press("Publish anyway");
+
+    // Assert
+    await screen.findByText("Review before publishing");
+    expect(start.mock.calls.map(([, , proofs]) => proofs)).toEqual([
+      proofOf("one"),
+      proofOf("one"),
+    ]);
+    expect(screen.getByRole("checkbox").ariaChecked).toBe("false");
+  });
+
+  it("asks again when the live form changed once more", async () => {
+    // Arrange
+    checkRun.mockResolvedValue(checkedRun(changedLive));
+    refusesOnce("two");
+    await open();
+    await screen.findByText(changedLive.message);
+    await tick();
+
+    // Act
+    await press("Publish anyway");
+
+    // Assert
+    await screen.findByText("Review before publishing");
+    expect(screen.getByRole("checkbox").ariaChecked).toBe("false");
+    await tick();
+    await press("Publish anyway");
+    expect(startedWith()[2]).toEqual(proofOf("two"));
   });
 });

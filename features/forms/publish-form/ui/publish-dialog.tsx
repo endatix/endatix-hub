@@ -93,6 +93,13 @@ function titleOf(view: PublishView) {
   }
 }
 
+/** A change made to the live form outside the draft is a reason not to call that form unchanged. */
+function reviewDescription({ findings }: PublishView & { step: "review" }) {
+  return findings.some(({ code }) => code === "draft/live-changed")
+    ? "Nothing was published."
+    : "Nothing was published. The live form is unchanged.";
+}
+
 /** The author's changes that the live version does not have, or `otherwise`. */
 function missingFromLive(
   { hasUnsavedChanges, hasUnpublishedChanges }: PublishDialogProps,
@@ -137,7 +144,7 @@ function descriptionOf(
     case "publishing":
       return "You can close this and keep working.";
     case "review":
-      return "Nothing was published. The live form is unchanged.";
+      return reviewDescription(view);
     case "live":
       return liveDescription(view.run, props);
     case "alreadyLive":

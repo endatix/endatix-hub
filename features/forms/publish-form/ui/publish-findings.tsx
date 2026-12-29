@@ -53,7 +53,7 @@ function Places({
   const shown = isAll ? findings : findings.slice(0, FIRST_PLACES);
   return (
     <>
-      <ul className="flex flex-col gap-1">
+      <ul className="flex flex-col gap-1 empty:hidden">
         {shown.map(({ key, path }) => (
           <Place key={key} path={path} {...going} />
         ))}
