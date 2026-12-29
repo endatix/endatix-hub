@@ -13,6 +13,7 @@ import {
   ResponsivePanelTitle,
 } from "@/components/ui/responsive-panel";
 import { useFreshRecord } from "@/lib/utils/hooks";
+import { isNeverPublished } from "@/lib/forms/is-never-published";
 import { Form } from "@/types";
 import { getFormAction } from "../application/actions/get-form.action";
 import {
@@ -33,12 +34,14 @@ interface FormSheetProps {
 function FormPreviewFooter({ form }: Readonly<{ form: Form }>) {
   return (
     <ResponsivePanelFooter>
-      <Button variant="outline" asChild>
-        <Link href={`/share/${form.id}` as Route} target="_blank">
-          <Link2 />
-          Share link
-        </Link>
-      </Button>
+      {!isNeverPublished(form) && (
+        <Button variant="outline" asChild>
+          <Link href={`/share/${form.id}` as Route} target="_blank">
+            <Link2 />
+            Share link
+          </Link>
+        </Button>
+      )}
       <FormDesignButton formId={form.id} variant="default" />
     </ResponsivePanelFooter>
   );
@@ -66,7 +69,8 @@ type PreviewBodyProps = {
 
 /**
  * Share link opens the public page in a new tab, like the card's quick link; the Share dialog
- * would stack an overlay on this one (DESIGN.md §5 Overlays rule 5).
+ * would stack an overlay on this one (DESIGN.md §5 Overlays rule 5). A never-published form has
+ * no page to open yet.
  */
 function FormPreviewBody({
   form,
