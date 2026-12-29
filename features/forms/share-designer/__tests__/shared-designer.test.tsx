@@ -441,9 +441,14 @@ describe("SharedDesigner", () => {
 
     // Act
     const first = await open(draftBy(ADA, "8"));
+    const named = notice();
+    await nextCheck();
 
     // Assert
     expect(first).toBe("editable 8");
+    expect(named).toContain("Ada Lovelace is editing.");
+    expect(notice()).toContain("Ada Lovelace is editing.");
+    expect(takeOverButton()).toBeNull();
   });
 
   it("reads once and says why once for two clicks before the button changes", async () => {

@@ -40,13 +40,18 @@ type SharedDraftOptions = DesignerOwner & {
 /** One opening of the designer; another `id` opens it again. */
 type Opened = { id: number; draft: FormDraft; isWatching: boolean };
 
-function firstOpened(options: SharedDraftOptions): Opened {
+/** Who else was editing when the page was read. */
+function nameAtOpen(options: SharedDraftOptions) {
   const { scope, draft, editor, myUserId, canEdit } = options;
   // The browser's Back can show a page from before this tab's own last save.
   const isNewest = newestDraft(scope, draft) === draft;
+  return canEdit && isNewest ? otherEditor(editor, myUserId) : undefined;
+}
+
+function firstOpened(options: SharedDraftOptions): Opened {
+  const { scope, draft } = options;
   // This tab's unsaved edits are only saved by a designer that can be edited.
-  const mayWatch = canEdit && isNewest && !earlierSave(scope);
-  const isWatching = mayWatch && !!otherEditor(editor, myUserId);
+  const isWatching = !!nameAtOpen(options) && !earlierSave(scope);
   return { id: 0, draft, isWatching };
 }
 
@@ -56,7 +61,7 @@ function firstOpened(options: SharedDraftOptions): Opened {
  * from then on the author is only told. The server still refuses a save against an older draft.
  */
 export function useSharedDraft(options: SharedDraftOptions) {
-  const { editor, myUserId, canEdit, publishingRef } = options;
+  const { myUserId, canEdit, publishingRef } = options;
   // The account that opened the page: a page read again must not change who the designer asks for.
   const [owner] = useState<DesignerOwner>(() => ({
     formId: options.formId,
@@ -65,9 +70,7 @@ export function useSharedDraft(options: SharedDraftOptions) {
   const [opened, setOpened] = useState(() => firstOpened(options));
   // What is open now: a check can answer after Take over and before the next render.
   const openedRef = useRef(opened);
-  const [other, setOther] = useState(() =>
-    opened.isWatching ? otherEditor(editor, myUserId) : undefined,
-  );
+  const [other, setOther] = useState(() => nameAtOpen(options));
   const [isTakingOver, setIsTakingOver] = useState(false);
   /** Also before React renders `isTakingOver`. */
   const takingOver = useRef(false);
@@ -99,7 +102,7 @@ export function useSharedDraft(options: SharedDraftOptions) {
 
   const receive = (read: DraftEditor) => {
     const name = otherEditor(read, myUserId);
-    const { isWatching, draft } = openedRef.current;
+    const { id, isWatching, draft } = openedRef.current;
     if (isWatching) {
       setOther(name);
       // When it fails, the next check tries again, and the author can too.
@@ -107,7 +110,7 @@ export function useSharedDraft(options: SharedDraftOptions) {
       return;
     }
     // Their saves until the author opened the draft for editing do not count.
-    const isNews = BigInt(read.version) > BigInt(draft.version);
+    const isNews = id === 0 || BigInt(read.version) > BigInt(draft.version);
     setOther(isNews ? name : undefined);
   };
   useDraftEditor(canEdit ? owner : null, receive);
