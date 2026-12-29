@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { renderHook } from "@testing-library/react";
+import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useRefreshWhenRestored } from "../use-refresh-when-restored.hook";
 
@@ -24,6 +25,17 @@ describe("useRefreshWhenRestored", () => {
 
     // Assert
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not fooled by strict mode running its effect twice", () => {
+    // Act
+    const read = { name: "Survey" };
+    renderHook(() => useRefreshWhenRestored(read), {
+      wrapper: StrictMode,
+    });
+
+    // Assert
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("leaves a new read alone", () => {
