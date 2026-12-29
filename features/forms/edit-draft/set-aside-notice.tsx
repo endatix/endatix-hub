@@ -31,13 +31,13 @@ type SetAsideNoticeProps = {
   dismiss: (id: string) => void;
 };
 
-/** Edits on this device that only the author can bring back. */
-export function SetAsideNotice({
+/** Downloads the copy, or has it restored by the page loaded next. */
+function useSetAsideActions({
   copy,
   scope,
   save,
   dismiss,
-}: Readonly<SetAsideNoticeProps>) {
+}: SetAsideNoticeProps) {
   const [isTrying, setIsTrying] = useState(false);
   const download = async () => {
     try {
@@ -66,6 +66,13 @@ export function SetAsideNotice({
     retryCopy(scope, copy.id);
     reloadPage();
   };
+  return { download, tryAgain, isTrying };
+}
+
+/** Edits on this device that only the author can bring back. */
+export function SetAsideNotice(props: Readonly<SetAsideNoticeProps>) {
+  const { copy, dismiss } = props;
+  const { download, tryAgain, isTrying } = useSetAsideActions(props);
   return (
     <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-4 py-2 text-sm">
       <output>{textOf(copy)}</output>

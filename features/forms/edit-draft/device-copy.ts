@@ -130,19 +130,23 @@ function sentHashes() {
 type Sent = Pick<DraftCopy, "base" | "sentHash">;
 
 /**
- * Stores the last edit of a queue, and removes the copy once the server has it. What a `restored` copy
- * says it sent stays with it until a new save is sent or the draft under it changes: without it, a
- * reload could not tell that the draft lost that save again, and would not ask.
+ * The fingerprint to store beside an edit made on `base`. What a `restored` copy says it sent stays
+ * until a new save is sent or the draft under it changes: without it, a reload could not tell that
+ * the draft lost that save again, and would not ask.
  */
-export function persistTo(tab: TabCopy | undefined, restored?: Sent) {
+function sentOnBase(restored?: Sent) {
   const hashOf = sentHashes();
   let sent = restored;
-  /** The fingerprint to store beside an edit made on `base`. */
-  const sentOn = async (base: Sent["base"], request?: DraftWrite) => {
+  return async (base: Sent["base"], request?: DraftWrite) => {
     if (request) sent = { base, sentHash: await hashOf(request) };
     else if (sent && !sameObservation(sent.base, base)) sent = undefined;
     return sent?.sentHash;
   };
+}
+
+/** Stores the last edit of a queue, and removes the copy once the server has it. */
+export function persistTo(tab: TabCopy | undefined, restored?: Sent) {
+  const sentOn = sentOnBase(restored);
   return async ({ edits, request, base }: DraftQueue): Promise<void> => {
     const edit = edits.at(-1);
     if (!edit) return tab?.clear();

@@ -174,17 +174,17 @@ async function readCopy(tab: Tab): Promise<Claimed["found"]> {
   return { survey, base, sentHash, editedAt };
 }
 
+const askedForFirst = (a: StoredTab, b: StoredTab) =>
+  Number(isAskedFor(b)) - Number(isAskedFor(a)) ||
+  b.entry.editedAt! - a.entry.editedAt!;
+
 /** The newest copy of this form that a closed tab left, one the author asks for first. A newer Hub's copy and one that crashed the designer stay where they are. */
 async function claimLeft(scope: string): Promise<Claimed | undefined> {
   const tabs = await readTabs((tab) => tab.scope === scope);
   const left = tabs
     .filter(({ entry }) => entry.format === FORMAT && entry.editedAt)
     .filter((tab) => !wasTried(tab))
-    .sort(
-      (a, b) =>
-        Number(isAskedFor(b)) - Number(isAskedFor(a)) ||
-        b.entry.editedAt! - a.entry.editedAt!,
-    );
+    .sort(askedForFirst);
   for (const { id } of left) {
     const tab = { scope, id };
     const release = await claim(tab);
