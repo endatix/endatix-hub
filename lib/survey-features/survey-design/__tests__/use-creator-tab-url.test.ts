@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 import { useCreatorTabUrl } from "../ui/use-creator-tab-url";
+import { keepShownPageTree } from "../use-cases/keep-shown-page";
 import { hidePreviewTab, togglePreview } from "../use-cases/preview-mode";
 
 let searchParams = new URLSearchParams();
@@ -605,6 +606,65 @@ describe("Preview as a mode of the designer", () => {
 
     // Assert
     expect(back).not.toHaveBeenCalled();
+    expect(creator.activeTab).toBe(designer);
+  });
+
+  /** What Next keeps in an entry to show the page again. */
+  const TREE = "__PRIVATE_NEXTJS_INTERNALS_TREE";
+  const restoredState = (state: object) => {
+    const event = new PopStateEvent("popstate", { state });
+    keepShownPageTree(event);
+    return event.state;
+  };
+
+  it("has Next show the open page again when a move stays on it, so nothing is read", () => {
+    // Arrange
+    const { unmount } = openDesigner(newCreator());
+
+    // Act
+    const whileOpen = restoredState({ __NA: true, [TREE]: {} });
+    unmount();
+    const afterLeaving = restoredState({ __NA: true, [TREE]: {} });
+
+    // Assert
+    expect(whileOpen).toEqual({ __NA: true });
+    expect(afterLeaving).toEqual({ __NA: true, [TREE]: {} });
+  });
+
+  it("leaves the entry of another page as it is", () => {
+    // Arrange
+    openDesigner(newCreator());
+    window.history.pushState(null, "", "/forms/2/design");
+
+    // Act
+    const state = restoredState({ __NA: true, [TREE]: {} });
+
+    // Assert
+    expect(state).toEqual({ __NA: true, [TREE]: {} });
+  });
+
+  it("takes the focus off a field before Back switches the tab, so the Creator takes its text", async () => {
+    // Arrange
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => togglePreview(creator));
+    follow(rerender);
+    const root = document.createElement("div");
+    root.className = "svc-creator";
+    const field = root.appendChild(document.createElement("textarea"));
+    document.body.appendChild(root);
+    onTestFinished(() => root.remove());
+    let tabOnBlur: string | undefined;
+    field.addEventListener("blur", () => (tabOnBlur = creator.activeTab));
+    field.focus();
+
+    // Act
+    const back = wentBack();
+    window.history.back();
+    await back;
+
+    // Assert
+    expect(tabOnBlur).toBe(preview);
     expect(creator.activeTab).toBe(designer);
   });
 

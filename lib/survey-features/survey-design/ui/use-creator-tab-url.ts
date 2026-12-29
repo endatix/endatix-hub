@@ -8,6 +8,7 @@ import {
   serializeCreatorTabUrlSlug,
   SURVEY_CREATOR_BUILT_IN_TAB,
 } from "@/lib/survey-js";
+import { openShownPage } from "../use-cases/keep-shown-page";
 import { loadTabFromUrl } from "../use-cases/load-tab-from-url";
 import { resolveCreatorTab } from "../use-cases/resolve-creator-tab";
 import { bindSetTabToUrl } from "../use-cases/set-tab-to-url";
@@ -55,7 +56,11 @@ function bindHistoryToTab(
   };
   recallPreviewStep();
   window.addEventListener("popstate", onPopState);
-  return () => window.removeEventListener("popstate", onPopState);
+  const forgetPage = options.isPreviewStep ? openShownPage() : undefined;
+  return () => {
+    window.removeEventListener("popstate", onPopState);
+    forgetPage?.();
+  };
 }
 
 export function useCreatorTabUrl(
