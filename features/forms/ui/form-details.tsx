@@ -2,7 +2,6 @@
 
 import { Form } from "@/types";
 import { useTransition, useState, useEffect, useMemo } from "react";
-import { updateFormStatusAction } from "../application/actions/update-form-status.action";
 import { updateFormVisibilityAction } from "../application/actions/update-form-visibility.action";
 import { toast } from "@/components/ui/toast";
 import { Result } from "@/lib/result";
@@ -23,6 +22,8 @@ import { FormDetailsView } from "./form-details-view";
 interface FormDetailsProps {
   form: Form;
   enableEditing?: boolean;
+  /** Whether this person may close or open the form now. */
+  mayClose?: boolean;
 }
 
 function visibilityDisabledReason(
@@ -59,9 +60,12 @@ function errorMessage(result: Result<unknown> | undefined, fallback: string) {
   return result && Result.isError(result) ? result.message : fallback;
 }
 
-const FormDetails = ({ form, enableEditing = false }: FormDetailsProps) => {
+const FormDetails = ({
+  form,
+  enableEditing = false,
+  mayClose = false,
+}: FormDetailsProps) => {
   const [pending, startTransition] = useTransition();
-  const [isEnabled, setIsEnabled] = useState(form?.isEnabled);
   const [isPublic, setIsPublic] = useState(form?.isPublic);
   const [limitOnePerUser, setLimitOnePerUser] = useState(
     form?.limitOnePerUser ?? false,
@@ -168,34 +172,12 @@ const FormDetails = ({ form, enableEditing = false }: FormDetailsProps) => {
     return folders;
   }, [folders, form.folderId]);
 
-  const enabledLabel = form?.isEnabled ? "Enabled" : "Disabled";
   const visibilityLabel = isPublic ? "Public" : "Private";
   const limitOnePerUserDisabled = limitOnePerUser || isPublic || pending;
   const visibilityDisabled = pending || limitOnePerUser;
   const isTokenExpiryDirty =
     tokenExpiryHoursInput.trim() !== committedTokenExpiryInput;
   const isTokenExpiryOverridden = form.submissionTokenExpiryHours != null;
-
-  const toggleEnabled = (enabled: boolean) => {
-    setIsEnabled(enabled);
-    startTransition(async () => {
-      const updateStatusResult = await updateFormStatusAction(form.id, enabled);
-      if (updateStatusResult === undefined) {
-        toast.error("Could not proceed with updating form status");
-        return;
-      }
-
-      if (Result.isError(updateStatusResult)) {
-        setIsEnabled(!enabled);
-        toast.error(
-          "Failed to update form status. Error: " + updateStatusResult.message,
-        );
-        return;
-      }
-
-      toast.success(`Form is now ${enabled ? "enabled" : "disabled"}`);
-    });
-  };
 
   const toggleVisibility = (publicValue: boolean) => {
     setIsPublic(publicValue);
@@ -377,7 +359,7 @@ const FormDetails = ({ form, enableEditing = false }: FormDetailsProps) => {
       form={form}
       enableEditing={enableEditing}
       pending={pending}
-      isEnabled={isEnabled}
+      mayClose={mayClose}
       isPublic={isPublic}
       limitOnePerUser={limitOnePerUser}
       tokenExpiryHoursInput={tokenExpiryHoursInput}
@@ -389,7 +371,6 @@ const FormDetails = ({ form, enableEditing = false }: FormDetailsProps) => {
       isEnableLimitWarningOpen={isEnableLimitWarningOpen}
       isEnableLimitErrorOpen={isEnableLimitErrorOpen}
       enableLimitErrorMessage={enableLimitErrorMessage}
-      enabledLabel={enabledLabel}
       visibilityLabel={visibilityLabel}
       limitOnePerUserDisabled={limitOnePerUserDisabled}
       visibilityDisabled={visibilityDisabled}
@@ -404,7 +385,6 @@ const FormDetails = ({ form, enableEditing = false }: FormDetailsProps) => {
       )}
       isTokenExpiryDirty={isTokenExpiryDirty}
       isTokenExpiryOverridden={isTokenExpiryOverridden}
-      onToggleEnabled={toggleEnabled}
       onToggleVisibility={toggleVisibility}
       onLimitOnePerUserChange={handleLimitOnePerUserChange}
       onConfirmEnableLimitOnePerUser={handleConfirmEnableLimitOnePerUser}

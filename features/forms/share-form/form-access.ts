@@ -16,8 +16,9 @@ export type FormAccess = Pick<Form, "isPublic" | "isEnabled" | "publishedAt">;
 export type FormShare = {
   /** `null` when the form failed to load: nothing is said about who can open it. */
   access: FormAccess | null;
-  /** Absent for someone who may not edit the form. */
+  /** Both are absent for someone who may not edit the form. */
   settingsHref?: Route;
+  designerHref?: Route;
 };
 
 type FormAccessDescription = {
@@ -27,15 +28,20 @@ type FormAccessDescription = {
   copiedNote?: string;
 };
 
-const OFF: FormAccessDescription = {
+const CLOSED: FormAccessDescription = {
   icon: Power,
-  text: "This form is off, so no one can open it.",
-  copiedNote: "This form is off",
+  text: "This form is closed, so no one can open it.",
+  copiedNote: "This form is closed",
 };
 const NOT_PUBLISHED: FormAccessDescription = {
   icon: CircleDashed,
-  text: "This form is not published yet, so no one can open it. Publish it from the designer.",
+  text: "This form is not published yet, so no one can open it.",
   copiedNote: "This form is not published yet",
+};
+/** Publishing leaves a form that is off closed. */
+const NOT_PUBLISHED_AND_OFF: FormAccessDescription = {
+  ...NOT_PUBLISHED,
+  text: "This form is not published yet, so no one can open it. After it is published, it still has to be opened.",
 };
 const PUBLIC: FormAccessDescription = {
   icon: Globe,
@@ -47,14 +53,15 @@ const PRIVATE: FormAccessDescription = {
   copiedNote: "Only people in your organization can open it",
 };
 
-/** The form is on, and only its first publish is missing: no setting opens it. */
+/** The first publish is missing: no setting opens the form. */
 export const waitsForPublish = (access: FormAccess): boolean =>
-  access.isEnabled && isNeverPublished(access);
+  isNeverPublished(access);
 
-/** Off wins: a public form that is off opens for no one. */
+/** Closed wins over public: a closed form opens for no one. */
 export function describeFormAccess(access: FormAccess): FormAccessDescription {
-  if (!access.isEnabled) return OFF;
-  if (waitsForPublish(access)) return NOT_PUBLISHED;
+  if (waitsForPublish(access))
+    return access.isEnabled ? NOT_PUBLISHED : NOT_PUBLISHED_AND_OFF;
+  if (!access.isEnabled) return CLOSED;
   return access.isPublic ? PUBLIC : PRIVATE;
 }
 

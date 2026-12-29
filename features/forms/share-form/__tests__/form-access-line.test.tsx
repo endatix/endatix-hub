@@ -42,18 +42,27 @@ describe("FormAccessLine", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
-  it("does not send an editor to the settings while only the first publish is missing", () => {
+  it("sends an editor to the designer while the first publish is missing", () => {
     // Arrange
     const waiting = { ...PRIVATE, publishedAt: null };
 
     // Act
     render(
-      <FormAccessLine access={waiting} settingsHref="/forms/7/settings" />,
+      <FormAccessLine
+        access={waiting}
+        settingsHref="/forms/7/settings"
+        designerHref="/forms/7/design"
+      />,
     );
 
     // Assert
     expect(screen.getByText(/not published yet/)).toBeDefined();
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(
+      screen.getAllByRole("link").map((link) => link.getAttribute("href")),
+    ).toEqual(["/forms/7/design"]);
+    expect(
+      screen.getByRole("link", { name: "Publish it from the designer" }),
+    ).toBeDefined();
   });
 
   it("shows nothing when the form's access is unknown", () => {

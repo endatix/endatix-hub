@@ -71,7 +71,8 @@ async function storePublishedHead(core: DraftCore, head: FormDraft) {
   const pending = core.hasLocalWork;
   const next = publishedQueue(previous, head, pending);
   if (unchanged(previous, next)) return false;
-  await core.write(next);
+  // The server has the head: a device that cannot store it must not hold it back.
+  await core.write(next).catch(() => {});
   if (core.closed || core.remote) return false;
   if (core.queue !== previous) return true;
   core.install(next, () => {

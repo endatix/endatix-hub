@@ -135,6 +135,7 @@
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-testing-library": "^7.16.3",
     "eslint-plugin-unicorn": "^81.0.2",
+    "fake-indexeddb": "6.2.9",
     "jsdom": "^31.3.0",
     "postcss": "^8.5.35",
     "prettier-plugin-tailwindcss": "^0.8.1",

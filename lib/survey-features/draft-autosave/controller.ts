@@ -141,7 +141,7 @@ export class DraftAutosave {
       rawText: valid === undefined ? raw : undefined,
     };
     if (valid !== undefined) this.edit(valid);
-    if (["saved", "invalid", "unkept"].includes(core.status))
+    if (["saved", "invalid"].includes(core.status))
       core.show("saved");
     void core.keep();
   }
@@ -357,7 +357,7 @@ export class DraftAutosave {
   }
 
   /**
-   * A failed device write does not hold the choice back: the editor carries on in memory, shown as unkept.
+   * A failed device write does not hold the choice back: the editor carries on in memory, shown as not kept.
    * An edit or a newer conflict during the write wins, and the device gets the queue in memory back.
    */
   private async adopt(next: DraftQueue, { keepLocal, keepCanvas }: Kept) {

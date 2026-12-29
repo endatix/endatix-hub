@@ -6,6 +6,7 @@ import {
 } from "@/app/api/hub/v0/forms/[formId]/check-run/route";
 import { GET as readChanges } from "@/app/api/hub/v0/forms/[formId]/draft-changes/route";
 import { GET as readRunning } from "@/app/api/hub/v0/forms/[formId]/running-publication/route";
+import { GET as readWhoCanOpen } from "@/app/api/hub/v0/forms/[formId]/who-can-open/route";
 import { auth } from "@/auth";
 import {
   authorization,
@@ -67,6 +68,16 @@ const ROUTES: [string, (headers: Headers) => Promise<Response>, unknown][] = [
     {
       status: 401,
       detail: expect.stringMatching(/another account.* to see its changes\.$/),
+    },
+  ],
+  [
+    "read who can open the form",
+    (headers) => readWhoCanOpen(ask("who-can-open", headers), params),
+    {
+      status: 401,
+      detail: expect.stringMatching(
+        /another account.* to see who can open it\.$/,
+      ),
     },
   ],
   [

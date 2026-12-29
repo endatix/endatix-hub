@@ -30,9 +30,13 @@ import type { FormDesignReturn } from "../../form-workspace";
 import { DiscardDialog } from "../../discard-draft/ui/discard-dialog";
 import { DraftMenu } from "../../discard-draft/ui/draft-menu";
 import { discardBlockedBy } from "../../discard-draft/discard-blocked-by";
-import { useDiscardDraft } from "../../discard-draft/use-discard-draft";
+import {
+  useDiscardDraft,
+  type DiscardDraft,
+} from "../../discard-draft/use-discard-draft";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
 import { DraftSaveStatus } from "../../edit-draft/draft-save-status";
+import { RestoredNotice } from "../../edit-draft/restored-notice";
 import {
   useFormDraft,
   type OpenFormDraft,
@@ -58,6 +62,8 @@ export interface FormDesignerWrapperProps {
   draft: FormDraft;
   canEdit: boolean;
   canPublish: boolean;
+  /** Whether this device may keep a copy of the edits: not of a support session's. */
+  mayKeepCopies: boolean;
   formName: string;
   options?: ICreatorOptions;
   themeId?: string;
@@ -72,7 +78,7 @@ export interface FormDesignerWrapperProps {
 
 type OpenDraftOptions = Pick<
   FormDesignerWrapperProps,
-  "formId" | "scope" | "canEdit"
+  "formId" | "scope" | "canEdit" | "formName" | "mayKeepCopies"
 > & { opened: FormDraft; isDialogOpen: RefObject<boolean> };
 
 const FINISHING = "Your last save has not finished yet. Try again in a moment.";
@@ -94,7 +100,7 @@ function useOpenDraft(options: OpenDraftOptions) {
   const editor = useRef<FormEditorHandle | null>(null);
   const draft = useFormDraft(options);
   const { controller, latest, isFinishing } = draft;
-  const { flush, load, conflict } = draft;
+  const { flush, load, conflict, restored } = draft;
 
   const onEditorReady = useCallback((ready: FormEditorHandle) => {
     editor.current = ready;
@@ -122,11 +128,15 @@ function useOpenDraft(options: OpenDraftOptions) {
   const release = useCallback(() => controller?.release(), [controller]);
   const saveToPublish = useCallback(async () => {
     const problem = isFinishing ? FINISHING : await settle({ hold: true });
-    if (!problem) return true;
+    if (!problem) {
+      // Undo would take back what is being published.
+      restored?.dismiss();
+      return true;
+    }
     if (controller?.editingPaused) conflict.review();
     else toast.error(problem);
     return false;
-  }, [isFinishing, settle, controller, conflict]);
+  }, [isFinishing, settle, controller, conflict, restored]);
 
   const isUnsaved = canEdit && hasUnsavedWork(draft, isJsonModified);
   useEffect(
@@ -188,6 +198,13 @@ function publishBlockedBy(state: {
   return undefined;
 }
 
+/** Whether the author has another question to answer first. A conflict closes the dialog that is open. */
+const isAskingOther = (
+  { isOpen }: PublishForm,
+  { view }: DiscardDraft,
+  { isPaused }: OpenFormDraft,
+) => isOpen || view.step !== "closed" || isPaused;
+
 /** The page Back returns to. */
 function backTo(designReturn: FormDesignReturn | undefined, formId: string) {
   return (
@@ -232,6 +249,7 @@ function FormDesignerContent({
   draft: opened,
   canEdit,
   canPublish,
+  mayKeepCopies,
   formName,
   themeId,
   isPublic,
@@ -242,6 +260,8 @@ function FormDesignerContent({
   const router = useRouter();
   const { hasJsonErrors } = useSurveyDesigner();
   const [isThemeUnsaved, setIsThemeUnsaved] = useState(false);
+  /** Chosen in the Publish dialog; the page does not read the form again. */
+  const [chosenPublic, setChosenPublic] = useState<boolean>();
   const isPublishOpen = useRef(false);
   const isDiscardOpen = useRef(false);
   const isDialogOpen = useMemo(
@@ -257,6 +277,8 @@ function FormDesignerContent({
     scope,
     opened,
     canEdit,
+    formName,
+    mayKeepCopies,
     isDialogOpen,
   });
   const { isUnsaved, settle, commitText, controller, isBlocked } = draft;
@@ -289,6 +311,7 @@ function FormDesignerContent({
     onEnded: draft.refresh,
     readAgain: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
+    onAccess: setChosenPublic,
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);
@@ -317,9 +340,7 @@ function FormDesignerContent({
     risk,
   });
   const { onDialogClosed } = draft.assistant;
-  // A conflict closes the dialog that is open, and asks about the draft first.
-  const isAsking = publishing.isOpen || discarding.view.step !== "closed";
-  const canAnswer = !isAsking && !draft.isPaused;
+  const canAnswer = !isAskingOther(publishing, discarding, draft);
   useEffect(() => {
     if (canAnswer) onDialogClosed();
   }, [canAnswer, onDialogClosed]);
@@ -330,7 +351,7 @@ function FormDesignerContent({
     formId,
     formName,
     themeId,
-    isPublic,
+    isPublic: chosenPublic ?? isPublic,
     loaded: draft.loaded,
     autosave: canEdit ? draft : undefined,
     isPaused: draft.isInert,
@@ -343,7 +364,7 @@ function FormDesignerContent({
     <div className="isolate flex h-full flex-col">
       <FormEditorHeader
         {...headerState}
-        isPublic={isPublic}
+        isPublic={shared.isPublic}
         hasUnpublishedChanges={hasUnpublishedChanges}
         canEdit={canEdit}
         backLabel={`Back to ${back.label}`}
@@ -386,8 +407,10 @@ function FormDesignerContent({
           </>
         }
       />
+      {draft.restored && <RestoredNotice {...draft.restored} />}
       <PublishDialog
         owner={draft.owner}
+        formName={headerState.name}
         questionLinks={draft.questionLinks}
         publishing={publishing}
         hasUnsavedChanges={isUnsaved}

@@ -64,7 +64,8 @@ import { completePageTitle, respondentString } from "./respondent-strings";
 import { useCompletePageCopy } from "./use-complete-page-copy";
 import {
   saveCompletion,
-  SUBMIT_FAILURE_MESSAGE,
+  saveErrorText,
+  saveErrorTitle,
   toFormErrorMessage,
 } from "./save-completion";
 
@@ -320,9 +321,9 @@ export default function SurveyComponent({
         // Swap thank-you copy for a failure title; detail stays in the red banner.
         completePageCopy.showInterim(
           sender,
-          completePageTitle(sender, "savingDataError"),
+          completePageTitle(sender, saveErrorTitle(error)),
         );
-        event.showSaveError(error.message ?? SUBMIT_FAILURE_MESSAGE);
+        event.showSaveError(saveErrorText(sender, error));
         trackException("Form submission failed", {
           form_id: formId,
           error_message: error.message,

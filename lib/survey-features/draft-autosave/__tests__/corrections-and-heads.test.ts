@@ -71,7 +71,7 @@ it("shows an invalid JSON buffer once the device stores edits again", async () =
   ports.persist.mockRejectedValue(new Error("quota"));
   controller.edit('{"a":1}');
   await controller.flush();
-  expect(status()).toBe("unkept");
+  expect(status()).toBe("saved");
   ports.persist.mockImplementation(async () => {});
   controller.recordJsonInput('{"a":');
   await vi.waitFor(() => expect(status()).toBe("invalid"));

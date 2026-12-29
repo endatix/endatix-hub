@@ -48,12 +48,16 @@ type Unconfirmed = Unfinished<"unconfirmed">;
 /** `ended` can be another editor's publication: compare the draft it names. */
 export type PublishOutcome =
   /** `startedHere`: this start, and no other, made the run, so it carries this note. */
-  | { kind: "ended"; run: FormPublication; startedHere?: boolean }
-  /** `mayFinish`: an earlier start may be running. */
-  | { kind: "stale"; head: FormDraft; mayFinish?: boolean }
-  /** It may be running or done: nothing says it failed. */
-  | Unconfirmed
-  | Unfinished<"failed">;
+  (| { kind: "ended"; run: FormPublication; startedHere?: boolean }
+    /** `mayFinish`: an earlier start may be running. */
+    | { kind: "stale"; head: FormDraft; mayFinish?: boolean }
+    /** It may be running or done: nothing says it failed. */
+    | Unconfirmed
+    | Unfinished<"failed">
+  ) & {
+    /** The run was there before this request sent any start. */
+    isOthers?: boolean;
+  };
 
 export function pause(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
@@ -153,7 +157,10 @@ export async function publishDraft(
         : outcome;
     }
     case "running":
-      return followPublication(request, reply.id);
+      return {
+        ...(await followPublication(request, reply.id)),
+        isOthers: !reply.isRepeat,
+      };
     default:
       return reply;
   }

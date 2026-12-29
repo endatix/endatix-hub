@@ -5,20 +5,39 @@ import {
   authorization,
   isAuthenticationRequired,
   isInvalidTokenError,
+  isServerError,
   Permissions,
   type AuthorizationResult,
   type Permission,
 } from "@/features/auth/authorization";
-import { EndatixApi, type ApiResult } from "@/lib/endatix-api";
+import { EndatixApi } from "@/lib/endatix-api";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { staleDraft } from "@/lib/endatix-api/forms/drafts";
-import { isPreconditionFailed } from "@/lib/endatix-api/shared/api-result";
+import {
+  ApiResult,
+  isPreconditionFailed,
+} from "@/lib/endatix-api/shared/api-result";
 import { RELOAD_PAGE } from "./owner-headers";
 
 type Access = Awaited<ReturnType<typeof authorization>>;
 
 /** `needsSignIn`: the same request can succeed once the author has signed in again. */
-export type Refused = { kind: "failed"; message: string; needsSignIn?: true };
+export type Refused = {
+  kind: "failed";
+  message: string;
+  needsSignIn?: true;
+  /** The account or the permission could not be checked, so the same request can succeed later. */
+  isOutage?: true;
+};
+
+/** The same refusal as the answer of a web route. */
+export const refusedAccess = ({
+  message,
+  needsSignIn,
+}: Refused): ApiResult<never> =>
+  needsSignIn
+    ? ApiResult.authError(message)
+    : ApiResult.forbiddenError(message);
 
 const SIGNED_OUT: Refused = {
   kind: "failed",
@@ -33,6 +52,7 @@ const otherAccount = (purpose: string): Refused => ({
 });
 const UNKNOWN_ACCOUNT: Refused = {
   kind: "failed",
+  isOutage: true,
   message: "Could not check your account. Try again.",
 };
 
@@ -96,6 +116,7 @@ export async function designerForms(
     permission,
   ]);
   if (!granted.success) {
+    if (isServerError(granted)) return UNKNOWN_ACCOUNT;
     return hasNoSession(granted)
       ? SIGNED_OUT
       : { kind: "failed", message: refusal };
