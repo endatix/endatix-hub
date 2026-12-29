@@ -26,6 +26,25 @@ async function requestRun(
   }
 }
 
+/** Reads the run until it ends; `undefined` when the reads say no more or the caller has left. */
+async function followRun(
+  url: string,
+  started: FormPublication | null | undefined,
+  init: { headers: HeadersInit; signal: AbortSignal },
+): Promise<FormPublication | undefined> {
+  let run = started;
+  let unknown = 0;
+  while (run && !run.completedAt && unknown < MAX_UNKNOWN_READS) {
+    await pause(POLL_MS, init.signal);
+    if (init.signal.aborted) return undefined;
+    const read = await requestRun(`${url}?id=${run.id}`, init);
+    if (read === null) return undefined;
+    unknown = read ? 0 : unknown + 1;
+    run = read ?? run;
+  }
+  return run?.completedAt ? run : undefined;
+}
+
 /**
  * Checks one saved draft for publishing and waits for the end; `undefined` when that says nothing. Asks for a
  * new run, unless one is still going: the live form may have changed since the last one.
@@ -37,20 +56,12 @@ export async function checkDraft(
   const url = withBasePath(`/api/hub/v0/forms/${owner.formId}/check-run`);
   const headers = ownerHeaders(owner);
   const { version, baselineToken } = draft;
-  let run = await requestRun(url, {
+  const started = await requestRun(url, {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify({ version, baselineToken, refresh: true }),
     signal,
   });
-  let unknown = 0;
-  while (run && !run.completedAt && unknown < MAX_UNKNOWN_READS) {
-    await pause(POLL_MS, signal);
-    if (signal.aborted) return undefined;
-    const read = await requestRun(`${url}?id=${run.id}`, { headers, signal });
-    if (read === null) return undefined;
-    unknown = read ? 0 : unknown + 1;
-    run = read ?? run;
-  }
-  return run?.completedAt && run.status !== "failed" ? run : undefined;
+  const run = await followRun(url, started, { headers, signal });
+  return run?.status === "failed" ? undefined : run;
 }
