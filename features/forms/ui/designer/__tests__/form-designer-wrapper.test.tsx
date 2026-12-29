@@ -517,6 +517,29 @@ beforeEach(() => {
 });
 
 describe("saving", () => {
+  it("does not read who can open the form again when the designer renders again", async () => {
+    // Arrange
+    const read = vi.fn<(url: string) => Promise<Response>>((url) =>
+      url.endsWith("/who-can-open")
+        ? Promise.resolve(Response.json(null))
+        : new Promise(() => {}),
+    );
+    vi.stubGlobal("fetch", read);
+    const reads = () =>
+      read.mock.calls.filter(([url]) => String(url).endsWith("/who-can-open"))
+        .length;
+    const view = await open();
+    await publish();
+    await waitFor(() => expect(reads()).toBe(1), { timeout: 6000 });
+
+    // Act
+    view.refresh({ formName: "Renamed" });
+    await wait(0);
+
+    // Assert
+    expect(reads()).toBe(1);
+  });
+
   it("saves an edit by itself after a pause, on the version it read", async () => {
     // Arrange
     await open();

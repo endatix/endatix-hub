@@ -70,7 +70,7 @@ export interface FormDesignerWrapperProps {
   themeId?: string;
   isPublic?: boolean;
   formIsEnabled?: boolean;
-  /** The author chose who can respond in the Publish dialog. */
+  /** The author chose who can respond in the Publish dialog. Must be stable. */
   onAccess?: (isPublic: boolean) => void;
   /** Nobody had published the form when the page was opened. */
   awaitsFirstPublish?: boolean;
@@ -283,6 +283,14 @@ function FormDesignerContent({
   const [isThemeUnsaved, setIsThemeUnsaved] = useState(false);
   /** Chosen in the Publish dialog; the page does not read the form again. */
   const [chosenPublic, setChosenPublic] = useState<boolean>();
+  // Stable: a new one would read who can open the form again on every render.
+  const chooseAccess = useCallback(
+    (chosen: boolean) => {
+      setChosenPublic(chosen);
+      onAccess?.(chosen);
+    },
+    [onAccess],
+  );
   const isPublishOpen = useRef(false);
   const isDiscardOpen = useRef(false);
   const isDialogOpen = useMemo(
@@ -332,10 +340,7 @@ function FormDesignerContent({
     onEnded: draft.refresh,
     readAgain: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
-    onAccess: (chosen) => {
-      setChosenPublic(chosen);
-      onAccess?.(chosen);
-    },
+    onAccess: chooseAccess,
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);

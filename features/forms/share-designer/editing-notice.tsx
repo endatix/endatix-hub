@@ -1,6 +1,7 @@
 "use client";
 
 import { UserRoundPen } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 
 type EditingNoticeProps = {
@@ -22,6 +23,9 @@ export function EditingNotice({
   onTakeOver,
 }: Readonly<EditingNoticeProps>) {
   const isShown = isWatching || !!name;
+  // Once someone else was named over an editable designer, their leaving does not open it anew.
+  const [wasNamedSince, setWasNamedSince] = useState(false);
+  if (!isWatching && name && !wasNamedSince) setWasNamedSince(true);
   return (
     <div
       data-slot="editing-notice"
@@ -44,7 +48,7 @@ export function EditingNotice({
             </span>
           </>
         )}
-        {!isShown && hasOpened && (
+        {!isShown && hasOpened && !wasNamedSince && (
           <span className="sr-only">You can edit this form now.</span>
         )}
       </output>

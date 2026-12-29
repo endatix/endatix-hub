@@ -180,6 +180,23 @@ describe("SharedDesigner", () => {
     expect(first).toBe("editable 8");
   });
 
+  it("does not say again that the form can be edited after someone else stops", async () => {
+    // Arrange
+    serverHas(draftBy(ADA, "8"));
+    await open(draftBy(ADA, "8"));
+    await takeOver();
+    serverHas(draftBy(ADA, "11"));
+    await nextCheck();
+    expect(notice()).toContain("Ada Lovelace is editing.");
+
+    // Act
+    serverHas(draftBy(ADA, "11", idle));
+    await nextCheck();
+
+    // Assert
+    expect(notice()).toBe("");
+  });
+
   it("takes over from the newest draft and keeps the focus in the designer", async () => {
     // Arrange
     serverHas(draftBy(ADA, "8"));
