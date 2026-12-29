@@ -7,6 +7,7 @@ import { stubWebLocks } from "@/test/stubs/web-locks";
 import {
   deleteCopiesOf,
   deleteLeftCopies,
+  isSetAside,
   openTabCopy,
   readSetAsideCopy,
   retryCopy,
@@ -498,6 +499,53 @@ describe("a copy that is set aside", () => {
     // Assert
     expect(tab.found).toBeUndefined();
     expect(tab.setAside.map((copy) => copy.id)).toEqual([id]);
+  });
+
+  it("is offered again, not restored, when a retry is left before it showed", async () => {
+    // Arrange
+    await crashWith("Mine");
+    // A crashed page hears no more events; jsdom's one window would.
+    const listen = vi.spyOn(window, "addEventListener").mockReturnValue();
+    await crashOnRestore();
+    listen.mockRestore();
+    const before = await openTabCopy(mine, "Survey");
+    const [{ id }] = before.setAside;
+    page.closePage();
+    retryCopy(mine, id);
+    const retried = await openTabCopy(mine, "Survey");
+
+    // Act
+    window.dispatchEvent(new Event("pagehide"));
+    await retried.release({ hasCrashed: false });
+    const next = await openTabCopy(mine, "Survey");
+
+    // Assert
+    expect(next.found).toBeUndefined();
+    expect(next.setAside.map((copy) => copy.id)).toEqual([id]);
+  });
+
+  it("is only there to try again while no tab holds it and it still exists", async () => {
+    // Arrange
+    await crashWith("Mine");
+    await crashOnRestore();
+    const tab = await openTabCopy(mine, "Survey");
+    const [{ id }] = tab.setAside;
+
+    // Act
+    const atFirst = await isSetAside(mine, id);
+    retryCopy(mine, id);
+    const taken = await openTabCopy(mine, "Survey");
+    const whileTaken = await isSetAside(mine, id);
+    taken.survived();
+    await taken.clear();
+    await taken.release();
+
+    // Assert
+    expect([atFirst, whileTaken, await isSetAside(mine, id)]).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   it("is offered when a newer Hub wrote it, and left as it is", async () => {

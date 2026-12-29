@@ -7,7 +7,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { openTabCopy } from "@/lib/survey-features/draft-autosave/draft-copies";
 import { stubWebLocks } from "@/test/stubs/web-locks";
-import { withDeviceCopy, type DeviceCopy } from "../device-copy";
+import { persistTo, withDeviceCopy, type DeviceCopy } from "../device-copy";
 import { forgetUnsavedForTests, openAutosave } from "../open-autosave";
 import { saveDraftAction } from "../save-draft.action";
 
@@ -79,10 +79,9 @@ it("asks again after a reload while a colleague's discard is not decided", async
   expect(saveDraftAction).not.toHaveBeenCalled();
 });
 
-it("still knows its own save when it arrives after a reload that could not send", async () => {
+it("keeps the fingerprint across a reload that sends nothing", async () => {
   // Arrange
   await sentAndClosed();
-  vi.mocked(saveDraftAction).mockRejectedValue(new Error("offline"));
 
   // Act
   await reload(headAt("7", "seven"));
@@ -91,4 +90,28 @@ it("still knows its own save when it arrives after a reload that could not send"
 
   // Assert
   expect(late.isMoved).toBe(false);
+});
+
+it("forgets what this designer sent once that request is dropped", async () => {
+  // Arrange
+  const keep = vi.fn(async () => {});
+  const persist = persistTo({ keep } as never, {
+    base: { version: "7", contentHash: "seven" },
+    sentHash: "restored",
+  });
+  const queue = {
+    base: headAt("7", "seven"),
+    edits: [{ saveNo: 1, jsonData: mine, records: [] }],
+  } as never as Parameters<typeof persist>[0];
+
+  // Act
+  await persist(queue);
+  await persist({ ...queue, request: { version: "7", jsonData: sent } });
+  await persist(queue);
+
+  // Assert
+  const stored = keep.mock.calls.map(
+    (call) => (call as unknown as [{ sentHash?: string }])[0].sentHash,
+  );
+  expect(stored).toEqual(["restored", await writerHash(sent), undefined]);
 });

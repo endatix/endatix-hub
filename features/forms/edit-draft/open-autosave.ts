@@ -88,6 +88,8 @@ function acknowledgedHead(
     recordsSinceSnapshot,
     jsonData,
     baselineToken: undefined,
+    // The reply does not say when; the time of an earlier save would pass for it.
+    lastModifiedAt: undefined,
     hasUnpublishedChanges: true,
   };
 }

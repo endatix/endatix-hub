@@ -227,6 +227,18 @@ async function setAsideCopies(scope: string): Promise<SetAsideCopy[]> {
   return copies.sort((a, b) => b.editedAt - a.editedAt);
 }
 
+/** Whether a copy that crashed a designer is still here, and no open tab holds it. */
+export async function isSetAside(scope: string, id: string): Promise<boolean> {
+  const release = await claim({ scope, id });
+  if (!release) return false;
+  try {
+    const [one] = await readTabs((tab) => tab.id === id);
+    return !!one && setAsideReason(one) === "crashed";
+  } finally {
+    await release();
+  }
+}
+
 /** The survey of a copy that was set aside; `undefined` once it is gone. */
 export async function readSetAsideCopy(
   scope: string,
@@ -316,14 +328,18 @@ function tabCopy(
   /** What is surely stored. A write that failed, or took too long, may still have arrived. */
   let last = found && { survey: found.survey, editedAt: found.editedAt };
   let mayHoldCopy = !!found;
+  const stopWatching = () =>
+    globalThis.removeEventListener("pagehide", survived);
   const survived = () => {
     forgetTry(tab);
-    globalThis.removeEventListener("pagehide", survived);
+    stopWatching();
   };
+  // One that crashed before stays marked until it is on screen, however its designer is left.
+  const isRetry = !!found && isAskedFor(tab);
   if (found) {
     markTry(tab);
     // Leaving is not a crash.
-    globalThis.addEventListener("pagehide", survived);
+    if (!isRetry) globalThis.addEventListener("pagehide", survived);
   }
   const clear = async () => {
     if (!mayHoldCopy) return;
@@ -354,8 +370,7 @@ function tabCopy(
     },
     clear,
     async release(options) {
-      if (options?.hasCrashed)
-        globalThis.removeEventListener("pagehide", survived);
+      if (options?.hasCrashed || isRetry) stopWatching();
       else survived();
       if (!mayHoldCopy) await within(remove(tab)).catch(() => {});
       await release();

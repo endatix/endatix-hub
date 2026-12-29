@@ -130,17 +130,17 @@ function sentHashes() {
 type Sent = Pick<DraftCopy, "base" | "sentHash">;
 
 /**
- * The fingerprint to store beside an edit made on `base`. What a `restored` copy says it sent stays
- * until a new save is sent or the draft under it changes: without it, a reload could not tell that
- * the draft lost that save again, and would not ask.
+ * The fingerprint to store beside an edit: that of the save whose answer is out. Without one, what a
+ * `restored` copy says it sent stays until a new save replaces it or the draft under it changes, so
+ * that a later reload can still tell that the draft lost that save again, and asks.
  */
 function sentOnBase(restored?: Sent) {
   const hashOf = sentHashes();
-  let sent = restored;
+  let earlier = restored;
   return async (base: Sent["base"], request?: DraftWrite) => {
-    if (request) sent = { base, sentHash: await hashOf(request) };
-    else if (sent && !sameObservation(sent.base, base)) sent = undefined;
-    return sent?.sentHash;
+    if (request || (earlier && !sameObservation(earlier.base, base)))
+      earlier = undefined;
+    return request ? hashOf(request) : earlier?.sentHash;
   };
 }
 

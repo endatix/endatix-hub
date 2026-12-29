@@ -4,19 +4,31 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import {
+  isSetAside,
   readSetAsideCopy,
   retryCopy,
   type SetAsideCopy,
 } from "@/lib/survey-features/draft-autosave/draft-copies";
 import { downloadText } from "@/lib/utils/files-download";
 import { reloadPage } from "@/lib/utils/reload-page";
+import { useUnmountSignal } from "../publish-form/use-unmount-signal";
 import { whenEdited } from "./when-edited";
 
-const GONE = "That copy is no longer on this device.";
-const NOT_READ =
-  "Could not read the copy on this device. Try downloading it again.";
+const GONE = "That copy is no longer on this device, or another tab has it.";
+const NOT_READ = "This browser's storage did not answer. Try again.";
 const SAVE_FIRST =
-  "Trying again reloads the page, so save what is on screen first.";
+  "Trying again reloads the page. Save what is on screen first, theme changes included.";
+/** Longer than a page takes to start unloading. */
+const RELOAD_WITHIN_MS = 10_000;
+
+/** A reload that does not happen must leave no mark for a later one to find. */
+function atReload(mark: () => void) {
+  window.addEventListener("pagehide", mark, { once: true });
+  setTimeout(
+    () => window.removeEventListener("pagehide", mark),
+    RELOAD_WITHIN_MS,
+  );
+}
 
 const textOf = ({ reason, editedAt }: SetAsideCopy) =>
   reason === "newer"
@@ -26,8 +38,8 @@ const textOf = ({ reason, editedAt }: SetAsideCopy) =>
 type SetAsideNoticeProps = {
   copy: SetAsideCopy;
   scope: string;
-  /** Saves what is on screen; the reason when some of it is not saved. */
-  save: () => Promise<string | undefined>;
+  /** Saves what is on screen; `false` when leaving the page would still lose something. */
+  save: () => Promise<boolean>;
   dismiss: (id: string) => void;
 };
 
@@ -38,52 +50,57 @@ function useSetAsideActions({
   save,
   dismiss,
 }: SetAsideNoticeProps) {
-  const [isTrying, setIsTrying] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const signal = useUnmountSignal();
+  const gone = () => {
+    toast.error(GONE);
+    dismiss(copy.id);
+  };
   const download = async () => {
-    try {
-      const survey = await readSetAsideCopy(scope, copy.id);
-      if (survey !== undefined)
-        return downloadText(
-          survey,
-          "local-form-draft.json",
-          "application/json",
-        );
-      toast.error(GONE);
-      dismiss(copy.id);
-    } catch {
-      toast.error(NOT_READ);
-    }
+    const survey = await readSetAsideCopy(scope, copy.id);
+    if (survey === undefined) return gone();
+    downloadText(survey, "local-form-draft.json", "application/json");
   };
   const tryAgain = async () => {
-    setIsTrying(true);
-    // An edit that stays unsaved would be the newest copy, and come back instead of this one.
-    const problem = await save();
-    if (problem) {
-      toast.error(`${SAVE_FIRST} ${problem}`);
-      setIsTrying(false);
-      return;
-    }
-    retryCopy(scope, copy.id);
+    if (!(await save())) return void toast.error(SAVE_FIRST);
+    if (!(await isSetAside(scope, copy.id))) return gone();
+    if (signal().aborted) return;
+    atReload(() => retryCopy(scope, copy.id));
     reloadPage();
   };
-  return { download, tryAgain, isTrying };
+  const run = (action: () => Promise<unknown>) => async () => {
+    setIsBusy(true);
+    try {
+      await action();
+    } catch {
+      toast.error(NOT_READ);
+    } finally {
+      setIsBusy(false);
+    }
+  };
+  return { download: run(download), tryAgain: run(tryAgain), isBusy };
 }
 
 /** Edits on this device that only the author can bring back. */
 export function SetAsideNotice(props: Readonly<SetAsideNoticeProps>) {
   const { copy, dismiss } = props;
-  const { download, tryAgain, isTrying } = useSetAsideActions(props);
+  const { download, tryAgain, isBusy } = useSetAsideActions(props);
   return (
     <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-4 py-2 text-sm">
       <output>{textOf(copy)}</output>
-      <Button size="sm" variant="outline" onClick={() => void download()}>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={isBusy}
+        onClick={() => void download()}
+      >
         Download my copy
       </Button>
       {copy.reason === "crashed" && (
         <Button
           size="sm"
           variant="outline"
-          disabled={isTrying}
+          disabled={isBusy}
           onClick={() => void tryAgain()}
         >
           Try again

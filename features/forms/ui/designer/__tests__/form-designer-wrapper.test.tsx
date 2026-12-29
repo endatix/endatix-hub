@@ -6200,12 +6200,13 @@ describe("edits that did not reach the server", () => {
 
       // Assert
       await waitFor(() => expect(reloadPage).toHaveBeenCalledOnce());
+      window.dispatchEvent(new Event("pagehide"));
       page.closePage();
       const next = await openTabCopy(scope, "Survey");
       expect(next.found?.survey).toBe(mine);
     });
 
-    it("are not tried while an edit on screen is not saved: it would come back instead", async () => {
+    it("are not tried while an edit on screen is not saved: the reload would leave it behind", async () => {
       // Arrange
       await crashedOnRestore();
       await open();
@@ -6218,6 +6219,21 @@ describe("edits that did not reach the server", () => {
 
       // Assert
       await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(reloadPage).not.toHaveBeenCalled();
+    });
+
+    it("are not tried when another tab has taken their copy meanwhile", async () => {
+      // Arrange
+      await crashedOnRestore();
+      await open();
+      await screen.findByText(CRASHED);
+      await clear(createStore("form-draft-copies", "copies"));
+
+      // Act
+      await press("Try again");
+
+      // Assert
+      await waitFor(() => expect(screen.queryByText(CRASHED)).toBeNull());
       expect(reloadPage).not.toHaveBeenCalled();
     });
 
@@ -6252,7 +6268,7 @@ describe("edits that did not reach the server", () => {
       // Assert
       await waitFor(() => expect(screen.queryByText(CRASHED)).toBeNull());
       expect(toast.error).toHaveBeenCalledWith(
-        "That copy is no longer on this device.",
+        "That copy is no longer on this device, or another tab has it.",
       );
       expect(copies).toEqual([]);
     });

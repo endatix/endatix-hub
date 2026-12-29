@@ -70,8 +70,10 @@ export function DraftConflictDialog({
       <AlertDialogContent className="sm:max-w-xl">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-          {times && <p className="text-sm text-muted-foreground">{times}</p>}
+          <AlertDialogDescription>
+            {description}
+            {times && <span className="mt-2 block">{times}</span>}
+          </AlertDialogDescription>
           {conflict.problem && (
             <p role="alert" className="text-sm text-destructive">
               {conflict.problem}

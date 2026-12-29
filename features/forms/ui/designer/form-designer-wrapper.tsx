@@ -414,7 +414,7 @@ function FormDesignerContent({
           key={copy.id}
           copy={copy}
           scope={draft.owner.scope}
-          save={draft.settle}
+          save={settleAll}
           dismiss={draft.dismissSetAside}
         />
       ))}
