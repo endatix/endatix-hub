@@ -145,8 +145,7 @@ export interface FormEditorHandle {
   saveTheme: () => Promise<void>;
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
   survey: () => Result<object> | undefined;
-  /** The Creator, once it is built. */
-  /** `null` until the draft is on the canvas. */
+  /** The Creator once the draft is on the canvas; `null` until then. */
   getCreator: () => SurveyCreator | null;
   /** The links to the questions on the canvas now. */
   questionLinks: () => QuestionLinks;
