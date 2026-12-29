@@ -9,6 +9,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
 import {
   answerWell,
+  bodies,
+  button,
   checkedRun,
   checkRun,
   finding,
@@ -19,6 +21,7 @@ import {
   savedAs,
   start,
   startedWith,
+  tick,
 } from "./publish-dialog.harness";
 
 vi.mock("../../publication.action", () => ({
@@ -32,14 +35,7 @@ vi.mock("@/components/ui/toast", () => ({
 configure({ asyncUtilTimeout: 6000 });
 beforeEach(answerWell);
 
-const button = (name: string) =>
-  screen.getByRole<HTMLButtonElement>("button", { name });
 const warning = finding("a", "q");
-const tick = () => act(async () => screen.getByRole("checkbox").click());
-const bodies = () =>
-  checkRun.mock.calls.flatMap(([init]) =>
-    init?.body ? [JSON.parse(String(init.body))] : [],
-  );
 const checking = () => run({ id: "70", mode: "check", status: "checking" });
 
 describe("the check when the dialog opens", () => {
@@ -49,7 +45,7 @@ describe("the check when the dialog opens", () => {
 
     // Assert
     expect(await screen.findByText("No problems found.")).toBeTruthy();
-    expect(bodies()).toEqual([{ version: "3" }]);
+    expect(bodies()).toEqual([{ version: "3", refresh: true }]);
     expect(button("Publish").ariaDisabled).not.toBe("true");
   });
 
@@ -84,7 +80,7 @@ describe("the check when the dialog opens", () => {
     // Assert
     await screen.findByText("No problems found.");
     expect(bodies()).toEqual([
-      { version: "3" },
+      { version: "3", refresh: true },
       { version: "3", refresh: true },
     ]);
     expect(button("Publish").ariaDisabled).not.toBe("true");
@@ -120,7 +116,7 @@ describe("the check when the dialog opens", () => {
     expect(checkRun).toHaveBeenCalledTimes(2);
   });
 
-  it("starts a failed check again, once", async () => {
+  it("leaves a failed check to the publish", async () => {
     // Arrange
     checkRun.mockResolvedValue(
       run({ status: "failed", completedAt: "2026-12-22T10:00:02Z" }),
@@ -131,10 +127,7 @@ describe("the check when the dialog opens", () => {
 
     // Assert
     await screen.findByText("The draft is checked when you publish.");
-    expect(bodies()).toEqual([
-      { version: "3" },
-      { version: "3", refresh: true },
-    ]);
+    expect(bodies()).toHaveLength(1);
     expect(button("Publish").ariaDisabled).not.toBe("true");
   });
 
@@ -174,7 +167,10 @@ describe("the check when the dialog opens", () => {
 
     // Assert
     await waitFor(() =>
-      expect(bodies()).toEqual([{ version: "3" }, { version: "4" }]),
+      expect(bodies()).toEqual([
+        { version: "3", refresh: true },
+        { version: "4", refresh: true },
+      ]),
     );
     await screen.findByText(warning.message);
     expect(screen.getByRole("checkbox").ariaChecked).toBe("false");

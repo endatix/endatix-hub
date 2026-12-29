@@ -186,6 +186,13 @@ export const press = (name: string | RegExp) =>
   act(async () => {
     fireEvent.click(screen.getByRole("button", { name }));
   });
+export const button = (name: string) =>
+  screen.getByRole<HTMLButtonElement>("button", { name });
+export const tick = () => act(async () => screen.getByRole("checkbox").click());
+export const bodies = () =>
+  checkRun.mock.calls.flatMap(([init]) =>
+    init?.body ? [JSON.parse(String(init.body))] : [],
+  );
 export async function open({
   version = "3",
   isUnsaved = false,

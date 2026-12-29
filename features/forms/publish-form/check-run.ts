@@ -8,8 +8,6 @@ import { MAX_UNKNOWN_READS, pause, POLL_MS } from "./publish-draft";
 type CheckRequest = {
   owner: DesignerOwner;
   draft: DraftObservation;
-  /** Checks a draft again that was checked before. */
-  refresh?: boolean;
   signal: AbortSignal;
 };
 
@@ -28,31 +26,42 @@ async function requestRun(
   }
 }
 
-/** Checks one saved draft for publishing and waits for the end; `undefined` when that says nothing. */
-export async function checkDraft(
-  request: CheckRequest,
+/** Reads the run until it ends; `undefined` when the reads say no more or the caller has left. */
+async function followRun(
+  url: string,
+  started: FormPublication | null | undefined,
+  init: { headers: HeadersInit; signal: AbortSignal },
 ): Promise<FormPublication | undefined> {
-  const { owner, draft, refresh, signal } = request;
-  const url = withBasePath(`/api/hub/v0/forms/${owner.formId}/check-run`);
-  const headers = ownerHeaders(owner);
-  const { version, baselineToken } = draft;
-  let run = await requestRun(url, {
-    method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify({ version, baselineToken, refresh }),
-    signal,
-  });
-  // The same draft gets its earlier run, also one that broke off.
-  if (run?.status === "failed" && !refresh)
-    return checkDraft({ ...request, refresh: true });
+  let run = started;
   let unknown = 0;
   while (run && !run.completedAt && unknown < MAX_UNKNOWN_READS) {
-    await pause(POLL_MS, signal);
-    if (signal.aborted) return undefined;
-    const read = await requestRun(`${url}?id=${run.id}`, { headers, signal });
+    await pause(POLL_MS, init.signal);
+    if (init.signal.aborted) return undefined;
+    const read = await requestRun(`${url}?id=${run.id}`, init);
     if (read === null) return undefined;
     unknown = read ? 0 : unknown + 1;
     run = read ?? run;
   }
-  return run?.completedAt && run.status !== "failed" ? run : undefined;
+  return run?.completedAt ? run : undefined;
+}
+
+/**
+ * Checks one saved draft for publishing and waits for the end; `undefined` when that says nothing. Asks for a
+ * new run, unless one is still going: the live form may have changed since the last one.
+ */
+export async function checkDraft(
+  request: CheckRequest,
+): Promise<FormPublication | undefined> {
+  const { owner, draft, signal } = request;
+  const url = withBasePath(`/api/hub/v0/forms/${owner.formId}/check-run`);
+  const headers = ownerHeaders(owner);
+  const { version, baselineToken } = draft;
+  const started = await requestRun(url, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ version, baselineToken, refresh: true }),
+    signal,
+  });
+  const run = await followRun(url, started, { headers, signal });
+  return run?.status === "failed" ? undefined : run;
 }

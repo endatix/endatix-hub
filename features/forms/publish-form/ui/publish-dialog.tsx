@@ -19,7 +19,10 @@ import {
 } from "@/components/ui/dialog";
 import { sameObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
-import type { FormPublication } from "@/lib/endatix-api/forms/publication-types";
+import {
+  type FormPublication,
+  LIVE_CHANGED_CODE,
+} from "@/lib/endatix-api/forms/publication-types";
 import type { QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { reloadPage } from "@/lib/utils/reload-page";
 import { CheckingAccess } from "../../ask-who-can-open/ui/access-unknown";
@@ -93,6 +96,13 @@ function titleOf(view: PublishView) {
   }
 }
 
+/** A change made to the live form outside the draft is a reason not to call that form unchanged. */
+function reviewDescription({ findings }: PublishView & { step: "review" }) {
+  return findings.some(({ code }) => code === LIVE_CHANGED_CODE)
+    ? "Nothing was published."
+    : "Nothing was published. The live form is unchanged.";
+}
+
 /** The author's changes that the live version does not have, or `otherwise`. */
 function missingFromLive(
   { hasUnsavedChanges, hasUnpublishedChanges }: PublishDialogProps,
@@ -137,7 +147,7 @@ function descriptionOf(
     case "publishing":
       return "You can close this and keep working.";
     case "review":
-      return "Nothing was published. The live form is unchanged.";
+      return reviewDescription(view);
     case "live":
       return liveDescription(view.run, props);
     case "alreadyLive":
