@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 import { brandAuthors, getBrand } from "@/lib/branding/server";
-import SignoutButton from "@/features/auth/use-cases/signout/ui/signout-button";
-import GoBackButton from "@/components/layout-ui/navigation/go-back-button";
+import { signedInUser } from "@/features/auth/use-cases/signout/signed-in-user.server";
+import { SignoutPrompt } from "@/features/auth/use-cases/signout/ui/signout-prompt";
 import { AuthLogo } from "@/features/auth/ui/auth-logo";
 import { AuthStatus } from "@/features/auth/ui/auth-status";
 import { ROBOTS } from "@/lib/seo";
@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SignOutPage() {
-  const brand = await getBrand();
+  const [brand, user] = await Promise.all([getBrand(), signedInUser()]);
   return (
     <>
       <AuthLogo className="mb-2" />
@@ -26,10 +26,7 @@ export default async function SignOutPage() {
         title={`Sign out of ${brand.name}?`}
         description="You can sign back in at any time."
       >
-        <div className="flex items-center justify-center gap-2 whitespace-nowrap">
-          <SignoutButton />
-          <GoBackButton variant="outline" text="Cancel" />
-        </div>
+        <SignoutPrompt {...user} />
       </AuthStatus>
     </>
   );

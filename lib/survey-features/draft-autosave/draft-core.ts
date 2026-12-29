@@ -1,8 +1,6 @@
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { DraftPorts, DraftQueue, DraftStatus } from "./draft-queue";
 
-const NOT_KEPT = "Not kept on this device.";
-
 /** The canvas could not load a draft from the server, and still shows the one before it. */
 export class NotShownError extends Error {
   constructor(cause: unknown) {
@@ -29,7 +27,7 @@ export class DraftCore {
   private writes: Promise<void> = Promise.resolve();
   /** The last device write failed: edits still go to the server, but a reload would lose them. */
   private unkept = false;
-  /** The status and message last asked for, before `qualified` adjusted them. */
+  /** The status and message last asked for, before `show` adjusted them. */
   private asked: [DraftStatus, string?] = ["saved"];
 
   constructor(
@@ -65,13 +63,20 @@ export class DraftCore {
     return this.writes.catch(() => {});
   }
 
+  /** A choice the author has to make, or a page too old to save, stays on show. */
+  private isCovered(status: DraftStatus) {
+    if (status === "conflict" || status === "recovery") return false;
+    return (
+      !!this.remote || (this.status === "outdated" && status !== "outdated")
+    );
+  }
+
   show(status: DraftStatus, message?: string) {
-    const isChoice = status === "conflict" || status === "recovery";
-    if (this.remote && !isChoice) return;
-    if (this.status === "outdated" && status !== "outdated" && !isChoice)
-      return;
+    if (this.isCovered(status)) return;
     this.asked = [status, message];
-    [status, message] = this.qualified(status, message);
+    // An invalid JSON buffer is not saved.
+    if (status === "saved" && this.queue.rawText !== undefined)
+      status = "invalid";
     this.status = status;
     if (this.closed) return;
     const head = this.remote ?? this.queue.base;
@@ -81,19 +86,8 @@ export class DraftCore {
       head,
       count: this.queue.edits.length,
       isHeld: this.hasHeldEdits,
+      isKept: !this.unkept,
     });
-  }
-
-  /** An invalid JSON buffer is not saved, and nor is work this device could not keep. */
-  private qualified(
-    status: DraftStatus,
-    message?: string,
-  ): [DraftStatus, string?] {
-    if (status === "saved" && this.queue.rawText !== undefined)
-      return ["invalid", message];
-    if (this.unkept && (status === "saved" || status === "saving"))
-      return ["unkept", NOT_KEPT];
-    return [status, message];
   }
 
   /** Shows the last status again, with its message, for the current queue and device state. */
@@ -132,7 +126,7 @@ export class DraftCore {
     const result = this.writes.catch(() => {}).then(write);
     this.writes = result.then(() => {});
     void this.writes.catch((error) => {
-      // A queue write that failed is shown as "unkept" by its caller.
+      // A queue write that failed is already shown, as `isKept`.
       if (this.unkept) return;
       this.show(
         this.remote ? this.status : "error",

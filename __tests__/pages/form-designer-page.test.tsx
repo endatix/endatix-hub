@@ -1,6 +1,8 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, it, vi } from "vitest";
+import { auth } from "@/auth";
+import { UnsecuredJWT } from "jose";
 import FormDesignerPage from "@/app/(main)/forms/[formId]/design/page";
 import { ApiResult } from "@/lib/endatix-api/shared/api-result";
 
@@ -60,8 +62,11 @@ vi.mock("@/features/forms/publish-form/draft-checks-provider", () => ({
   FormDraftChecks: mocks.passThrough,
 }));
 vi.mock("@/features/forms/ui/designer/form-designer-wrapper", () => ({
-  default: (props: { awaitsFirstPublish?: boolean }) => (
-    <p>First publish to come: {String(props.awaitsFirstPublish)}</p>
+  default: (props: { awaitsFirstPublish?: boolean; mayKeepCopies: boolean }) => (
+    <>
+      <p>First publish to come: {String(props.awaitsFirstPublish)}</p>
+      <p>Copies on this device: {String(props.mayKeepCopies)}</p>
+    </>
   ),
 }));
 
@@ -96,4 +101,27 @@ describe("the form designer page", () => {
       await screen.findByText(`First publish to come: ${awaits}`);
     },
   );
+
+  it.each([
+    ["the person's own session", {}, true],
+    ["a support session", { act: "9", tid: "1" }, false],
+  ])("decides in %s whether this device keeps copies", async (_, claims, mayKeep) => {
+    // Arrange
+    const accessToken = new UnsecuredJWT(claims).encode();
+    vi.mocked(auth).mockResolvedValue({ accessToken } as never);
+    mocks.getForm.mockResolvedValue(
+      ApiResult.success({ id: "42", name: "Survey", isEnabled: true }),
+    );
+
+    // Act
+    render(
+      await FormDesignerPage({
+        params: Promise.resolve({ formId: "42" }),
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    // Assert
+    await screen.findByText(`Copies on this device: ${mayKeep}`);
+  });
 });

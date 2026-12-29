@@ -28,6 +28,7 @@ import { aiFeaturesFlag } from "@/lib/feature-flags/flags";
 import { getFormDesignReturn } from "@/features/forms/form-workspace";
 import { editorScope } from "@/features/forms/edit-draft/designer-access.server";
 import { FormDraftChecks } from "@/features/forms/publish-form/draft-checks-provider";
+import { readAssumeSession } from "@/features/platform-admin/assume-tenant/read-assume-session";
 import { isNeverPublished } from "@/lib/forms/is-never-published";
 import { firstSearchParam, type SearchParamValue } from "@/lib/utils/next-utils";
 import { EndatixApi, type ApiResult } from "@/lib/endatix-api";
@@ -126,6 +127,8 @@ export default async function FormDesignerPage({
     draft: draftResult.value,
     canEdit,
     canPublish,
+    // Support staff leave nothing of a customer's form on their device.
+    mayKeepCopies: !readAssumeSession(session?.accessToken),
     formName: form.name,
     themeId: form.themeId ?? undefined,
     isPublic: form.isPublic,

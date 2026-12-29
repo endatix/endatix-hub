@@ -14,12 +14,15 @@ import { preloadReplay } from "@/lib/survey-features/draft-autosave/journal-batc
 import { inTime } from "@/lib/utils/in-time";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "./designer-access.server";
+import { persistTo, type DeviceCopy } from "./device-copy";
 import { rememberDraft } from "./newest-draft";
 import { saveDraftAction, type DraftSaveReply } from "./save-draft.action";
 import { SENT_WITHIN_MS } from "./time-limits";
 
 const FIRST_RETRY_MS = 5_000;
 const LAST_RETRY_MS = 60_000;
+/** A survey that crashes the browser does so as its canvas is drawn. */
+const SURVIVED_AFTER_MS = 1_000;
 
 /** Autosaves whose page closed before everything was saved, by scope. Only this tab has their edits. */
 const unsaved = new Map<string, LeftAutosave>();
@@ -40,8 +43,23 @@ type Bindings = {
   load(jsonData: string): void;
 };
 
+/** Edits that came back from the device by themselves, and what their Undo needs. */
+export type RestoredEdits = {
+  editedAt: number;
+  /** The draft before them. */
+  before: string;
+  /** The controller's revision with them; any later one holds newer work. */
+  revision: number;
+};
+
 export type OpenAutosave = {
   controller: DraftAutosave;
+  /** Until the author has seen the notice, or it no longer fits. */
+  restored?: RestoredEdits;
+  /** A canvas shows the draft. */
+  onShown(): void;
+  /** The canvas is about to show the draft: from here on, a failing page is blamed on it. */
+  onShowing(): void;
   /** Sends what is left, then ends; true when some of it is not saved, and stays in this tab. */
   stop(): Promise<boolean>;
 };
@@ -209,13 +227,71 @@ function listen(resume: () => void, isKept: () => boolean) {
 }
 
 /**
+ * Holds saves back until the canvas has survived what came from the device: a survey that crashes the
+ * designer must not reach the draft, where it would crash everyone's.
+ */
+function untilSurvived({ tab, left }: Partial<DeviceCopy>) {
+  let isPending = !!left;
+  let wasShowing = false;
+  let settle: (hasSurvived: boolean) => void = () => {};
+  const survived = new Promise<boolean>((resolve) => {
+    settle = resolve;
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const finish = (hasSurvived: boolean) => {
+    isPending = false;
+    clearTimeout(timer);
+    settle(hasSurvived);
+  };
+  const survive = () => {
+    tab?.survived();
+    finish(true);
+  };
+  if (!left) finish(true);
+  return {
+    isPending: () => isPending,
+    wasShowing: () => wasShowing,
+    onShowing() {
+      wasShowing = true;
+    },
+    survive,
+    /** Nothing that waits is sent any more. */
+    giveUp: () => finish(false),
+    onShown() {
+      if (isPending) timer ??= setTimeout(survive, SURVIVED_AFTER_MS);
+    },
+    async whenSurvived() {
+      if (!(await survived)) throw new Error("The canvas closed too early.");
+    },
+  };
+}
+
+/** Starts with what the device kept: as the author's next edit, or as one side of the choice between two drafts. */
+function start(
+  controller: DraftAutosave,
+  head: FormDraft,
+  left: DeviceCopy["left"],
+): RestoredEdits | undefined {
+  if (!left?.isMoved) controller.open(head);
+  if (!left) return undefined;
+  controller.edit(left.survey);
+  if (left.isMoved) {
+    controller.publicationConflict(head);
+    return undefined;
+  }
+  const { editedAt } = left;
+  return { editedAt, before: head.jsonData, revision: controller.revision };
+}
+
+/**
  * Saves the designer's edits to the draft until it is stopped and everything is saved. What is not
- * saved stays in this tab, for the next designer. Nothing is kept on this device.
+ * saved stays in this tab, for the next designer, and on the device when it has a `copy` there.
  */
 export function openAutosave(
   owner: DesignerOwner,
   head: FormDraft,
   bindings: Bindings,
+  device: Partial<DeviceCopy> = {},
 ): OpenAutosave {
   // A journal save hashes the survey, which a browser only does on a secure page.
   if (!globalThis.crypto?.subtle) throw new SecureConnectionRequiredError();
@@ -224,16 +300,24 @@ export function openAutosave(
   let shown: Bindings | undefined = bindings;
   const resume = () => void controller.resume();
   const retry = retryLater(resume);
+  const { tab, left } = device;
+  // The version the edits were made on, so that nothing but the author's choice can save them over a newer one.
+  const base = left?.isMoved ? { ...head, ...left.base } : head;
+  const guard = untilSurvived(device);
+  const openedOn = window.location.pathname;
+  const send = sender(owner, () => controller.savedHead);
   const controller: DraftAutosave = new DraftAutosave(
-    DraftAutosave.empty(head),
+    DraftAutosave.empty(base),
     {
       sessionId: crypto.randomUUID(),
-      persist: () => Promise.resolve(),
-      send: sender(owner, () => controller.savedHead),
+      persist: persistTo(tab),
+      send: (request) => guard.whenSurvived().then(() => send(request)),
       load: (json) => shown?.load(json),
       online: () => navigator.onLine,
       change(view) {
-        rememberDraft(scope, controller.savedHead);
+        // Not the pair of an old version and the newer survey that a choice starts from.
+        if (!left?.isMoved || controller.savedHead !== base)
+          rememberDraft(scope, controller.savedHead);
         retry.onChange(view);
         shown?.change(view);
         if (view.status === "saved") endUnseen();
@@ -242,13 +326,18 @@ export function openAutosave(
   );
   // An open designer asks for itself.
   const listening = listen(resume, () => !shown && controller.hasUnsavedWork);
-  controller.open(head);
+  const restored = start(controller, head, left);
+  const startedWith = controller.revision;
   preloadReplay();
-  const end = () => {
+  const close = async (hasCrashed = false) => {
     listening.abort();
     retry.cancel();
+    await controller.close().catch(() => {});
+    await tab?.release({ hasCrashed });
+  };
+  const end = () => {
     unsaved.delete(scope);
-    void controller.close();
+    void close().catch(() => {});
   };
   /** Ends an autosave that no designer shows, once it has nothing left to save. */
   function endUnseen() {
@@ -259,6 +348,21 @@ export function openAutosave(
     // The canvas detaches in the same unmount and hands over its last edit first.
     await Promise.resolve();
     shown = undefined;
+    if (guard.isPending()) {
+      // Only a designer that fails closes on its own address: the error page takes its place.
+      const hasCrashed =
+        guard.wasShowing() && window.location.pathname === openedOn;
+      if (hasCrashed || controller.revision === startedWith) {
+        // The canvas did not prove the survey. It stays on the device, and not in this tab.
+        const closed = close(hasCrashed);
+        guard.giveUp();
+        // The next designer waits for this, and then finds it there.
+        await closed.catch(() => {});
+        unsaved.delete(scope);
+        return false;
+      }
+      guard.survive();
+    }
     // Nothing is published any more once the page is gone.
     controller.release();
     await controller.flush();
@@ -269,6 +373,9 @@ export function openAutosave(
   };
   const autosave: LeftAutosave = {
     controller,
+    restored,
+    onShowing: guard.onShowing,
+    onShown: guard.onShown,
     stopped: Promise.resolve(false),
     stop() {
       unsaved.set(scope, autosave);

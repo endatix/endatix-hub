@@ -23,7 +23,7 @@ export type DiscardResult =
   | Exclude<WriteResult, { kind: "stale" }>
   | { kind: "stale"; head?: FormDraft };
 
-/** One device's unsent work for one draft, as kept in IndexedDB. */
+/** One designer's unsent work for one draft. */
 export interface DraftQueue {
   base: FormDraft;
   edits: LocalEdit[];
@@ -46,8 +46,6 @@ export type DraftStatus =
   | "saved"
   | "invalid"
   | "saving"
-  /** Saving to the server works, but this device could not keep the edits. */
-  | "unkept"
   | "offline"
   | "auth"
   /** The server no longer takes this page's saves, and never will: only a reload helps. */
@@ -64,6 +62,8 @@ export interface DraftView {
   count: number;
   /** An edit waits for the publication to start. */
   isHeld: boolean;
+  /** This device has a copy of the edits: they survive a crash. */
+  isKept: boolean;
   message?: string;
 }
 
