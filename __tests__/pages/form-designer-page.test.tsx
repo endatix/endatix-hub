@@ -32,6 +32,7 @@ vi.mock("@/lib/endatix-api", async (original) => ({
 }));
 vi.mock("@/features/forms/edit-draft/designer-access.server", () => ({
   editorScope: async () => "1:2:42",
+  localUserId: async () => "1",
 }));
 vi.mock("@/features/audience/server", () => ({
   loadDesignerAudience: async () => null,
@@ -53,6 +54,7 @@ vi.mock("@/features/asset-storage/server", () => ({
 }));
 vi.mock("@/lib/designer-runtime", () => ({
   DesignerRuntimeProvider: mocks.passThrough,
+  DesignerRuntimeAccess: mocks.passThrough,
 }));
 vi.mock(
   "@/features/forms/use-cases/design-form/form-assistant.context",
