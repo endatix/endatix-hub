@@ -34,6 +34,42 @@ interface FormsListToolbarProps {
   publishStatesPromise?: Promise<boolean>;
 }
 
+type StatusSelectProps = {
+  value: string;
+  publishStatesPromise?: Promise<boolean>;
+  onChange: (status: string | null) => void;
+};
+
+function StatusSelect({
+  value,
+  publishStatesPromise,
+  onChange,
+}: Readonly<StatusSelectProps>) {
+  const publishStates = useLateValue(publishStatesPromise, true);
+  // A selected option stays, so the control can show what the URL says.
+  const offersUnpublished = publishStates || value === "unpublished";
+  return (
+    <Select
+      value={value}
+      onValueChange={(next) =>
+        onChange(next === allStatusesValue ? null : next)
+      }
+    >
+      <SelectTrigger className="w-full sm:w-[160px]" aria-label="Form status">
+        <SelectValue placeholder="Status" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value={allStatusesValue}>All statuses</SelectItem>
+        <SelectItem value="enabled">Open</SelectItem>
+        <SelectItem value="disabled">Closed</SelectItem>
+        {offersUnpublished ? (
+          <SelectItem value="unpublished">Not published yet</SelectItem>
+        ) : null}
+      </SelectContent>
+    </Select>
+  );
+}
+
 export function FormsListToolbar({
   variant,
   publishStatesPromise,
@@ -44,9 +80,6 @@ export function FormsListToolbar({
     searchParams.get("visibility"),
   );
   const filtersActive = hasActiveFormsListFilters(searchParams);
-  const publishStates = useLateValue(publishStatesPromise, true);
-  // A selected option stays, so the control can show what the URL says.
-  const offersUnpublished = publishStates || statusFilter === "unpublished";
   const viewMode: RootFormsViewMode | null =
     variant === "root"
       ? resolveRootFormsViewMode({
@@ -142,30 +175,11 @@ export function FormsListToolbar({
               </SelectContent>
             </Select>
           ) : null}
-          <Select
+          <StatusSelect
             value={statusFilter}
-            onValueChange={(value) =>
-              updateUrl({
-                status: value === allStatusesValue ? null : value,
-                page: "1",
-              })
-            }
-          >
-            <SelectTrigger
-              className="w-full sm:w-[160px]"
-              aria-label="Form status"
-            >
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={allStatusesValue}>All statuses</SelectItem>
-              <SelectItem value="enabled">Open</SelectItem>
-              <SelectItem value="disabled">Closed</SelectItem>
-              {offersUnpublished ? (
-                <SelectItem value="unpublished">Not published yet</SelectItem>
-              ) : null}
-            </SelectContent>
-          </Select>
+            publishStatesPromise={publishStatesPromise}
+            onChange={(status) => updateUrl({ status, page: "1" })}
+          />
           <Select
             value={visibilityFilter}
             onValueChange={(value) =>

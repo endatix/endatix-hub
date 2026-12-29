@@ -36,6 +36,11 @@ function VersionValue({ form }: Readonly<{ form: Form }>) {
   );
 }
 
+const versionDetail = (form: Form, mayPublish: boolean): string =>
+  isNeverPublished(form)
+    ? formStatusDetail(formStatusOf(form), mayPublish)
+    : publishedDetail(form);
+
 type VersionCardProps = {
   form: Form;
   mayPublish: boolean;
@@ -48,9 +53,6 @@ export function VersionCard({
   mayPublish,
   pending,
 }: Readonly<VersionCardProps>) {
-  const detail = isNeverPublished(form)
-    ? formStatusDetail(formStatusOf(form), mayPublish)
-    : publishedDetail(form);
   return (
     <StatCard
       pending={pending}
@@ -59,7 +61,7 @@ export function VersionCard({
       value={<VersionValue form={form} />}
       detail={
         <>
-          {detail}
+          {versionDetail(form, mayPublish)}
           <span className="sr-only">. Open designer</span>
         </>
       }
