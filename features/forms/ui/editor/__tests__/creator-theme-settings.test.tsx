@@ -119,6 +119,7 @@ vi.mock("@/lib/survey-features/data-lists", () => ({
 }));
 
 vi.mock("@/lib/survey-features/survey-design/ui", () => ({
+  hidePreviewTab: vi.fn(),
   useCreatorTabUrl: vi.fn(),
   useCreatorJson: vi.fn(),
   useLoadedSurvey: vi.fn(),

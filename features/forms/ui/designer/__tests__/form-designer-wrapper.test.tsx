@@ -18,6 +18,7 @@ import type {
 } from "survey-core";
 import { Survey } from "survey-react-ui";
 import type {
+  ICreatorPlugin,
   SurveyCreatorModel,
   TabJsonEditorBasePlugin,
   TabTranslationPlugin,
@@ -338,6 +339,16 @@ const retitle = (title: string) =>
   act(async () => {
     creator().survey.title = title;
   });
+/** The JSON tab's address, for a designer that opens on it. */
+function openAddressOfJsonTab() {
+  const { pathname } = window.location;
+  window.history.replaceState(null, "", `${pathname}?tab=json`);
+  searchParams.set("tab", "json");
+  onTestFinished(() => {
+    window.history.replaceState(null, "", pathname);
+    searchParams.delete("tab");
+  });
+}
 async function openJsonTab() {
   await act(async () => {
     creator().activeTab = SURVEY_CREATOR_BUILT_IN_TAB.json;
@@ -457,6 +468,8 @@ configure({ asyncUtilTimeout: 6000 });
 beforeEach(() => {
   forgetUnsavedForTests();
   stubResizeObserver();
+  // The designer opens the tab its address names, and writes the open tab there.
+  window.history.replaceState(null, "", "/");
   mounted.creator = undefined;
   mounted.breaksOn = undefined;
   loadQuestionClasses.mockResolvedValue([]);
@@ -1726,6 +1739,43 @@ describe("opening the designer again from the browser's history", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
+  it("keeps a press on Preview made while the earlier save runs", async () => {
+    // Arrange
+    let answer = () => {};
+    save.mockImplementationOnce(
+      (_, { jsonData }) =>
+        new Promise((resolve) => {
+          answer = () =>
+            resolve({
+              kind: "saved",
+              head: { ...opened, version: "4", jsonData },
+            });
+        }),
+    );
+    onTestFinished(() => {
+      searchParams.delete("tab");
+      window.history.replaceState(null, "", "/");
+    });
+    const { unmount } = await open();
+    await retitle("Edited");
+    unmount();
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    mounted.creator = undefined;
+    render(designer({ draft: opened }));
+    await screen.findByText("Finishing your last save…");
+    // The Creator is built by now; only the draft is still to come.
+    await wait(100);
+
+    // Act
+    await press("Preview");
+    await act(async () => answer());
+    await screen.findByText("Canvas");
+
+    // Assert
+    expect(creator().activeTab).toBe(SURVEY_CREATOR_BUILT_IN_TAB.preview);
+    expect(window.location.search).toBe("?tab=preview");
+  });
+
   it("lets the author go Back without a question while the earlier save runs", async () => {
     // Arrange
     const confirm = vi.fn();
@@ -1900,8 +1950,7 @@ describe("an editor that is still being built when its build starts again", () =
   }
   /** Opens the JSON tab from the address, and types as soon as there is an editor. */
   async function typeWhileBuilding(text: string) {
-    searchParams.set("tab", "json");
-    onTestFinished(() => searchParams.delete("tab"));
+    openAddressOfJsonTab();
     const { waiting, next } = holdLoads();
     // React's own second run of each effect, as a changed option of the editor causes too.
     const view = render(<StrictMode>{designer({})}</StrictMode>);
@@ -5407,6 +5456,80 @@ describe("discarding the unpublished changes", () => {
   });
 });
 
+describe("Preview", () => {
+  /** Next reads the address again after each history change. */
+  const follow = (refresh: (next: Props) => void) => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab) searchParams.set("tab", tab);
+    else searchParams.delete("tab");
+    refresh({});
+  };
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/forms/42/design");
+    onTestFinished(() => {
+      searchParams.delete("tab");
+      window.history.replaceState(null, "", "/");
+    });
+  });
+
+  it("shows edits that are not saved yet, and goes back with the same button", async () => {
+    // Arrange
+    save.mockReturnValue(new Promise(() => {}));
+    const { refresh } = await open();
+    await retitle("Not saved");
+    const before = button("Preview").getAttribute("aria-pressed");
+
+    // Act
+    await press("Preview");
+    follow(refresh);
+
+    // Assert
+    const { preview, designer } = SURVEY_CREATOR_BUILT_IN_TAB;
+    const shown = creator().getPlugin<
+      ICreatorPlugin & { model: { survey: { title: string } } }
+    >(preview).model.survey.title;
+    expect(before).toBe("false");
+    expect(creator().activeTab).toBe(preview);
+    expect(shown).toBe("Not saved");
+    expect(button("Preview").getAttribute("aria-pressed")).toBe("true");
+
+    // Act
+    const back = new Promise((resolve) =>
+      window.addEventListener("popstate", resolve, { once: true }),
+    );
+    await press("Preview");
+    await back;
+    follow(refresh);
+
+    // Assert
+    expect(creator().activeTab).toBe(designer);
+    expect(button("Preview").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("is there for someone who may only look, and has no tab of its own", async () => {
+    // Act
+    await open({ canEdit: false });
+
+    // Assert
+    const { preview } = SURVEY_CREATOR_BUILT_IN_TAB;
+    await press("Preview");
+    expect(creator().activeTab).toBe(preview);
+    expect(creator().tabs.find(({ id }) => id === preview)?.visible).toBe(
+      false,
+    );
+  });
+
+  it("names the panel that the Creator shows it in", async () => {
+    // Act
+    await open();
+
+    // Assert: the Creator labels the panel with the id of its own, hidden, tab.
+    const { preview } = SURVEY_CREATOR_BUILT_IN_TAB;
+    expect(document.querySelectorAll(`#tab-${preview}`)).toHaveLength(1);
+    expect(button("Preview").id).toBe(`tab-${preview}`);
+  });
+});
+
 describe("edits that did not reach the server", () => {
   const mine = JSON.stringify(survey("Mine"));
   const NOTICE = /Restored your edits from .+ that were not saved\./;
@@ -5477,6 +5600,51 @@ describe("edits that did not reach the server", () => {
     expect(hasNotice()).toBe(false);
     await waitFor(() => expect(savedSurveys().at(-1)).toEqual(survey("Draft")));
     await isSaved();
+  });
+
+  it("show in Preview, and Undo takes them out of it too", async () => {
+    // Arrange
+    await crashWith();
+    await open();
+    await notice();
+    const { preview } = SURVEY_CREATOR_BUILT_IN_TAB;
+    const previewed = () =>
+      creator().getPlugin<
+        ICreatorPlugin & { model: { survey: { title: string } } }
+      >(preview).model.survey.title;
+
+    // Act
+    await press("Preview");
+
+    // Assert
+    await waitFor(() => expect(previewed()).toBe("Mine"));
+    await press("Undo");
+    await waitFor(() => expect(previewed()).toBe("Draft"));
+  });
+
+  it("show for a link to the preview", async () => {
+    // Arrange
+    await crashWith();
+    const { pathname } = window.location;
+    window.history.replaceState(null, "", `${pathname}?tab=preview`);
+    searchParams.set("tab", "preview");
+    onTestFinished(() => {
+      window.history.replaceState(null, "", pathname);
+      searchParams.delete("tab");
+    });
+
+    // Act
+    await open();
+
+    // Assert
+    const { preview } = SURVEY_CREATOR_BUILT_IN_TAB;
+    await notice();
+    expect(creator().activeTab).toBe(preview);
+    expect(
+      creator().getPlugin<
+        ICreatorPlugin & { model: { survey: { title: string } } }
+      >(preview).model.survey.title,
+    ).toBe("Mine");
   });
 
   it("can be undone also after they were saved", async () => {

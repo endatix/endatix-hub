@@ -15,9 +15,15 @@ const question = {
 const definition = { pages: [{ name: "page", elements: [question] }] };
 const dataListLabel = "<em>Kelp</em> forest";
 
-async function openTab(page: Page, name: "Preview" | "Themes") {
-  await page.locator(".svc-tabbed-menu-item").filter({ hasText: name }).click();
-  await expect(page.locator(".svc-tabbed-menu-item--selected")).toHaveText(name);
+async function openPreview(page: Page) {
+  const preview = page.getByRole("button", { name: "Preview", exact: true });
+  await preview.click();
+  await expect(preview).toHaveAttribute("aria-pressed", "true");
+}
+
+async function openThemes(page: Page) {
+  await page.locator(".svc-tabbed-menu-item").filter({ hasText: "Themes" }).click();
+  await expect(page.locator(".svc-tabbed-menu-item--selected")).toHaveText("Themes");
 }
 
 async function expectRichText(page: Page) {
@@ -27,7 +33,7 @@ async function expectRichText(page: Page) {
   await expect(shown.locator(".sd-item em")).toHaveText("Kelp");
 }
 
-test("renders rich text in the Themes tab preview as in the Preview tab", async ({ page }) => {
+test("renders rich text in the Themes tab preview as in Preview", async ({ page }) => {
   test.setTimeout(120_000);
   const api = await signInE2eApi();
   const id = await publishE2eForm(api, {
@@ -40,10 +46,10 @@ test("renders rich text in the Themes tab preview as in the Preview tab", async 
     await page.goto(`/forms/${id}/design`);
     await page.locator(".svc-question__content").first().waitFor();
 
-    await openTab(page, "Preview");
+    await openPreview(page);
     await expectRichText(page);
 
-    await openTab(page, "Themes");
+    await openThemes(page);
     await expectRichText(page);
   } finally {
     const deleted = await api.forms.delete(id);
@@ -74,7 +80,7 @@ async function publishDataListForm(api: EndatixApi, dataListId: string) {
   return formId;
 }
 
-test("renders rich data-list choices in the Themes tab preview as in the Preview tab", async ({ page }) => {
+test("renders rich data-list choices in the Themes tab preview as in Preview", async ({ page }) => {
   test.setTimeout(120_000);
   const api = await signInE2eApi();
   const list = await api.dataLists.create({ name: `Theme preview list ${randomUUID()}` });
@@ -87,10 +93,10 @@ test("renders rich data-list choices in the Themes tab preview as in the Preview
     await page.goto(`/forms/${formIds[0]}/design`);
     await page.locator(".svc-question__content").first().waitFor();
 
-    await openTab(page, "Preview");
+    await openPreview(page);
     await expectDataListChoices(page);
 
-    await openTab(page, "Themes");
+    await openThemes(page);
     await expectDataListChoices(page);
   } finally {
     await Promise.all(formIds.map((formId) => api.forms.delete(formId)));

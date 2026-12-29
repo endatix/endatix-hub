@@ -44,6 +44,7 @@ import { useRichTextEditing } from "@/lib/survey-features/rich-text";
 import { questionLinks, type QuestionLinks } from "@/lib/survey-features/survey-design/question-link";
 import { useLoopAwareSummaryTableEditing } from "@/lib/survey-features/summary-table";
 import {
+  hidePreviewTab,
   useCreatorTabUrl,
   useLoadedSurvey,
   type LoadedSurvey,
@@ -144,6 +145,8 @@ export interface FormEditorHandle {
   saveTheme: () => Promise<void>;
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
   survey: () => Result<object> | undefined;
+  /** The Creator once the draft is on the canvas; `null` until then. */
+  getCreator: () => SurveyCreator | null;
   /** The links to the questions on the canvas now. */
   questionLinks: () => QuestionLinks;
 }
@@ -302,7 +305,7 @@ function FormEditor({
   const keepCreatorCleanup = useUnmountCleanup();
 
   const hasDraft = canShowDraft(loaded, autosave);
-  useCreatorTabUrl(hasDraft ? creator : null);
+  useCreatorTabUrl(hasDraft ? creator : null, { isPreviewStep: true });
 
   const saveCustomQuestion = useCallback(
     async (element: Question, questionName: string, questionTitle: string) => {
@@ -406,10 +409,12 @@ function FormEditor({
       commitText,
       saveTheme,
       survey: () => (creator ? getJsonModel(creator) : undefined),
+      // Not before the draft is on it: a tab chosen until then is kept in the address.
+      getCreator: () => (hasDraft ? creator : null),
       questionLinks: () =>
         creator ? questionLinks(creator) : () => undefined,
     });
-  }, [commitText, saveTheme, creator, onEditorReady]);
+  }, [commitText, saveTheme, creator, hasDraft, onEditorReady]);
 
   // Provide property grid controller to parent
   useEffect(() => {
@@ -492,6 +497,7 @@ function FormEditor({
         initQuestionLoopsGlobals();
         initFormDiagnosticsGlobals();
         const newCreator = new SurveyCreator(creatorOptions);
+        hidePreviewTab(newCreator);
         const unbindMonacoTab = bindMonacoTab(newCreator);
         applyEndatixCreatorTheme(
           newCreator,
