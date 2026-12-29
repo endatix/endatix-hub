@@ -11,7 +11,11 @@ import {
 import { loadTabFromUrl } from "../use-cases/load-tab-from-url";
 import { resolveCreatorTab } from "../use-cases/resolve-creator-tab";
 import { bindSetTabToUrl } from "../use-cases/set-tab-to-url";
-import { readTabQuery, writeTabQuery } from "../use-cases/tab-query";
+import {
+  forgetPreviewStep,
+  readTabQuery,
+  writeTabQuery,
+} from "../use-cases/tab-query";
 
 type CreatorTabUrlOptions = {
   /** Opening Preview adds a step to the browser's history. */
@@ -45,6 +49,8 @@ function bindHistoryToTab(
   const { window } = globalThis;
   const { pathname } = window.location;
   const onPopState = () => {
+    // Before the address is written: the step belongs to the entry the browser just left.
+    forgetPreviewStep();
     if (window.location.pathname === pathname)
       showTabOfAddress(creator, options);
   };

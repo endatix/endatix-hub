@@ -11,9 +11,10 @@ type PreviewStep = { from: string | null };
 /** Next drops the mark from the current entry when it writes the entry anew, as after a rename or a publish. */
 let currentStep: PreviewStep | undefined;
 
-/** The current entry is another one now. */
+/** The current entry is another one now: a mark is never carried from one entry to another. */
 export function forgetPreviewStep(): void {
   currentStep = undefined;
+  globalThis.window.removeEventListener("popstate", forgetPreviewStep);
 }
 
 const readPreviewStep = (): PreviewStep | undefined =>
@@ -22,9 +23,7 @@ const readPreviewStep = (): PreviewStep | undefined =>
 /** Kept until the browser moves to another entry. */
 function rememberPreviewStep(step: PreviewStep) {
   currentStep = step;
-  globalThis.window.addEventListener("popstate", forgetPreviewStep, {
-    once: true,
-  });
+  globalThis.window.addEventListener("popstate", forgetPreviewStep);
   return { [PREVIEW_STEP]: step };
 }
 

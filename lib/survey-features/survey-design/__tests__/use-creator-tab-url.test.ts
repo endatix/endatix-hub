@@ -296,6 +296,7 @@ describe("Preview as a mode of the designer", () => {
     // Assert
     expect(creator.activeTab).toBe(json);
     expect(window.location.search).toBe("?tab=json");
+    expect(window.history.state?.endatixPreviewStep).toBeUndefined();
   });
 
   it("keeps the JSON tab's address while that tab waits for its editor", () => {
@@ -437,4 +438,80 @@ describe("Preview as a mode of the designer", () => {
     expect(creator.activeTab).toBe(json);
     expect(window.location.search).toBe("?tab=json");
   });
+
+  /** A seeded order of events, so a failure can be run again. */
+  const randomFrom = (seed: number) => () => {
+    seed = (seed * 48271) % 2147483647;
+    return seed / 2147483647;
+  };
+  /** Lets a Back or Forward arrive, when the browser had somewhere to go. */
+  const settle = () =>
+    act(() => new Promise<void>((resolve) => setTimeout(resolve, 3)));
+
+  it.each([1, 2, 3])(
+    "never leaves the page by its button, whatever came before (seed %i)",
+    async (seed) => {
+      // Arrange
+      const random = randomFrom(seed);
+      const pick = <T,>(values: T[]) =>
+        values[Math.floor(random() * values.length)];
+      const failures: string[] = [];
+
+      for (let round = 0; round < 100; round++) {
+        forgetPreviewStep();
+        window.history.pushState(null, "", "/before");
+        window.history.pushState(null, "", "/forms/1/design");
+        searchParams = new URLSearchParams();
+        const creator = newCreator();
+        let isRefusing = false;
+        creator.onActiveTabChanging.add((_, options) => {
+          if (isRefusing) options.allow = false;
+        });
+        const { rerender, unmount } = openDesigner(creator);
+        const events: string[] = [];
+
+        // Act
+        for (let step = 0; step < 10; step++) {
+          const event = pick([
+            "button",
+            "button",
+            "designer",
+            "logic",
+            "back",
+            "forward",
+            "refuse",
+            "rewrite",
+          ]);
+          events.push(event);
+          if (event === "button") act(() => togglePreview(creator));
+          else if (event === "designer" || event === "logic")
+            act(() => {
+              creator.activeTab = event === "logic" ? logic : designer;
+            });
+          else if (event === "back") window.history.back();
+          else if (event === "forward") window.history.forward();
+          else if (event === "refuse") isRefusing = !isRefusing;
+          // As Next does after a rename or a publish.
+          else window.history.replaceState(null, "", window.location.href);
+          await settle();
+
+          // Assert: only the author's own Back leaves the page.
+          if (window.location.pathname !== "/forms/1/design") {
+            if (event !== "back") {
+              failures.push(events.join(" "));
+              break;
+            }
+            window.history.forward();
+            await settle();
+          }
+          follow(rerender);
+        }
+        unmount();
+        if (failures.length) break;
+      }
+
+      expect(failures).toEqual([]);
+    },
+    60_000,
+  );
 });

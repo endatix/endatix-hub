@@ -146,6 +146,7 @@ export interface FormEditorHandle {
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
   survey: () => Result<object> | undefined;
   /** The Creator, once it is built. */
+  /** `null` until the draft is on the canvas. */
   getCreator: () => SurveyCreator | null;
   /** The links to the questions on the canvas now. */
   questionLinks: () => QuestionLinks;
@@ -409,11 +410,12 @@ function FormEditor({
       commitText,
       saveTheme,
       survey: () => (creator ? getJsonModel(creator) : undefined),
-      getCreator: () => creator,
+      // Not before the draft is on it: a tab chosen until then is kept in the address.
+      getCreator: () => (hasDraft ? creator : null),
       questionLinks: () =>
         creator ? questionLinks(creator) : () => undefined,
     });
-  }, [commitText, saveTheme, creator, onEditorReady]);
+  }, [commitText, saveTheme, creator, hasDraft, onEditorReady]);
 
   // Provide property grid controller to parent
   useEffect(() => {

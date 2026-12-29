@@ -1739,6 +1739,43 @@ describe("opening the designer again from the browser's history", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
+  it("keeps a press on Preview made while the earlier save runs", async () => {
+    // Arrange
+    let answer = () => {};
+    save.mockImplementationOnce(
+      (_, { jsonData }) =>
+        new Promise((resolve) => {
+          answer = () =>
+            resolve({
+              kind: "saved",
+              head: { ...opened, version: "4", jsonData },
+            });
+        }),
+    );
+    onTestFinished(() => {
+      searchParams.delete("tab");
+      window.history.replaceState(null, "", "/");
+    });
+    const { unmount } = await open();
+    await retitle("Edited");
+    unmount();
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    mounted.creator = undefined;
+    render(designer({ draft: opened }));
+    await screen.findByText("Finishing your last save…");
+    // The Creator is built by now; only the draft is still to come.
+    await wait(100);
+
+    // Act
+    await press("Preview");
+    await act(async () => answer());
+    await screen.findByText("Canvas");
+
+    // Assert
+    expect(creator().activeTab).toBe(SURVEY_CREATOR_BUILT_IN_TAB.preview);
+    expect(window.location.search).toBe("?tab=preview");
+  });
+
   it("lets the author go Back without a question while the earlier save runs", async () => {
     // Arrange
     const confirm = vi.fn();
@@ -5583,6 +5620,31 @@ describe("edits that did not reach the server", () => {
     await waitFor(() => expect(previewed()).toBe("Mine"));
     await press("Undo");
     await waitFor(() => expect(previewed()).toBe("Draft"));
+  });
+
+  it("show for a link to the preview", async () => {
+    // Arrange
+    await crashWith();
+    const { pathname } = window.location;
+    window.history.replaceState(null, "", `${pathname}?tab=preview`);
+    searchParams.set("tab", "preview");
+    onTestFinished(() => {
+      window.history.replaceState(null, "", pathname);
+      searchParams.delete("tab");
+    });
+
+    // Act
+    await open();
+
+    // Assert
+    const { preview } = SURVEY_CREATOR_BUILT_IN_TAB;
+    await notice();
+    expect(creator().activeTab).toBe(preview);
+    expect(
+      creator().getPlugin<
+        ICreatorPlugin & { model: { survey: { title: string } } }
+      >(preview).model.survey.title,
+    ).toBe("Mine");
   });
 
   it("can be undone also after they were saved", async () => {
