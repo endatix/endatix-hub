@@ -17,7 +17,9 @@ import { Result } from "@/lib/result";
 import { lastEditor } from "../../edit-draft/draft-editor";
 import { ownerHeaders } from "../../edit-draft/owner-headers";
 import { rememberDraft } from "../../edit-draft/newest-draft";
+import { earlierSave } from "../../edit-draft/open-autosave";
 import { readDraftAction } from "../../edit-draft/read-draft.action";
+import { SENT_WITHIN_MS } from "../../edit-draft/time-limits";
 import type { FormDesignerWrapperProps } from "../../ui/designer/form-designer-wrapper";
 import { SharedDesigner } from "../shared-designer";
 
@@ -25,12 +27,14 @@ vi.mock("@/components/ui/toast", () => ({ toast: { error: vi.fn() } }));
 vi.mock("../../edit-draft/read-draft.action", () => ({
   readDraftAction: vi.fn(),
 }));
+vi.mock("../../edit-draft/open-autosave", () => ({ earlierSave: vi.fn() }));
 const publishing = vi.hoisted(() => ({ isRunning: false }));
 vi.mock("../../ui/designer/form-designer-wrapper", () => ({
   default: function Designer({
     draft,
     canEdit,
     publishingRef,
+    awaitsFirstPublish,
   }: FormDesignerWrapperProps) {
     useImperativeHandle(publishingRef, () => publishing.isRunning);
     const runtime = useOptionalDesignerRuntime();
@@ -43,6 +47,7 @@ vi.mock("../../ui/designer/form-designer-wrapper", () => ({
           {String(runtime?.canConvertImages)}{" "}
           {String(runtime?.canCreateListCopy)}
         </p>
+        <p data-testid="first-publish">{String(awaitsFirstPublish)}</p>
         <input aria-label="Title" />
       </>
     );
@@ -78,7 +83,11 @@ function serverHas(draft: FormDraft) {
 }
 let scopes = 0;
 let scope = "";
-async function open(page: FormDraft, canEdit = true) {
+async function open(
+  page: FormDraft,
+  canEdit = true,
+  awaitsFirstPublish = false,
+) {
   render(
     <DesignerRuntimeProvider
       initialState={{ canConvertImages: canEdit, canCreateListCopy: canEdit }}
@@ -93,6 +102,7 @@ async function open(page: FormDraft, canEdit = true) {
         canEdit={canEdit}
         canPublish
         mayKeepCopies={false}
+        awaitsFirstPublish={awaitsFirstPublish}
       />
     </DesignerRuntimeProvider>,
   );
@@ -422,5 +432,82 @@ describe("SharedDesigner", () => {
     expect(designer()).toBe("read-only 8");
     expect(notice()).toBe("");
     expect(answers).not.toHaveBeenCalled();
+  });
+
+  it("opens for editing when this tab still holds the author's unsaved changes", async () => {
+    // Arrange
+    vi.mocked(earlierSave).mockReturnValueOnce({} as never);
+    serverHas(draftBy(ADA, "8"));
+
+    // Act
+    const first = await open(draftBy(ADA, "8"));
+
+    // Assert
+    expect(first).toBe("editable 8");
+  });
+
+  it("reads once and says why once for two clicks before the button changes", async () => {
+    // Arrange
+    serverHas(draftBy(ADA, "8"));
+    await open(draftBy(ADA, "8"));
+    vi.mocked(readDraftAction).mockResolvedValue(Result.error("offline"));
+
+    // Act
+    await act(async () => {
+      const button = takeOverButton()!;
+      button.click();
+      button.click();
+    });
+
+    // Assert
+    expect(readDraftAction).toHaveBeenCalledOnce();
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("offline");
+  });
+
+  it("lets the author try again when the newest draft never arrives", async () => {
+    // Arrange
+    serverHas(draftBy(ADA, "8"));
+    await open(draftBy(ADA, "8"));
+    vi.mocked(readDraftAction).mockReturnValueOnce(new Promise(() => {}));
+    await takeOver();
+
+    // Act
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SENT_WITHIN_MS);
+    });
+    const message = vi.mocked(toast.error).mock.calls[0]?.[0];
+    await takeOver();
+
+    // Assert
+    expect(message).toBe("Could not read the saved draft. Try again.");
+    expect(designer()).toBe("editable 8");
+  });
+
+  it("checks again after a check that never answers", async () => {
+    // Arrange
+    serverHas(mine("8"));
+    await open(mine("8"));
+    answers.mockReturnValueOnce(new Promise(() => {}));
+    await nextCheck();
+    serverHas(draftBy(ADA, "9"));
+
+    // Act
+    await nextCheck();
+
+    // Assert
+    expect(notice()).toContain("Ada Lovelace is editing.");
+  });
+
+  it("does not call a publish a first one when someone published while it was read-only", async () => {
+    // Arrange
+    serverHas(draftBy(ADA, "8"));
+    await open(draftBy(ADA, "8"), true, true);
+    serverHas({ ...draftBy(ADA, "9"), activeNumber: 1 });
+
+    // Act
+    await takeOver();
+
+    // Assert
+    expect(screen.getByTestId("first-publish").textContent).toBe("false");
   });
 });

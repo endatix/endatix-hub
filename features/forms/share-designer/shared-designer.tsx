@@ -31,6 +31,11 @@ export function SharedDesigner({
     publishingRef,
   });
 
+  // A colleague can have published since the page was read, which only the newer draft shows.
+  const awaitsFirstPublish =
+    designer.awaitsFirstPublish &&
+    opened.draft.activeNumber === draft.activeNumber;
+
   // The designer that had the focus is gone, and so is the Take over button.
   useLayoutEffect(() => {
     if (opened.id > 0 && document.activeElement === document.body)
@@ -57,6 +62,7 @@ export function SharedDesigner({
             {...designer}
             key={opened.id}
             draft={opened.draft}
+            awaitsFirstPublish={awaitsFirstPublish}
             canEdit={canEdit && !opened.isWatching}
             publishingRef={publishingRef}
           />

@@ -5,18 +5,26 @@ import { toast } from "@/components/ui/toast";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { Result } from "@/lib/result";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
+import { inTime } from "@/lib/utils/in-time";
 import type { DesignerOwner } from "../edit-draft/designer-access.server";
 import { otherEditor, type DraftEditor } from "../edit-draft/draft-editor";
 import { newestDraft } from "../edit-draft/newest-draft";
+import { earlierSave } from "../edit-draft/open-autosave";
 import { readDraftAction } from "../edit-draft/read-draft.action";
+import { SENT_WITHIN_MS } from "../edit-draft/time-limits";
 import { useDraftEditor } from "./use-draft-editor";
 
 const NOT_READ = "Could not read the saved draft. Try again.";
 const PUBLISHING = Result.error("Wait until the publication has ended.");
 
+/** An answer that never comes must not keep Take over waiting. */
 const readDraft = (owner: DesignerOwner) =>
-  readDraftAction(owner).catch((error) =>
-    Result.error<FormDraft>(isHubUpdated(error) ? HUB_UPDATED : NOT_READ),
+  inTime(
+    readDraftAction(owner).catch((error) =>
+      Result.error<FormDraft>(isHubUpdated(error) ? HUB_UPDATED : NOT_READ),
+    ),
+    SENT_WITHIN_MS,
+    Result.error<FormDraft>(NOT_READ),
   );
 
 type SharedDraftOptions = DesignerOwner & {
@@ -36,7 +44,9 @@ function firstOpened(options: SharedDraftOptions): Opened {
   const { scope, draft, editor, myUserId, canEdit } = options;
   // The browser's Back can show a page from before this tab's own last save.
   const isNewest = newestDraft(scope, draft) === draft;
-  const isWatching = canEdit && isNewest && !!otherEditor(editor, myUserId);
+  // This tab's unsaved edits are only saved by a designer that can be edited.
+  const mayWatch = canEdit && isNewest && !earlierSave(scope);
+  const isWatching = mayWatch && !!otherEditor(editor, myUserId);
   return { id: 0, draft, isWatching };
 }
 
@@ -59,6 +69,8 @@ export function useSharedDraft(options: SharedDraftOptions) {
     opened.isWatching ? otherEditor(editor, myUserId) : undefined,
   );
   const [isTakingOver, setIsTakingOver] = useState(false);
+  /** Also before React renders `isTakingOver`. */
+  const takingOver = useRef(false);
   const opening = useRef<ReturnType<typeof readDraft>>(null);
 
   /**
@@ -101,9 +113,11 @@ export function useSharedDraft(options: SharedDraftOptions) {
   useDraftEditor(canEdit ? owner : null, receive);
 
   const takeOver = async () => {
-    if (isTakingOver) return;
+    if (takingOver.current) return;
+    takingOver.current = true;
     setIsTakingOver(true);
     const read = await openForEditing();
+    takingOver.current = false;
     setIsTakingOver(false);
     if (Result.isError(read)) toast.error(read.message);
   };
