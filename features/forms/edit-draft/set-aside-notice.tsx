@@ -50,82 +50,80 @@ type SetAsideNoticeProps = {
   dismiss: (id: string) => void;
 };
 
-/** Downloads the copy, or has it restored by the page loaded next. */
-function useSetAsideActions({
-  copy,
-  scope,
-  save,
-  dismiss,
-}: SetAsideNoticeProps) {
-  const [isTrying, setIsTrying] = useState(false);
-  const [isReading, setIsReading] = useState(false);
+async function downloadCopy({ copy, scope, dismiss }: SetAsideNoticeProps) {
+  const survey = await readSetAsideCopy(scope, copy.id);
+  if (survey !== undefined)
+    return downloadText(survey, "local-form-draft.json", "application/json");
+  toast.error(GONE);
+  dismiss(copy.id);
+}
+
+/** Saves, then has the copy restored by the page loaded next. */
+async function restoreByReload(
+  { copy, scope, save }: SetAsideNoticeProps,
+  signal: () => AbortSignal,
+) {
+  const isSaved = await inTime(save(), SAVED_WITHIN_MS, false).catch(
+    () => false,
+  );
+  if (!isSaved) return void toast.error(SAVE_FIRST);
+  if (!(await isSetAside(scope, copy.id))) return void toast.error(NOT_NOW);
+  if (signal().aborted) return;
+  atReload(() => retryCopy(scope, copy.id));
+  reloadPage();
+}
+
+/** An action and whether it is still going; a failed one says that storage did not answer. */
+function useStorageAction(action: () => Promise<void>) {
+  const [isPending, setIsPending] = useState(false);
+  const run = async () => {
+    setIsPending(true);
+    try {
+      await action();
+    } catch {
+      toast.error(NOT_READ);
+    } finally {
+      setIsPending(false);
+    }
+  };
+  return { isPending, run: () => void run() };
+}
+
+function TryAgainButton(props: Readonly<SetAsideNoticeProps>) {
   const signal = useUnmountSignal();
-  const download = async () => {
-    const survey = await readSetAsideCopy(scope, copy.id);
-    if (survey !== undefined)
-      return downloadText(survey, "local-form-draft.json", "application/json");
-    toast.error(GONE);
-    dismiss(copy.id);
-  };
-  const tryAgain = async () => {
-    const isSaved = await inTime(save(), SAVED_WITHIN_MS, false).catch(
-      () => false,
-    );
-    if (!isSaved) return void toast.error(SAVE_FIRST);
-    if (!(await isSetAside(scope, copy.id))) return void toast.error(NOT_NOW);
-    if (signal().aborted) return;
-    atReload(() => retryCopy(scope, copy.id));
-    reloadPage();
-  };
-  // Apart, so that a save that hangs never holds back the download.
-  const run =
-    (setIsPending: (is: boolean) => void, action: () => Promise<unknown>) =>
-    async () => {
-      setIsPending(true);
-      try {
-        await action();
-      } catch {
-        toast.error(NOT_READ);
-      } finally {
-        setIsPending(false);
-      }
-    };
-  return {
-    download: run(setIsReading, download),
-    tryAgain: run(setIsTrying, tryAgain),
-    isReading,
-    isTrying,
-  };
+  const { isPending, run } = useStorageAction(() =>
+    restoreByReload(props, signal),
+  );
+  return (
+    <Button size="sm" variant="outline" disabled={isPending} onClick={run}>
+      Try again
+    </Button>
+  );
+}
+
+function SetAsideButtons(props: Readonly<SetAsideNoticeProps>) {
+  const { copy, dismiss } = props;
+  // Apart from Try again, so that a save that hangs never holds this back.
+  const { isPending, run } = useStorageAction(() => downloadCopy(props));
+  return (
+    <>
+      <Button size="sm" variant="outline" disabled={isPending} onClick={run}>
+        Download my copy
+      </Button>
+      {copy.reason === "crashed" && <TryAgainButton {...props} />}
+      <Button size="sm" variant="ghost" onClick={() => dismiss(copy.id)}>
+        Dismiss
+      </Button>
+    </>
+  );
 }
 
 /** Edits on this device that only the author can bring back. */
 export function SetAsideNotice(props: Readonly<SetAsideNoticeProps>) {
-  const { copy, dismiss } = props;
-  const { download, tryAgain, isReading, isTrying } = useSetAsideActions(props);
   return (
     <div className="flex flex-wrap items-center gap-2 border-b bg-muted px-4 py-2 text-sm">
-      <output>{textOf(copy)}</output>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={isReading}
-        onClick={() => void download()}
-      >
-        Download my copy
-      </Button>
-      {copy.reason === "crashed" && (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={isTrying}
-          onClick={() => void tryAgain()}
-        >
-          Try again
-        </Button>
-      )}
-      <Button size="sm" variant="ghost" onClick={() => dismiss(copy.id)}>
-        Dismiss
-      </Button>
+      <output>{textOf(props.copy)}</output>
+      <SetAsideButtons {...props} />
     </div>
   );
 }

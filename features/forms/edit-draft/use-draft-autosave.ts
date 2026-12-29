@@ -81,6 +81,18 @@ function afterEarlierSave(scope: string, open: () => (() => void) | void) {
   };
 }
 
+/** Ends the autosave as its designer closes. */
+function stopping(
+  autosave: OpenAutosave,
+  isLossTold: React.RefObject<boolean>,
+) {
+  return () => {
+    void autosave.stop().then((isLeft) => {
+      if (isLeft && !isLossTold.current) toast.error(STILL_HERE);
+    });
+  };
+}
+
 /** Opens the draft for editing. Without `canEdit` nothing is opened, so nothing can be saved. */
 function useOpenedAutosave(
   owner: DesignerOwner,
@@ -137,11 +149,7 @@ function useOpenedAutosave(
           setAside,
           finishing: undefined,
         }));
-        return () => {
-          void autosave.stop().then((isLeft) => {
-            if (isLeft && !isLossTold.current) toast.error(STILL_HERE);
-          });
-        };
+        return stopping(autosave, isLossTold);
       } catch (error) {
         setOpened({ error: (error as Error).message });
       }
