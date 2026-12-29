@@ -34,9 +34,13 @@ function atReload(mark: () => void, unmounted: AbortSignal) {
   const disarm = () => armed.abort();
   const { signal } = armed;
   window.addEventListener("pagehide", mark, { once: true, signal });
-  // An author who goes on with the page turned the reload down.
-  for (const type of ["pointerdown", "keydown"])
-    window.addEventListener(type, disarm, { capture: true, signal });
+  // Only a browser that asks can be turned down, and the author then goes on with the page.
+  const watch = (asked: Event) => {
+    if (!asked.defaultPrevented) return;
+    for (const type of ["pointerdown", "keydown"])
+      window.addEventListener(type, disarm, { capture: true, signal });
+  };
+  window.addEventListener("beforeunload", watch, { signal });
   unmounted.addEventListener("abort", disarm, { signal });
   setTimeout(disarm, RELOAD_WITHIN_MS);
 }

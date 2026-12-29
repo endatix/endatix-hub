@@ -6225,6 +6225,33 @@ describe("edits that did not reach the server", () => {
       listen.mockRestore();
       await open();
       await screen.findByText(CRASHED);
+      // As the designer's guard does, which listens since before the click.
+      const ask = (event: Event) => event.preventDefault();
+      window.addEventListener("beforeunload", ask);
+      await press("Try again");
+      await waitFor(() => expect(reloadPage).toHaveBeenCalledOnce());
+
+      // Act: the browser asks, and the author stays.
+      window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+      window.removeEventListener("beforeunload", ask);
+      window.dispatchEvent(new Event("pointerdown"));
+      window.dispatchEvent(new Event("pagehide"));
+      page.closePage();
+      const next = await openTabCopy(scope, "Survey");
+
+      // Assert
+      expect(next.found).toBeUndefined();
+      expect(next.setAside).toHaveLength(1);
+    });
+
+    it("are still tried when the author clicks while a slow server answers the reload", async () => {
+      // Arrange
+      // A crashed page hears no more events; jsdom's one window would.
+      const listen = vi.spyOn(window, "addEventListener").mockReturnValue();
+      await crashedOnRestore();
+      listen.mockRestore();
+      await open();
+      await screen.findByText(CRASHED);
       await press("Try again");
       await waitFor(() => expect(reloadPage).toHaveBeenCalledOnce());
 
@@ -6235,8 +6262,7 @@ describe("edits that did not reach the server", () => {
       const next = await openTabCopy(scope, "Survey");
 
       // Assert
-      expect(next.found).toBeUndefined();
-      expect(next.setAside).toHaveLength(1);
+      expect(next.found?.survey).toBe(mine);
     });
 
     it("are not tried when an edit made during the lookup is not saved", async () => {
