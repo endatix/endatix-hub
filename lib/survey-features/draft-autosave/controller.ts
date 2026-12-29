@@ -96,8 +96,11 @@ export class DraftAutosave {
   get revision() {
     return this.core.editRevision;
   }
+  /** When the author made what is on screen; unknown once another draft took its place. */
   get editedAt() {
-    return this.core.editedAt;
+    const { edited, refusedEdit, localDocument } = this.core;
+    const shown = refusedEdit ?? localDocument;
+    return edited && sameSurvey(edited.survey, shown) ? edited.at : undefined;
   }
   get savedHead() {
     return this.core.queue.base;
@@ -167,13 +170,13 @@ export class DraftAutosave {
     const { core } = this;
     if (this.refused()) {
       core.refusedEdit = jsonData;
-      core.editedAt = at;
+      core.edited = { at, survey: jsonData };
       return;
     }
     const unseen = unseenRecords(records, core.queue.lastSeq);
     if (!unseen.length && jsonData === core.localDocument) return;
     core.editRevision++;
-    core.editedAt = at;
+    core.edited = { at, survey: jsonData };
     core.queue = queueEdit(core.queue, jsonData, unseen);
     const kept = core.keep();
     if (this.paused()) core.reshow();
