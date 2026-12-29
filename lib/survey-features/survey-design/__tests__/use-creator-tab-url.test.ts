@@ -115,12 +115,13 @@ describe("Preview as a mode of the designer", () => {
     );
   const openDesigner = (creator: SurveyCreatorModel) => {
     hidePreviewTab(creator);
-    let rerender: (() => void) | undefined;
+    const next: { rerender?: () => void } = {};
     // Next listens first, and React renders its new address before the hook's own listener runs.
     const nextHearsFirst = () => {
       // Another page is not rendered by this one.
       if (window.location.pathname !== "/forms/1/design") return;
-      if (rerender) act(() => follow(rerender!));
+      const { rerender } = next;
+      if (rerender) act(() => follow(rerender));
     };
     window.addEventListener("popstate", nextHearsFirst);
     onTestFinished(() =>
@@ -129,7 +130,7 @@ describe("Preview as a mode of the designer", () => {
     const hook = renderHook(() =>
       useCreatorTabUrl(creator, { isPreviewStep: true }),
     );
-    rerender = hook.rerender;
+    next.rerender = hook.rerender;
     return {
       ...hook,
       unmount() {
