@@ -27,8 +27,8 @@ async function requestRun(
 }
 
 /**
- * Checks one saved draft for publishing and waits for the end; `undefined` when that says nothing. Always a
- * fresh check: the live form may have changed since the draft was last checked.
+ * Checks one saved draft for publishing and waits for the end; `undefined` when that says nothing. Asks for a
+ * new run, unless one is still going: the live form may have changed since the last one.
  */
 export async function checkDraft(
   request: CheckRequest,

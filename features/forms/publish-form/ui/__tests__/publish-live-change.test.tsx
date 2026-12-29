@@ -31,7 +31,8 @@ beforeEach(answerWell);
 const liveChanged = (liveHash: string) =>
   finding("draft/live-changed:", "", {
     code: "draft/live-changed",
-    message: "The live form was changed outside this draft.",
+    message:
+      "The live form was changed outside this draft, for example by a script. Publishing replaces that change.",
     path: {},
     data: { liveContentHash: liveHash },
     reviewToken: `token-${liveHash}`,
@@ -113,6 +114,21 @@ describe("a live form that changed outside the draft", () => {
     expect(button("Publish anyway").disabled).toBe(true);
   });
 
+  it("publishes nothing more when the author goes back to editing", async () => {
+    // Arrange
+    refusesOnce();
+    await open();
+    await press("Publish");
+    await screen.findByText(changedLive.message);
+
+    // Act
+    await press("Back to editing");
+
+    // Assert
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(start).toHaveBeenCalledOnce();
+  });
+
   it("publishes with the yes to the refusal", async () => {
     // Arrange
     refusesOnce();
@@ -122,10 +138,14 @@ describe("a live form that changed outside the draft", () => {
     await tick();
 
     // Act
-    await press("Publish anyway");
+    await act(async () => {
+      fireEvent.click(button("Publish anyway"), { detail: 1 });
+      fireEvent.click(button("Publish anyway"), { detail: 2 });
+    });
 
     // Assert
     await screen.findByText("v5 is live");
+    expect(start).toHaveBeenCalledTimes(2);
     expect(startedWith()[2]).toEqual(proofOf("one"));
   });
 
