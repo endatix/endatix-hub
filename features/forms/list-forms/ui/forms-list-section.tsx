@@ -24,6 +24,7 @@ interface FormsListSectionProps {
   scope: "root" | "folder";
   folderContextById?: ReadonlyMap<string, FormFolderContext>;
   workspaceFlags?: FormWorkspaceFlags;
+  mayPublish?: boolean;
 }
 
 export function FormsListSection({
@@ -33,6 +34,7 @@ export function FormsListSection({
   scope,
   folderContextById,
   workspaceFlags,
+  mayPublish,
 }: Readonly<FormsListSectionProps>) {
   const listResult = use(formsPromise);
   const router = useRouter();
@@ -73,6 +75,7 @@ export function FormsListSection({
           showFolderContext={showFolderContext}
           folderContextById={folderContextById}
           workspaceFlags={workspaceFlags}
+          mayPublish={mayPublish}
         />
       )}
       {pagedForms.totalRecords > 0 ? (

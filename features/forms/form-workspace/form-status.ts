@@ -30,7 +30,7 @@ const NOT_PUBLISHED: FormStatus = {
 /** Publishing leaves a form that is off closed, so its first publish is not enough. */
 const NOT_PUBLISHED_AND_OFF: FormStatus = {
   ...NOT_PUBLISHED,
-  detail: "Publish it, then open it to accept submissions",
+  detail: "Publish and open it to accept submissions",
 };
 
 /** Whether the form takes responses. Before the first publish nothing can be closed, so that comes first. */
@@ -41,6 +41,15 @@ export function formStatusOf(
     return form.isEnabled ? NOT_PUBLISHED : NOT_PUBLISHED_AND_OFF;
   return form.isEnabled ? OPEN : CLOSED;
 }
+
+/** The status in one sentence. Someone who may not publish is not asked to. */
+export const formStatusDetail = (
+  status: FormStatus,
+  mayPublish: boolean,
+): string =>
+  status.state === "notPublished" && !mayPublish
+    ? "Nobody can respond yet"
+    : status.detail;
 
 /** Whether a live form has edits its respondents don't get yet. Before the first publish everything is unpublished, so nothing is marked. */
 export const hasWaitingEdits = (

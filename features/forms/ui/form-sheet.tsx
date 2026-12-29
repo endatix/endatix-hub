@@ -29,6 +29,7 @@ interface FormSheetProps {
   onOpenChange: (open: boolean) => void;
   selectedForm: Form | null;
   workspaceFlags?: FormWorkspaceFlags;
+  mayPublish?: boolean;
 }
 
 function FormPreviewFooter({ form }: Readonly<{ form: Form }>) {
@@ -64,6 +65,7 @@ function FormPreviewHeader({ form }: Readonly<{ form: Form }>) {
 type PreviewBodyProps = {
   form: Form;
   flags: FormWorkspaceFlags;
+  mayPublish: boolean;
   refreshing: boolean;
 };
 
@@ -75,6 +77,7 @@ type PreviewBodyProps = {
 function FormPreviewBody({
   form,
   flags,
+  mayPublish,
   refreshing,
 }: Readonly<PreviewBodyProps>) {
   return (
@@ -83,6 +86,7 @@ function FormPreviewBody({
       <ResponsivePanelBody className="gap-6">
         <FormSummaryCards
           form={form}
+          mayPublish={mayPublish}
           pending={refreshing}
           className="[--grid-card-min:180px]"
         />
@@ -100,12 +104,18 @@ function FormPreviewBody({
 function FormPreviewContent({
   snapshot,
   flags,
-}: Readonly<{ snapshot: Form; flags: FormWorkspaceFlags }>) {
+  mayPublish,
+}: Readonly<{
+  snapshot: Form;
+  flags: FormWorkspaceFlags;
+  mayPublish: boolean;
+}>) {
   const fresh = useFreshRecord(snapshot, snapshot.id, getFormAction);
   return (
     <FormPreviewBody
       form={fresh.record}
       flags={flags}
+      mayPublish={mayPublish}
       refreshing={fresh.refreshing}
     />
   );
@@ -118,6 +128,7 @@ function FormPreviewContent({
 const FormSheet = ({
   selectedForm,
   workspaceFlags = NO_OPTIONAL_SECTIONS,
+  mayPublish = false,
   open,
   onOpenChange,
 }: FormSheetProps) => {
@@ -128,7 +139,11 @@ const FormSheet = ({
       onOpenChange={onOpenChange}
       desktopType="complex"
     >
-      <FormPreviewContent snapshot={selectedForm} flags={workspaceFlags} />
+      <FormPreviewContent
+        snapshot={selectedForm}
+        flags={workspaceFlags}
+        mayPublish={mayPublish}
+      />
     </ResponsivePanel>
   );
 };

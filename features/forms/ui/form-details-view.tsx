@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { getFormattedDate } from "@/lib/utils";
+import { lastChangedAt } from "@/lib/forms/live-version";
 import { EnableLimitDialog } from "@/features/forms/ask-who-can-open/ui/enable-limit-dialog";
 import { StatusBadge } from "@/components/common/status-badge";
 import { CloseOrOpenForm } from "@/features/forms/close-form/ui/close-or-open-form";
@@ -130,7 +131,7 @@ export function FormDetailsView({
         <div className="grid grid-cols-4 items-center gap-4 py-2">
           <span className="self-start text-right">Modified on</span>
           <span className="col-span-3 text-sm text-muted-foreground">
-            {getFormattedDate(form.modifiedAt)}
+            {getFormattedDate(lastChangedAt(form))}
           </span>
         </div>
 

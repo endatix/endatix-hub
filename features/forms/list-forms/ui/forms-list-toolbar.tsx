@@ -13,6 +13,7 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 import { usePagedListUrl } from "@/components/table";
+import { useLateValue } from "@/lib/utils/hooks";
 import {
   allBrowseScopesValue,
   allStatusesValue,
@@ -29,15 +30,23 @@ import {
 
 interface FormsListToolbarProps {
   variant: "root" | "folder";
+  /** Whether the API can filter by publish state; known once the list is read. */
+  publishStatesPromise?: Promise<boolean>;
 }
 
-export function FormsListToolbar({ variant }: Readonly<FormsListToolbarProps>) {
+export function FormsListToolbar({
+  variant,
+  publishStatesPromise,
+}: Readonly<FormsListToolbarProps>) {
   const { search, setSearch, updateUrl, searchParams } = usePagedListUrl();
   const statusFilter = parseFormsStatusFilter(searchParams.get("status"));
   const visibilityFilter = parseFormsVisibilityFilter(
     searchParams.get("visibility"),
   );
   const filtersActive = hasActiveFormsListFilters(searchParams);
+  const publishStates = useLateValue(publishStatesPromise, true);
+  // A selected option stays, so the control can show what the URL says.
+  const offersUnpublished = publishStates || statusFilter === "unpublished";
   const viewMode: RootFormsViewMode | null =
     variant === "root"
       ? resolveRootFormsViewMode({
@@ -150,8 +159,11 @@ export function FormsListToolbar({ variant }: Readonly<FormsListToolbarProps>) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={allStatusesValue}>All statuses</SelectItem>
-              <SelectItem value="enabled">Enabled</SelectItem>
-              <SelectItem value="disabled">Disabled</SelectItem>
+              <SelectItem value="enabled">Open</SelectItem>
+              <SelectItem value="disabled">Closed</SelectItem>
+              {offersUnpublished ? (
+                <SelectItem value="unpublished">Not published yet</SelectItem>
+              ) : null}
             </SelectContent>
           </Select>
           <Select

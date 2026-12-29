@@ -6,6 +6,7 @@ import {
   isTenantWideFormsList,
   buildFolderContextById,
   parseFormsListParams,
+  parseFormsStatusFilter,
   resolveFormsSearchPlaceholder,
   resolveRootFormsViewMode,
   shouldHideFolderShortcuts,
@@ -83,9 +84,35 @@ describe("parseFormsListParams", () => {
       pageSize: 50,
       search: "intake",
       isEnabled: true,
+      isPublished: true,
       isPublic: false,
       folderId: "42",
     });
+  });
+});
+
+describe("status filter", () => {
+  it.each([
+    ["enabled", true, true],
+    ["disabled", false, true],
+    ["unpublished", undefined, false],
+    [undefined, undefined, undefined],
+    ["nonsense", undefined, undefined],
+  ])("reads %s", (status, isEnabled, isPublished) => {
+    // Act
+    const request = parseFormsListParams({ status }, { kind: "root" });
+
+    // Assert
+    expect(request.isEnabled).toBe(isEnabled);
+    expect(request.isPublished).toBe(isPublished);
+  });
+
+  it("counts Not published yet as an active filter across folders", () => {
+    // Act & Assert
+    expect(resolveRootFormsViewMode({ status: "unpublished" })).toBe(
+      "global-search",
+    );
+    expect(parseFormsStatusFilter("unpublished")).toBe("unpublished");
   });
 });
 
