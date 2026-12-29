@@ -99,8 +99,10 @@ export class DraftAutosave {
   /** When the author made what is on screen; unknown once another draft took its place. */
   get editedAt() {
     const { edited, refusedEdit, localDocument } = this.core;
-    const shown = refusedEdit ?? localDocument;
-    return edited && sameSurvey(edited.survey, shown) ? edited.at : undefined;
+    // As text: this is read while rendering, and a survey can be many megabytes.
+    return edited?.survey === (refusedEdit ?? localDocument)
+      ? edited?.at
+      : undefined;
   }
   get savedHead() {
     return this.core.queue.base;
