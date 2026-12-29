@@ -70,11 +70,12 @@ function useSettleToReload(isAtRisk: boolean, settle: () => Promise<boolean>) {
     if (!isAtRisk) for (const go of waiting.current.splice(0)) go();
   }, [isAtRisk]);
   return useCallback(async () => {
-    if (!(await settle())) return false;
-    if (isGuarded.current)
+    // Saved again after each wait: what the author did meanwhile counts as well.
+    for (;;) {
+      if (!(await settle())) return false;
+      if (!isGuarded.current) return true;
       await new Promise<void>((go) => waiting.current.push(go));
-    // What the author did meanwhile counts as well.
-    return settle();
+    }
   }, [settle]);
 }
 
