@@ -13,9 +13,13 @@ export function useLateValue<T>(
   const [value, setValue] = useState(fallback);
   useEffect(() => {
     let current = true;
-    promise?.then((next) => {
-      if (current) setValue(next);
-    });
+    promise?.then(
+      (next) => {
+        if (current) setValue(next);
+      },
+      // The page that passed the promise reports the failed read; the fallback stays.
+      () => {},
+    );
     return () => {
       current = false;
     };
