@@ -14,7 +14,7 @@ let currentStep: PreviewStep | undefined;
 /** The current entry is another one now: a mark is never carried from one entry to another. */
 export function forgetPreviewStep(): void {
   currentStep = undefined;
-  globalThis.window.removeEventListener("popstate", forgetPreviewStep);
+  globalThis.window.removeEventListener("popstate", forgetPreviewStep, true);
 }
 
 const readPreviewStep = (): PreviewStep | undefined =>
@@ -23,7 +23,8 @@ const readPreviewStep = (): PreviewStep | undefined =>
 /** Kept until the browser moves to another entry. */
 function rememberPreviewStep(step: PreviewStep) {
   currentStep = step;
-  globalThis.window.addEventListener("popstate", forgetPreviewStep);
+  // In the capture phase, so before Next hears of the move and React reads the step for the old entry.
+  globalThis.window.addEventListener("popstate", forgetPreviewStep, true);
   return { [PREVIEW_STEP]: step };
 }
 

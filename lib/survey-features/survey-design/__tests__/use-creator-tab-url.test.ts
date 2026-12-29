@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { SURVEY_CREATOR_BUILT_IN_TAB } from "@/lib/survey-js";
 import { useCreatorTabUrl } from "../ui/use-creator-tab-url";
@@ -115,7 +115,28 @@ describe("Preview as a mode of the designer", () => {
     );
   const openDesigner = (creator: SurveyCreatorModel) => {
     hidePreviewTab(creator);
-    return renderHook(() => useCreatorTabUrl(creator, { isPreviewStep: true }));
+    let rerender: (() => void) | undefined;
+    // Next listens first, and React renders its new address before the hook's own listener runs.
+    const nextHearsFirst = () => {
+      // Another page is not rendered by this one.
+      if (window.location.pathname !== "/forms/1/design") return;
+      if (rerender) act(() => follow(rerender!));
+    };
+    window.addEventListener("popstate", nextHearsFirst);
+    onTestFinished(() =>
+      window.removeEventListener("popstate", nextHearsFirst),
+    );
+    const hook = renderHook(() =>
+      useCreatorTabUrl(creator, { isPreviewStep: true }),
+    );
+    rerender = hook.rerender;
+    return {
+      ...hook,
+      unmount() {
+        window.removeEventListener("popstate", nextHearsFirst);
+        hook.unmount();
+      },
+    };
   };
 
   beforeEach(() => {
@@ -297,6 +318,41 @@ describe("Preview as a mode of the designer", () => {
     expect(creator.activeTab).toBe(json);
     expect(window.location.search).toBe("?tab=json");
     expect(window.history.state?.endatixPreviewStep).toBeUndefined();
+  });
+
+  it("stays on the page after a Back that the Creator refused", async () => {
+    // Arrange: a refused Back from Preview, then mended text and Designer.
+    const creator = newCreator();
+    const { rerender } = openDesigner(creator);
+    act(() => togglePreview(creator));
+    follow(rerender);
+    act(() => {
+      creator.activeTab = logic;
+    });
+    follow(rerender);
+    let isRefusing = true;
+    creator.onActiveTabChanging.add((_, options) => {
+      if (isRefusing) options.allow = false;
+    });
+    const refused = wentBack();
+    window.history.back();
+    await refused;
+    isRefusing = false;
+    act(() => {
+      creator.activeTab = designer;
+    });
+    act(() => togglePreview(creator));
+    follow(rerender);
+
+    // Act
+    const closed = wentBack();
+    act(() => togglePreview(creator));
+    await closed;
+
+    // Assert
+    expect(window.location.pathname).toBe("/forms/1/design");
+    expect(window.location.search).toBe("");
+    expect(creator.activeTab).toBe(designer);
   });
 
   it("keeps the JSON tab's address while that tab waits for its editor", () => {
@@ -502,7 +558,7 @@ describe("Preview as a mode of the designer", () => {
     async (seed) => {
       // Arrange
       const random = randomFrom(seed);
-      const pick = <T,>(values: T[]) =>
+      const pick = <T>(values: T[]) =>
         values[Math.floor(random() * values.length)];
       const failures: string[] = [];
 
@@ -557,7 +613,11 @@ describe("Preview as a mode of the designer", () => {
             await settle();
           }
           follow(rerender);
-          if (event === "button" && wasPreview && creator.activeTab === preview) {
+          if (
+            event === "button" &&
+            wasPreview &&
+            creator.activeTab === preview
+          ) {
             failures.push(events.join(" "));
             break;
           }
