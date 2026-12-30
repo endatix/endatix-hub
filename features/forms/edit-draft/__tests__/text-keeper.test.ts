@@ -280,6 +280,23 @@ describe("textKeeper", () => {
     expect(keeper.offer()?.text).toBe(left.text);
   });
 
+  it("no longer wants an opened text in the JSON tab once the changes are discarded", async () => {
+    // Arrange
+    const left = await leftText(ON_SCREEN);
+    const { keeper } = setup([left]);
+    let isWanted = () => false;
+    await keeper.open(left, (_, wanted) => {
+      isWanted = wanted;
+      return true;
+    });
+
+    // Act
+    keeper.dropAll();
+
+    // Assert
+    expect(isWanted()).toBe(false);
+  });
+
   it("forgets its own text and the offered ones when the changes are discarded", async () => {
     // Arrange
     const { slot, keeper } = setup([await leftText(ON_SCREEN)]);

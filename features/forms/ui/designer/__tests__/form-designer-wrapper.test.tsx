@@ -79,6 +79,7 @@ import {
   SURVEY_CREATOR_BUILT_IN_TAB,
 } from "@/lib/survey-js";
 import { BuiltInBrand } from "@/test/render-with-brand";
+import { loadMonaco } from "@/lib/monaco/load-monaco";
 import { reloadPage } from "@/lib/utils/reload-page";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 import { stubWebLocks } from "@/test/stubs/web-locks";
@@ -106,7 +107,7 @@ vi.mock("@/components/ui/toast", () => ({
 // Without Monaco the JSON tab opens the Creator's textarea, which jsdom can run.
 vi.mock("@/lib/monaco/load-monaco", () => ({
   loadedMonaco: () => undefined,
-  loadMonaco: () => Promise.reject(new Error("no Monaco in jsdom")),
+  loadMonaco: vi.fn(() => Promise.reject(new Error("no Monaco in jsdom"))),
   preloadMonaco: () => undefined,
   warmMonaco: () => undefined,
 }));
@@ -5759,6 +5760,37 @@ describe("edits that did not reach the server", () => {
     // Assert
     await waitFor(() => expect(jsonText()).toBe(broken));
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("offer the JSON again, and leave the tab alone, when the wait to open it is cancelled", async () => {
+    // Arrange
+    const broken = '{ "title": ';
+    const { unmount } = await open();
+    await typeJson(broken);
+    await screen.findByText("JSON has errors. Not saved");
+    unmount();
+    await waitFor(async () => expect(await kept()).not.toEqual([]));
+    page.closePage();
+    window.history.replaceState(null, "", window.location.pathname);
+    let failToLoad = () => {};
+    vi.mocked(loadMonaco).mockReturnValueOnce(
+      new Promise((_, reject) => {
+        failToLoad = () => reject(new Error("no Monaco in jsdom"));
+      }),
+    );
+    await open();
+    await screen.findByText(/has an error and was not saved/);
+    await press("Open it");
+    await screen.findByRole("button", { name: "Cancel" });
+
+    // Act
+    await press("Cancel");
+
+    // Assert
+    expect(await screen.findByRole("button", { name: "Open it" })).toBeTruthy();
+    await act(async () => failToLoad());
+    await openJsonTab();
+    expect(jsonText()).not.toBe(broken);
   });
 
   it("come back also when React opens the designer twice", async () => {
