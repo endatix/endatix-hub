@@ -5,7 +5,7 @@ import { useCreatorJson } from "../ui/use-creator-json";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { conversionSession } from "../../form-diagnostics/conversion-session";
 import { definitionSource } from "../definition-source";
-import { setCustomQuestionsUnavailable } from "../missing-question-types";
+import { recordCustomQuestionsLoad } from "../missing-question-types";
 
 type FakeCreator = { JSON: object | null };
 type CreatorJsonProps = { creator: FakeCreator; json: object | null };
@@ -19,10 +19,34 @@ const renderCreatorJson = (initialProps: CreatorJsonProps) =>
   );
 
 describe("useCreatorJson", () => {
+  it("refuses a save after a column type that is not loaded was pasted", () => {
+    // Arrange
+    const creator = new SurveyCreatorModel();
+    recordCustomQuestionsLoad(creator, null);
+    renderHook(() => useCreatorJson(creator, { elements: [] }));
+
+    // Act
+    creator.JSON = {
+      elements: [
+        {
+          type: "matrixdynamic",
+          name: "m",
+          columns: [{ name: "a", cellType: "not-loaded" }],
+        },
+      ],
+    };
+
+    // Assert
+    const source = definitionSource(creator)!;
+    expect(() => source.prepare(creator.JSON)).toThrow("Nothing is saved");
+    expect(() => source.wholeSurvey()).toThrow("Nothing is saved");
+    creator.dispose();
+  });
+
   it("names a question that a refresh brings while the JSON tab ignores it", () => {
     // Arrange
     const creator = new SurveyCreatorModel({ showJSONEditorTab: true });
-    setCustomQuestionsUnavailable(creator, true);
+    recordCustomQuestionsLoad(creator, null);
     const text = { type: "text", name: "a" };
     const { rerender } = renderHook(
       ({ source }: { source: object }) => useCreatorJson(creator, source),

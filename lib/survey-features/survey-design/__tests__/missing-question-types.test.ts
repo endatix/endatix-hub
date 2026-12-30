@@ -3,7 +3,8 @@ import { SurveyModel } from "survey-core";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import {
   missingQuestionTypes,
-  setCustomQuestionsUnavailable,
+  missingQuestionTypesOf,
+  recordCustomQuestionsLoad,
 } from "../missing-question-types";
 
 const errorsOf = (json: object) =>
@@ -49,7 +50,7 @@ describe("missingQuestionTypes", () => {
       ],
     };
 
-    setCustomQuestionsUnavailable(creator, true);
+    recordCustomQuestionsLoad(creator, null);
 
     // Act
     const types = missingQuestionTypes(creator, errorsOf(survey));
@@ -66,7 +67,7 @@ describe("missingQuestionTypes", () => {
       ],
     };
 
-    setCustomQuestionsUnavailable(creator, true);
+    recordCustomQuestionsLoad(creator, null);
 
     // Act
     const types = missingQuestionTypes(creator, errorsOf(survey));
@@ -78,12 +79,37 @@ describe("missingQuestionTypes", () => {
   it("leaves another designer as it was", () => {
     // Arrange
     const survey = { elements: [{ type: "first-missing", name: "a" }] };
-    setCustomQuestionsUnavailable({} as SurveyCreatorModel, true);
+    recordCustomQuestionsLoad({} as SurveyCreatorModel, null);
 
     // Act
     const types = missingQuestionTypes(creator, errorsOf(survey));
 
     // Assert
     expect(types).toEqual([]);
+  });
+
+  it("names a matrix column type that is not loaded, on the column or on the matrix", () => {
+    // Arrange
+    const survey = {
+      elements: [
+        {
+          type: "matrixdynamic",
+          name: "m",
+          cellType: "first-missing",
+          columns: [
+            { name: "a", cellType: "second-missing" },
+            { name: "b", cellType: "text" },
+            { name: "c", cellType: "default" },
+          ],
+        },
+      ],
+    };
+    recordCustomQuestionsLoad(creator, null);
+
+    // Act
+    const types = missingQuestionTypesOf(creator, survey);
+
+    // Assert
+    expect(types).toEqual(["first-missing", "second-missing"]);
   });
 });

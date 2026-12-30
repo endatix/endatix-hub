@@ -2,7 +2,7 @@ import type { SurveyCreatorModel } from "survey-creator-core";
 import type { SpecializedSurveyQuestion } from "@/lib/questions";
 import type { SpecializedSurveyQuestionType } from "@/lib/questions/infrastructure/specialized-survey-question";
 import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
-import { setCustomQuestionsUnavailable } from "@/lib/survey-features/survey-design/missing-question-types";
+import { recordCustomQuestionsLoad } from "@/lib/survey-features/survey-design/missing-question-types";
 import { reloadDefinition } from "@/lib/survey-features/survey-design/ui";
 import { loadBuiltInCustomQuestionClasses } from "./survey-creator-custom-questions";
 
@@ -42,7 +42,7 @@ export function useRetryCustomQuestions({ creator, onLoaded, reshow }: Retry) {
     const questionClasses = await loadBuiltInCustomQuestionClasses();
     if (!questionClasses || !creator) return false;
 
-    setCustomQuestionsUnavailable(creator, false);
+    recordCustomQuestionsLoad(creator, questionClasses);
     addToToolbox(creator, questionClasses);
     onLoaded(questionClasses);
     if (!definitionSource(creator)?.missingTypes.length) return true;

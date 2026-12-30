@@ -119,15 +119,18 @@ export class DefinitionSource {
    * An autosave asks at every edit. From then on it stays whole, also after `acknowledge`: the stored draft keeps those values.
    */
   wholeSurvey(): object | undefined {
-    this.refuseIfQuestionsAreMissing();
+    this.refuseIfQuestionsAreMissing(this.creator.JSON);
     this.staysWhole ||= this.isSourced;
     if (this.isSourced) return this.projectedSource().source;
     return this.withUnknown(() => this.projectedSource().source);
   }
 
-  private refuseIfQuestionsAreMissing() {
-    if (this.missingTypes.length)
-      throw new MissingQuestionTypesError(this.missingTypes);
+  private refuseIfQuestionsAreMissing(projection: object) {
+    // A column type pasted on the JSON tab stays on the canvas, without its settings.
+    const types = this.missingTypes.length
+      ? this.missingTypes
+      : missingQuestionTypesOf(this.creator, projection);
+    if (types.length) throw new MissingQuestionTypesError(types);
   }
 
   /** The survey as it was put on the canvas, with the edits saved since. */
@@ -207,7 +210,7 @@ export class DefinitionSource {
 
   /** Records every Save, so its revalidated echo never reloads the Creator. */
   prepare(projection: object, buffer?: EditorText) {
-    this.refuseIfQuestionsAreMissing();
+    this.refuseIfQuestionsAreMissing(projection);
     const sourced = this.isSourced;
     const merge = () => this.sourcedPayload(projection, buffer);
     const payload = sourced ? merge() : (this.withUnknown(merge) ?? projection);
@@ -252,7 +255,9 @@ export function bindDefinitionSource(
 /** Calls `listener` whenever a creator gets or loses its source. */
 export function subscribeDefinitionSources(listener: () => void) {
   listeners.add(listener);
-  return () => void listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 export function unbindDefinitionSource(creator: SurveyCreatorModel) {

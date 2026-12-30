@@ -16,7 +16,7 @@ import {
   loadBuiltInCustomQuestionClasses,
 } from "@/features/forms/ui/editor/survey-creator-custom-questions";
 import { CustomQuestionsNotice } from "@/features/forms/ui/editor/custom-questions-notice";
-import { setCustomQuestionsUnavailable } from "@/lib/survey-features/survey-design/missing-question-types";
+import { recordCustomQuestionsLoad } from "@/lib/survey-features/survey-design/missing-question-types";
 import { Result, toActionFailure } from "@/lib/result";
 import {
   ALL_EXTENSIONS,
@@ -231,7 +231,7 @@ function FormTemplateEditorContent({
           ...(options || defaultCreatorOptions),
           showCreatorThemeSettings: false,
         });
-        setCustomQuestionsUnavailable(newCreator, loadedClasses === null);
+        recordCustomQuestionsLoad(newCreator, loadedClasses);
         const unbindMonacoTab = bindMonacoTab(newCreator);
 
         applyEndatixCreatorTheme(

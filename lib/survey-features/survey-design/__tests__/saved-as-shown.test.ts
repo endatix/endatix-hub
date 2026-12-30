@@ -2,7 +2,7 @@
 import { Serializer } from "survey-core";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { setCustomQuestionsUnavailable } from "../missing-question-types";
+import { recordCustomQuestionsLoad } from "../missing-question-types";
 import { registerDragCategorizeModel } from "@/lib/questions/drag-categorize/drag-categorize.registry";
 import { registerAudioQuestionModel } from "@/lib/questions/audio-recorder/audio-question-pdf";
 import { initializeCustomQuestions } from "@/lib/questions/infrastructure/specialized-survey-question";
@@ -784,7 +784,7 @@ describe("a draft opened while the custom questions could not be loaded", () => 
     // Arrange
     const creator = new SurveyCreatorModel({ showJSONEditorTab: true });
     creators.push(creator);
-    setCustomQuestionsUnavailable(creator, true);
+    recordCustomQuestionsLoad(creator, null);
 
     // Act
     showSurvey(creator, {

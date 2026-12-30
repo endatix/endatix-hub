@@ -64,9 +64,7 @@ function TryAgainButton({
       <Button variant="outline" size="sm" disabled={isLoading} onClick={retry}>
         {isLoading ? "Loading..." : "Try again"}
       </Button>
-      <span role="status">
-        {state === "failed" && "Still could not be loaded."}
-      </span>
+      <output>{state === "failed" && "Still could not be loaded."}</output>
     </div>
   );
 }

@@ -94,7 +94,7 @@ import {
 } from "./survey-creator-custom-questions";
 import { CustomQuestionsNotice } from "./custom-questions-notice";
 import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
-import { setCustomQuestionsUnavailable } from "@/lib/survey-features/survey-design/missing-question-types";
+import { recordCustomQuestionsLoad } from "@/lib/survey-features/survey-design/missing-question-types";
 
 Serializer.addProperty("theme", {
   name: "id",
@@ -530,7 +530,7 @@ function FormEditor({
         initQuestionLoopsGlobals();
         initFormDiagnosticsGlobals();
         const newCreator = new SurveyCreator(creatorOptions);
-        setCustomQuestionsUnavailable(newCreator, loadedClasses === null);
+        recordCustomQuestionsLoad(newCreator, loadedClasses);
         hidePreviewTab(newCreator);
         const unbindMonacoTab = bindMonacoTab(newCreator);
         applyEndatixCreatorTheme(

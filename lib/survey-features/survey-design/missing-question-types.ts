@@ -1,4 +1,4 @@
-import { Model, type JsonError } from "survey-core";
+import { Model, Serializer, type JsonError } from "survey-core";
 import type { SurveyCreatorModel } from "survey-creator-core";
 
 interface LeftOutError {
@@ -10,12 +10,13 @@ interface LeftOutError {
 /** The designers whose last load of the custom questions failed. */
 const withoutCustomQuestions = new WeakSet<SurveyCreatorModel>();
 
-export function setCustomQuestionsUnavailable(
+/** `loaded` is null when they could not be loaded. */
+export function recordCustomQuestionsLoad(
   creator: SurveyCreatorModel,
-  isUnavailable: boolean,
+  loaded: readonly unknown[] | null,
 ) {
-  if (isUnavailable) withoutCustomQuestions.add(creator);
-  else withoutCustomQuestions.delete(creator);
+  if (loaded) withoutCustomQuestions.delete(creator);
+  else withoutCustomQuestions.add(creator);
 }
 
 /**
@@ -41,6 +42,18 @@ export function missingQuestionTypes(
   return [...new Set(types)];
 }
 
+/** SurveyJS reports no error for a column type it does not know: it draws text cells and drops their settings. */
+function unknownCellTypes(node: unknown): string[] {
+  if (!node || typeof node !== "object") return [];
+
+  return Object.entries(node).flatMap(([key, value]) => {
+    if (key !== "cellType" || typeof value !== "string")
+      return unknownCellTypes(value);
+
+    return value === "default" || Serializer.findClass(value) ? [] : [value];
+  });
+}
+
 /**
  * The same for a survey that was given to the designer. On the JSON tab the Creator ignores a new
  * survey, so what the canvas reports can be about the one before.
@@ -51,8 +64,9 @@ export function missingQuestionTypesOf(
 ): string[] {
   if (!withoutCustomQuestions.has(creator)) return [];
 
-  return missingQuestionTypes(
+  const leftOut = missingQuestionTypes(
     creator,
     new Model(structuredClone(survey)).jsonErrors,
   );
+  return [...new Set([...leftOut, ...unknownCellTypes(survey)])];
 }
