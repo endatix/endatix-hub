@@ -1,12 +1,15 @@
 import type { ModifiedEvent, SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { JSON_EDITOR_PLUGIN_NAME } from "../json-editor/json-editor-state";
+import { missingQuestionTypes } from "./missing-question-types";
 import { hasUnknown } from "./own-unknown";
 import { CanvasProof } from "./reads-as-canvas";
 import { equalDefinition, sourceWithEdits, sourceWithKnownEdits, withAllUnknown } from "./source-definition";
 
 const REVIEW_AGAIN = "The definition changed. Review images again.";
 const sources = new WeakMap<SurveyCreatorModel, DefinitionSource>();
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((listener) => listener());
 const richTextProperties = new Set(["title", "description", "text"]);
 
 const IMAGE_TAG = /<img\b[^>]*>/gi;
@@ -24,6 +27,15 @@ function inlineImages(value: unknown) {
 function editsInlineImage(event: ModifiedEvent) {
   return event.type === "PROPERTY_CHANGED" && richTextProperties.has(event.name ?? "") &&
     inlineImages(event.newValue) !== inlineImages(event.oldValue);
+}
+
+/** The canvas does not show every question of the survey, so nothing from it may be saved. */
+export class MissingQuestionTypesError extends Error {
+  constructor(types: readonly string[]) {
+    super(
+      `Nothing is saved: this form uses custom questions that are not loaded (${types.join(", ")}).`,
+    );
+  }
 }
 
 /** `undefined` when the edits cannot be matched. */
@@ -67,6 +79,8 @@ export class DefinitionSource {
   private staysWhole = false;
   /** The Creator dropped properties or elements of the source that it does not know. */
   private readonly dropsUnknown: boolean;
+  /** Types the canvas left out. */
+  readonly missingTypes: readonly string[];
   private readonly settledUnchanged: (() => void)[] = [];
   private readonly onModified = (_: SurveyCreatorModel, event: ModifiedEvent) => {
     this.modifications++;
@@ -81,6 +95,9 @@ export class DefinitionSource {
     this.baseline = creator.JSON;
     this.proof = new CanvasProof({ saved: source, canvas: this.baseline });
     this.dropsUnknown = keepUnknown && !!creator.survey.jsonErrors?.length;
+    this.missingTypes = creator.survey?.jsonErrors?.length
+      ? missingQuestionTypes(source)
+      : [];
     creator.onModified?.add(this.onModified);
   }
 
@@ -104,9 +121,20 @@ export class DefinitionSource {
    * An autosave asks at every edit. From then on it stays whole, also after `acknowledge`: the stored draft keeps those values.
    */
   wholeSurvey(): object | undefined {
+    this.refuseIfQuestionsAreMissing();
     this.staysWhole ||= this.isSourced;
     if (this.isSourced) return this.projectedSource().source;
     return this.withUnknown(() => this.projectedSource().source);
+  }
+
+  private refuseIfQuestionsAreMissing() {
+    if (this.missingTypes.length)
+      throw new MissingQuestionTypesError(this.missingTypes);
+  }
+
+  /** The survey as it was put on the canvas, with the edits saved since. */
+  get authored() {
+    return this.source;
   }
 
   /** What `merge` makes, to keep what the Creator dropped; `undefined` when that cannot be matched, which must not hold the edit back. */
@@ -181,6 +209,7 @@ export class DefinitionSource {
 
   /** Records every Save, so its revalidated echo never reloads the Creator. */
   prepare(projection: object, buffer?: EditorText) {
+    this.refuseIfQuestionsAreMissing();
     const sourced = this.isSourced;
     const merge = () => this.sourcedPayload(projection, buffer);
     const payload = sourced ? merge() : (this.withUnknown(merge) ?? projection);
@@ -219,11 +248,19 @@ export function bindDefinitionSource(
 ) {
   sources.get(creator)?.dispose();
   sources.set(creator, new DefinitionSource(creator, source, options));
+  changed();
+}
+
+/** Calls `listener` whenever a creator gets or loses its source. */
+export function subscribeDefinitionSources(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
 }
 
 export function unbindDefinitionSource(creator: SurveyCreatorModel) {
   sources.get(creator)?.dispose();
   sources.delete(creator);
+  changed();
 }
 
 export function definitionSource(creator: SurveyCreatorModel | null) {
@@ -242,7 +279,9 @@ export function prepareDefinitionSave(
         acknowledge: () => true,
       },
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof MissingQuestionTypesError)
+      return Result.validationError(error.message);
     return Result.validationError(
       "Cannot safely match this edit to the converted definition. Review changes before saving.",
     );

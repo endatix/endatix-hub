@@ -92,6 +92,8 @@ import {
   customizeQuestionClassesOnCreator,
   loadBuiltInCustomQuestionClasses,
 } from "./survey-creator-custom-questions";
+import { CustomQuestionsNotice } from "./custom-questions-notice";
+import { useRetryCustomQuestions } from "./use-retry-custom-questions";
 
 Serializer.addProperty("theme", {
   name: "id",
@@ -235,6 +237,7 @@ function FormEditor({
     useRef<ReturnType<typeof loadBuiltInCustomQuestionClasses>>(undefined);
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadFailed, setHasLoadFailed] = useState(false);
   const [bindAudience, findParticipantDialog] = useDesignerAudience(
     formId,
     audience,
@@ -463,17 +466,11 @@ function FormEditor({
         slk(slkVal);
       }
 
-      questionTypes.current ??= loadBuiltInCustomQuestionClasses().catch(
-        (error: unknown) => {
-          questionTypes.current = undefined;
-          throw error;
-        },
-      );
-      const newQuestionClasses = await questionTypes.current;
-      if (newQuestionClasses === null) {
-        questionTypes.current = undefined;
-        return;
-      }
+      questionTypes.current ??= loadBuiltInCustomQuestionClasses();
+      const loadedClasses = await questionTypes.current;
+      // A failed load still opens the designer; it says so and can try again.
+      setHasLoadFailed(loadedClasses === null);
+      const newQuestionClasses = loadedClasses ?? [];
 
       try {
         // Load dynamic questions using greedy loading strategy (load all custom questions for now)
@@ -590,6 +587,19 @@ function FormEditor({
     initQuestionLoopsGlobals,
   ]);
 
+  const onQuestionsLoaded = useCallback(
+    (classes: Awaited<ReturnType<typeof loadBuiltInCustomQuestionClasses>>) => {
+      setQuestionClasses(classes ?? []);
+      setHasLoadFailed(false);
+    },
+    [],
+  );
+  const retryCustomQuestions = useRetryCustomQuestions({
+    creator,
+    onLoaded: onQuestionsLoaded,
+    reshow: autosave.reshow,
+  });
+
   useEffect(() => {
     if (!creator) return;
 
@@ -644,6 +654,12 @@ function FormEditor({
 
   return (
     <div id="creator" className="relative" inert={isPaused}>
+      <CustomQuestionsNotice
+        creator={creator}
+        readOnly={readOnly}
+        hasLoadFailed={hasLoadFailed}
+        onRetry={retryCustomQuestions}
+      />
       <JsonTabLoading {...jsonTabLoading} />
       <ConvertInlineChoicesDialog {...convertInlineChoicesUi.dialog} />
       <ThemeSaveDialog request={themeSaveRequest} />

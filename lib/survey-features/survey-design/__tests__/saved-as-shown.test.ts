@@ -231,8 +231,14 @@ const surveyCases: [string, Item, Edit][] = [
 
 const beside: [string, Item[]][] = [
   [
-    "beside a question of an unknown type",
-    [{ type: "mysteryWidget", name: "m" }],
+    "beside a validator of an unknown type",
+    [
+      {
+        type: "text",
+        name: "m",
+        validators: [{ type: "mysteryRule" }],
+      },
+    ],
   ],
   [
     "with only an unknown property elsewhere",
@@ -477,7 +483,16 @@ describe("a draft with a renamed page", () => {
 
   it.each([
     ["", []],
-    [" beside an unknown question", [{ type: "mysteryWidget", name: "m" }]],
+    [
+      " beside an unknown validator",
+      [
+        {
+          type: "text",
+          name: "m",
+          validators: [{ type: "mysteryRule" }],
+        },
+      ],
+    ],
   ])("keeps the unknown properties on it%s", (_, more) => {
     // Arrange
     const [page, ...others] = pages;
@@ -717,8 +732,8 @@ describe("a question taken from the canvas", () => {
   });
 });
 
-describe("a draft with names that SurveyJS reads as one", () => {
-  it("keeps the known question and not the unknown one", () => {
+describe("a draft with a question of an unknown type", () => {
+  it("is not saved, because the canvas leaves the question out", () => {
     // Arrange
     const creator = open({
       pages: [
@@ -736,8 +751,10 @@ describe("a draft with names that SurveyJS reads as one", () => {
     question(creator).title = "New";
 
     // Assert
-    expect(reopened(saved(creator))).toEqual(reopened(creator.JSON));
-    expect(JSON.stringify(saved(creator))).not.toContain("mysteryWidget");
+    expect(() => saved(creator)).toThrow("mysteryWidget");
+    expect(() => definitionSource(creator)!.wholeSurvey()).toThrow(
+      "mysteryWidget",
+    );
   });
 });
 
@@ -785,7 +802,7 @@ describe("a draft without pages", () => {
       elements: [
         { type: "text", name: "a", hint: "kept" },
         { type: "text", name: "c" },
-        { type: "mysteryWidget", name: "m" },
+        { type: "text", name: "m", validators: [{ type: "mysteryRule" }] },
       ],
     });
 

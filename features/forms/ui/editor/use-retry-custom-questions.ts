@@ -1,0 +1,48 @@
+import { useCallback } from "react";
+import type { SurveyCreatorModel } from "survey-creator-core";
+import type { SpecializedSurveyQuestion } from "@/lib/questions";
+import type { SpecializedSurveyQuestionType } from "@/lib/questions/infrastructure/specialized-survey-question";
+import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
+import { reloadDefinition } from "@/lib/survey-features/survey-design/ui";
+import { loadBuiltInCustomQuestionClasses } from "./survey-creator-custom-questions";
+
+/** A Creator builds its toolbox once, so types registered later are added by hand. */
+function addToToolbox(
+  creator: SurveyCreatorModel,
+  questionClasses: readonly SpecializedSurveyQuestionType[],
+) {
+  for (const QuestionClass of questionClasses) {
+    const Question = QuestionClass as unknown as new () => SpecializedSurveyQuestion;
+    const { name, title, iconName } = new Question().customQuestionConfig;
+    if (creator.toolbox.getItemByName(name)) continue;
+    creator.toolbox.addItem({
+      name,
+      title,
+      iconName: iconName ?? "",
+      json: { type: name, name },
+      category: "",
+    });
+  }
+}
+
+type Retry = {
+  creator: SurveyCreatorModel | null;
+  onLoaded: (questionClasses: SpecializedSurveyQuestionType[]) => void;
+  /** Puts the survey on the canvas again, when something else than the canvas holds it. */
+  reshow?: () => void;
+};
+
+/** Loads the custom questions again, and brings back what the canvas left out without them. */
+export function useRetryCustomQuestions({ creator, onLoaded, reshow }: Retry) {
+  return useCallback(async () => {
+    const questionClasses = await loadBuiltInCustomQuestionClasses();
+    if (!questionClasses || !creator) return;
+
+    addToToolbox(creator, questionClasses);
+    onLoaded(questionClasses);
+    if (!definitionSource(creator)?.missingTypes.length) return;
+
+    if (reshow) reshow();
+    else reloadDefinition(creator);
+  }, [creator, onLoaded, reshow]);
+}

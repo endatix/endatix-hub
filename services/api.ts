@@ -409,6 +409,8 @@ interface CustomQuestionsPage {
   totalPages?: number;
 }
 
+const CUSTOM_QUESTIONS_WITHIN_MS = 10_000;
+
 /**
  * Page 1 reports the page count; the remaining pages are independent, so they
  * are fetched together and joined in page order.
@@ -416,22 +418,24 @@ interface CustomQuestionsPage {
 export const getCustomQuestions = async (): Promise<CustomQuestion[]> => {
   const session = await getSession();
   const headers = new HeaderBuilder().withAuth(session).build();
-  const first = await fetchCustomQuestionsPage(headers, 1);
+  // One limit for all the pages. Next runs server actions one at a time, so one that hangs holds up saves.
+  const signal = AbortSignal.timeout(CUSTOM_QUESTIONS_WITHIN_MS);
+  const first = await fetchCustomQuestionsPage({ headers, signal }, 1);
   const remaining = Array.from(
     { length: Math.max((first.totalPages ?? 1) - 1, 0) },
-    (_, index) => fetchCustomQuestionsPage(headers, index + 2),
+    (_, index) => fetchCustomQuestionsPage({ headers, signal }, index + 2),
   );
   const pages = [first, ...(await Promise.all(remaining))];
   return pages.flatMap((page) => page.items ?? []);
 };
 
 async function fetchCustomQuestionsPage(
-  headers: HeadersInit,
+  init: RequestInit,
   page: number,
 ): Promise<CustomQuestionsPage> {
   const response = await apiFetch(
     `${requireApiUrl()}/questions?page=${page}&pageSize=100`,
-    { headers },
+    init,
   );
   if (!response.ok) {
     throw new Error("Failed to fetch custom questions");

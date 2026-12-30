@@ -18,6 +18,7 @@ import {
 } from "@/lib/survey-features/draft-autosave/creator-journal";
 import {
   definitionSource,
+  MissingQuestionTypesError,
   unbindDefinitionSource,
 } from "@/lib/survey-features/survey-design/definition-source";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
@@ -42,6 +43,9 @@ const CANNOT_MATCH =
   "The last edit does not match the converted definition. Undo it, or reload to go back to the saved draft.";
 const NOT_SAVED = "Your changes are not saved yet.";
 export const PAUSED = "Choose which draft to keep first.";
+
+const reasonOf = (error: unknown) =>
+  error instanceof MissingQuestionTypesError ? error.message : CANNOT_MATCH;
 
 /** The draft to edit, as the page read it. */
 export type DraftToEdit = {
@@ -199,7 +203,7 @@ function useCanvasConnection(
         const attached = attachCreatorJournal(creator, controller, {
           show,
           wholeSurvey: () => definitionSource(creator)?.wholeSurvey(),
-          onBlocked: (error) => block(error ? CANNOT_MATCH : undefined),
+          onBlocked: (error) => block(error ? reasonOf(error) : undefined),
         });
         journal.current = attached;
         canvas.current = creator;
@@ -297,6 +301,11 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     [controller, journal],
   );
 
+  /** Puts the draft on the canvas again, without saving: it shows more once more types are registered. */
+  const reshow = useCallback(() => {
+    if (controller) journal.current?.show(controller.onScreen);
+  }, [controller, journal]);
+
   /** Saves a change that Creator does not announce. */
   const recordCanvas = useCallback(() => journal.current?.sync(), [journal]);
 
@@ -357,6 +366,7 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     reportText: setTextProblem,
     record,
     recordCanvas,
+    reshow,
     load,
     flush,
     resolve,

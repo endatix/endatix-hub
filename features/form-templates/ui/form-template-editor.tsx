@@ -12,6 +12,8 @@ import {
   customizeQuestionClassesOnCreator,
   loadBuiltInCustomQuestionClasses,
 } from "@/features/forms/ui/editor/survey-creator-custom-questions";
+import { CustomQuestionsNotice } from "@/features/forms/ui/editor/custom-questions-notice";
+import { useRetryCustomQuestions } from "@/features/forms/ui/editor/use-retry-custom-questions";
 import { Result, toActionFailure } from "@/lib/result";
 import {
   ALL_EXTENSIONS,
@@ -96,6 +98,7 @@ function FormTemplateEditorContent({
 }: Readonly<FormTemplateEditorProps>) {
   const slkVal = useSurveyLicenseKey();
   const isCreatorInitializedRef = useRef(false);
+  const [hasLoadFailed, setHasLoadFailed] = useState(false);
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const {
     hasUnsavedChanges,
@@ -147,6 +150,14 @@ function FormTemplateEditorContent({
   useCreatorJson(creator, templateJson);
   useTemplateDiagnostics(creator);
   useCreatorTabUrl(creator);
+  const onQuestionsLoaded = useCallback((classes: any[]) => {
+    setQuestionClasses(classes);
+    setHasLoadFailed(false);
+  }, []);
+  const retryCustomQuestions = useRetryCustomQuestions({
+    creator,
+    onLoaded: onQuestionsLoaded,
+  });
 
   const creatorTheme = useEndatixCreatorTheme();
   const creatorThemeRef = useRef(creatorTheme);
@@ -216,10 +227,11 @@ function FormTemplateEditorContent({
         slk(slkVal);
       }
 
-      const newQuestionClasses = await loadBuiltInCustomQuestionClasses();
-      if (newQuestionClasses === null) {
-        return;
-      }
+      // Before the await: a second run of this effect must not build a second Creator.
+      isCreatorInitializedRef.current = true;
+      const loadedClasses = await loadBuiltInCustomQuestionClasses();
+      setHasLoadFailed(loadedClasses === null);
+      const newQuestionClasses = loadedClasses ?? [];
 
       try {
         const newCreator = new SurveyCreator({
@@ -242,8 +254,6 @@ function FormTemplateEditorContent({
         if (newQuestionClasses.length > 0) {
           setQuestionClasses(newQuestionClasses);
         }
-
-        isCreatorInitializedRef.current = true;
 
         keepCreatorCleanup(() => {
           unregisterJsonEditor();
@@ -457,6 +467,11 @@ function FormTemplateEditorContent({
       </div>
 
       <div id="surveyCreatorContainer" className="relative">
+        <CustomQuestionsNotice
+          creator={creator}
+          hasLoadFailed={hasLoadFailed}
+          onRetry={retryCustomQuestions}
+        />
         <JsonTabLoading {...jsonTabLoading} />
         {isCreatorLoading ? (
           <div className="flex h-[calc(100vh-80px)] items-center justify-center">

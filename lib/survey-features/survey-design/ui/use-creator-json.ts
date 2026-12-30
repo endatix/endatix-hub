@@ -24,6 +24,14 @@ function alreadyLoaded(next: Applied, last: Applied | null) {
   return isSameDefinition(last.json, next.json) || isSameDefinition(next.creator.JSON, next.json);
 }
 
+/** Puts the definition on the canvas again, once types it left out are registered. */
+export function reloadDefinition(creator: SurveyCreatorModel) {
+  const source = definitionSource(creator)?.authored;
+  if (!source) return;
+  creator.JSON = structuredClone(source);
+  bindDefinitionSource(creator, source);
+}
+
 /** Loads a saved canvas snapshot into the Creator without clobbering live edits.
  * Creator gets its own copy: it mutates nested locale objects during editing,
  * and the fetched definition remains the source for merging and Save readback. */
