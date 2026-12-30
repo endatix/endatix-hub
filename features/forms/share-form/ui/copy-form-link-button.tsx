@@ -9,14 +9,13 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { FormAccess } from "../form-access";
-import { copyFormLink } from "../copy-form-link";
+import { copyFormLink, type FormAccessKnown } from "../copy-form-link";
 
 const COPIED_DURATION = 4000;
 
 type CopyFormLinkButtonProps = {
   formId: string;
-  access: FormAccess | null;
+  access: FormAccessKnown;
   /** `icon` sits beside Share in a header; `labelled` leads the share panel. */
   look?: "icon" | "labelled";
   ref?: Ref<HTMLButtonElement>;

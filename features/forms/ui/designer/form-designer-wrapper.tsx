@@ -1,5 +1,6 @@
 "use client";
 
+import type { ShowText } from "../../edit-draft/text-keeper";
 import { useFormEditorHeader } from "../editor/use-form-editor-header.hook";
 import FormEditorHeader from "../editor/form-editor-header";
 import FormEditorContainer from "../editor/form-editor-container";
@@ -51,6 +52,8 @@ import {
 } from "../../publish-form/use-publish-form";
 import type { DesignerAudience, FormEditorHandle } from "../editor/form-editor";
 import { PreviewButton } from "../editor/preview-button";
+import { CopyFormLinkButton } from "../../share-form/ui/copy-form-link-button";
+import type { FormAccessSource } from "../../ask-who-can-open/use-form-access";
 import { SaveThemeButton } from "../editor/save-theme-button";
 import { AssistantVersionDialog } from "./assistant-version-dialog";
 import { useAssistantVersion } from "./use-assistant-version";
@@ -115,6 +118,11 @@ function useOpenDraft(options: OpenDraftOptions) {
     [],
   );
   const saveTheme = useCallback(async () => editor.current?.saveTheme(), []);
+  const openText = useCallback(
+    (...args: Parameters<ShowText>) =>
+      editor.current?.openText(...args) ?? false,
+    [],
+  );
   const openOrClosePreview = useCallback(
     () => togglePreview(editor.current?.getCreator() ?? null),
     [],
@@ -174,6 +182,7 @@ function useOpenDraft(options: OpenDraftOptions) {
     onEditorReady,
     questionLinks,
     saveTheme,
+    openText,
     openOrClosePreview,
     commitText,
     settle,
@@ -259,6 +268,10 @@ function usePublishingRef(
     () => isOpen || isStarting || view.step === "publishing",
   );
 }
+
+/** Read at each copy: the page does not read the form again, and a colleague can change its access meanwhile. */
+const latestAccess = (source: FormAccessSource) => () =>
+  source.read().then((known) => known?.access ?? null);
 
 function FormDesignerContent({
   formId,
@@ -408,6 +421,10 @@ function FormDesignerContent({
         }
         publishAction={
           <>
+            <CopyFormLinkButton
+              formId={formId}
+              access={latestAccess(publishing.access)}
+            />
             <PreviewButton onToggle={draft.openOrClosePreview} />
             <PublishButton
               blockedBy={publishBlockedBy({
@@ -436,7 +453,11 @@ function FormDesignerContent({
           </>
         }
       />
-      <RecoveryNotices draft={draft} save={settleToReload} />
+      <RecoveryNotices
+        draft={draft}
+        save={settleToReload}
+        openText={draft.openText}
+      />
       <PublishDialog
         owner={draft.owner}
         formName={headerState.name}

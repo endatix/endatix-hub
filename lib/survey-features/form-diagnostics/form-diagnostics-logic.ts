@@ -17,6 +17,8 @@ export interface FormDiagnosticsStats {
   fileUploadCount: number;
   fileUploadWithoutBlobCount: number;
   scanditCount: number;
+  /** Questions holding a whole number that a browser cannot keep exactly. */
+  longNumberQuestions: string[];
 }
 
 const emptyStats = (): FormDiagnosticsStats => ({
@@ -32,6 +34,7 @@ const emptyStats = (): FormDiagnosticsStats => ({
   fileUploadCount: 0,
   fileUploadWithoutBlobCount: 0,
   scanditCount: 0,
+  longNumberQuestions: [],
 });
 
 /** Question types that have a choices array with item text (select-base). */
@@ -95,6 +98,32 @@ function getPanelChildElements(panel: SurveyJsonRecord): unknown[] | null {
   return null;
 }
 
+const isLongNumber = (value: unknown) =>
+  Number.isInteger(value) &&
+  Math.abs(value as number) > Number.MAX_SAFE_INTEGER;
+
+/** A matrix column has no type, so its numbers count for the matrix. */
+function addLongNumberOwners(
+  value: unknown,
+  owner: string,
+  owners: Set<string>,
+): void {
+  if (isLongNumber(value)) owners.add(owner);
+  const record = asRecord(value);
+  if (!record) return;
+  const name = record.type ? record.name : undefined;
+  const nearest = typeof name === "string" ? name : owner;
+  for (const child of Object.values(record)) {
+    addLongNumberOwners(child, nearest, owners);
+  }
+}
+
+function findLongNumberQuestions(survey: unknown): string[] {
+  const owners = new Set<string>();
+  addLongNumberOwners(survey, "form settings", owners);
+  return [...owners];
+}
+
 /**
  * Analyze survey from JSON (used when SurveyModel is not available).
  */
@@ -106,6 +135,7 @@ export function analyzeSurvey(jsonData: string): FormDiagnosticsStats {
 
   try {
     const survey = JSON.parse(jsonData);
+    stats.longNumberQuestions = findLongNumberQuestions(survey);
 
     // This JSON fallback mirrors common SurveyJS element structures. In the
     // creator tab, live SurveyModel stats overlay these counts.

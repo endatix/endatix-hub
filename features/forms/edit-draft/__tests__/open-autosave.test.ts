@@ -71,6 +71,12 @@ it("lets the next designer wait until the device has edits back that were not sh
   const { promise, resolve } = Promise.withResolvers<void>();
   const tab = {
     setAside: [],
+    texts: [],
+    keepText: vi.fn(),
+    clearText: vi.fn(async () => {}),
+    adoptText: vi.fn(async () => undefined),
+    discardText: vi.fn(async () => {}),
+    releaseText: vi.fn(async () => {}),
     keep: vi.fn(async () => {}),
     clear: vi.fn(async () => {}),
     survived: vi.fn(),

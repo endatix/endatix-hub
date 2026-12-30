@@ -19,7 +19,7 @@ import type { OpenFormDraft } from "./use-form-draft";
 const LABELS: Record<DraftStatus, string> = {
   saved: "Saved",
   saving: "Saving…",
-  invalid: "Invalid JSON. Not saved",
+  invalid: "JSON has errors. Not saved",
   offline: "Not saved yet",
   auth: "Not saved",
   outdated: "Not saved",

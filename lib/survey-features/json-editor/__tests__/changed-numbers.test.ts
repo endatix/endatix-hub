@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { findChangedNumbers, quoteNumber } from "../changed-numbers";
+
+const changed = (text: string) =>
+  findChangedNumbers(text).map(({ token, becomes }) => [token, becomes]);
+
+describe("findChangedNumbers", () => {
+  it("names a whole number a browser would save differently", () => {
+    // Act & Assert
+    expect(changed('{"a": 9007199254740993}')).toEqual([
+      ["9007199254740993", "9007199254740992"],
+    ]);
+  });
+
+  it.each([
+    "9007199254740992",
+    "-9007199254740992",
+    "100000000000000000000",
+    "12345678901234567000",
+    "1e21",
+    "1.2345678901234568e+22",
+    "0.10000000000000001",
+    "9007199254740993.5",
+    "-0",
+    "0e999",
+  ])("accepts %s, which keeps its value or is not whole", (number) => {
+    // Act & Assert
+    expect(changed(`[${number}]`)).toEqual([]);
+  });
+
+  it.each([
+    ["12345678901234567890", "12345678901234567000"],
+    ["-9007199254740993", "-9007199254740992"],
+    ["9007199254740993.0", "9007199254740992"],
+  ])("refuses %s", (number, becomes) => {
+    // Act & Assert
+    expect(changed(`[${number}]`)).toEqual([[number, becomes]]);
+  });
+
+  it("says a number too large for a browser would be left empty", () => {
+    // Act & Assert
+    expect(changed('{"a": 1e400}')).toEqual([["1e400", undefined]]);
+  });
+
+  it("ignores digits in text, names and comments", () => {
+    // Arrange
+    const text = `{
+      "9007199254740993": "id 9007199254740993 \\" 9007199254740993",
+      'b': '9007199254740993', // 9007199254740993
+      /* 9007199254740993 */
+      q9007199254740993: 1
+    }`;
+
+    // Act & Assert
+    expect(changed(text)).toEqual([]);
+  });
+
+  it("reads a very long number quickly", () => {
+    // Arrange
+    const number = `1${"0".repeat(1_000_000)}1`;
+    const started = performance.now();
+
+    // Act & Assert
+    expect(findChangedNumbers(`[${number}]`)).toHaveLength(1);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it("says where the number is, and quotes it", () => {
+    // Arrange
+    const text = '{\n  "a": 9007199254740993,\n  "b": 2\n}';
+
+    // Act
+    const [found] = findChangedNumbers(text);
+
+    // Assert
+    expect(found).toMatchObject({ row: 1, column: 7 });
+    expect(quoteNumber(text, found)).toBe(
+      '{\n  "a": "9007199254740993",\n  "b": 2\n}',
+    );
+  });
+});

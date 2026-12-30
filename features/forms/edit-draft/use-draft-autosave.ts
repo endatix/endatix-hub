@@ -394,6 +394,7 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     load,
     flush,
     resolve,
+    keptText: autosave?.keptText,
     /** Edits on this device that only the author can bring back. */
     setAside,
     dismissSetAside,

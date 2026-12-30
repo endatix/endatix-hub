@@ -79,6 +79,7 @@ import {
   SURVEY_CREATOR_BUILT_IN_TAB,
 } from "@/lib/survey-js";
 import { BuiltInBrand } from "@/test/render-with-brand";
+import { loadMonaco } from "@/lib/monaco/load-monaco";
 import { reloadPage } from "@/lib/utils/reload-page";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 import { stubWebLocks } from "@/test/stubs/web-locks";
@@ -103,12 +104,17 @@ const loadQuestionClasses = vi.hoisted(() => vi.fn());
 const customQuestions = vi.hoisted((): string[] => []);
 
 vi.mock("@/components/ui/toast", () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    dismiss: vi.fn(),
+  },
 }));
 // Without Monaco the JSON tab opens the Creator's textarea, which jsdom can run.
 vi.mock("@/lib/monaco/load-monaco", () => ({
   loadedMonaco: () => undefined,
-  loadMonaco: () => Promise.reject(new Error("no Monaco in jsdom")),
+  loadMonaco: vi.fn(() => Promise.reject(new Error("no Monaco in jsdom"))),
   preloadMonaco: () => undefined,
   warmMonaco: () => undefined,
 }));
@@ -599,7 +605,7 @@ describe("saving", () => {
     // Arrange
     await open();
     await typeJson('{ "title": ');
-    await screen.findByText("Invalid JSON. Not saved");
+    await screen.findByText("JSON has errors. Not saved");
     expect(leavingAsks()).toBe(true);
 
     // Act
@@ -1614,7 +1620,7 @@ describe("text that is lost when the assistant's panel replaces the editor", () 
     // Arrange
     const { refresh, unmount } = await open();
     await typeJson('{ "title": ');
-    await screen.findByText(/Invalid JSON/);
+    await screen.findByText(/JSON has errors/);
     assistant();
 
     // Act
@@ -1625,7 +1631,9 @@ describe("text that is lost when the assistant's panel replaces the editor", () 
     expect(vi.mocked(toast.error).mock.calls).toEqual([
       [expect.stringContaining("did not reach the server")],
     ]);
-    await waitFor(() => expect(screen.queryByText(/Invalid JSON/)).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText(/JSON has errors/)).toBeNull(),
+    );
     expect(save).not.toHaveBeenCalled();
     await retitle("Next");
     await autosave();
@@ -1914,7 +1922,7 @@ describe("opening the designer again from the browser's history", () => {
       await retitle("Edited");
       await autosave();
       await typeJson('{ "title": ');
-      await screen.findByText(/Invalid JSON/);
+      await screen.findByText(/JSON has errors/);
       loadQuestionClasses.mockImplementation(load);
       assistant();
       const lost = () =>
@@ -1925,7 +1933,7 @@ describe("opening the designer again from the browser's history", () => {
       // Act
       refresh({});
       await waitFor(() =>
-        expect(screen.queryByText(/Invalid JSON/)).toBeNull(),
+        expect(screen.queryByText(/JSON has errors/)).toBeNull(),
       );
       const beforeClosing = lost().length;
       unmount();
@@ -1943,7 +1951,7 @@ describe("opening the designer again from the browser's history", () => {
     const { unmount } = await open();
     await retitle("Edited");
     await typeJson('{ "title": ');
-    await screen.findByText(/Invalid JSON/);
+    await screen.findByText(/JSON has errors/);
 
     // Act
     unmount();
@@ -1960,7 +1968,7 @@ describe("opening the designer again from the browser's history", () => {
     // Arrange
     const { refresh } = await open();
     await typeJson('{ "title": ');
-    await screen.findByText(/Invalid JSON/);
+    await screen.findByText(/JSON has errors/);
 
     // Act
     refresh({ canEdit: false });
@@ -3840,7 +3848,7 @@ describe("changes that cannot be saved step by step", () => {
         await waitFor(() =>
           expect(savedSurveys().at(-1)).toEqual(survey("Typed")),
         );
-      else await screen.findByText("Invalid JSON. Not saved");
+      else await screen.findByText("JSON has errors. Not saved");
     },
   );
 });
@@ -5602,6 +5610,105 @@ describe("discarding the unpublished changes", () => {
   });
 });
 
+describe("Copy link", () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  /** Who can open the form, as it is when asked. */
+  let now: Record<string, unknown> | null;
+  const openToAll = {
+    isEnabled: true,
+    isPublic: true,
+    publishedAt: "2026-12-01T00:00:00Z",
+    limitOnePerUser: false,
+  };
+  beforeEach(() => {
+    now = openToAll;
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(
+        url.endsWith("/who-can-open") && now ? { access: now } : null,
+      ),
+    );
+  });
+  const copyLink = () => press("Copy link");
+  const says = (title: string) =>
+    waitFor(() =>
+      expect(toast.success).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title }),
+      ),
+    );
+
+  it.each([
+    ["closed it", { isEnabled: false }, "Link copied. This form is closed"],
+    [
+      "made it private",
+      { isPublic: false },
+      "Link copied. Only people in your organization can open it",
+    ],
+  ])(
+    "says who can open the form now, after a colleague %s",
+    async (_, change, message) => {
+      // Arrange
+      await open({ isPublic: true, formIsEnabled: true });
+      now = { ...openToAll, ...change };
+
+      // Act
+      await copyLink();
+
+      // Assert
+      await says(message);
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/share/42`,
+      );
+    },
+  );
+
+  it("shows in the header what it read", async () => {
+    // Arrange
+    await open({ isPublic: true });
+    now = { ...openToAll, isPublic: false };
+
+    // Act
+    await copyLink();
+
+    // Assert
+    await screen.findByText("Private");
+  });
+
+  it.each([
+    [
+      "the API refuses",
+      () => Promise.resolve(new Response(null, { status: 500 })),
+    ],
+    ["no answer comes", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("only says that the link was copied when %s", async (_, fails) => {
+    // Arrange
+    await open({ isPublic: true });
+    const read = vi.fn(fails);
+    vi.stubGlobal("fetch", read);
+    vi.mocked(toast.success).mockClear();
+
+    // Act
+    await copyLink();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+    // Assert
+    expect(toast.success).toHaveBeenCalledOnce();
+    await says("Link copied");
+  });
+
+  it("is there for someone who may not edit the form", async () => {
+    // Arrange
+    await open({ canEdit: false });
+
+    // Act
+    await copyLink();
+
+    // Assert
+    await says("Link copied");
+  });
+});
+
 describe("Preview", () => {
   /** Next reads the address again after each history change. */
   const follow = (refresh: (next: Props) => void) => {
@@ -5718,6 +5825,108 @@ describe("edits that did not reach the server", () => {
     await isSaved();
     await waitFor(async () => expect(await kept()).toEqual([]));
     expect(hasNotice()).toBe(true);
+  });
+
+  it("offer the JSON that could not be saved, and open it only when asked", async () => {
+    // Arrange
+    const broken = '{ "title": ';
+    const { unmount } = await open();
+    await typeJson(broken);
+    await screen.findByText("JSON has errors. Not saved");
+    unmount();
+    await waitFor(async () => expect(await kept()).not.toEqual([]));
+    page.closePage();
+    window.history.replaceState(null, "", window.location.pathname);
+    await open();
+    await screen.findByText(/has an error and was not saved/);
+    expect(creator().activeTab).not.toBe(SURVEY_CREATOR_BUILT_IN_TAB.json);
+
+    // Act
+    await press("Open it");
+
+    // Assert
+    await waitFor(() => expect(jsonText()).toBe(broken));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "a question",
+      [
+        { type: "text", name: "q" },
+        { type: "star-rating-grid", name: "stars" },
+      ],
+    ],
+    [
+      "a matrix column",
+      [
+        { type: "text", name: "q" },
+        {
+          type: "matrixdynamic",
+          name: "m",
+          columns: [{ name: "c", cellType: "star-rating-grid" }],
+        },
+      ],
+    ],
+  ])(
+    "keep pasted JSON that is refused for %s of a type that could not be loaded",
+    async (_, elements) => {
+      // Arrange
+      loadQuestionClasses.mockResolvedValue(null);
+      const pasted = JSON.stringify({ pages: [{ name: "p", elements }] });
+      const { unmount } = await open();
+      await typeJson(pasted);
+      await screen.findByText("JSON has errors. Not saved");
+
+      // Act
+      unmount();
+      await waitFor(async () => expect(await kept()).not.toEqual([]));
+      page.closePage();
+      window.history.replaceState(null, "", window.location.pathname);
+      await open();
+      await screen.findByText(/has an error and was not saved/);
+      await press("Open it");
+
+      // Assert
+      await waitFor(() => expect(jsonText()).toBe(pasted));
+      await wait(PAST_THE_DELAY);
+      expect(save).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalledWith(
+        expect.stringContaining("did not reach the server"),
+        expect.anything(),
+      );
+    },
+  );
+
+  it("offer the JSON again, and leave the tab alone, when the wait to open it is cancelled", async () => {
+    // Arrange
+    const broken = '{ "title": ';
+    const { unmount } = await open();
+    await typeJson(broken);
+    await screen.findByText("JSON has errors. Not saved");
+    unmount();
+    await waitFor(async () => expect(await kept()).not.toEqual([]));
+    page.closePage();
+    window.history.replaceState(null, "", window.location.pathname);
+    let failToLoad = () => {};
+    vi.mocked(loadMonaco).mockReturnValueOnce(
+      new Promise((_, reject) => {
+        failToLoad = () => reject(new Error("no Monaco in jsdom"));
+      }),
+    );
+    await open();
+    await screen.findByText(/has an error and was not saved/);
+    await press("Open it");
+    await screen.findByRole("button", { name: "Cancel" });
+
+    // Act
+    await press("Cancel");
+
+    // Assert
+    expect(await screen.findByRole("button", { name: "Open it" })).toBeTruthy();
+    await act(async () => failToLoad());
+    await openJsonTab();
+    expect(jsonText()).not.toBe(broken);
   });
 
   it("come back also when React opens the designer twice", async () => {
@@ -6871,7 +7080,7 @@ describe("when custom questions cannot be loaded", () => {
     await wait(PAST_THE_DELAY);
 
     // Assert
-    expect(await screen.findByText("Invalid JSON. Not saved")).toBeTruthy();
+    expect(await screen.findByText("JSON has errors. Not saved")).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
   });
 

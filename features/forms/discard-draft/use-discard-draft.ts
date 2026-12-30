@@ -23,6 +23,7 @@ import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import { inTime } from "@/lib/utils/in-time";
 import type { DesignerOwner } from "../edit-draft/designer-access.server";
 import { rememberDraft } from "../edit-draft/newest-draft";
+import type { TextKeeper } from "../edit-draft/text-keeper";
 import { NO_ANSWER, SENT_WITHIN_MS } from "../edit-draft/time-limits";
 import { useRunningPublication } from "../publish-form/use-running-publication";
 import { discardDraftAction } from "./discard-draft.action";
@@ -67,6 +68,7 @@ type DiscardOptions = {
   onHubUpdated: () => void;
   /** Takes away the offer of what the discard deletes. */
   dismissSetAside?: () => void;
+  keptText?: Pick<TextKeeper, "dropAll">;
 };
 
 const failed = (message: string): DiscardView => ({
@@ -199,6 +201,7 @@ export function useDiscardDraft({
   readDraft,
   onHubUpdated,
   dismissSetAside,
+  keptText,
 }: DiscardOptions) {
   const { view, show, settle } = useDiscardView({ isShown, latest });
   const send = useSend(owner, onHubUpdated);
@@ -265,6 +268,7 @@ export function useDiscardDraft({
     // The author gave up every edit since the live version, also what a closed tab left.
     void deleteLeftCopies(owner.scope).catch(() => {});
     dismissSetAside?.();
+    keptText?.dropAll();
     toast.success(`The draft is back to v${liveTarget.publishedNumber}.`);
     close();
   };
