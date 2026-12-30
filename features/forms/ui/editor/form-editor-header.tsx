@@ -5,15 +5,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowLeftIcon } from "lucide-react";
 import { FormEditorHeaderState } from "./use-form-editor-header.hook";
-import { UnpublishedChangesBadge } from "../unpublished-changes-badge";
 import FormPublicStatus from "./form-public-status";
 
 interface FormEditorHeaderProps extends FormEditorHeaderState {
   isPublic?: boolean;
-  /** The saved draft differs from the live form. */
-  hasUnpublishedChanges: boolean;
   canEdit: boolean;
-  /** Whether the edits are saved. */
+  /** Whether the edits are saved, with the details of the form's state. */
   saveStatus: ReactNode;
   /** Shown only while the theme has a change that is not saved. */
   themeAction: ReactNode;
@@ -69,7 +66,6 @@ function FormName({
 
 export default function FormEditorHeader({
   isPublic,
-  hasUnpublishedChanges,
   canEdit,
   saveStatus,
   themeAction,
@@ -95,10 +91,10 @@ export default function FormEditorHeader({
 
         <FormName {...nameProps} canEdit={canEdit} />
         <FormPublicStatus isPublic={isPublic} />
+        {saveStatus}
       </div>
       <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap">
-        {canEdit ? saveStatus : <Badge variant="outline">View only</Badge>}
-        {hasUnpublishedChanges && <UnpublishedChangesBadge />}
+        {!canEdit && <Badge variant="outline">View only</Badge>}
         {themeAction}
         {publishAction}
       </div>

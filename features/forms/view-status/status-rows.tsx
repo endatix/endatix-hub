@@ -1,0 +1,116 @@
+"use client";
+
+import {
+  useEffect,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import { PopoverContent } from "@/components/ui/popover";
+import { Result } from "@/lib/result";
+import type { Form } from "@/types";
+import { getFormAction } from "../application/actions/get-form.action";
+import { isNeverPublished } from "@/lib/forms/is-never-published";
+import { publishedDetail } from "../published-detail";
+import { useDraftChanges } from "../publish-form/use-draft-changes";
+import { useDraftCheck } from "../publish-form/use-draft-check";
+import type { StatusFacts } from "./status-popover";
+
+type Props = StatusFacts & {
+  isOpen: boolean;
+  /** What the header says about saving; absent for an author who may not edit. */
+  draftLine: string | undefined;
+  content: ComponentProps<typeof PopoverContent>;
+};
+
+function Row({
+  label,
+  children,
+}: Readonly<{ label: string; children: ReactNode }>) {
+  return (
+    <div className="grid grid-cols-[5rem_1fr] gap-2">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
+    </div>
+  );
+}
+
+function liveText(form: Form) {
+  if (isNeverPublished(form)) return "Not published yet";
+  if (!form.isEnabled) return "Closed";
+  const version = form.activeNumber ? `v${form.activeNumber} · ` : "";
+  return `${version}${publishedDetail(form)}`;
+}
+
+/** Read again each time the details open: a colleague may have published since. */
+function LiveLine({
+  formId,
+  activeNumber,
+}: Readonly<{ formId: string; activeNumber: number | null | undefined }>) {
+  const [text, setText] = useState("Loading…");
+  useEffect(() => {
+    let isLate = false;
+    const show = (next: string) => {
+      if (!isLate) setText(next);
+    };
+    getFormAction(formId).then(
+      (result) =>
+        show(
+          Result.isSuccess(result) ? liveText(result.value) : "Could not read",
+        ),
+      () => show("Could not read"),
+    );
+    return () => {
+      isLate = true;
+    };
+  }, [formId, activeNumber]);
+  return text;
+}
+
+function ReadChanges({ owner, head }: Readonly<Pick<Props, "owner" | "head">>) {
+  const { state } = useDraftChanges(owner, "list", head);
+  if (state.step === "loading") return "Counting…";
+  if (state.step === "failed") return "Could not read";
+  if (!state.changes.isListed) return "Not listed";
+  return state.changes.total ? `${state.changes.total} not published` : "None";
+}
+
+/** One check of each saved draft, run when the details first open on it. */
+function useChecksLine({ owner, head, isOpen, isUnsaved, canPublish }: Props) {
+  const draft = `${head.version}:${head.baselineToken ?? ""}`;
+  const [asked, setAsked] = useState<string>();
+  if (isOpen && asked !== draft) setAsked(draft);
+  const isOff = !canPublish || isUnsaved || asked !== draft;
+  const { check, isChecking } = useDraftCheck(owner, head, isOff);
+  if (isChecking) return "Checking…";
+  if (check.step !== "checked") return "Not checked";
+  return check.findings.length
+    ? `${check.findings.length} to review`
+    : "No problems";
+}
+
+export default function StatusRows(props: Readonly<Props>) {
+  const { owner, head, draftLine, isNeverPublished: isNew, content } = props;
+  const checks = useChecksLine(props);
+  const isEditor = draftLine !== undefined;
+  return (
+    <PopoverContent {...content} aria-label="Status details">
+      <dl className="flex flex-col gap-2 text-sm">
+        {isEditor && <Row label="Draft">{draftLine}</Row>}
+        <Row label="Live">
+          <LiveLine formId={owner.formId} activeNumber={head.activeNumber} />
+        </Row>
+        {isEditor && !isNew && (
+          <Row label="Changes">
+            {head.hasUnpublishedChanges ? (
+              <ReadChanges owner={owner} head={head} />
+            ) : (
+              "None"
+            )}
+          </Row>
+        )}
+        {isEditor && <Row label="Checks">{checks}</Row>}
+      </dl>
+    </PopoverContent>
+  );
+}

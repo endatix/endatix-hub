@@ -1,0 +1,302 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import { Result } from "@/lib/result";
+import { getFormAction } from "../../application/actions/get-form.action";
+import { useDraftChanges } from "../../publish-form/use-draft-changes";
+import { useDraftCheck } from "../../publish-form/use-draft-check";
+import { StatusPopover, type StatusFacts } from "../status-popover";
+
+vi.mock("../../application/actions/get-form.action", () => ({
+  getFormAction: vi.fn(),
+}));
+vi.mock("../../publish-form/use-draft-changes", () => ({
+  useDraftChanges: vi.fn(),
+}));
+vi.mock("../../publish-form/use-draft-check", () => ({
+  useDraftCheck: vi.fn(),
+}));
+
+const head = (changes: Partial<FormDraft> = {}) =>
+  ({
+    version: "3",
+    baselineToken: undefined,
+    activeNumber: 3,
+    hasUnpublishedChanges: true,
+    lastModifiedAt: new Date(2026, 0, 5, 14, 32).toISOString(),
+    ...changes,
+  }) as FormDraft;
+
+const facts = (changes: Partial<StatusFacts> = {}): StatusFacts => ({
+  owner: { formId: "1" } as StatusFacts["owner"],
+  head: head(),
+  isUnsaved: false,
+  isNeverPublished: false,
+  canPublish: true,
+  ...changes,
+});
+
+const form = (changes: object = {}) =>
+  Result.success({
+    id: "1",
+    isEnabled: true,
+    activeNumber: 3,
+    publishedAt: "2025-03-12T10:00:00Z",
+    publishedBy: null,
+    ...changes,
+  } as never);
+
+const changes = (total: number) =>
+  ({
+    state: {
+      step: "ready",
+      isOther: false,
+      changes: { publishedNumber: 3, isListed: true, total },
+    },
+    readAgain: vi.fn(),
+  }) as never;
+
+const trigger = () => screen.getByRole("button", { name: "Status details" });
+const row = (label: string) =>
+  screen.getByText(label, { selector: "dt" }).parentElement!.textContent;
+
+/** The rows below Draft are loaded after the header. */
+async function open() {
+  fireEvent.click(trigger());
+  await screen.findByText("Live", { selector: "dt" });
+}
+
+beforeEach(() => {
+  vi.mocked(getFormAction).mockResolvedValue(form());
+  vi.mocked(useDraftChanges).mockReturnValue(changes(2));
+  vi.mocked(useDraftCheck).mockReturnValue({
+    check: { step: "checked", findings: [] },
+    isChecking: false,
+  });
+});
+
+describe("StatusPopover", () => {
+  it("shows the status with the unpublished changes, and reads nothing until it opens", () => {
+    // Act
+    render(<StatusPopover text="Saved" {...facts()} />);
+
+    // Assert
+    expect(screen.getByRole("status").textContent).toBe(
+      "Saved · Unpublished changes",
+    );
+    expect(getFormAction).not.toHaveBeenCalled();
+  });
+
+  it("says nothing of publishing while the edits are not saved", () => {
+    // Act
+    render(<StatusPopover text="Saving…" {...facts()} />);
+
+    // Assert
+    expect(screen.getByRole("status").textContent).toBe("Saving…");
+  });
+
+  it("gives the draft, the live version, the changes and the checks", async () => {
+    // Arrange
+    render(<StatusPopover text="Saved" {...facts()} />);
+
+    // Act
+    await open();
+
+    // Assert
+    await waitFor(() => expect(row("Live")).toContain("v3 · Live since"));
+    expect(row("Draft")).toMatch(/Saved.*(14|02):32/);
+    expect(row("Changes")).toContain("2 not published");
+    expect(row("Checks")).toContain("No problems");
+    expect(
+      screen.getByRole("dialog").querySelectorAll("button, a"),
+    ).toHaveLength(0);
+  });
+
+  it.each([["Offline. Not saved yet"], ["Changed elsewhere. Editing paused"]])(
+    "repeats why the draft is not saved: %s",
+    async (text) => {
+      // Arrange
+      render(<StatusPopover text={text} {...facts()} />);
+
+      // Act
+      await open();
+
+      // Assert
+      expect(row("Draft")).toContain(text);
+    },
+  );
+
+  it("says a form was never published, with no changes to count", async () => {
+    // Arrange
+    vi.mocked(getFormAction).mockResolvedValue(
+      form({ publishedAt: null, activeNumber: null }),
+    );
+    render(
+      <StatusPopover text="Saved" {...facts({ isNeverPublished: true })} />,
+    );
+
+    // Act
+    await open();
+
+    // Assert
+    await waitFor(() => expect(row("Live")).toContain("Not published yet"));
+    expect(screen.queryByText("Changes", { selector: "dt" })).toBeNull();
+  });
+
+  it("says a closed form takes no responses", async () => {
+    // Arrange
+    vi.mocked(getFormAction).mockResolvedValue(form({ isEnabled: false }));
+    render(<StatusPopover text="Saved" {...facts()} />);
+
+    // Act
+    await open();
+
+    // Assert
+    await waitFor(() => expect(row("Live")).toContain("Closed"));
+  });
+
+  it("does not guess the live version or the changes when the reads fail", async () => {
+    // Arrange
+    vi.mocked(getFormAction).mockRejectedValue(new Error("offline"));
+    vi.mocked(useDraftChanges).mockReturnValue({
+      state: { step: "failed", message: "no" },
+      readAgain: vi.fn(),
+    });
+    render(<StatusPopover text="Saved" {...facts()} />);
+
+    // Act
+    await open();
+
+    // Assert
+    await waitFor(() => expect(row("Live")).toContain("Could not read"));
+    expect(row("Changes")).toContain("Could not read");
+  });
+
+  it("says None without reading when the draft matches the live version", async () => {
+    // Arrange
+    render(
+      <StatusPopover
+        text="Saved"
+        {...facts({ head: head({ hasUnpublishedChanges: false }) })}
+      />,
+    );
+
+    // Act
+    await open();
+
+    // Assert
+    expect(row("Changes")).toContain("None");
+    expect(useDraftChanges).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an author who may not publish", { canPublish: false }],
+    ["edits that are not saved", { isUnsaved: true }],
+  ])("says Not checked, and runs no check, for %s", async (_who, changed) => {
+    // Arrange
+    vi.mocked(useDraftCheck).mockReturnValue({
+      check: { step: "unknown" },
+      isChecking: false,
+    });
+    render(<StatusPopover text="Saved" {...facts(changed)} />);
+
+    // Act
+    await open();
+
+    // Assert
+    expect(row("Checks")).toContain("Not checked");
+    expect(
+      vi.mocked(useDraftCheck).mock.calls.every(([, , isOff]) => isOff),
+    ).toBe(true);
+  });
+
+  it("counts the findings to review", async () => {
+    // Arrange
+    vi.mocked(useDraftCheck).mockReturnValue({
+      check: { step: "checked", findings: [{}, {}] as never },
+      isChecking: false,
+    });
+    render(<StatusPopover text="Saved" {...facts()} />);
+
+    // Act
+    await open();
+
+    // Assert
+    expect(row("Checks")).toContain("2 to review");
+  });
+
+  it("keeps one check of a draft across openings, and starts none while closed", async () => {
+    // Arrange
+    const { rerender } = render(<StatusPopover text="Saved" {...facts()} />);
+    await open();
+
+    // Act
+    fireEvent.keyDown(trigger(), { key: "Escape" });
+    rerender(
+      <StatusPopover
+        text="Saved"
+        {...facts({ head: head({ version: "4" }) })}
+      />,
+    );
+
+    // Assert
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(vi.mocked(useDraftCheck).mock.lastCall?.[2]).toBe(true);
+  });
+
+  it("opens from the keyboard without taking focus, and closes on Escape", async () => {
+    // Arrange
+    render(<StatusPopover text="Saved" {...facts()} />);
+
+    // Act
+    act(() => trigger().focus());
+    await screen.findByText("Live", { selector: "dt" });
+    const focused = document.activeElement;
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+
+    // Assert
+    expect(focused).toBe(trigger());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it("stays open when the focused trigger is clicked", async () => {
+    // Arrange
+    render(<StatusPopover text="Saved" {...facts()} />);
+    act(() => trigger().focus());
+
+    // Act
+    fireEvent.pointerDown(trigger());
+    await open();
+
+    // Assert
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("shows a viewer the live version and no save status", async () => {
+    // Arrange
+    render(<StatusPopover {...facts()} />);
+    expect(screen.getByRole("status").textContent).toBe("Unpublished changes");
+
+    // Act
+    await open();
+
+    // Assert
+    expect(screen.queryByText("Draft", { selector: "dt" })).toBeNull();
+    expect(screen.queryByText("Checks", { selector: "dt" })).toBeNull();
+  });
+
+  it("does not call a never published form live for a viewer", () => {
+    // Act
+    render(<StatusPopover {...facts({ isNeverPublished: true })} />);
+
+    // Assert
+    expect(screen.getByRole("status").textContent).toBe("Not published yet");
+  });
+});

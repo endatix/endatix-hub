@@ -37,7 +37,7 @@ import {
   type DiscardDraft,
 } from "../../discard-draft/use-discard-draft";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
-import { DraftSaveStatus } from "../../edit-draft/draft-save-status";
+import { DesignerSaveStatus } from "./designer-save-status";
 import { RecoveryNotices } from "../../edit-draft/set-aside-notice";
 import {
   useFormDraft,
@@ -402,19 +402,31 @@ function FormDesignerContent({
     onThemeModificationChange: onThemeChange,
   };
 
+  const statusFacts = {
+    owner: draft.owner,
+    head: draft.head,
+    isUnsaved,
+    isNeverPublished: publishing.isFirstPublish,
+    canPublish,
+  };
+
   return (
     // Isolated, so the Creator's own layers stay below the dialogs.
     <div className="isolate flex h-full flex-col">
       <FormEditorHeader
         {...headerState}
         isPublic={shared.isPublic}
-        hasUnpublishedChanges={hasUnpublishedChanges}
         canEdit={canEdit}
         backLabel={`Back to ${back.label}`}
         onBack={() => void leave(() => router.push(back.href))}
         isLeaving={isLeaving}
         saveStatus={
-          <DraftSaveStatus draft={draft} commitText={draft.commitText} />
+          <DesignerSaveStatus
+            draft={draft}
+            commitText={draft.commitText}
+            canEdit={canEdit}
+            facts={statusFacts}
+          />
         }
         themeAction={
           canEdit &&
