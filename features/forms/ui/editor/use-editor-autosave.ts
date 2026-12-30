@@ -2,7 +2,12 @@ import { useCallback, useEffect, useEffectEvent } from "react";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
-import type { useJsonEditor } from "@/lib/survey-features/json-editor/use-json-editor.hook";
+import { findChangedNumbers } from "@/lib/survey-features/json-editor/changed-numbers";
+import {
+  getJsonModel,
+  type useJsonEditor,
+} from "@/lib/survey-features/json-editor/use-json-editor.hook";
+import type { TextCheck, TextKeeper } from "../../edit-draft/text-keeper";
 import {
   PAUSED,
   type DraftAutosaving,
@@ -14,16 +19,92 @@ const TEXT_SAVE_MS = 1500;
 /** The autosave of someone who can edit; without it the canvas is never saved. */
 export type EditorAutosave = Pick<
   DraftAutosaving,
-  "connect" | "record" | "recordCanvas" | "reportText"
+  "connect" | "record" | "recordCanvas" | "reportText" | "keptText"
 >;
 
 type JsonTab = Pick<
   ReturnType<typeof useJsonEditor>,
-  "prepareSave" | "hasEditedText" | "onTextEdit"
+  "prepareSave" | "hasEditedText" | "editedText" | "onTextEdit"
 > & {
   /** Text is not saved while the author must first choose a draft. */
   isPaused: boolean;
 };
+
+function textCheck(creator: SurveyCreatorModel | null): TextCheck {
+  return (text) => {
+    if (!Result.isError(getJsonModel(creator))) return undefined;
+    return findChangedNumbers(text).length ? "number" : "error";
+  };
+}
+
+/** Keeps on the device what the JSON tab holds and cannot be saved, also when the page closes. */
+function useKeptText(
+  creator: SurveyCreatorModel | null,
+  keeper: TextKeeper | undefined,
+  { editedText, onTextEdit }: Pick<JsonTab, "editedText" | "onTextEdit">,
+) {
+  useEffect(() => {
+    if (!keeper) return;
+    const check = textCheck(creator);
+    const stop = onTextEdit(() => {
+      const text = editedText();
+      if (text !== undefined) keeper.edited(text, check);
+    });
+    const flush = () => void keeper.flush();
+    window.addEventListener("pagehide", flush);
+    return () => {
+      stop();
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [creator, keeper, editedText, onTextEdit]);
+}
+
+type CommitText = (
+  editor: SurveyCreatorModel | null,
+  save: EditorAutosave["record"] | undefined,
+) => Result<void>;
+
+/** Hands the JSON tab's text to `save`; nothing to do while the author typed none. */
+function useCommitText(
+  { reportText, keptText }: Partial<EditorAutosave>,
+  { prepareSave, hasEditedText }: JsonTab,
+): CommitText {
+  const { setIsJsonModified } = useSurveyDesigner();
+  return useCallback(
+    (editor, save) => {
+      if (!save || !hasEditedText()) return Result.success(undefined);
+      const prepared = prepareSave(editor);
+      reportText?.(Result.isError(prepared) ? prepared.message : undefined);
+      if (Result.isError(prepared)) return prepared;
+      const hand = keptText?.recording(save) ?? save;
+      if (!hand(prepared.value.payload)) return Result.error(PAUSED);
+      keptText?.committed();
+      if (prepared.value.acknowledge()) setIsJsonModified(false);
+      return Result.success(undefined);
+    },
+    [reportText, hasEditedText, prepareSave, setIsJsonModified, keptText],
+  );
+}
+
+function useCanvasConnection(
+  creator: SurveyCreatorModel | null,
+  { connect, record, keptText }: Partial<EditorAutosave>,
+  commitTextOf: CommitText,
+) {
+  // The browser's own Back closes the page without a word: what the JSON tab holds goes along.
+  // It belongs to the canvas that closes, which is no longer `creator` when another one replaces it.
+  const commitLastText = useEffectEvent(commitTextOf);
+  useEffect(() => {
+    if (!creator || !connect) return;
+    const disconnect = connect(creator);
+    return () => {
+      // Before the commit: text it cannot take is then on the device, not lost.
+      const isKept = keptText?.flush() ?? false;
+      const committed = commitLastText(creator, record);
+      disconnect(Result.isError(committed) && !isKept);
+    };
+  }, [creator, connect, record, keptText]);
+}
 
 /**
  * Connects the canvas to the autosave, and hands it the JSON tab's text, which the Creator applies
@@ -31,39 +112,19 @@ type JsonTab = Pick<
  */
 export function useEditorAutosave(
   creator: SurveyCreatorModel | null,
-  { connect, record, reportText }: Partial<EditorAutosave>,
-  { prepareSave, hasEditedText, onTextEdit, isPaused }: JsonTab,
+  autosave: Partial<EditorAutosave>,
+  jsonTab: JsonTab,
 ) {
-  const { isJsonModified, hasJsonErrors, setIsJsonModified } =
-    useSurveyDesigner();
-  const commitTextOf = useCallback(
-    (
-      editor: SurveyCreatorModel | null,
-      save: EditorAutosave["record"] | undefined,
-    ): Result<void> => {
-      if (!save || !hasEditedText()) return Result.success(undefined);
-      const prepared = prepareSave(editor);
-      reportText?.(Result.isError(prepared) ? prepared.message : undefined);
-      if (Result.isError(prepared)) return prepared;
-      if (!save(prepared.value.payload)) return Result.error(PAUSED);
-      if (prepared.value.acknowledge()) setIsJsonModified(false);
-      return Result.success(undefined);
-    },
-    [reportText, hasEditedText, prepareSave, setIsJsonModified],
-  );
+  const { onTextEdit, isPaused } = jsonTab;
+  const { isJsonModified, hasJsonErrors } = useSurveyDesigner();
+  const commitTextOf = useCommitText(autosave, jsonTab);
+  const { record } = autosave;
   const commitText = useCallback(
     () => commitTextOf(creator, record),
     [commitTextOf, creator, record],
   );
-
-  // The browser's own Back closes the page without a word: what the JSON tab holds goes along.
-  // It belongs to the canvas that closes, which is no longer `creator` when another one replaces it.
-  const commitLastText = useEffectEvent(commitTextOf);
-  useEffect(() => {
-    if (!creator || !connect) return;
-    const disconnect = connect(creator);
-    return () => disconnect(Result.isError(commitLastText(creator, record)));
-  }, [creator, connect, record]);
+  useCanvasConnection(creator, autosave, commitTextOf);
+  useKeptText(creator, autosave.keptText, jsonTab);
 
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;
   useEffect(() => {

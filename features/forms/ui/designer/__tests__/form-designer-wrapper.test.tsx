@@ -597,7 +597,7 @@ describe("saving", () => {
     // Arrange
     await open();
     await typeJson('{ "title": ');
-    await screen.findByText("Invalid JSON. Not saved");
+    await screen.findByText("JSON has errors. Not saved");
     expect(leavingAsks()).toBe(true);
 
     // Act
@@ -1612,7 +1612,7 @@ describe("text that is lost when the assistant's panel replaces the editor", () 
     // Arrange
     const { refresh, unmount } = await open();
     await typeJson('{ "title": ');
-    await screen.findByText(/Invalid JSON/);
+    await screen.findByText(/JSON has errors/);
     assistant();
 
     // Act
@@ -1623,7 +1623,9 @@ describe("text that is lost when the assistant's panel replaces the editor", () 
     expect(vi.mocked(toast.error).mock.calls).toEqual([
       [expect.stringContaining("did not reach the server")],
     ]);
-    await waitFor(() => expect(screen.queryByText(/Invalid JSON/)).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText(/JSON has errors/)).toBeNull(),
+    );
     expect(save).not.toHaveBeenCalled();
     await retitle("Next");
     await autosave();
@@ -1912,7 +1914,7 @@ describe("opening the designer again from the browser's history", () => {
       await retitle("Edited");
       await autosave();
       await typeJson('{ "title": ');
-      await screen.findByText(/Invalid JSON/);
+      await screen.findByText(/JSON has errors/);
       loadQuestionClasses.mockImplementation(load);
       assistant();
       const lost = () =>
@@ -1923,7 +1925,7 @@ describe("opening the designer again from the browser's history", () => {
       // Act
       refresh({});
       await waitFor(() =>
-        expect(screen.queryByText(/Invalid JSON/)).toBeNull(),
+        expect(screen.queryByText(/JSON has errors/)).toBeNull(),
       );
       const beforeClosing = lost().length;
       unmount();
@@ -1941,7 +1943,7 @@ describe("opening the designer again from the browser's history", () => {
     const { unmount } = await open();
     await retitle("Edited");
     await typeJson('{ "title": ');
-    await screen.findByText(/Invalid JSON/);
+    await screen.findByText(/JSON has errors/);
 
     // Act
     unmount();
@@ -1958,7 +1960,7 @@ describe("opening the designer again from the browser's history", () => {
     // Arrange
     const { refresh } = await open();
     await typeJson('{ "title": ');
-    await screen.findByText(/Invalid JSON/);
+    await screen.findByText(/JSON has errors/);
 
     // Act
     refresh({ canEdit: false });
@@ -3857,7 +3859,7 @@ describe("changes that cannot be saved step by step", () => {
         await waitFor(() =>
           expect(savedSurveys().at(-1)).toEqual(survey("Typed")),
         );
-      else await screen.findByText("Invalid JSON. Not saved");
+      else await screen.findByText("JSON has errors. Not saved");
     },
   );
 });
@@ -5735,6 +5737,29 @@ describe("edits that did not reach the server", () => {
     await isSaved();
     await waitFor(async () => expect(await kept()).toEqual([]));
     expect(hasNotice()).toBe(true);
+  });
+
+  it("offer the JSON that could not be saved, and open it only when asked", async () => {
+    // Arrange
+    const broken = '{ "title": ';
+    const { unmount } = await open();
+    await typeJson(broken);
+    await screen.findByText("JSON has errors. Not saved");
+    unmount();
+    await waitFor(async () => expect(await kept()).not.toEqual([]));
+    page.closePage();
+    // The next visit does not start on the JSON tab.
+    window.history.replaceState(null, "", window.location.pathname);
+    await open();
+    await screen.findByText(/has an error and was not saved/);
+    expect(creator().activeTab).not.toBe(SURVEY_CREATOR_BUILT_IN_TAB.json);
+
+    // Act
+    await press("Open it");
+
+    // Assert
+    await waitFor(() => expect(jsonText()).toBe(broken));
+    expect(save).not.toHaveBeenCalled();
   });
 
   it("come back also when React opens the designer twice", async () => {

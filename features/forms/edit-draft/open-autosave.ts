@@ -19,6 +19,7 @@ import { persistTo, type DeviceCopy } from "./device-copy";
 import { addLeavingSave } from "../leaving-saves";
 import { rememberDraft } from "./newest-draft";
 import { saveDraftAction, type DraftSaveReply } from "./save-draft.action";
+import { textKeeper, type TextKeeper } from "./text-keeper";
 import { SENT_WITHIN_MS } from "./time-limits";
 
 const FIRST_RETRY_MS = 5_000;
@@ -60,6 +61,8 @@ export type OpenAutosave = {
   restored?: RestoredEdits;
   /** Copies on this device that only the author can bring back. */
   setAside: SetAsideCopy[];
+  /** The JSON tab's text that could not be saved; only with a copy on the device. */
+  keptText?: TextKeeper;
   /** A canvas shows the draft. */
   onShown(): void;
   /** The canvas is about to show the draft: from here on, a failing page is blamed on it. */
@@ -352,11 +355,13 @@ export function openAutosave(
           rememberDraft(scope, controller.savedHead);
         retry.onChange(view);
         holding.onChange(view);
+        keptText?.queued(view.count);
         shown?.change(view);
         if (view.status === "saved") endUnseen();
       },
     },
   );
+  const keptText = tab && textKeeper(tab, controller, head);
   // An open designer asks for itself.
   const listening = listen(resume, () => !shown && controller.hasUnsavedWork);
   const restored = start(controller, head, left);
@@ -408,6 +413,7 @@ export function openAutosave(
   const autosave: LeftAutosave = {
     controller,
     restored,
+    keptText,
     setAside: tab?.setAside ?? [],
     onShowing: guard.onShowing,
     onShown: guard.onShown,

@@ -326,8 +326,11 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
 
   /** Settles a conflict: this canvas replaces the other draft, or shows it. */
   const resolve = useCallback(
-    async (keepMine: boolean) => controller?.resolve(keepMine),
-    [controller],
+    async (keepMine: boolean) => {
+      if (!keepMine) autosave?.keptText?.drop();
+      return controller?.resolve(keepMine);
+    },
+    [controller, autosave],
   );
 
   const notice = useRestored({
@@ -360,6 +363,7 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     load,
     flush,
     resolve,
+    keptText: autosave?.keptText,
     /** Edits on this device that only the author can bring back. */
     setAside,
     dismissSetAside,

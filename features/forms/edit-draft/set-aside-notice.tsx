@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -148,11 +149,39 @@ export function SetAsideNotice(props: Readonly<SetAsideNoticeProps>) {
   );
 }
 
-/** What an earlier visit left on this device: what was restored, and what could not be. */
+/** Rarely shown, so it stays out of the designer's first load. */
+const KeptTextNotice = dynamic(() =>
+  import("./kept-text-notice").then((notice) => notice.KeptTextNotice),
+);
+
+type RecoveryNoticesProps = {
+  draft: OpenFormDraft;
+  save: SetAsideNoticeProps["save"];
+  openText: (text: string) => boolean;
+};
+
+/** JSON text that was not saved, then what of the canvas was restored or could not be. */
 export function RecoveryNotices({
+  draft,
+  save,
+  openText,
+}: Readonly<RecoveryNoticesProps>) {
+  const { keptText } = draft;
+  return (
+    <>
+      {!!keptText?.offered().length && (
+        <KeptTextNotice keeper={keptText} openText={openText} />
+      )}
+      <CopyNotices draft={draft} save={save} />
+    </>
+  );
+}
+
+/** What an earlier visit left of the canvas on this device. */
+function CopyNotices({
   draft: { restored, setAside, owner, dismissSetAside },
   save,
-}: Readonly<{ draft: OpenFormDraft; save: SetAsideNoticeProps["save"] }>) {
+}: Readonly<Pick<RecoveryNoticesProps, "draft" | "save">>) {
   return (
     <>
       {restored && <RestoredNotice {...restored} />}

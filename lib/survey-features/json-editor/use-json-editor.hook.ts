@@ -18,7 +18,7 @@ import {
   createOnJsonTabState,
 } from "./json-editor-state";
 import { addObfuscatedJsonDownload } from "./json-download-menu";
-import { onJsonModelEdit } from "./hub-json-editor-models";
+import { onJsonModelEdit, openModelText } from "./hub-json-editor-models";
 import { Result } from "@/lib/result";
 import { definitionSource, prepareDefinitionSave } from "../survey-design/definition-source";
 
@@ -137,7 +137,11 @@ function useJsonSaveBuffer() {
   );
   /** Asked while the page closes, when React may not have rendered the last edit yet. */
   const hasEditedText = useCallback(() => activeBuffer.current?.modified ?? false, []);
-  return { activeBuffer, prepareSave, hasEditedText };
+  const editedText = useCallback(() => {
+    const buffer = activeBuffer.current;
+    return buffer?.modified ? buffer.model.text : undefined;
+  }, []);
+  return { activeBuffer, prepareSave, hasEditedText, editedText };
 }
 
 /** The canvas or the JSON tab's text, ready to save. Text of another Creator is refused: this one's canvas never stands in for it. */
@@ -164,6 +168,45 @@ function prepareCreatorSave(
   });
 }
 
+type ActiveBuffer = ReturnType<typeof useJsonSaveBuffer>["activeBuffer"];
+type PendingText = { creator: SurveyCreatorModel; text: string };
+
+/** Text that waits for the tab to open: its model exists only then. */
+function usePendingText() {
+  const pending = useRef<PendingText>(null);
+  /** Called once the tab has its model. */
+  const openPendingText = useCallback(
+    (creator: SurveyCreatorModel, model: JsonEditorBaseModel) => {
+      if (pending.current?.creator !== creator) return;
+      openModelText(model, pending.current.text);
+      pending.current = null;
+    },
+    [],
+  );
+  return { pending, openPendingText };
+}
+
+/** Puts kept text in the JSON tab, opening it first when it is closed. */
+function useOpenText(activeBuffer: ActiveBuffer) {
+  const { pending, openPendingText } = usePendingText();
+  /** False over unsaved text already in the tab. */
+  const openText = useCallback(
+    (creator: SurveyCreatorModel, text: string) => {
+      const buffer = activeBuffer.current;
+      if (buffer?.creator !== creator) {
+        pending.current = { creator, text };
+        creator.switchTab(JSON_EDITOR_PLUGIN_NAME);
+        return true;
+      }
+      if (buffer.modified) return false;
+      openModelText(buffer.model, text);
+      return true;
+    },
+    [activeBuffer, pending],
+  );
+  return { openText, openPendingText };
+}
+
 /**
  * Registers JSON editor state and change handling with the Survey Creator.
  * Subscribes to the plugin model's onPropertyChanged for hasErrors.
@@ -175,7 +218,9 @@ function prepareCreatorSave(
  */
 export function useJsonEditor(options: UseJsonEditorOptions) {
   const { onJsonStateChange, downloadName = "", onEditsNotTracked } = options;
-  const { activeBuffer, prepareSave, hasEditedText } = useJsonSaveBuffer();
+  const { activeBuffer, prepareSave, hasEditedText, editedText } =
+    useJsonSaveBuffer();
+  const { openText, openPendingText } = useOpenText(activeBuffer);
   const textListeners = useRef(new Set<() => void>());
   /** Calls back after each change of the text; returns the unsubscribe. */
   const onTextEdit = useCallback((listener: () => void) => {
@@ -259,6 +304,7 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         };
 
         notify({ hasErrors: jsonTabBlocks(model) });
+        openPendingText(creator, model);
       }
 
       function onTabChanged(
@@ -288,8 +334,15 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
         if (wasOpen) notify(NOT_ON_JSON_TAB_STATE);
       };
     },
-    [activeBuffer, onJsonStateChange, onEditsNotTracked],
+    [activeBuffer, openPendingText, onJsonStateChange, onEditsNotTracked],
   );
 
-  return { registerJsonEditor, prepareSave, hasEditedText, onTextEdit };
+  return {
+    registerJsonEditor,
+    prepareSave,
+    hasEditedText,
+    editedText,
+    openText,
+    onTextEdit,
+  };
 }

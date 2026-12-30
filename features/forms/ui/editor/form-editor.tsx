@@ -141,10 +141,16 @@ SvgRegistry.registerIcon("icon-question-loops", questionLoopsIcon);
 
 registerThemes();
 
-/** What the designer's header and the assistant ask of the canvas. */
-export interface FormEditorHandle {
+/** What the designer asks about the JSON tab's text. */
+export interface JsonTextHandle {
   /** Hands the JSON tab's text to the autosave; an error says why that text cannot be saved. */
   commitText: () => Result<void>;
+  /** Opens the JSON tab with `text` as an unsaved edit; false when it cannot. */
+  openText: (text: string) => boolean;
+}
+
+/** What the designer's header and the assistant ask of the canvas. */
+export interface FormEditorHandle extends JsonTextHandle {
   /** Saves a changed theme to the live form, and says how that went. */
   saveTheme: () => Promise<void>;
   /** The survey on screen, with the JSON tab's text; an error says why that text is not usable. */
@@ -255,12 +261,18 @@ function FormEditor({
     },
     [setHasJsonErrors, setIsOnJsonTab, setIsJsonModified],
   );
-  const { registerJsonEditor, prepareSave, hasEditedText, onTextEdit } =
-    useJsonEditor({
-      onJsonStateChange,
-      downloadName: formName,
-      onEditsNotTracked: logJsonEditsNotTracked,
-    });
+  const {
+    registerJsonEditor,
+    prepareSave,
+    hasEditedText,
+    editedText,
+    openText,
+    onTextEdit,
+  } = useJsonEditor({
+    onJsonStateChange,
+    downloadName: formName,
+    onEditsNotTracked: logJsonEditsNotTracked,
+  });
   const { bindMonacoTab, jsonTabLoading } = useMonacoJsonTab(creator, {
     onLoadFailed: logMonacoLoadFailure,
   });
@@ -298,6 +310,7 @@ function FormEditor({
   const commitText = useEditorAutosave(creator, autosave, {
     prepareSave,
     hasEditedText,
+    editedText,
     onTextEdit,
     isPaused,
   });
@@ -408,13 +421,14 @@ function FormEditor({
   useEffect(() => {
     onEditorReady?.({
       commitText,
+      openText: (text) => !!creator && hasDraft && openText(creator, text),
       saveTheme,
       survey: () => (creator ? getJsonModel(creator) : undefined),
       // Not before the draft is on it: a tab chosen until then is kept in the address.
       getCreator: () => (hasDraft ? creator : null),
       questionLinks: () => (creator ? questionLinks(creator) : () => undefined),
     });
-  }, [commitText, saveTheme, creator, hasDraft, onEditorReady]);
+  }, [commitText, saveTheme, openText, creator, hasDraft, onEditorReady]);
 
   // Provide property grid controller to parent
   useEffect(() => {
