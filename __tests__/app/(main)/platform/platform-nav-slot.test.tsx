@@ -99,4 +99,18 @@ describe("Admin area menu slot", () => {
     // Assert
     expect(props).toEqual({ initialNavItemKeys: ["forms"] });
   });
+
+  it("says Back to forms when the organization cannot be read", async () => {
+    // Arrange
+    mocks.settings.mockResolvedValue({
+      success: false,
+      error: { type: "server_error", message: "boom" },
+    });
+
+    // Act
+    const props = await sidebarProps();
+
+    // Assert
+    expect(props.backLabel).toBe("Back to forms");
+  });
 });

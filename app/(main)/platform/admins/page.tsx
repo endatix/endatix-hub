@@ -43,7 +43,7 @@ export default async function PlatformAdminsPage({
 
   return (
     <PlatformAdminShell
-      title="Platform Admins"
+      title="Platform admins"
       description="Grant or revoke local PlatformAdmin approval. External IdP roles alone do not grant platform access."
     >
       <PlatformAdminsList

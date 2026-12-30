@@ -122,7 +122,12 @@ export function SidebarNavItem({
 
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild tooltip={item.title} {...props}>
+      <SidebarMenuButton
+        asChild
+        isActive={isActive}
+        tooltip={item.title}
+        {...props}
+      >
         <Link
           href={item.url as Route}
           target={item.external ? "_blank" : undefined}

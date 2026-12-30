@@ -7,7 +7,7 @@ import { PlatformDashboard } from "@/features/platform-admin/view-platform-dashb
 
 export const metadata = { title: "Admin · Overview" };
 
-export default async function AdminPage() {
+export default async function PlatformOverviewPage() {
   const session = await requirePlatformAdmin();
   const dashboard = await getPlatformDashboard(session);
 

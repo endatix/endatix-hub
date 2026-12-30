@@ -31,6 +31,17 @@ describe("SupportAccessBanner", () => {
     expect(screen.getAllByRole("button")).toHaveLength(1);
   });
 
+  it("keeps the full banner on an address that only starts like the area", () => {
+    // Arrange
+    pathname = "/platforms";
+
+    // Act
+    render(<SupportAccessBannerView exitAction={vi.fn()} />);
+
+    // Assert
+    expect(screen.queryByText("Support session open")).toBeNull();
+  });
+
   it("still shows the line after the banner was closed outside the area", () => {
     // Arrange
     const view = <SupportAccessBannerView exitAction={vi.fn()} />;

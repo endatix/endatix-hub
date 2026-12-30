@@ -35,7 +35,7 @@ export default async function SignupRequestsPage({
 
   return (
     <PlatformAdminShell
-      title="Signup Requests"
+      title="Sign-up requests"
       description="Review each workspace request, then approve or reject it. Every decision records who made it."
     >
       <SignupRequestsList

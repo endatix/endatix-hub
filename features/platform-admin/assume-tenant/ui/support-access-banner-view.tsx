@@ -41,7 +41,7 @@ export function SupportAccessBannerView({
 }: Readonly<SupportAccessBannerViewProps>) {
   const [isDismissed, setIsDismissed] = useState(false);
   const [isExiting, startExit] = useTransition();
-  const isLine = usePathname().startsWith("/platform");
+  const isLine = /^\/platform(\/|$)/.test(usePathname());
 
   if (isDismissed && !isLine) {
     return null;

@@ -41,7 +41,7 @@ export function PlatformDashboard({
           icon={Building2}
         />
         <DashboardCard
-          title="Platform Admins"
+          title="Platform admins"
           value={dashboard.admins}
           description="Users with local PlatformAdmin approval."
           href="/platform/admins"
@@ -49,7 +49,7 @@ export function PlatformDashboard({
         />
         {dashboard.signupRequests ? (
           <DashboardCard
-            title="Signup Requests"
+            title="Sign-up requests"
             value={dashboard.signupRequests.pending}
             description="Workspace requests waiting for a decision."
             href="/platform/signup-requests"

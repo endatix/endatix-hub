@@ -297,7 +297,7 @@ export function AuthProviderSummaryCard({
           <p>
             Manage local approvals on the{" "}
             <Link href="/platform/admins" className="text-primary underline">
-              Platform Admins
+              Platform admins
             </Link>{" "}
             page.
           </p>

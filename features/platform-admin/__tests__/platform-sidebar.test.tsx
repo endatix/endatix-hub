@@ -55,6 +55,17 @@ describe("PlatformSidebar", () => {
     expect(screen.getByText("Platform")).toBeDefined();
   });
 
+  it("marks the current page and no other", () => {
+    // Act
+    renderSidebar({ showSignupRequests: true, backLabel: "Back to Acme" });
+
+    // Assert
+    const marked = screen
+      .getAllByRole("link")
+      .filter((link) => link.dataset.active === "true");
+    expect(marked.map((link) => link.textContent)).toEqual(["Tenants"]);
+  });
+
   it("drops sign-up requests without the SaaS add-on", () => {
     // Act
     renderSidebar({ showSignupRequests: false, backLabel: "Back to forms" });
