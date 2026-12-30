@@ -12,7 +12,7 @@ import { ConvertLargeChoiceLists } from "./convert-large-choice-lists";
 import { EmbeddedImageCard } from "./embedded-image-card";
 import { useImageConversion } from "./use-image-conversion";
 import { usePluginValue } from "./use-plugin-value";
-import { AllChecks, OverviewHeader, type CheckStatus } from "./diagnostic-checks";
+import { AllChecks, OverviewHeader, unrunChecks, type CheckStatus } from "./diagnostic-checks";
 import { FindingPanel } from "./finding-panel";
 import { useDraftCheckInputs } from "./draft-checks.context";
 import { Button } from "@/components/ui/button";
@@ -157,7 +157,7 @@ function DiagnosticsOverview({ model }: ModelProps) {
   const optional = !check.recommended && check.count > 0 ? <ChoiceTool model={model} check={check} allowed={canCopy} lead={false} /> : undefined;
   return <div className="h-full w-full min-w-0 flex-1 overflow-y-auto bg-background px-3 py-5 sm:p-8">
     <div className="mx-auto max-w-3xl space-y-4">
-      <OverviewHeader actions={actions + draftChecks.review} notice={notice} bytes={bytes} questions={stats.totalQuestions} />
+      <OverviewHeader actions={actions + draftChecks.review} notice={notice} unrun={unrunChecks({ audience, imageFailed: !overview.images.review && Boolean(overview.images.message), draft: draftChecks.inputs })} bytes={bytes} questions={stats.totalQuestions} />
       {panels.map(({id,node}, index) => <div key={id} className={id !== lead && index > Number(Boolean(lead)) ? "!mt-0" : ""}>
         {id !== lead && index === Number(Boolean(lead)) && <h3 className="mb-2 text-sm font-semibold">{lead ? "Also worth a look" : "Review findings and options"}</h3>}
         <div className={id === lead ? "" : compactRowClass(index - Number(Boolean(lead)), index === panels.length - 1)}>{node}</div>
