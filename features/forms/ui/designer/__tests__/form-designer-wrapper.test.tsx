@@ -5967,6 +5967,24 @@ describe("edits that did not reach the server", () => {
       expect(save).not.toHaveBeenCalled();
     });
 
+    it("still opens for them when the device answers slowly", async () => {
+      // Arrange
+      await crashWith({ base: onHers });
+      const answer = navigator.locks.query.bind(navigator.locks);
+      vi.spyOn(navigator.locks, "query").mockImplementationOnce(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2_500));
+        return answer();
+      });
+
+      // Act
+      await visit();
+
+      // Assert
+      await waitFor(() => expect(creator().readOnly).toBe(false), {
+        timeout: 4_000,
+      });
+    });
+
     it("opens for edits left on their draft, and restores them", async () => {
       // Arrange
       await crashWith({ base: onHers });

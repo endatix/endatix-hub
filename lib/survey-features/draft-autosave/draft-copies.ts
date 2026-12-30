@@ -250,8 +250,8 @@ export function hasKeptEdits(
   scope: string,
   savedSurvey: string,
 ): Promise<boolean> {
-  const found = findKeptEdits(scope, savedSurvey).catch(() => false);
-  return inTime(found, LISTED_WITHIN_MS, false);
+  // No time limit: nothing waits for this, and giving up would leave the edits unmentioned.
+  return findKeptEdits(scope, savedSurvey).catch(() => false);
 }
 
 /** Whether a copy that crashed a designer is still here, and no open tab holds it. */

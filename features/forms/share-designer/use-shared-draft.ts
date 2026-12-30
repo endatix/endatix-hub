@@ -92,8 +92,9 @@ function useKeptEdits(
 
 /**
  * The designer opens read-only while someone else saves the draft, until they stop or the author takes
- * over. It does not when this tab or device has edits of the author's: only an editable one shows them. Once it can be edited it stays so, because closing it could lose what the author has started:
- * from then on the author is only told. The server still refuses a save against an older draft.
+ * over. It does not when this tab or device has edits of the author's: only an editable one shows them.
+ * Once it can be edited it stays so, because closing it could lose what the author has started: from then
+ * on the author is only told. The server still refuses a save against an older draft.
  */
 export function useSharedDraft(options: SharedDraftOptions) {
   const { myUserId, canEdit, publishingRef } = options;
