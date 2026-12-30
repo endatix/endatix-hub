@@ -151,8 +151,8 @@ export function StatusPopover({
   // Fetched with the header, so the details still open when the connection is lost.
   const Rows = useLazyModule(loadDetails, isOpen)?.StatusRows;
   const savedAt = useSavedAt(facts.head);
-  const draftLine = isSaved ? savedText(savedAt) : text;
   const Icon = isProblem ? TriangleAlertIcon : InfoIcon;
+  const draftLine = isSaved ? savedText(savedAt) : text;
   return (
     <Popover open={isOpen} onOpenChange={change}>
       <PopoverAnchor asChild>

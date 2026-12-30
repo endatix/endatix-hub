@@ -197,7 +197,8 @@ const isAskingOther = (
   { isOpen }: PublishForm,
   { view }: DiscardDraft,
   { isPaused }: OpenFormDraft,
-) => isOpen || view.step !== "closed" || isPaused;
+  isViewing: boolean,
+) => isOpen || isViewing || view.step !== "closed" || isPaused;
 
 /** The page Back returns to. */
 function backTo(designReturn: FormDesignReturn | undefined, formId: string) {
@@ -246,13 +247,6 @@ function usePublishingRef(
     ref,
     () => isOpen || isStarting || view.step === "publishing",
   );
-}
-
-/** Whether View changes is open. A draft that changed elsewhere has its own dialog, and these changes are no longer the draft's. */
-function useViewingChanges(isPaused: boolean) {
-  const [isViewing, setIsViewing] = useState(false);
-  if (isViewing && isPaused) setIsViewing(false);
-  return [isViewing, setIsViewing] as const;
 }
 
 /** Read at each copy: the page does not read the form again, and a colleague can change its access meanwhile. */
@@ -342,7 +336,9 @@ function FormDesignerContent({
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);
-  const [isViewing, setIsViewing] = useViewingChanges(draft.isPaused);
+  const [isViewing, setIsViewing] = useState(false);
+  // A draft that changed elsewhere has its own dialog, and these changes are no longer the draft's.
+  if (isViewing && draft.isPaused) setIsViewing(false);
   const { isStarting, isUnanswered, whenAnswered } = publishing;
   const settleAll = useCallback(async () => {
     await whenAnswered();
@@ -369,7 +365,7 @@ function FormDesignerContent({
   });
   usePublishingRef(publishingRef, publishing);
   const { onDialogClosed } = draft.assistant;
-  const canAnswer = !isViewing && !isAskingOther(publishing, discarding, draft);
+  const canAnswer = !isAskingOther(publishing, discarding, draft, isViewing);
   useEffect(() => {
     if (canAnswer) onDialogClosed();
   }, [canAnswer, onDialogClosed]);
