@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Helpers } from "survey-core";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import { bindDefinitionSource, definitionSource, unbindDefinitionSource } from "../definition-source";
+import { discardJsonTab } from "./use-loaded-survey";
 
 /** Definition equality — survey-core defaults compare answers. See AGENTS.md SurveyJS domain. */
 const SAME_DEFINITION = {
@@ -22,6 +23,15 @@ type Applied = { creator: SurveyCreatorModel; json: object };
 function alreadyLoaded(next: Applied, last: Applied | null) {
   if (last?.creator !== next.creator) return false;
   return isSameDefinition(last.json, next.json) || isSameDefinition(next.creator.JSON, next.json);
+}
+
+/** Puts the definition on the canvas again, once types it left out are registered. */
+export function reloadDefinition(creator: SurveyCreatorModel) {
+  const source = definitionSource(creator)?.authored;
+  if (!source) return;
+  discardJsonTab(creator);
+  creator.JSON = structuredClone(source);
+  bindDefinitionSource(creator, source);
 }
 
 /** Loads a saved canvas snapshot into the Creator without clobbering live edits.

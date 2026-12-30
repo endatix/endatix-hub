@@ -89,6 +89,8 @@ import FormEditor from "@/features/forms/ui/editor/form-editor";
 import { lastEditor } from "@/features/forms/edit-draft/draft-editor";
 import { SharedDesigner } from "@/features/forms/share-designer/shared-designer";
 import FormDesignerWrapper from "../form-designer-wrapper";
+import { ComponentCollection } from "survey-core";
+import { initializeCustomQuestions } from "@/lib/questions/infrastructure/specialized-survey-question";
 
 const mounted = vi.hoisted(() => ({
   creator: undefined as unknown,
@@ -2061,25 +2063,6 @@ describe("an editor that is still being built when its build starts again", () =
 });
 
 describe("an editor whose question types load slowly", () => {
-  it.each([
-    ["fails", () => Promise.reject(new Error("offline"))],
-    ["is refused", () => Promise.resolve(null)],
-  ])(
-    "opens after a load that %s, once its build runs again",
-    async (_, load) => {
-      // Arrange
-      loadQuestionClasses.mockImplementationOnce(load);
-      const { rerender } = render(designer({}));
-      await wait(200);
-
-      // Act
-      rerender(designer({ options: { showLogicTab: false } }));
-
-      // Assert
-      await screen.findByText("Canvas");
-    },
-  );
-
   it("is built once when its build starts again during the load", async () => {
     // Arrange
     const loads: (() => void)[] = [];
@@ -5866,6 +5849,57 @@ describe("edits that did not reach the server", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      "a question",
+      [
+        { type: "text", name: "q" },
+        { type: "star-rating-grid", name: "stars" },
+      ],
+    ],
+    [
+      "a matrix column",
+      [
+        { type: "text", name: "q" },
+        {
+          type: "matrixdynamic",
+          name: "m",
+          columns: [{ name: "c", cellType: "star-rating-grid" }],
+        },
+      ],
+    ],
+  ])(
+    "keep pasted JSON that is refused for %s of a type that could not be loaded",
+    async (_, elements) => {
+      // Arrange
+      loadQuestionClasses.mockResolvedValue(null);
+      const pasted = JSON.stringify({ pages: [{ name: "p", elements }] });
+      const { unmount } = await open();
+      await typeJson(pasted);
+      await screen.findByText(
+        /could not be loaded \(star-rating-grid\)\. Use Try again/,
+      );
+
+      // Act
+      unmount();
+      await waitFor(async () => expect(await kept()).not.toEqual([]));
+      page.closePage();
+      window.history.replaceState(null, "", window.location.pathname);
+      await open();
+      await screen.findByText(/has an error and was not saved/);
+      await press("Open it");
+
+      // Assert
+      await waitFor(() => expect(jsonText()).toBe(pasted));
+      await wait(PAST_THE_DELAY);
+      expect(save).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalledWith(
+        expect.stringContaining("did not reach the server"),
+        expect.anything(),
+      );
+    },
+  );
+
   it("offer the JSON again, and leave the tab alone, when the wait to open it is cancelled", async () => {
     // Arrange
     const broken = '{ "title": ';
@@ -6614,6 +6648,27 @@ describe("edits that did not reach the server", () => {
     await screen.findByText("Canvas");
   });
 
+  it("keep a custom question that this browser did not load", async () => {
+    // Arrange
+    const elements = [
+      { type: "text", name: "q" },
+      { type: "star-rating-grid", name: "stars" },
+    ];
+    const restored = { title: "Mine", pages: [{ name: "p", elements }] };
+    await crashWith({ survey: JSON.stringify(restored) });
+
+    // Act
+    loadQuestionClasses.mockResolvedValue(null);
+    await open();
+    await wait(PAST_THE_DELAY);
+    await sendNow();
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(creator().readOnly).toBe(true);
+    expect(savedSurveys()).toEqual([restored]);
+  });
+
   it("are deleted with the changes that the author discards", async () => {
     // Arrange
     await crashWith();
@@ -6903,5 +6958,267 @@ describe("edits that did not reach the server", () => {
 
     // Assert
     await screen.findByText(/No connection\. Not kept on this device$/);
+  });
+});
+
+describe("when custom questions cannot be loaded", () => {
+  const notice = () =>
+    screen.findByText(/^Custom questions could not be loaded/);
+
+  it("opens a form without them for editing, and says so", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValue(null);
+
+    // Act
+    await open();
+    await retitle("Edited");
+    await autosave();
+
+    // Assert
+    expect(await notice()).toBeTruthy();
+    expect(button("Try again")).toBeTruthy();
+    expect(savedSurveys()).toEqual([survey("Edited")]);
+  });
+
+  /** A survey with a custom question that this browser has not registered. */
+  const withUnknown = (title: string) => ({
+    title,
+    pages: [
+      {
+        name: "p",
+        elements: [
+          { type: "text", name: "q" },
+          { type: "star-rating-grid", name: "stars" },
+        ],
+      },
+    ],
+  });
+  const unknownDraft = (version: string, title: string) =>
+    draftOf(version, title, {
+      jsonData: JSON.stringify(withUnknown(title)),
+    });
+  const viewOnly = () =>
+    screen.findByText(/\(star-rating-grid\), so it cannot be edited/);
+
+  it("opens a form with one of them to look at only, and saves nothing from it", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValue(null);
+
+    // Act
+    await open({ draft: unknownDraft("3", "Draft") });
+    await retitle("Edited");
+    await sendNow();
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(await viewOnly()).toBeTruthy();
+    expect(creator().readOnly).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("locks when a colleague's draft brings one, and unlocks when a later one has none", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValue(null);
+    await open();
+    vi.mocked(readDraftAction).mockResolvedValue(
+      Result.success(unknownDraft("4", "Theirs")),
+    );
+
+    // Act
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(creator().readOnly).toBe(true));
+    vi.mocked(readDraftAction).mockResolvedValue(
+      Result.success(draftOf("5", "Fixed")),
+    );
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    // Assert
+    await waitFor(() => expect(creator().readOnly).toBe(false));
+    expect(creator().survey.title).toBe("Fixed");
+    expect(screen.queryByText(/star-rating-grid/)).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("brings the question and its toolbox item back on Try again, and saves nothing", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValueOnce(null);
+    loadQuestionClasses.mockImplementation(async () =>
+      initializeCustomQuestions([
+        JSON.stringify({
+          name: "star-rating-grid",
+          title: "Stars",
+          questionJSON: { type: "rating" },
+        }),
+      ]),
+    );
+    await open({ draft: unknownDraft("3", "Draft") });
+    await viewOnly();
+
+    // Act
+    await act(async () => {
+      fireEvent.click(button("Try again")!);
+    });
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(creator().survey.getQuestionByName("stars")).toBeTruthy();
+    expect(creator().toolbox.getItemByName("star-rating-grid")).toBeTruthy();
+    expect(creator().readOnly).toBe(false);
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+    ComponentCollection.Instance.remove("star-rating-grid");
+  });
+
+  it("does not save pasted JSON that brings one", async () => {
+    // Arrange
+    await open();
+
+    // Act
+    await typeJson(JSON.stringify(withUnknown("Pasted")));
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(await screen.findByText("JSON has errors. Not saved")).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("names them for pasted JSON, keeps the text, and saves it after Try again", async () => {
+    // Arrange: its own type, since a name stays in the Hub's registry after a test removes it.
+    loadQuestionClasses.mockResolvedValueOnce(null);
+    loadQuestionClasses.mockImplementation(async () =>
+      initializeCustomQuestions([
+        JSON.stringify({
+          name: "pasted-stars",
+          title: "Stars",
+          questionJSON: { type: "rating" },
+        }),
+      ]),
+    );
+    const pasted = JSON.stringify({
+      title: "Pasted",
+      pages: [
+        { name: "p", elements: [{ type: "pasted-stars", name: "stars" }] },
+      ],
+    });
+    await open();
+    await typeJson(pasted);
+    await screen.findByText(
+      "Not saved. Custom questions could not be loaded (pasted-stars). Use Try again.",
+    );
+
+    // Act
+    await act(async () => {
+      fireEvent.click(button("Try again")!);
+    });
+
+    // Assert
+    // The tab's pause, then the autosave's; a loaded machine takes longer than both.
+    for (let tries = 0; tries < 30 && !save.mock.calls.length; tries++) {
+      await wait(500);
+    }
+    expect(JSON.stringify(savedSurveys())).toContain("pasted-stars");
+    expect(jsonText()).toBe(pasted);
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+    ComponentCollection.Instance.remove("pasted-stars");
+  }, 30_000);
+
+  it("stops naming them once Try again loads them, though the text is still refused", async () => {
+    // Arrange: no custom question has this type.
+    loadQuestionClasses.mockResolvedValueOnce(null);
+    loadQuestionClasses.mockResolvedValue([]);
+    const pasted = JSON.stringify(withUnknown("Pasted"));
+    await open();
+    await typeJson(pasted);
+    await screen.findByText(/could not be loaded \(star-rating-grid\)/);
+
+    // Act
+    await act(async () => {
+      fireEvent.click(button("Try again")!);
+    });
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(await screen.findByText("JSON has errors. Not saved")).toBeTruthy();
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+    expect(jsonText()).toBe(pasted);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("neither sends it to the assistant nor takes an answer", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValue(null);
+    assistant();
+    const view = await open({ draft: unknownDraft("3", "Draft") });
+    await viewOnly();
+
+    // Act
+    await ask("Add a page");
+    assistant(survey("Answer"));
+    await act(async () => view.refresh({}));
+    await press("Replace my edits");
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(sendPrompt).not.toHaveBeenCalled();
+    expect(creator().survey.title).toBe("Draft");
+    expect(creator().readOnly).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("does not take an answer that brings one", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValue(null);
+    assistant();
+    const view = await open();
+    await ask("Add a page");
+    assistant(JSON.parse(unknownDraft("9", "Answer").jsonData));
+
+    // Act
+    await act(async () => view.refresh({}));
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(creator().survey.title).not.toBe("Answer");
+    expect(creator().readOnly).toBe(false);
+    expect(vi.mocked(toast.error).mock.lastCall![0]).toMatch(/not loaded/);
+  });
+
+  it("leaves a type that is unknown after a successful load as it was: editable", async () => {
+    // Act
+    await open({ draft: unknownDraft("3", "Draft") });
+    await retitle("Edited");
+    await autosave();
+
+    // Assert
+    expect(creator().readOnly).toBe(false);
+    expect(screen.queryByText(/star-rating-grid/)).toBeNull();
+    expect(savedSurveys()).toHaveLength(1);
+  });
+
+  it("says when Try again fails too", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValue(null);
+    await open();
+    await notice();
+
+    // Act
+    await act(async () => {
+      fireEvent.click(button("Try again"));
+    });
+
+    // Assert
+    expect(screen.getByText("Still could not be loaded.")).toBeTruthy();
+  });
+
+  it("does not unlock a viewer", async () => {
+    // Act
+    await open({ canEdit: false, draft: draftOf("3", "Draft") });
+
+    // Assert
+    expect(creator().readOnly).toBe(true);
   });
 });

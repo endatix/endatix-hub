@@ -3,7 +3,10 @@
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { LoadingState } from "@/components/common/loading-state";
-import { CreatorImageStorage, useStorageWithCreator } from "@/features/asset-storage/client";
+import {
+  CreatorImageStorage,
+  useStorageWithCreator,
+} from "@/features/asset-storage/client";
 import { useTemplateDiagnostics } from "@/lib/survey-features/form-diagnostics";
 import { TelemetryLogger } from "@/features/telemetry";
 import { useSurveyLicenseKey } from "@/features/config/survey-license-provider";
@@ -12,6 +15,8 @@ import {
   customizeQuestionClassesOnCreator,
   loadBuiltInCustomQuestionClasses,
 } from "@/features/forms/ui/editor/survey-creator-custom-questions";
+import { CustomQuestionsNotice } from "@/features/forms/ui/editor/custom-questions-notice";
+import { recordCustomQuestionsLoad } from "@/lib/survey-features/survey-design/missing-question-types";
 import { Result, toActionFailure } from "@/lib/result";
 import {
   ALL_EXTENSIONS,
@@ -142,7 +147,7 @@ function FormTemplateEditorContent({
   const [isSaving, setIsSaving] = useState(false);
   const [showSavedSuccess, setShowSavedSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [questionClasses, setQuestionClasses] = useState<any[]>([]);
+  const [questionClasses, setQuestionClasses] = useState<any[] | null>([]);
   useRichTextEditing(creator);
   useCreatorJson(creator, templateJson);
   useTemplateDiagnostics(creator);
@@ -199,7 +204,7 @@ function FormTemplateEditorContent({
   }, [templateId, name, originalName]);
 
   useEffect(() => {
-    customizeQuestionClassesOnCreator(creator, questionClasses);
+    customizeQuestionClassesOnCreator(creator, questionClasses ?? []);
   }, [creator, questionClasses]);
 
   useEffect(() => {
@@ -216,16 +221,17 @@ function FormTemplateEditorContent({
         slk(slkVal);
       }
 
-      const newQuestionClasses = await loadBuiltInCustomQuestionClasses();
-      if (newQuestionClasses === null) {
-        return;
-      }
+      // Before the await: a second run of this effect must not build a second Creator.
+      isCreatorInitializedRef.current = true;
+      const loadedClasses = await loadBuiltInCustomQuestionClasses();
+      setQuestionClasses(loadedClasses);
 
       try {
         const newCreator = new SurveyCreator({
           ...(options || defaultCreatorOptions),
           showCreatorThemeSettings: false,
         });
+        recordCustomQuestionsLoad(newCreator, loadedClasses);
         const unbindMonacoTab = bindMonacoTab(newCreator);
 
         applyEndatixCreatorTheme(
@@ -238,12 +244,6 @@ function FormTemplateEditorContent({
 
         const unregisterStorage = registerStorageHandlers(newCreator);
         const unregisterJsonEditor = registerJsonEditor(newCreator);
-
-        if (newQuestionClasses.length > 0) {
-          setQuestionClasses(newQuestionClasses);
-        }
-
-        isCreatorInitializedRef.current = true;
 
         keepCreatorCleanup(() => {
           unregisterJsonEditor();
@@ -457,13 +457,24 @@ function FormTemplateEditorContent({
       </div>
 
       <div id="surveyCreatorContainer" className="relative">
+        <CustomQuestionsNotice
+          creator={creator}
+          questionClasses={questionClasses}
+          onLoaded={setQuestionClasses}
+        />
         <JsonTabLoading {...jsonTabLoading} />
         {isCreatorLoading ? (
           <div className="flex h-[calc(100vh-80px)] items-center justify-center">
             <LoadingState label="Loading designer..." />
           </div>
         ) : creator ? (
-          <CreatorImageStorage creator={creator} itemType="template" itemId={templateId}><SurveyCreatorComponent creator={creator} /></CreatorImageStorage>
+          <CreatorImageStorage
+            creator={creator}
+            itemType="template"
+            itemId={templateId}
+          >
+            <SurveyCreatorComponent creator={creator} />
+          </CreatorImageStorage>
         ) : (
           <div>Error loading form editor</div>
         )}

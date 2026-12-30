@@ -2,6 +2,7 @@
 import { Serializer } from "survey-core";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { recordCustomQuestionsLoad } from "../missing-question-types";
 import { registerDragCategorizeModel } from "@/lib/questions/drag-categorize/drag-categorize.registry";
 import { registerAudioQuestionModel } from "@/lib/questions/audio-recorder/audio-question-pdf";
 import { initializeCustomQuestions } from "@/lib/questions/infrastructure/specialized-survey-question";
@@ -775,6 +776,26 @@ describe("a draft with a translation that repeats the default text", () => {
 
     // Assert
     expect(JSON.stringify(saved(creator))).not.toContain("Vieux");
+  });
+});
+
+describe("a draft opened while the custom questions could not be loaded", () => {
+  it("is not saved when the canvas left one of its questions out", () => {
+    // Arrange
+    const creator = new SurveyCreatorModel({ showJSONEditorTab: true });
+    creators.push(creator);
+    recordCustomQuestionsLoad(creator, null);
+
+    // Act
+    showSurvey(creator, {
+      pages: [{ name: "p", elements: [{ type: "mysteryWidget", name: "m" }] }],
+    });
+
+    // Assert
+    expect(() => saved(creator)).toThrow("mysteryWidget");
+    expect(() => definitionSource(creator)!.wholeSurvey()).toThrow(
+      "mysteryWidget",
+    );
   });
 });
 

@@ -18,11 +18,13 @@ import {
 } from "@/lib/survey-features/draft-autosave/creator-journal";
 import {
   definitionSource,
+  MissingQuestionTypesError,
   unbindDefinitionSource,
 } from "@/lib/survey-features/survey-design/definition-source";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { showSurvey } from "@/lib/survey-features/survey-design/ui";
 import { parseSurveyJson } from "@/lib/survey-js";
+import { missingQuestionTypesOf } from "@/lib/survey-features/survey-design/missing-question-types";
 import type { DesignerOwner } from "./designer-access.server";
 import { withDeviceCopy, type DeviceCopy } from "./device-copy";
 import { newestDraft } from "./newest-draft";
@@ -42,6 +44,9 @@ const CANNOT_MATCH =
   "The last edit does not match the converted definition. Undo it, or reload to go back to the saved draft.";
 const NOT_SAVED = "Your changes are not saved yet.";
 export const PAUSED = "Choose which draft to keep first.";
+
+const reasonOf = (error: unknown) =>
+  error instanceof MissingQuestionTypesError ? error.message : CANNOT_MATCH;
 
 /** The draft to edit, as the page read it. */
 export type DraftToEdit = {
@@ -64,6 +69,14 @@ type Opened = {
   /** This tab left the draft moments ago and still saves it; editing waits, so the two never conflict. */
   finishing?: DraftAutosave;
 };
+
+const NOT_APPLIED =
+  "The assistant's version was not applied. Choose which draft to keep, then ask again.";
+const NOT_LOADED =
+  "The assistant's version was not applied: it needs custom questions that are not loaded.";
+
+const needsMissingQuestions = (creator: SurveyCreatorModel, survey: object) =>
+  missingQuestionTypesOf(creator, survey).length > 0;
 
 /** Runs `open` once no earlier designer is saving this draft, and what it returned on cleanup. */
 function afterEarlierSave(scope: string, open: () => (() => void) | void) {
@@ -183,6 +196,15 @@ function useCanvasConnection(
     blocked.current = reason;
     setBlockedBy(reason);
   }, []);
+  /** Neither over a canvas that lacks questions, nor bringing some that would be left out. */
+  const wouldLeaveOutQuestions = useCallback((survey: object) => {
+    const creator = canvas.current;
+    if (!creator) return false;
+    return (
+      !!definitionSource(creator)?.missingTypes.length ||
+      needsMissingQuestions(creator, survey)
+    );
+  }, []);
   const connect = useMemo(
     () =>
       autosave &&
@@ -199,7 +221,7 @@ function useCanvasConnection(
         const attached = attachCreatorJournal(creator, controller, {
           show,
           wholeSurvey: () => definitionSource(creator)?.wholeSurvey(),
-          onBlocked: (error) => block(error ? CANNOT_MATCH : undefined),
+          onBlocked: (error) => block(error ? reasonOf(error) : undefined),
         });
         journal.current = attached;
         canvas.current = creator;
@@ -216,7 +238,7 @@ function useCanvasConnection(
       }),
     [autosave, journal, isLossTold, block],
   );
-  return { connect, blockedBy, blocked, ...typed };
+  return { connect, blockedBy, blocked, wouldLeaveOutQuestions, ...typed };
 }
 
 type RestoredOptions = Pick<Opened, "controller" | "restored"> & {
@@ -270,11 +292,16 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     journal,
     isLossTold,
   } = useOpenedAutosave(owner, draft);
-  const { connect, blockedBy, blocked, isTyping, isTypingNow } =
-    useCanvasConnection(autosave, journal, isLossTold);
-  const { isJsonModified, hasJsonErrors } = useSurveyDesigner();
+  const {
+    connect,
+    blockedBy,
+    blocked,
+    isTyping,
+    isTypingNow,
+    wouldLeaveOutQuestions,
+  } = useCanvasConnection(autosave, journal, isLossTold);
+  const { isJsonModified } = useSurveyDesigner();
   const [textProblem, setTextProblem] = useState<string>();
-  const isTextBlocked = isJsonModified && !hasJsonErrors;
 
   /** Queues a survey that is not on the canvas yet, such as the JSON tab's text; `false` while editing is paused. */
   const record = useCallback(
@@ -286,16 +313,21 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     [controller],
   );
 
-  /** Puts another version on the canvas and saves it; `false` while editing is paused. */
+  /** Puts another version on the canvas and saves it, or says why not. */
   const load = useCallback(
     (survey: object) => {
       if (!journal.current || !controller || controller.editingPaused)
-        return false;
+        return NOT_APPLIED;
+      if (wouldLeaveOutQuestions(survey)) return NOT_LOADED;
       journal.current.load(JSON.stringify(survey));
-      return true;
     },
-    [controller, journal],
+    [controller, journal, wouldLeaveOutQuestions],
   );
+
+  /** Puts the draft on the canvas again, without saving: it shows more once more types are registered. */
+  const reshow = useCallback(() => {
+    if (controller) journal.current?.show(controller.onScreen);
+  }, [controller, journal]);
 
   /** Saves a change that Creator does not announce. */
   const recordCanvas = useCallback(() => journal.current?.sync(), [journal]);
@@ -349,7 +381,7 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     finishing,
     connect,
     /** Why an edit on screen cannot be saved. */
-    blockedBy: blockedBy ?? (isTextBlocked ? textProblem : undefined),
+    blockedBy: blockedBy ?? (isJsonModified ? textProblem : undefined),
     isBlocked,
     /** A field on the canvas holds text that the Creator has not taken yet. */
     isTyping,
@@ -357,6 +389,7 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     reportText: setTextProblem,
     record,
     recordCanvas,
+    reshow,
     load,
     flush,
     resolve,
