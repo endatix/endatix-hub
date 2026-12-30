@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/popover";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { DesignerOwner } from "../edit-draft/designer-access.server";
-import type * as StatusRows from "./status-rows";
+import { useLazyModule } from "../ui/use-lazy-module";
 
 export type StatusFacts = {
   owner: DesignerOwner;
@@ -26,31 +26,10 @@ export type StatusFacts = {
   canPublish: boolean;
 };
 
-type Rows = typeof StatusRows.default;
-
 /** Long enough to reach the details from the status without them closing. */
 const LEAVE_AFTER_MS = 150;
 
 const loadRows = () => import("./status-rows");
-
-/** Loaded once the header shows, so the details still open when the connection is lost. */
-function useRows() {
-  const [rows, setRows] = useState<{ Rows: Rows }>();
-  useEffect(() => {
-    if (rows) return;
-    let isGone = false;
-    void loadRows().then(
-      (loaded) => {
-        if (!isGone) setRows({ Rows: loaded.default });
-      },
-      () => undefined,
-    );
-    return () => {
-      isGone = true;
-    };
-  }, [rows]);
-  return rows?.Rows;
-}
 
 /** When the draft was last saved. A save's reply does not say when, so this is when it arrived. */
 function useSavedAt({ version, lastModifiedAt }: FormDraft) {
@@ -151,7 +130,8 @@ export function StatusPopover({
   const id = useId();
   const { isOpen, hasOpened, change, pin, hover, content, anchor } =
     useDetails();
-  const Rows = useRows();
+  // Fetched with the header, so the details still open when the connection is lost.
+  const Rows = useLazyModule(loadRows, isOpen)?.default;
   const savedAt = useSavedAt(facts.head);
   const draftLine = text === "Saved" ? savedText(savedAt) : text;
   return (

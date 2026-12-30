@@ -30,7 +30,6 @@ import { togglePreview } from "@/lib/survey-features/survey-design/ui";
 import { parseSurveyJson } from "@/lib/survey-js";
 import type { FormDesignReturn } from "../../form-workspace";
 import { DiscardDialog } from "../../discard-draft/ui/discard-dialog";
-import { DraftMenu } from "../../discard-draft/ui/draft-menu";
 import { discardBlockedBy } from "../../discard-draft/discard-blocked-by";
 import {
   useDiscardDraft,
@@ -38,6 +37,7 @@ import {
 } from "../../discard-draft/use-discard-draft";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
 import { DesignerSaveStatus } from "./designer-save-status";
+import { PublishMenu } from "./publish-menu";
 import { RecoveryNotices } from "../../edit-draft/set-aside-notice";
 import {
   useFormDraft,
@@ -439,30 +439,35 @@ function FormDesignerContent({
               access={latestAccess(publishing.access)}
             />
             <PreviewButton onToggle={draft.openOrClosePreview} />
-            <PublishButton
-              blockedBy={publishBlockedBy({
-                canPublish,
-                hasJsonErrors: canEdit && hasJsonErrors,
-                hasChanges: isPublishable(draft.head, publishing) || isUnsaved,
-              })}
-              isPublishing={isPublishing}
-              onClick={publishing.open}
+            <PublishMenu
+              publishButton={
+                <PublishButton
+                  blockedBy={publishBlockedBy({
+                    canPublish,
+                    hasJsonErrors: canEdit && hasJsonErrors,
+                    hasChanges:
+                      isPublishable(draft.head, publishing) || isUnsaved,
+                  })}
+                  isPublishing={isPublishing}
+                  onClick={publishing.open}
+                />
+              }
+              canAct={!!controller}
+              owner={draft.owner}
+              head={draft.head}
+              isPublishing={isPublishing || isStarting}
+              trigger={draftMenu}
+              blockedBy={(isBusy) =>
+                discardBlockedBy({
+                  head: draft.head,
+                  isNeverPublished: publishing.isFirstPublish,
+                  isOnline: navigator.onLine,
+                  isUnsaved: isUnsaved || !controller?.isSaved,
+                  isPublishing: isBusy,
+                })
+              }
+              onDiscard={() => void discarding.open()}
             />
-            {controller && (
-              <DraftMenu
-                trigger={draftMenu}
-                blockedBy={() =>
-                  discardBlockedBy({
-                    head: draft.head,
-                    isNeverPublished: publishing.isFirstPublish,
-                    isOnline: navigator.onLine,
-                    isUnsaved: isUnsaved || !controller.isSaved,
-                    isPublishing: isPublishing || isStarting,
-                  })
-                }
-                onDiscard={() => void discarding.open()}
-              />
-            )}
           </>
         }
       />

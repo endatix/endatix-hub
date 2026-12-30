@@ -4632,7 +4632,7 @@ describe("the first publish of a form", () => {
 
   it("offers to discard only once there is a published version to go back to", async () => {
     // Arrange
-    const discardItem = () => screen.getByRole("menuitem");
+    const discardItem = () => screen.getByRole("menuitem", { name: /Discard/ });
     // As the API does, a save names the live version, which a new form has from the start.
     let activeNumber = 1;
     save.mockImplementation(async (_, { version, jsonData }) => ({
@@ -5441,7 +5441,7 @@ describe("discarding the unpublished changes", () => {
   async function askToDiscard() {
     await openDraftMenu();
     await act(async () => {
-      fireEvent.click(screen.getByRole("menuitem"));
+      fireEvent.click(screen.getByRole("menuitem", { name: /Discard/ }));
     });
   }
   const comeBack = () =>
@@ -5568,8 +5568,8 @@ describe("discarding the unpublished changes", () => {
 
     // Assert
     expect(
-      screen.getByText("Your latest changes are not saved yet."),
-    ).toBeTruthy();
+      screen.getByRole("menuitem", { name: /Discard/ }).textContent,
+    ).toContain("Your latest changes are not saved yet.");
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
@@ -5585,7 +5585,9 @@ describe("discarding the unpublished changes", () => {
     await openDraftMenu();
 
     // Assert
-    expect(screen.getByText("Wait until publishing has ended.")).toBeTruthy();
+    expect(
+      screen.getByRole("menuitem", { name: /Discard/ }).textContent,
+    ).toContain("Wait until publishing has ended.");
   });
 
   it("is not offered to someone who may only look", async () => {
@@ -6640,7 +6642,7 @@ describe("edits that did not reach the server", () => {
     // Act
     await openDraftMenu();
     await act(async () => {
-      fireEvent.click(screen.getByRole("menuitem"));
+      fireEvent.click(screen.getByRole("menuitem", { name: /Discard/ }));
     });
     await press("Discard changes");
 
