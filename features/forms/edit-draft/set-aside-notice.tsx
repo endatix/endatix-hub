@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import type { ShowText } from "./text-keeper";
+import dynamic from "next/dynamic";
+import { type ComponentProps, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import {
@@ -148,11 +150,47 @@ export function SetAsideNotice(props: Readonly<SetAsideNoticeProps>) {
   );
 }
 
-/** What an earlier visit left on this device: what was restored, and what could not be. */
+/**
+ * Rarely shown, so it stays out of the designer's first load. `loading` gives it a Suspense boundary of
+ * its own: without one the whole designer is hidden while the code arrives, and takes that for leaving.
+ */
+const KeptTextNotice = dynamic(
+  () => import("./kept-text-notice").then((notice) => notice.KeptTextNotice),
+  { loading: () => null },
+);
+
+type RecoveryNoticesProps = {
+  draft: OpenFormDraft;
+  save: SetAsideNoticeProps["save"];
+  openText: ShowText;
+};
+
+/** JSON text that was not saved, then what of the canvas was restored or could not be. */
 export function RecoveryNotices({
+  draft,
+  save,
+  openText,
+}: Readonly<RecoveryNoticesProps>) {
+  const { keptText } = draft;
+  return (
+    <>
+      {keptText && <KeptTextOffer keeper={keptText} openText={openText} />}
+      <CopyNotices draft={draft} save={save} />
+    </>
+  );
+}
+
+/** Asks for the notice's code only once there is a text to offer. */
+function KeptTextOffer(props: Readonly<ComponentProps<typeof KeptTextNotice>>) {
+  const { subscribe, offer } = props.keeper;
+  const kept = useSyncExternalStore(subscribe, offer, offer);
+  return kept && <KeptTextNotice {...props} />;
+}
+
+function CopyNotices({
   draft: { restored, setAside, owner, dismissSetAside },
   save,
-}: Readonly<{ draft: OpenFormDraft; save: SetAsideNoticeProps["save"] }>) {
+}: Readonly<Pick<RecoveryNoticesProps, "draft" | "save">>) {
   return (
     <>
       {restored && <RestoredNotice {...restored} />}

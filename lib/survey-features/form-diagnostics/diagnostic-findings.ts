@@ -26,6 +26,10 @@ export function leadConversion(candidates: Conversion[]) {
 const qualitative = (headline: string, explanation: string): Benefit => ({ basis: "Not measured", headline, explanation });
 
 const descriptions = {
+  numbers: { title: "Check long whole numbers",
+    consequence: "A browser may round a whole number this long, so answers and rules can use a different number.",
+    benefit: qualitative("Every digit kept", "Put the number in quotes in the JSON editor. Nothing is changed automatically."),
+  },
   logic: { title: "Review complex logic",
     consequence: "Conditional rules control which parts of the form respondents see.",
     benefit: qualitative("Clearer rules", "Review related conditions together to identify duplicated or unnecessary rules."),
@@ -51,6 +55,7 @@ const descriptions = {
 export function manualFindings(stats: FormDiagnosticsStats, context: {remainingBytes: number; pages: number; audience: number}) {
   const findings: Finding[] = [];
   const add = (id: keyof typeof descriptions, evidence: string) => findings.push({id, evidence, ...descriptions[id]});
+  if (stats.longNumberQuestions.length) add("numbers", `In: ${stats.longNumberQuestions.join(", ")}`);
   if (stats.logicConditionsCount > 50) add("logic", `${stats.logicConditionsCount.toLocaleString()} conditions · ${stats.invisibleLogicItemsCount} invisible logic items`);
   if (stats.totalQuestions > 100) add("length", `${stats.totalQuestions.toLocaleString()} questions · ${context.pages} pages`);
   if (stats.fileUploadWithoutBlobCount) add("files", `${stats.fileUploadWithoutBlobCount} file questions store files inline`);

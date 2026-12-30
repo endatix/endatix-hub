@@ -196,6 +196,7 @@ const TAB_LABELS: Record<string, string> = {
 
 function manualTab(id: string) {
   if (id === "logic") return SURVEY_CREATOR_BUILT_IN_TAB.logic;
-  if (id === "size") return SURVEY_CREATOR_BUILT_IN_TAB.json;
+  if (id === "size" || id === "numbers")
+    return SURVEY_CREATOR_BUILT_IN_TAB.json;
   return SURVEY_CREATOR_BUILT_IN_TAB.designer;
 }
