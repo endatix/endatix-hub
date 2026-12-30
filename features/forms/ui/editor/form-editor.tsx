@@ -235,15 +235,17 @@ async function loadRegisteredQuestions() {
   }
 }
 
+type CreatorCanvasProps = {
+  creator: SurveyCreator | null;
+  formId: string;
+  isLoading: boolean;
+};
+
 function CreatorCanvas({
   creator,
   formId,
   isLoading,
-}: Readonly<{
-  creator: SurveyCreator | null;
-  formId: string;
-  isLoading: boolean;
-}>) {
+}: Readonly<CreatorCanvasProps>) {
   if (isLoading)
     return (
       <div className="flex h-[calc(100vh-80px)] items-center justify-center">
