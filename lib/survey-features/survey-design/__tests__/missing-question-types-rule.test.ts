@@ -11,72 +11,94 @@ import {
 
 const UNKNOWN = ["custom-a", "custom-b", "custom-c"];
 
-function generator(seed: number) {
+type Pick = <T>(values: readonly T[]) => T;
+
+interface Draw {
+  pick: Pick;
+  name: () => string;
+  missing: Set<string>;
+}
+
+function pickFrom(seed: number): Pick {
   let state = seed;
-  const pick = <T>(values: readonly T[]): T => {
+  return (values) => {
     state = (state * 48271) % 2147483647;
     return values[state % values.length];
   };
-  const missing = new Set<string>();
+}
+
+function used(draw: Draw, type: string | undefined) {
+  if (type && UNKNOWN.includes(type)) draw.missing.add(type);
+  return type;
+}
+
+const columnType = (draw: Draw) =>
+  used(draw, draw.pick([undefined, "default", "text", "boolean", ...UNKNOWN]));
+
+const matrixOfQuestions = (draw: Draw) => ({
+  type: draw.pick(["matrixdynamic", "matrixdropdown"]),
+  name: draw.name(),
+  cellType: columnType(draw),
+  rows: ["r1"],
+  columns: [
+    { name: "a", cellType: columnType(draw) },
+    { name: "cellType", cellType: columnType(draw) },
+  ],
+});
+
+/** A single-choice matrix, and data that only looks like a definition. */
+const lookAlike = (draw: Draw) =>
+  draw.pick([
+    {
+      type: "matrix",
+      name: draw.name(),
+      cellType: draw.pick(["radio", "checkbox"]),
+      rows: ["r1"],
+      columns: ["a"],
+    },
+    {
+      type: "text",
+      name: draw.name(),
+      defaultValue: [{ cellType: "custom-a", type: "custom-b" }],
+    },
+  ]);
+
+function element(draw: Draw, depth: number): object {
+  const kinds = ["leaf", "matrix", "lookAlike"];
+  if (depth < 2) kinds.push("panel", "dynamic");
+  const inner = () => [element(draw, depth + 1), element(draw, depth + 1)];
+  switch (draw.pick(kinds)) {
+    case "matrix":
+      return matrixOfQuestions(draw);
+    case "lookAlike":
+      return lookAlike(draw);
+    case "panel":
+      return { type: "panel", name: draw.name(), elements: inner() };
+    case "dynamic":
+      return {
+        type: "paneldynamic",
+        name: draw.name(),
+        templateElements: inner(),
+      };
+    default:
+      return {
+        type: used(draw, draw.pick(["text", "boolean", ...UNKNOWN])),
+        name: draw.name(),
+      };
+  }
+}
+
+function generator(seed: number) {
   let names = 0;
-  const name = () => `q${++names}`;
-  const columnType = () => {
-    const type = pick([undefined, "default", "text", "boolean", ...UNKNOWN]);
-    if (type && UNKNOWN.includes(type)) missing.add(type);
-    return type;
-  };
-  const leaf = () => {
-    const type = pick(["text", "boolean", ...UNKNOWN]);
-    if (UNKNOWN.includes(type)) missing.add(type);
-    return { type, name: name() };
-  };
-  const matrixOfQuestions = () => ({
-    type: pick(["matrixdynamic", "matrixdropdown"]),
-    name: name(),
-    cellType: columnType(),
-    rows: ["r1"],
-    columns: [
-      { name: "a", cellType: columnType() },
-      { name: "cellType", cellType: columnType() },
-    ],
-  });
-  const element = (depth: number): object => {
-    const kinds = ["leaf", "matrix", "single", "data"];
-    if (depth < 2) kinds.push("panel", "dynamic");
-    const inner = () => [element(depth + 1), element(depth + 1)];
-    switch (pick(kinds)) {
-      case "matrix":
-        return matrixOfQuestions();
-      case "single":
-        return {
-          type: "matrix",
-          name: name(),
-          cellType: pick(["radio", "checkbox"]),
-          rows: ["r1"],
-          columns: ["a"],
-        };
-      case "data":
-        return {
-          type: "text",
-          name: name(),
-          defaultValue: [{ cellType: "custom-a", type: "custom-b" }],
-        };
-      case "panel":
-        return { type: "panel", name: name(), elements: inner() };
-      case "dynamic":
-        return {
-          type: "paneldynamic",
-          name: name(),
-          templateElements: inner(),
-        };
-      default:
-        return leaf();
-    }
+  const draw: Draw = {
+    pick: pickFrom(seed),
+    name: () => `q${++names}`,
+    missing: new Set(),
   };
   return () => {
-    missing.clear();
-    const elements = [element(0), element(0), element(0)];
-    return { survey: { elements }, expected: [...missing].sort() };
+    draw.missing.clear();
+    const elements = [element(draw, 0), element(draw, 0), element(draw, 0)];
+    return { survey: { elements }, expected: [...draw.missing].sort() };
   };
 }
 

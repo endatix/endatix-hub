@@ -45,25 +45,26 @@ export function missingQuestionTypes(
 /** The matrices whose `cellType` names a question type. On a single-choice matrix it is radio or checkbox. */
 const MATRICES_OF_QUESTIONS = new Set(["matrixdynamic", "matrixdropdown"]);
 
-/** SurveyJS reports no error for a column type it does not know: it draws text cells and drops their settings. */
-function unknownCellTypes(node: unknown): string[] {
-  if (!node || typeof node !== "object") return [];
-
+/** The `cellType` values of a matrix of questions and of its columns. */
+function cellTypesOf(node: object): string[] {
   const { type, cellType, columns } = node as {
     type?: string;
     cellType?: string;
     columns?: { cellType?: string }[];
   };
-  const own = MATRICES_OF_QUESTIONS.has(type ?? "")
-    ? [cellType, ...(columns ?? []).map((column) => column.cellType)]
-    : [];
-  const unknown = own.filter(
-    (name): name is string =>
-      !!name && name !== "default" && !Serializer.findClass(name),
+  if (!MATRICES_OF_QUESTIONS.has(type ?? "")) return [];
+
+  return [cellType, ...(columns ?? []).map((column) => column.cellType)].filter(
+    (name): name is string => !!name && name !== "default",
   );
+}
+
+/** SurveyJS reports no error for a column type it does not know: it draws text cells and drops their settings. */
+function unknownCellTypes(node: unknown): string[] {
+  if (!node || typeof node !== "object") return [];
 
   return [
-    ...unknown,
+    ...cellTypesOf(node).filter((name) => !Serializer.findClass(name)),
     ...Object.values(node).flatMap((value) => unknownCellTypes(value)),
   ];
 }
