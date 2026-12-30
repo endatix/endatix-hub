@@ -33,6 +33,8 @@ type JsonTab = Pick<
 > & {
   /** Text is not saved while the author must first choose a draft. */
   isPaused: boolean;
+  /** Changes when the custom questions load. */
+  questionClasses?: object | null;
 };
 
 type UnsavedReason = ReturnType<TextCheck>;
@@ -90,11 +92,13 @@ type Refusal = {
   reportText: EditorAutosave["reportText"] | undefined;
   onTextEdit: JsonTab["onTextEdit"];
   isRefused: boolean;
+  questionClasses: JsonTab["questionClasses"];
 };
 
 /** A refused JSON tab says so when it is for custom questions that did not load. */
 function useNameMissingTypes(refusal: Refusal) {
-  const { creator, reportText, onTextEdit, isRefused } = refusal;
+  const { creator, reportText, onTextEdit, isRefused, questionClasses } =
+    refusal;
   useEffect(() => {
     if (!isRefused || !creator || !reportText) return;
     const check = () => reportText(missingTypesProblem(creator));
@@ -104,7 +108,7 @@ function useNameMissingTypes(refusal: Refusal) {
       stop();
       reportText(undefined);
     };
-  }, [creator, reportText, onTextEdit, isRefused]);
+  }, [creator, reportText, onTextEdit, isRefused, questionClasses]);
 }
 
 function useKeptText(
@@ -253,6 +257,7 @@ export function useEditorAutosave(
     reportText: autosave.reportText,
     onTextEdit: jsonTab.onTextEdit,
     isRefused: isJsonModified && hasJsonErrors,
+    questionClasses: jsonTab.questionClasses,
   });
 
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;

@@ -7126,6 +7126,28 @@ describe("when custom questions cannot be loaded", () => {
     ComponentCollection.Instance.remove("pasted-stars");
   }, 30_000);
 
+  it("stops naming them once Try again loads them, though the text is still refused", async () => {
+    // Arrange: no custom question has this type.
+    loadQuestionClasses.mockResolvedValueOnce(null);
+    loadQuestionClasses.mockResolvedValue([]);
+    const pasted = JSON.stringify(withUnknown("Pasted"));
+    await open();
+    await typeJson(pasted);
+    await screen.findByText(/could not be loaded \(star-rating-grid\)/);
+
+    // Act
+    await act(async () => {
+      fireEvent.click(button("Try again")!);
+    });
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(await screen.findByText("JSON has errors. Not saved")).toBeTruthy();
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+    expect(jsonText()).toBe(pasted);
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it("neither sends it to the assistant nor takes an answer", async () => {
     // Arrange
     loadQuestionClasses.mockResolvedValue(null);

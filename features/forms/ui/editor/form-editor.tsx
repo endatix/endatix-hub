@@ -363,6 +363,7 @@ function FormEditor({
     editedText,
     onTextEdit,
     isPaused,
+    questionClasses,
   });
   // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.
   // After the autosave's: it closes the JSON tab, whose last text the autosave still reads.
