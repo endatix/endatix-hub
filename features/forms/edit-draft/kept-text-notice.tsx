@@ -3,19 +3,18 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import type { KeptText } from "@/lib/survey-features/draft-autosave/text-copies";
-import type { TextKeeper } from "./text-keeper";
+import type { Offered, TextKeeper } from "./text-keeper";
 import { whenEdited } from "./when-edited";
 
-const PROBLEMS: Record<KeptText["reason"], string> = {
+const PROBLEMS: Record<Offered["reason"], string> = {
   error: "has an error",
   number: "has a number that is too long",
 };
 const NOT_SHOWN =
   "The JSON tab could not show it. Save or undo what is there first.";
 
-function useIsMoved(keeper: TextKeeper, kept: KeptText | undefined) {
-  const [moved, setMoved] = useState<KeptText>();
+function useIsMoved(keeper: TextKeeper, kept: Offered | undefined) {
+  const [moved, setMoved] = useState<Offered>();
   useEffect(() => {
     if (!kept) return;
     void keeper.isMoved(kept).then((is) => setMoved(is ? kept : undefined));
@@ -33,7 +32,7 @@ function useOpening({ keeper, openText }: KeptTextNoticeProps) {
   const [isOpened, setIsOpened] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
 
-  const open = async (text: KeptText) => {
+  const open = async (text: Offered) => {
     setIsOpening(true);
     const isShown = await keeper.open(text, () => openText(text.text));
     // Still offered: the JSON tab did not take it. Gone: another tab has it.
@@ -51,7 +50,7 @@ function useKeptOffer(props: KeptTextNoticeProps) {
   const [, setDiscarded] = useState(0);
   const offered = keeper.offered()[0];
   const isMoved = useIsMoved(keeper, offered);
-  const discard = (text: KeptText) => {
+  const discard = (text: Offered) => {
     keeper.discard(text);
     setDiscarded((count) => count + 1);
   };

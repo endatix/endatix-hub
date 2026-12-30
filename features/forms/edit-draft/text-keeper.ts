@@ -2,8 +2,8 @@ import { writerHash } from "@endatix/survey-journal/hash";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { DraftAutosave } from "@/lib/survey-features/draft-autosave/controller";
 import type {
-  KeptText,
   TextSlot,
+  TextToKeep,
   UnsavedText,
 } from "@/lib/survey-features/draft-autosave/text-copies";
 
@@ -15,12 +15,15 @@ type Canvas = Pick<
   "onScreen" | "savedHead" | "publicationConflict"
 >;
 
+/** A kept text; its fingerprint may still be on its way. */
+export type Offered = TextToKeep & { id: string; at: number };
+
 /** Why this text cannot be saved; `undefined` when it can. */
 export type TextCheck = (text: string) => UnsavedText["reason"] | undefined;
 
 /**
  * Decides when the JSON tab's text is kept on the device: while it cannot be saved, until a text that
- * can is on the server. It also offers what earlier tabs left.
+ * can is on the server. It also offers what no designer shows any more.
  */
 class Keeper {
   private waiting?: { text: string; check: TextCheck };
@@ -33,11 +36,11 @@ class Keeper {
   private isKept = false;
   /** Typed since the autosave last took the text. */
   private isTyped = false;
-  /** The record this tab holds. */
-  private stored?: KeptText;
+  /** The record of the text the JSON tab shows, known before its write ends. */
+  private own?: Offered;
   /** Only the newest write says what is kept. */
   private writes = 0;
-  private left: KeptText[];
+  private left: Offered[];
 
   constructor(
     private readonly slot: TextSlot,
@@ -50,7 +53,6 @@ class Keeper {
   /** The author changed the text of the JSON tab. */
   edited(text: string, check: TextCheck) {
     this.stopWaiting();
-    this.isCommitted = false;
     this.isTyped = true;
     this.isKept = false;
     this.waiting = { text, check };
@@ -65,17 +67,16 @@ class Keeper {
     const reason = last.check(text);
     this.isKept = !!reason;
     if (!reason) return false;
+    // This write takes the record over: the server no longer clears it.
+    this.isCommitted = false;
     const baseHash = (this.baseHash ??= writerHash(this.canvas.onScreen));
+    const id = this.own?.id ?? crypto.randomUUID();
+    this.own = { id, text, reason, baseHash, at: Date.now() };
     const write = ++this.writes;
     // A refused write is known only later: a close after it says the text is lost.
-    void this.slot.keepText({ text, reason, baseHash }).then(
-      (stored) => {
-        if (write === this.writes) this.stored = stored;
-      },
-      () => {
-        if (write === this.writes) this.isKept = false;
-      },
-    );
+    void this.slot.keepText(this.own).catch(() => {
+      if (write === this.writes) this.isKept = false;
+    });
     return true;
   }
 
@@ -116,7 +117,8 @@ class Keeper {
   }
 
   /** Whether the draft changed since this text was typed. */
-  async isMoved({ baseHash }: KeptText) {
+  async isMoved(kept: Offered) {
+    const baseHash = await kept.baseHash;
     return !!baseHash && baseHash !== (await writerHash(this.canvas.onScreen));
   }
 
@@ -125,42 +127,44 @@ class Keeper {
    * has it, which also ends the offer, when the tab holds text that is not saved, or when `show`
    * does not take it.
    */
-  async open(kept: KeptText, show: () => boolean = () => true) {
+  async open(kept: Offered, show: () => boolean = () => true) {
     // Taking another record now would let a later write or save replace it.
     if (this.isTyped || this.isCommitted) return false;
+    this.setAside();
     if (!(await this.slot.adoptText(kept.id))) {
       this.forget(kept.id);
       return false;
     }
     const isMoved = await this.isMoved(kept);
     if (!show()) {
-      this.release();
+      // Text typed meanwhile has its own record by now.
+      if (!this.own) this.release();
       return false;
     }
     this.forget(kept.id);
-    this.stored = kept;
+    this.own = kept;
     this.isMovedText = isMoved;
-    const { baseHash } = kept;
-    this.baseHash = baseHash ? Promise.resolve(baseHash) : undefined;
+    this.baseHash =
+      kept.baseHash === undefined ? undefined : Promise.resolve(kept.baseHash);
     return true;
   }
 
-  /** The same autosave has a new designer: its JSON tab shows none of what this one kept. */
-  reshown() {
-    const kept = this.stored;
-    // A committed text waits for the server, which clears it.
-    if (!kept || this.isCommitted) return;
-    this.stored = undefined;
+  /** The JSON tab no longer shows its text: what was kept and not handed over is offered. */
+  setAside() {
+    this.flush();
     this.isTyped = false;
     this.isKept = false;
     this.isMovedText = false;
+    // A committed text waits for the server, which clears it.
+    const { own } = this;
+    if (this.isCommitted || !own) return;
+    this.own = undefined;
     this.baseHash = undefined;
-    this.forget(kept.id);
-    this.left = [kept, ...this.left];
+    this.left = [own, ...this.left];
     this.release();
   }
 
-  discard({ id }: KeptText) {
+  discard({ id }: Offered) {
     this.forget(id);
     void this.slot.discardText(id).catch(() => {});
   }
@@ -194,7 +198,7 @@ class Keeper {
 
   private clear() {
     this.writes += 1;
-    this.stored = undefined;
+    this.own = undefined;
     this.baseHash = undefined;
     void this.slot.clearText().catch(() => {});
   }

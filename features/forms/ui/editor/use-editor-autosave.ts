@@ -3,6 +3,7 @@ import type { SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { findChangedNumbers } from "@/lib/survey-features/json-editor/changed-numbers";
+import { JSON_EDITOR_PLUGIN_NAME } from "@/lib/survey-features/json-editor/json-editor-state";
 import { readsAsJson } from "@/lib/survey-features/json-editor/long-number-errors";
 import {
   getJsonModel,
@@ -36,7 +37,8 @@ function textCheck(creator: SurveyCreatorModel | null): TextCheck {
   return (text) => {
     if (!Result.isError(getJsonModel(creator))) return undefined;
     const model = creator && jsonTabModel(creator);
-    const isNumber = !!model && readsAsJson(model) && findChangedNumbers(text).length > 0;
+    const isNumber =
+      !!model && readsAsJson(model) && findChangedNumbers(text).length > 0;
     return isNumber ? "number" : "error";
   };
 }
@@ -55,7 +57,12 @@ function useKeptText(
     });
     const flush = () => void keeper.flush();
     window.addEventListener("pagehide", flush);
+    const setAsideOnLeave = (_: unknown, { tabName }: { tabName: string }) => {
+      if (tabName !== JSON_EDITOR_PLUGIN_NAME) keeper.setAside();
+    };
+    creator?.onActiveTabChanged.add(setAsideOnLeave);
     return () => {
+      creator?.onActiveTabChanged.remove(setAsideOnLeave);
       stop();
       window.removeEventListener("pagehide", flush);
     };
@@ -90,7 +97,8 @@ function useCommitText(
       const prepared = prepareSave(editor);
       reportText?.(Result.isError(prepared) ? prepared.message : undefined);
       if (Result.isError(prepared)) return prepared;
-      if (!handOver(prepared.value.payload, save, keptText)) return Result.error(PAUSED);
+      if (!handOver(prepared.value.payload, save, keptText))
+        return Result.error(PAUSED);
       if (prepared.value.acknowledge()) setIsJsonModified(false);
       return Result.success(undefined);
     },
@@ -126,9 +134,13 @@ function useCommitOnTabLeave(
   creator: SurveyCreatorModel | null,
   hasEditedText: JsonTab["hasEditedText"],
   commitText: () => void,
+  keptText: EditorAutosave["keptText"],
 ) {
   const commitOnLeave = useEffectEvent(() => {
-    if (creator && hasEditedText() && jsonTabModel(creator)) commitText();
+    if (!creator || !hasEditedText() || !jsonTabModel(creator)) return;
+    // While the tab can still say what is wrong with it.
+    keptText?.flush();
+    commitText();
   });
   useEffect(() => {
     if (!creator) return;
@@ -156,7 +168,12 @@ export function useEditorAutosave(
     [commitTextOf, creator, record],
   );
   useCanvasConnection(creator, autosave, commitTextOf);
-  useCommitOnTabLeave(creator, jsonTab.hasEditedText, commitText);
+  useCommitOnTabLeave(
+    creator,
+    jsonTab.hasEditedText,
+    commitText,
+    autosave.keptText,
+  );
   useKeptText(creator, autosave.keptText, jsonTab);
 
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;

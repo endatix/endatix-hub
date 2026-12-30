@@ -26,12 +26,17 @@ vi.mock("@/lib/survey-features/json-editor/long-number-errors", () => ({
 }));
 
 const tabListeners = new Set<() => void>();
+const leftListeners = new Set<(_: unknown, tab: { tabName: string }) => void>();
+const eventOf = <T,>(listeners: Set<T>) => ({
+  add: (listener: T) => void listeners.add(listener),
+  remove: (listener: T) => void listeners.delete(listener),
+});
 const creator = {
-  onActiveTabChanging: {
-    add: (listener: () => void) => tabListeners.add(listener),
-    remove: (listener: () => void) => void tabListeners.delete(listener),
-  },
+  onActiveTabChanging: eventOf(tabListeners),
+  onActiveTabChanged: eventOf(leftListeners),
 } as unknown as SurveyCreatorModel;
+const showTab = (tabName: string) =>
+  act(() => leftListeners.forEach((listener) => listener(null, { tabName })));
 const changeTab = () =>
   act(() => tabListeners.forEach((listener) => listener()));
 
@@ -45,6 +50,7 @@ function setup(text = "{") {
     edited: vi.fn(),
     flush: vi.fn(() => isKept),
     committed: vi.fn(),
+    setAside: vi.fn(),
     recording: vi.fn((record: (survey: object) => boolean) => record),
   };
   const disconnect = vi.fn();
@@ -126,6 +132,20 @@ describe("the JSON tab's text while the designer is open", () => {
 
     // Assert
     expect(tab.saves).toHaveBeenCalled();
+  });
+
+  it("is set aside once the tab is closed, not while it stays", () => {
+    // Arrange
+    const tab = setup();
+
+    // Act
+    showTab("json");
+    const whileOpen = tab.keeper.setAside.mock.calls.length;
+    showTab("designer");
+
+    // Assert
+    expect(whileOpen).toBe(0);
+    expect(tab.keeper.setAside).toHaveBeenCalledOnce();
   });
 
   it("is not saved when the tab is closed to drop it", () => {

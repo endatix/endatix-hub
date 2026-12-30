@@ -27,6 +27,8 @@ export type UnsavedText = {
 export type KeptText = UnsavedText & { id: string; at: number };
 /** The fingerprint may still be on its way: the write waits for it in its turn. */
 export type TextToKeep = Omit<UnsavedText, "baseHash"> & {
+  /** Names the record before it is written; without one the tab's record is written over. */
+  id?: string;
   baseHash?: string | PromiseLike<string>;
 };
 
@@ -176,8 +178,12 @@ class OwnText {
       throw new Error("This tab may not keep a copy any more.");
   }
 
-  async keep(text: TextToKeep) {
-    if (!this.held) await this.hold(crypto.randomUUID());
+  async keep({ id: named, ...text }: TextToKeep) {
+    const wanted = named ?? this.held?.id ?? crypto.randomUUID();
+    if (this.held?.id !== wanted) {
+      await this.letGo();
+      await this.hold(wanted);
+    }
     const baseHash = await text.baseHash;
     const { formName } = this;
     const at = Date.now();

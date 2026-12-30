@@ -165,8 +165,9 @@ describe("textKeeper", () => {
     await wait();
 
     // Assert
-    expect(slot.clearText).not.toHaveBeenCalled();
-    expect(slot.keepText).toHaveBeenCalledOnce();
+    const [cleared] = slot.clearText.mock.invocationCallOrder;
+    const [kept] = slot.keepText.mock.invocationCallOrder;
+    expect(cleared).toBeLessThan(kept);
   });
 
   it("drops the text without writing it later", async () => {
@@ -315,11 +316,11 @@ describe("textKeeper", () => {
     await wait();
 
     // Act
-    keeper.reshown();
+    keeper.setAside();
 
     // Assert
     expect(slot.releaseText).toHaveBeenCalledOnce();
-    expect(keeper.offered()).toMatchObject([{ id: "own", text: "{" }]);
+    expect(keeper.offered()).toMatchObject([{ text: "{" }]);
   });
 
   it("offers nothing again when the kept text was fixed", async () => {
@@ -331,7 +332,7 @@ describe("textKeeper", () => {
     keeper.committed();
 
     // Act
-    keeper.reshown();
+    keeper.setAside();
 
     // Assert
     expect(keeper.offered()).toEqual([]);

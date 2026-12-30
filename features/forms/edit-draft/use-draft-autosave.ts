@@ -326,13 +326,8 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
 
   /** Settles a conflict: this canvas replaces the other draft, or shows it. */
   const resolve = useCallback(
-    async (keepMine: boolean) => {
-      const resolved = await controller?.resolve(keepMine);
-      // Only once theirs is shown: a choice that failed keeps the text.
-      if (!keepMine) autosave?.keptText?.drop();
-      return resolved;
-    },
-    [controller, autosave],
+    async (keepMine: boolean) => controller?.resolve(keepMine),
+    [controller],
   );
 
   const notice = useRestored({
