@@ -184,7 +184,7 @@ function StatusLine({
 }: Readonly<FramedProps & { view: DraftView }>) {
   const text = useStatusText(view, draft) ?? "";
   return (
-    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground max-lg:has-[>:nth-child(2)]:basis-full">
       {frame(text, {
         isSaved: text === LABELS.saved,
         isProblem:
@@ -207,7 +207,7 @@ function FinishingStatus(copy: Readonly<DownloadCopyProps>) {
     return () => clearTimeout(timer);
   }, []);
   return (
-    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground max-lg:basis-full">
       <output className="min-w-0">
         {isSlow
           ? "Your last save is taking longer than usual…"
@@ -225,7 +225,9 @@ export function DraftSaveStatus({
   frame,
 }: Readonly<FramedProps>) {
   if (draft.error)
-    return <p className="text-sm text-muted-foreground">{draft.error}</p>;
+    return <p className="text-sm text-muted-foreground max-lg:basis-full">
+        {draft.error}
+      </p>;
   if (draft.finishing)
     return (
       <FinishingStatus controller={draft.finishing} commitText={commitText} />
