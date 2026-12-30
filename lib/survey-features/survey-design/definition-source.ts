@@ -1,7 +1,7 @@
 import type { ModifiedEvent, SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { JSON_EDITOR_PLUGIN_NAME } from "../json-editor/json-editor-state";
-import { missingQuestionTypes } from "./missing-question-types";
+import { missingQuestionTypesOf } from "./missing-question-types";
 import { hasUnknown } from "./own-unknown";
 import { CanvasProof } from "./reads-as-canvas";
 import { equalDefinition, sourceWithEdits, sourceWithKnownEdits, withAllUnknown } from "./source-definition";
@@ -95,7 +95,7 @@ export class DefinitionSource {
     this.baseline = creator.JSON;
     this.proof = new CanvasProof({ saved: source, canvas: this.baseline });
     this.dropsUnknown = keepUnknown && !!creator.survey.jsonErrors?.length;
-    this.missingTypes = missingQuestionTypes(creator);
+    this.missingTypes = missingQuestionTypesOf(creator, source);
     creator.onModified?.add(this.onModified);
   }
 

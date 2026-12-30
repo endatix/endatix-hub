@@ -1,4 +1,4 @@
-import type { JsonError } from "survey-core";
+import { Model, type JsonError } from "survey-core";
 import type { SurveyCreatorModel } from "survey-creator-core";
 
 interface LeftOutError {
@@ -39,4 +39,20 @@ export function missingQuestionTypes(
     .map((error) => error.jsonObj?.type)
     .filter((type): type is string => !!type);
   return [...new Set(types)];
+}
+
+/**
+ * The same for a survey that was given to the designer. On the JSON tab the Creator ignores a new
+ * survey, so what the canvas reports can be about the one before.
+ */
+export function missingQuestionTypesOf(
+  creator: SurveyCreatorModel,
+  survey: object,
+): string[] {
+  if (!withoutCustomQuestions.has(creator)) return [];
+
+  return missingQuestionTypes(
+    creator,
+    new Model(structuredClone(survey)).jsonErrors,
+  );
 }

@@ -24,8 +24,7 @@ import {
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { showSurvey } from "@/lib/survey-features/survey-design/ui";
 import { parseSurveyJson } from "@/lib/survey-js";
-import { missingQuestionTypes } from "@/lib/survey-features/survey-design/missing-question-types";
-import { Model } from "survey-core";
+import { missingQuestionTypesOf } from "@/lib/survey-features/survey-design/missing-question-types";
 import type { DesignerOwner } from "./designer-access.server";
 import { withDeviceCopy, type DeviceCopy } from "./device-copy";
 import { newestDraft } from "./newest-draft";
@@ -77,7 +76,7 @@ const NOT_LOADED =
   "The assistant's version was not applied: it needs custom questions that are not loaded.";
 
 const needsMissingQuestions = (creator: SurveyCreatorModel, survey: object) =>
-  missingQuestionTypes(creator, new Model(survey).jsonErrors).length > 0;
+  missingQuestionTypesOf(creator, survey).length > 0;
 
 /** Runs `open` once no earlier designer is saving this draft, and what it returned on cleanup. */
 function afterEarlierSave(scope: string, open: () => (() => void) | void) {

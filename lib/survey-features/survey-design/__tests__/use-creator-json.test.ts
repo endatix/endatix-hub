@@ -5,6 +5,7 @@ import { useCreatorJson } from "../ui/use-creator-json";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { conversionSession } from "../../form-diagnostics/conversion-session";
 import { definitionSource } from "../definition-source";
+import { setCustomQuestionsUnavailable } from "../missing-question-types";
 
 type FakeCreator = { JSON: object | null };
 type CreatorJsonProps = { creator: FakeCreator; json: object | null };
@@ -18,6 +19,28 @@ const renderCreatorJson = (initialProps: CreatorJsonProps) =>
   );
 
 describe("useCreatorJson", () => {
+  it("names a question that a refresh brings while the JSON tab ignores it", () => {
+    // Arrange
+    const creator = new SurveyCreatorModel({ showJSONEditorTab: true });
+    setCustomQuestionsUnavailable(creator, true);
+    const text = { type: "text", name: "a" };
+    const { rerender } = renderHook(
+      ({ source }: { source: object }) => useCreatorJson(creator, source),
+      { initialProps: { source: { elements: [text] } as object } },
+    );
+    creator.activeTab = "json";
+
+    // Act
+    rerender({ source: { elements: [text, { type: "not-loaded", name: "b" }] } });
+
+    // Assert
+    expect(definitionSource(creator)?.missingTypes).toEqual(["not-loaded"]);
+    expect(() => definitionSource(creator)!.prepare(creator.JSON)).toThrow(
+      "Nothing is saved",
+    );
+    creator.dispose();
+  });
+
   it("keeps the fetched localized source independent of the editable model", () => {
     // Arrange
     const creator = new SurveyCreatorModel();
