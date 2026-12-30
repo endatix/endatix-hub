@@ -20,7 +20,7 @@ export type LoadedSurvey = { json: object | null };
  * On the JSON tab the Creator ignores a new survey, and leaving the tab applies its text, or is
  * refused when that text has errors. Without its model the tab closes and applies nothing.
  */
-function discardJsonTab(creator: SurveyCreatorModel) {
+export function discardJsonTab(creator: SurveyCreatorModel) {
   if (creator.activeTab !== JSON_TAB) return;
   const plugin = creator.getPlugin<TabJsonEditorBasePlugin>(JSON_TAB);
   const { model } = plugin;

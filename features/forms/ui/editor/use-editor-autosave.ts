@@ -4,6 +4,7 @@ import { Result } from "@/lib/result";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { findChangedNumbers } from "@/lib/survey-features/json-editor/changed-numbers";
 import { JSON_EDITOR_PLUGIN_NAME } from "@/lib/survey-features/json-editor/json-editor-state";
+import { missingQuestionTypesOf } from "@/lib/survey-features/survey-design/missing-question-types";
 import { readsAsJson } from "@/lib/survey-features/json-editor/long-number-errors";
 import {
   getJsonModel,
@@ -23,7 +24,7 @@ const TEXT_SAVE_MS = 1500;
 /** The autosave of someone who can edit; without it the canvas is never saved. */
 export type EditorAutosave = Pick<
   DraftAutosaving,
-  "connect" | "record" | "recordCanvas" | "reportText" | "keptText"
+  "connect" | "record" | "recordCanvas" | "reportText" | "reshow" | "keptText"
 >;
 
 type JsonTab = Pick<
@@ -32,6 +33,8 @@ type JsonTab = Pick<
 > & {
   /** Text is not saved while the author must first choose a draft. */
   isPaused: boolean;
+  /** Changes when the custom questions load. */
+  questionClasses?: object | null;
 };
 
 type UnsavedReason = ReturnType<TextCheck>;
@@ -70,6 +73,42 @@ function textCheck(creator: SurveyCreatorModel | null): TextCheck {
       creator?.activeTab === JSON_EDITOR_PLUGIN_NAME && !!jsonTabModel(creator);
     return isOpen ? openTabReason(creator, text) : closedTabReason(text);
   };
+}
+
+function missingTypesProblem(creator: SurveyCreatorModel) {
+  try {
+    const text = jsonTabModel(creator)?.text ?? "";
+    const types = missingQuestionTypesOf(creator, JSON.parse(text));
+    if (types.length)
+      return `Custom questions could not be loaded (${types.join(", ")}). Use Try again.`;
+  } catch {
+    // Not JSON: the tab's own errors say so.
+  }
+  return undefined;
+}
+
+type Refusal = {
+  creator: SurveyCreatorModel | null;
+  reportText: EditorAutosave["reportText"] | undefined;
+  onTextEdit: JsonTab["onTextEdit"];
+  isRefused: boolean;
+  questionClasses: JsonTab["questionClasses"];
+};
+
+/** A refused JSON tab says so when it is for custom questions that did not load. */
+function useNameMissingTypes(refusal: Refusal) {
+  const { creator, reportText, onTextEdit, isRefused, questionClasses } =
+    refusal;
+  useEffect(() => {
+    if (!isRefused || !creator || !reportText) return;
+    const check = () => reportText(missingTypesProblem(creator));
+    check();
+    const stop = onTextEdit(check);
+    return () => {
+      stop();
+      reportText(undefined);
+    };
+  }, [creator, reportText, onTextEdit, isRefused, questionClasses]);
 }
 
 function useKeptText(
@@ -213,6 +252,13 @@ export function useEditorAutosave(
   });
   useKeptText(creator, autosave.keptText, jsonTab);
   useSetAsideOnLeave(creator, autosave.keptText);
+  useNameMissingTypes({
+    creator,
+    reportText: autosave.reportText,
+    onTextEdit: jsonTab.onTextEdit,
+    isRefused: isJsonModified && hasJsonErrors,
+    questionClasses: jsonTab.questionClasses,
+  });
 
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;
   useEffect(() => {

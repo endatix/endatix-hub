@@ -79,3 +79,21 @@ describe("getCustomQuestions", () => {
     await expect(questions).rejects.toThrow("Failed to fetch custom questions");
   });
 });
+
+describe("getCustomQuestions when the API does not answer", () => {
+  it("gives up on every page after a while", async () => {
+    // Arrange
+    vi.stubGlobal("fetch", mockFetch);
+    vi.stubEnv("ENDATIX_API_URL", "https://ci.api.endatix.com/api");
+    vi.stubEnv("ENDATIX_TRUSTED_PROXIES", "");
+    mockFetch.mockReset();
+    mockFetch.mockResolvedValue(page(["a"], 1));
+
+    // Act
+    await getCustomQuestions();
+
+    // Assert
+    const [, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+});

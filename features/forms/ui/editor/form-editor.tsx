@@ -93,6 +93,9 @@ import {
   customizeQuestionClassesOnCreator,
   loadBuiltInCustomQuestionClasses,
 } from "./survey-creator-custom-questions";
+import { CustomQuestionsNotice } from "./custom-questions-notice";
+import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
+import { recordCustomQuestionsLoad } from "@/lib/survey-features/survey-design/missing-question-types";
 
 Serializer.addProperty("theme", {
   name: "id",
@@ -187,6 +190,13 @@ interface FormEditorProps {
   ) => void;
 }
 
+/** The canvas lacks the questions that did not load, so nothing builds on a copy of it. */
+function surveyOnCanvas(creator: SurveyCreator): Result<object> {
+  return definitionSource(creator)?.missingTypes.length
+    ? Result.error("This uses custom questions that are not loaded.")
+    : getJsonModel(creator);
+}
+
 const defaultCreatorOptions: ICreatorOptions = {
   showPreview: true,
   showJSONEditorTab: true,
@@ -218,6 +228,44 @@ function canShowDraft(
   { connect }: Partial<EditorAutosave>,
 ) {
   return !!json || !!connect;
+}
+
+/** Loads every custom question of this build; one that fails is skipped. */
+async function loadRegisteredQuestions() {
+  for (const questionName of customQuestions) {
+    try {
+      await questionLoaderModule.loadQuestion(questionName);
+      console.debug(`✅ Loaded custom question: ${questionName}`);
+    } catch {
+      console.warn(`⚠️ Failed to load custom question: ${questionName}`);
+    }
+  }
+}
+
+type CreatorCanvasProps = {
+  creator: SurveyCreator | null;
+  formId: string;
+  isLoading: boolean;
+};
+
+function CreatorCanvas({
+  creator,
+  formId,
+  isLoading,
+}: Readonly<CreatorCanvasProps>) {
+  if (isLoading)
+    return (
+      <div className="flex h-[calc(100vh-80px)] items-center justify-center">
+        <LoadingState label="Loading designer..." />
+      </div>
+    );
+  if (!creator) return <div>Error loading form editor</div>;
+
+  return (
+    <CreatorImageStorage creator={creator} itemType="form" itemId={formId}>
+      <SurveyCreatorComponent creator={creator} />
+    </CreatorImageStorage>
+  );
 }
 
 function FormEditor({
@@ -283,7 +331,7 @@ function FormEditor({
   });
 
   const [questionClasses, setQuestionClasses] = useState<
-    SpecializedSurveyQuestionType[]
+    SpecializedSurveyQuestionType[] | null
   >([]);
   const { recordCanvas } = autosave;
   const markFormModified = useCallback(() => recordCanvas?.(), [recordCanvas]);
@@ -315,6 +363,7 @@ function FormEditor({
     editedText,
     onTextEdit,
     isPaused,
+    questionClasses,
   });
   // The Creator is built asynchronously, so its bindings' cleanup lands here and runs on unmount.
   // After the autosave's: it closes the JSON tab, whose last text the autosave still reads.
@@ -426,7 +475,7 @@ function FormEditor({
       openText: (text, isWanted) =>
         !!creator && hasDraft && openText(creator, text, isWanted),
       saveTheme,
-      survey: () => (creator ? getJsonModel(creator) : undefined),
+      survey: () => (creator ? surveyOnCanvas(creator) : undefined),
       // Not before the draft is on it: a tab chosen until then is kept in the address.
       getCreator: () => (hasDraft ? creator : null),
       questionLinks: () => (creator ? questionLinks(creator) : () => undefined),
@@ -460,7 +509,7 @@ function FormEditor({
   );
 
   useEffect(() => {
-    customizeQuestionClassesOnCreator(creator, questionClasses);
+    customizeQuestionClassesOnCreator(creator, questionClasses ?? []);
   }, [creator, questionClasses]);
 
   useEffect(() => {
@@ -480,28 +529,13 @@ function FormEditor({
         slk(slkVal);
       }
 
-      questionTypes.current ??= loadBuiltInCustomQuestionClasses().catch(
-        (error: unknown) => {
-          questionTypes.current = undefined;
-          throw error;
-        },
-      );
-      const newQuestionClasses = await questionTypes.current;
-      if (newQuestionClasses === null) {
-        questionTypes.current = undefined;
-        return;
-      }
+      questionTypes.current ??= loadBuiltInCustomQuestionClasses();
+      const loadedClasses = await questionTypes.current;
+      // A failed load still opens the designer; it says so and can try again.
+      setQuestionClasses(loadedClasses);
 
       try {
-        // Load dynamic questions using greedy loading strategy (load all custom questions for now)
-        for (const questionName of customQuestions) {
-          try {
-            await questionLoaderModule.loadQuestion(questionName);
-            console.debug(`✅ Loaded custom question: ${questionName}`);
-          } catch {
-            console.warn(`⚠️ Failed to load custom question: ${questionName}`);
-          }
-        }
+        await loadRegisteredQuestions();
         if (isStale) return;
 
         const creatorOptions = {
@@ -514,6 +548,7 @@ function FormEditor({
         initQuestionLoopsGlobals();
         initFormDiagnosticsGlobals();
         const newCreator = new SurveyCreator(creatorOptions);
+        recordCustomQuestionsLoad(newCreator, loadedClasses);
         hidePreviewTab(newCreator);
         const unbindMonacoTab = bindMonacoTab(newCreator);
         applyEndatixCreatorTheme(
@@ -555,10 +590,6 @@ function FormEditor({
             }
           },
         );
-
-        if (newQuestionClasses.length > 0) {
-          setQuestionClasses(newQuestionClasses);
-        }
 
         const unbindCreator = () => {
           cleanupQuestionLoops?.();
@@ -661,6 +692,13 @@ function FormEditor({
 
   return (
     <div id="creator" className="relative" inert={isPaused}>
+      <CustomQuestionsNotice
+        creator={creator}
+        readOnly={readOnly}
+        questionClasses={questionClasses}
+        onLoaded={setQuestionClasses}
+        reshow={autosave.reshow}
+      />
       <JsonTabLoading {...jsonTabLoading} />
       <ConvertInlineChoicesDialog {...convertInlineChoicesUi.dialog} />
       <ThemeSaveDialog request={themeSaveRequest} />
@@ -674,17 +712,11 @@ function FormEditor({
       />
       {findParticipantDialog}
 
-      {isCreatorLoading ? (
-        <div className="flex h-[calc(100vh-80px)] items-center justify-center">
-          <LoadingState label="Loading designer..." />
-        </div>
-      ) : creator ? (
-        <CreatorImageStorage creator={creator} itemType="form" itemId={formId}>
-          <SurveyCreatorComponent creator={creator} />
-        </CreatorImageStorage>
-      ) : (
-        <div>Error loading form editor</div>
-      )}
+      <CreatorCanvas
+        creator={creator}
+        formId={formId}
+        isLoading={isCreatorLoading}
+      />
     </div>
   );
 }

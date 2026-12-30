@@ -90,8 +90,6 @@ type OpenDraftOptions = Pick<
 > & { opened: FormDraft; isDialogOpen: RefObject<boolean> };
 
 const FINISHING = "Your last save has not finished yet. Try again in a moment.";
-const NOT_APPLIED =
-  "The assistant's version was not applied. Choose which draft to keep, then ask again.";
 
 /** Whether something on screen is not saved. Without the permission to edit, nothing ever is. */
 function hasUnsavedWork(
@@ -166,7 +164,8 @@ function useOpenDraft(options: OpenDraftOptions) {
   }, [isFinishing, latest]);
   const loadAnswer = useCallback(
     (survey: object) => {
-      if (!load(survey)) toast.error(NOT_APPLIED);
+      const refusal = load(survey);
+      if (refusal) toast.error(refusal);
     },
     [load],
   );
