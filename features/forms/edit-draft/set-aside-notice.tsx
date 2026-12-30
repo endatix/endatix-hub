@@ -149,9 +149,13 @@ export function SetAsideNotice(props: Readonly<SetAsideNoticeProps>) {
   );
 }
 
-/** Rarely shown, so it stays out of the designer's first load. */
-const KeptTextNotice = dynamic(() =>
-  import("./kept-text-notice").then((notice) => notice.KeptTextNotice),
+/**
+ * Rarely shown, so it stays out of the designer's first load. `loading` gives it a Suspense boundary of
+ * its own: without one the whole designer is hidden while the code arrives, and takes that for leaving.
+ */
+const KeptTextNotice = dynamic(
+  () => import("./kept-text-notice").then((notice) => notice.KeptTextNotice),
+  { loading: () => null },
 );
 
 type RecoveryNoticesProps = {
