@@ -30,21 +30,19 @@ import { togglePreview } from "@/lib/survey-features/survey-design/ui";
 import { parseSurveyJson } from "@/lib/survey-js";
 import type { FormDesignReturn } from "../../form-workspace";
 import { DiscardDialog } from "../../discard-draft/ui/discard-dialog";
-import { discardBlockedBy } from "../../discard-draft/discard-blocked-by";
 import {
   useDiscardDraft,
   type DiscardDraft,
 } from "../../discard-draft/use-discard-draft";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
 import { DesignerSaveStatus } from "./designer-save-status";
-import { PublishMenu } from "./publish-menu";
+import { DesignerPublishMenu } from "./designer-publish-menu";
 import { RecoveryNotices } from "../../edit-draft/set-aside-notice";
 import {
   useFormDraft,
   type OpenFormDraft,
 } from "../../edit-draft/use-form-draft";
 import { useLeaveDesigner } from "../../edit-draft/use-leave-designer";
-import { PublishButton } from "../../publish-form/ui/publish-button";
 import { PublishDialog } from "../../publish-form/ui/publish-dialog";
 import {
   usePublishForm,
@@ -193,25 +191,6 @@ function useOpenDraft(options: OpenDraftOptions) {
     isUnsaved,
     assistant,
   };
-}
-
-/** A first publish needs no change: the form goes live as it is. */
-const isPublishable = (
-  { hasUnpublishedChanges }: FormDraft,
-  { isFirstPublish }: PublishForm,
-) => hasUnpublishedChanges || isFirstPublish;
-
-/** Why the author cannot publish now; `undefined` when they can. */
-function publishBlockedBy(state: {
-  canPublish: boolean;
-  hasJsonErrors: boolean;
-  hasChanges: boolean;
-}) {
-  if (!state.canPublish)
-    return "You don't have permission to publish this form.";
-  if (state.hasJsonErrors) return "Fix the errors in the JSON editor first.";
-  if (!state.hasChanges) return "The live form already matches this draft.";
-  return undefined;
 }
 
 /** Whether the author has another question to answer first. A conflict closes the dialog that is open. */
@@ -397,7 +376,6 @@ function FormDesignerContent({
     if (canAnswer) onDialogClosed();
   }, [canAnswer, onDialogClosed]);
 
-  const isPublishing = publishing.view.step === "publishing";
   const shared = {
     ...editorProps,
     formId,
@@ -448,35 +426,14 @@ function FormDesignerContent({
               access={latestAccess(publishing.access)}
             />
             <PreviewButton onToggle={draft.openOrClosePreview} />
-            <PublishMenu
+            <DesignerPublishMenu
+              draft={draft}
+              publishing={publishing}
+              canPublish={canPublish}
+              hasJsonErrors={canEdit && hasJsonErrors}
               isViewing={isViewing}
               onViewingChange={setIsViewing}
-              publishButton={
-                <PublishButton
-                  blockedBy={publishBlockedBy({
-                    canPublish,
-                    hasJsonErrors: canEdit && hasJsonErrors,
-                    hasChanges:
-                      isPublishable(draft.head, publishing) || isUnsaved,
-                  })}
-                  isPublishing={isPublishing}
-                  onClick={publishing.open}
-                />
-              }
-              canAct={!!controller}
-              owner={draft.owner}
-              head={draft.head}
-              isPublishing={isPublishing || isStarting}
               trigger={draftMenu}
-              blockedBy={(isBusy) =>
-                discardBlockedBy({
-                  head: draft.head,
-                  isNeverPublished: publishing.isFirstPublish,
-                  isOnline: navigator.onLine,
-                  isUnsaved: isUnsaved || !controller?.isSaved,
-                  isPublishing: isBusy,
-                })
-              }
               onDiscard={() => void discarding.open()}
             />
           </>
