@@ -84,3 +84,13 @@ export function missingQuestionTypesOf(
   );
   return [...new Set([...leftOut, ...unknownCellTypes(survey)])];
 }
+
+/** The same for the canvas, which is read only while the custom questions are not loaded. */
+export function missingQuestionTypesOfCanvas(
+  creator: SurveyCreatorModel,
+  canvas: () => object,
+): string[] {
+  return withoutCustomQuestions.has(creator)
+    ? missingQuestionTypesOf(creator, canvas())
+    : [];
+}

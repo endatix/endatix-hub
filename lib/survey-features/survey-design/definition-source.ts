@@ -1,7 +1,10 @@
 import type { ModifiedEvent, SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { JSON_EDITOR_PLUGIN_NAME } from "../json-editor/json-editor-state";
-import { missingQuestionTypesOf } from "./missing-question-types";
+import {
+  missingQuestionTypesOf,
+  missingQuestionTypesOfCanvas,
+} from "./missing-question-types";
 import { hasUnknown } from "./own-unknown";
 import { CanvasProof } from "./reads-as-canvas";
 import { equalDefinition, sourceWithEdits, sourceWithKnownEdits, withAllUnknown } from "./source-definition";
@@ -119,17 +122,18 @@ export class DefinitionSource {
    * An autosave asks at every edit. From then on it stays whole, also after `acknowledge`: the stored draft keeps those values.
    */
   wholeSurvey(): object | undefined {
-    this.refuseIfQuestionsAreMissing(this.creator.JSON);
+    this.refuseIfQuestionsAreMissing(() => this.creator.JSON);
     this.staysWhole ||= this.isSourced;
     if (this.isSourced) return this.projectedSource().source;
     return this.withUnknown(() => this.projectedSource().source);
   }
 
-  private refuseIfQuestionsAreMissing(projection: object) {
-    // A column type pasted on the JSON tab stays on the canvas, without its settings.
+  private refuseIfQuestionsAreMissing(projection: () => object) {
+    // Reading the canvas serializes the whole survey, and an autosave asks at every edit.
+    // A column type pasted on the JSON tab came after the bind, so what is saved is checked too.
     const types = this.missingTypes.length
       ? this.missingTypes
-      : missingQuestionTypesOf(this.creator, projection);
+      : missingQuestionTypesOfCanvas(this.creator, projection);
     if (types.length) throw new MissingQuestionTypesError(types);
   }
 
@@ -210,7 +214,7 @@ export class DefinitionSource {
 
   /** Records every Save, so its revalidated echo never reloads the Creator. */
   prepare(projection: object, buffer?: EditorText) {
-    this.refuseIfQuestionsAreMissing(projection);
+    this.refuseIfQuestionsAreMissing(() => projection);
     const sourced = this.isSourced;
     const merge = () => this.sourcedPayload(projection, buffer);
     const payload = sourced ? merge() : (this.withUnknown(merge) ?? projection);
