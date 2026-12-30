@@ -1,8 +1,9 @@
 import { Suspense } from "react";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { truncateId } from "@/components/common/truncated-id";
 import { Result } from "@/lib/result";
+import { addLeavingSave } from "../../../leaving-saves";
 import { FormsListSection } from "../forms-list-section";
 import type { FormsListResult } from "../../list-forms.server";
 
@@ -18,8 +19,9 @@ function fulfilledPromise<T>(value: T): Promise<T> {
   return promise;
 }
 
+const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh }),
 }));
 
 vi.mock("@/components/table", async (importOriginal) => {
@@ -99,5 +101,31 @@ describe("FormsListSection", () => {
     expect(
       screen.queryByRole("heading", { name: "We could not load this page." }),
     ).toBeNull();
+  });
+
+  it("reads a restored list again only after the designer's save", async () => {
+    // Arrange
+    const listResult = Result.success({
+      items: [],
+      page: 1,
+      pageSize: 25,
+      totalRecords: 0,
+      totalPages: 0,
+      hasNextPage: false,
+    });
+    const first = renderSection(fulfilledPromise(listResult));
+    await screen.findByText("empty");
+    first.unmount();
+    const save = Promise.withResolvers<void>();
+    addLeavingSave(save.promise);
+
+    // Act
+    renderSection(fulfilledPromise(listResult));
+    await screen.findByText("empty");
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => save.resolve());
+
+    // Assert
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

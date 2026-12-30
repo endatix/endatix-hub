@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { webcrypto } from "node:crypto";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
@@ -11,6 +12,7 @@ import {
   forgetUnsavedForTests,
   openAutosave,
 } from "../open-autosave";
+import { leavingSaves } from "../../leaving-saves";
 import { saveDraftAction, type DraftSaveReply } from "../save-draft.action";
 
 const replay = vi.hoisted(() => ({ isLoaded: false }));
@@ -259,5 +261,81 @@ describe("a save that hangs", () => {
     expect(waiting).toBe(1);
     expect(titles).toEqual(["First", "First", "First"]);
     expect(controller.isSaved).toBe(true);
+  });
+});
+
+it("says a save is leaving as soon as its designer closes, until the save is answered", async () => {
+  // Arrange
+  const { promise, resolve } = Promise.withResolvers<DraftSaveReply>();
+  vi.mocked(saveDraftAction).mockReturnValue(promise);
+  const autosave = open();
+  autosave.controller.edit('{"title":"Edited"}');
+  onTestFinished(forgetUnsavedForTests);
+
+  // Act
+  const stopped = autosave.stop();
+  const leaving = leavingSaves();
+
+  // Assert
+  expect(leaving).toBeDefined();
+  resolve({
+    kind: "saved",
+    head: { ...head, version: "4", jsonData: '{"title":"Edited"}' },
+  });
+  await stopped;
+  await leaving;
+  expect(leavingSaves()).toBeUndefined();
+});
+
+describe("a leaving save that got no answer", () => {
+  const stored: DraftSaveReply = {
+    kind: "saved",
+    head: { ...head, version: "4", jsonData: '{"title":"Edited"}' },
+  };
+
+  /** Leaves the designer as its save fails, and tells whether pages may be read again. */
+  async function leaveUnsaved(error: Error = new TypeError("lost")) {
+    vi.mocked(saveDraftAction).mockRejectedValueOnce(error);
+    const autosave = open();
+    autosave.controller.edit('{"title":"Edited"}');
+    onTestFinished(forgetUnsavedForTests);
+    await expect(autosave.stop()).resolves.toBe(true);
+    const read = vi.fn();
+    void (leavingSaves() ?? Promise.resolve()).then(read);
+    // The answer can come after the designer has stopped; let it, and what waits for it, run.
+    await new Promise((resolve) => setTimeout(resolve));
+    return read;
+  }
+
+  it("holds reading pages after the Hub was updated, as reading one loads the Hub again", async () => {
+    const read = await leaveUnsaved(new UnrecognizedActionError("not found"));
+
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("holds reading pages again until a retry is answered", async () => {
+    // Arrange
+    const read = await leaveUnsaved();
+    expect(read).not.toHaveBeenCalled();
+    vi.mocked(saveDraftAction).mockResolvedValue(stored);
+
+    // Act
+    window.dispatchEvent(new Event("online"));
+
+    // Assert
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    expect(leavingSaves()).toBeUndefined();
+  });
+
+  it("holds no page back once another designer takes it over", async () => {
+    // Arrange
+    const read = await leaveUnsaved();
+
+    // Act
+    earlierSave("s")?.reopen({ change, load: vi.fn() });
+
+    // Assert
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    expect(leavingSaves()).toBeUndefined();
   });
 });

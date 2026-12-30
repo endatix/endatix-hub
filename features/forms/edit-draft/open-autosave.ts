@@ -16,6 +16,7 @@ import { inTime } from "@/lib/utils/in-time";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import type { DesignerOwner } from "./designer-access.server";
 import { persistTo, type DeviceCopy } from "./device-copy";
+import { addLeavingSave } from "../leaving-saves";
 import { rememberDraft } from "./newest-draft";
 import { saveDraftAction, type DraftSaveReply } from "./save-draft.action";
 import { SENT_WITHIN_MS } from "./time-limits";
@@ -215,6 +216,31 @@ function sender(owner: DesignerOwner, savedHead: () => FormDraft) {
   };
 }
 
+/**
+ * What reading a page again waits for. A refresh that fails loads the whole Hub again, which asks to
+ * leave while edits are unsaved: after a save that got no answer, pages wait for one that does.
+ * They wait likewise when the Hub was updated, until the edits are no longer kept.
+ */
+function holdWhileUnanswered() {
+  let isHeld = false;
+  let release = () => {};
+  return {
+    onChange({ status }: DraftView) {
+      // After the Hub was updated, any read loads it again.
+      isHeld = ["offline", "saving", "outdated"].includes(status);
+      if (!isHeld) release();
+    },
+    /** Another designer has the edits now, or nothing has. */
+    release: () => release(),
+    async after(stopped: Promise<boolean>) {
+      if (!(await stopped) || !isHeld) return;
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    },
+  };
+}
+
 /** Resumes when the author is back, and asks before the tab closes while `isKept` says it has the only copy. */
 function listen(resume: () => void, isKept: () => boolean) {
   const listening = new AbortController();
@@ -305,6 +331,7 @@ export function openAutosave(
   let shown: Bindings | undefined = bindings;
   const resume = () => void controller.resume();
   const retry = retryLater(resume);
+  const holding = holdWhileUnanswered();
   const { tab, left } = device;
   // The version the edits were made on, so that nothing but the author's choice can save them over a newer one.
   const base = left?.isMoved ? { ...head, ...left.base } : head;
@@ -324,6 +351,7 @@ export function openAutosave(
         if (!left?.isMoved || controller.savedHead !== base)
           rememberDraft(scope, controller.savedHead);
         retry.onChange(view);
+        holding.onChange(view);
         shown?.change(view);
         if (view.status === "saved") endUnseen();
       },
@@ -342,6 +370,7 @@ export function openAutosave(
   };
   const end = () => {
     unsaved.delete(scope);
+    holding.release();
     void close().catch(() => {});
   };
   /** Ends an autosave that no designer shows, once it has nothing left to save. */
@@ -386,11 +415,13 @@ export function openAutosave(
     stop() {
       unsaved.set(scope, autosave);
       autosave.stopped = finish();
+      addLeavingSave(holding.after(autosave.stopped));
       return autosave.stopped;
     },
     reopen(next) {
       shown = next;
       unsaved.delete(scope);
+      holding.release();
       controller.reshow();
       // The author may have signed in again in this very tab.
       if (controller.needsSignIn) resume();
