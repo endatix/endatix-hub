@@ -35,7 +35,8 @@ interface CopyToClipboardProps extends Omit<
   confirmation?: "toast" | "inline";
 }
 
-async function writeToClipboard(value: string): Promise<boolean> {
+/** Writes without a toast, for a caller that confirms the copy itself. */
+export async function writeToClipboard(value: string): Promise<boolean> {
   if (!value || typeof value !== "string" || value.trim().length === 0) {
     return false;
   }

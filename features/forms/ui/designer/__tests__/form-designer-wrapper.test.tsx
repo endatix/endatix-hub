@@ -101,7 +101,12 @@ const loadQuestionClasses = vi.hoisted(() => vi.fn());
 const customQuestions = vi.hoisted((): string[] => []);
 
 vi.mock("@/components/ui/toast", () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    dismiss: vi.fn(),
+  },
 }));
 // Without Monaco the JSON tab opens the Creator's textarea, which jsdom can run.
 vi.mock("@/lib/monaco/load-monaco", () => ({
@@ -5616,6 +5621,105 @@ describe("discarding the unpublished changes", () => {
     expect(creator().survey.title).toBe("Draft");
     await press("Cancel");
     expect(creator().survey.title).toBe("Answer");
+  });
+});
+
+describe("Copy link", () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  /** Who can open the form, as it is when asked. */
+  let now: Record<string, unknown> | null;
+  const openToAll = {
+    isEnabled: true,
+    isPublic: true,
+    publishedAt: "2026-12-01T00:00:00Z",
+    limitOnePerUser: false,
+  };
+  beforeEach(() => {
+    now = openToAll;
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(
+        url.endsWith("/who-can-open") && now ? { access: now } : null,
+      ),
+    );
+  });
+  const copyLink = () => press("Copy link");
+  const says = (title: string) =>
+    waitFor(() =>
+      expect(toast.success).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title }),
+      ),
+    );
+
+  it.each([
+    ["closed it", { isEnabled: false }, "Link copied. This form is closed"],
+    [
+      "made it private",
+      { isPublic: false },
+      "Link copied. Only people in your organization can open it",
+    ],
+  ])(
+    "says who can open the form now, after a colleague %s",
+    async (_, change, message) => {
+      // Arrange
+      await open({ isPublic: true, formIsEnabled: true });
+      now = { ...openToAll, ...change };
+
+      // Act
+      await copyLink();
+
+      // Assert
+      await says(message);
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/share/42`,
+      );
+    },
+  );
+
+  it("shows in the header what it read", async () => {
+    // Arrange
+    await open({ isPublic: true });
+    now = { ...openToAll, isPublic: false };
+
+    // Act
+    await copyLink();
+
+    // Assert
+    await screen.findByText("Private");
+  });
+
+  it.each([
+    [
+      "the API refuses",
+      () => Promise.resolve(new Response(null, { status: 500 })),
+    ],
+    ["no answer comes", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("only says that the link was copied when %s", async (_, fails) => {
+    // Arrange
+    await open({ isPublic: true });
+    const read = vi.fn(fails);
+    vi.stubGlobal("fetch", read);
+    vi.mocked(toast.success).mockClear();
+
+    // Act
+    await copyLink();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+
+    // Assert
+    expect(toast.success).toHaveBeenCalledOnce();
+    await says("Link copied");
+  });
+
+  it("is there for someone who may not edit the form", async () => {
+    // Arrange
+    await open({ canEdit: false });
+
+    // Act
+    await copyLink();
+
+    // Assert
+    await says("Link copied");
   });
 });
 
