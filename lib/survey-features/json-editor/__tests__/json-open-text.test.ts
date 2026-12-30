@@ -59,6 +59,25 @@ describe("opening kept text in the JSON tab", () => {
     expect(editor.editedText()).toBe(KEPT);
   });
 
+  it("leaves the tab alone when the text is no longer wanted by the time it opens", async () => {
+    // Arrange
+    const creator = creatorWithJsonTab();
+    const { editor } = register(creator);
+    const hold = (_: unknown, event: { allow: boolean }) =>
+      (event.allow = false);
+    creator.onActiveTabChanging.add(hold);
+    let isWanted = true;
+    await act(async () => editor.openText(creator, KEPT, () => isWanted));
+
+    // Act
+    isWanted = false;
+    creator.onActiveTabChanging.remove(hold);
+    act(() => void creator.switchTab("json"));
+
+    // Assert
+    expect(editor.editedText()).toBeUndefined();
+  });
+
   it("does not replace unsaved text the tab already holds", async () => {
     // Arrange
     const creator = creatorWithJsonTab();

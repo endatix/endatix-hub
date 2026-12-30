@@ -13,7 +13,7 @@ const broken: KeptText = {
   reason: "error",
   at: Date.now(),
 };
-const openText = vi.fn<(text: string) => boolean>();
+const openText = vi.fn<(text: string, dropped: () => void) => boolean>();
 
 function setup(
   left: KeptText[] = [broken],
@@ -36,7 +36,7 @@ function setup(
     isMoved: vi.fn(async () => isMoved),
     open: vi.fn<TextKeeper["open"]>(async (kept, show) => {
       if (isTaken) drop(kept as KeptText);
-      if (isTaken || !show?.(kept.text)) return false;
+      if (isTaken || !show?.(kept.text, () => true)) return false;
       isShowing = true;
       drop(kept as KeptText);
       return true;
@@ -101,7 +101,7 @@ describe("KeptTextNotice", () => {
     await click("Open it");
 
     // Assert
-    expect(openText).toHaveBeenCalledWith("{");
+    expect(openText).toHaveBeenCalledWith("{", expect.any(Function));
     expect(screen.queryByRole("status")).toBeNull();
   });
 
@@ -141,5 +141,23 @@ describe("KeptTextNotice", () => {
     // Assert
     expect(keeper.discard).toHaveBeenCalledWith(broken);
     expect(screen.getByRole("status").textContent).toContain("too long");
+  });
+
+  it("can be tried again after the device could not be read", async () => {
+    // Arrange
+    const keeper = setup();
+    keeper.open.mockRejectedValueOnce(new Error("read failed"));
+
+    // Act
+    await click("Open it");
+
+    // Assert
+    expect(toast.error).toHaveBeenCalledWith(
+      "Your unsaved JSON could not be read from this device. Try again.",
+    );
+    expect(
+      screen.getByRole<HTMLButtonElement>("button", { name: "Open it" })
+        .disabled,
+    ).toBe(false);
   });
 });

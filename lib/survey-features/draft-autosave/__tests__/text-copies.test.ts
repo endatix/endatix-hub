@@ -204,4 +204,25 @@ describe("JSON text that could not be saved", () => {
     );
     vi.useRealTimers();
   });
+
+  it("is free for another tab when the tab that opens it cannot read it", async () => {
+    // Arrange
+    await leaveText();
+    const first = await openTabCopy(mine, "Survey");
+    const second = await openTabCopy(mine, "Survey");
+    const [{ id }] = first.texts;
+    const read = vi
+      .spyOn(IDBObjectStore.prototype, "getAllKeys")
+      .mockImplementationOnce(() => {
+        throw new Error("The read failed.");
+      });
+
+    // Act
+    await expect(first.adoptText(id)).rejects.toThrow();
+    read.mockRestore();
+    const bySecond = await second.adoptText(id);
+
+    // Assert
+    expect(bySecond?.text).toBe(broken.text);
+  });
 });

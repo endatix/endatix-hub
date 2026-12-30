@@ -1,5 +1,6 @@
 "use client";
 
+import type { ShowText } from "../../edit-draft/text-keeper";
 import { useFormEditorHeader } from "../editor/use-form-editor-header.hook";
 import FormEditorHeader from "../editor/form-editor-header";
 import FormEditorContainer from "../editor/form-editor-container";
@@ -118,7 +119,8 @@ function useOpenDraft(options: OpenDraftOptions) {
   );
   const saveTheme = useCallback(async () => editor.current?.saveTheme(), []);
   const openText = useCallback(
-    (text: string) => editor.current?.openText(text) ?? false,
+    (...args: Parameters<ShowText>) =>
+      editor.current?.openText(...args) ?? false,
     [],
   );
   const openOrClosePreview = useCallback(

@@ -259,6 +259,27 @@ describe("textKeeper", () => {
     expect(controller.publicationConflict).not.toHaveBeenCalled();
   });
 
+  it("no longer wants an opened text in the JSON tab once it is set aside", async () => {
+    // Arrange
+    const left = await leftText(ON_SCREEN);
+    const { keeper } = setup([left]);
+    let isWanted = () => false;
+    let wantedAtOnce = false;
+    await keeper.open(left, (_, wanted) => {
+      isWanted = wanted;
+      // A tab that opens at once asks before `show` has returned.
+      wantedAtOnce = wanted();
+      return true;
+    });
+
+    // Act
+    keeper.setAside();
+
+    // Assert
+    expect([wantedAtOnce, isWanted()]).toEqual([true, false]);
+    expect(keeper.offer()?.text).toBe(left.text);
+  });
+
   it("forgets its own text and the offered ones when the changes are discarded", async () => {
     // Arrange
     const { slot, keeper } = setup([await leftText(ON_SCREEN)]);
@@ -308,7 +329,7 @@ describe("textKeeper", () => {
     await keeper.open(left, show);
 
     // Assert
-    expect(show).toHaveBeenCalledWith("{ newer");
+    expect(show).toHaveBeenCalledWith("{ newer", expect.any(Function));
   });
 
   it("offers nothing while the tab shows an opened text, and again once it is closed", async () => {

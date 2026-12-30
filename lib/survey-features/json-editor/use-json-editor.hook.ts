@@ -197,7 +197,11 @@ function prepareCreatorSave(
 }
 
 type ActiveBuffer = ReturnType<typeof useJsonSaveBuffer>["activeBuffer"];
-type PendingText = { creator: SurveyCreatorModel; text: string };
+type PendingText = {
+  creator: SurveyCreatorModel;
+  text: string;
+  isWanted: () => boolean;
+};
 
 /** Text that waits for the tab to open: its model exists only then. */
 function usePendingText() {
@@ -205,7 +209,8 @@ function usePendingText() {
   const openPendingText = useCallback(
     (creator: SurveyCreatorModel, model: JsonEditorBaseModel) => {
       if (pending.current?.creator !== creator) return;
-      openModelText(model, pending.current.text);
+      const { text, isWanted } = pending.current;
+      if (isWanted()) openModelText(model, text);
       pending.current = null;
     },
     [],
@@ -217,10 +222,14 @@ function useOpenText(activeBuffer: ActiveBuffer) {
   const { pending, openPendingText } = usePendingText();
   /** False over unsaved text already in the tab. */
   const openText = useCallback(
-    (creator: SurveyCreatorModel, text: string) => {
+    (
+      creator: SurveyCreatorModel,
+      text: string,
+      isWanted: () => boolean = () => true,
+    ) => {
       const buffer = activeBuffer.current;
       if (buffer?.creator !== creator) {
-        pending.current = { creator, text };
+        pending.current = { creator, text, isWanted };
         creator.switchTab(JSON_EDITOR_PLUGIN_NAME);
         return true;
       }

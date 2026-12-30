@@ -3,13 +3,15 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import type { Offered, TextKeeper } from "./text-keeper";
+import type { Offered, ShowText, TextKeeper } from "./text-keeper";
 import { whenEdited } from "./when-edited";
 
 const PROBLEMS: Record<Offered["reason"], string> = {
   error: "has an error",
   number: "has a number that is too long",
 };
+const NOT_READ =
+  "Your unsaved JSON could not be read from this device. Try again.";
 const NOT_SHOWN =
   "The JSON tab could not show it. Save or undo what is there first.";
 
@@ -25,7 +27,7 @@ function useIsMoved(keeper: TextKeeper, kept: Offered | undefined) {
 type KeptTextNoticeProps = {
   keeper: TextKeeper;
   /** Puts the text in the JSON tab; `false` when it does not take it. */
-  openText: (text: string) => boolean;
+  openText: ShowText;
 };
 
 function useOpening({ keeper, openText }: KeptTextNoticeProps) {
@@ -33,10 +35,15 @@ function useOpening({ keeper, openText }: KeptTextNoticeProps) {
 
   const open = async (text: Offered) => {
     setIsOpening(true);
-    const isShown = await keeper.open(text, openText);
-    // Still offered: the JSON tab did not take it. Gone: another tab has it.
-    if (!isShown && keeper.offered().includes(text)) toast.error(NOT_SHOWN);
-    setIsOpening(false);
+    try {
+      const isShown = await keeper.open(text, openText);
+      // Still offered: the JSON tab did not take it. Gone: another tab has it.
+      if (!isShown && keeper.offered().includes(text)) toast.error(NOT_SHOWN);
+    } catch {
+      toast.error(NOT_READ);
+    } finally {
+      setIsOpening(false);
+    }
   };
 
   return { isOpening, open };

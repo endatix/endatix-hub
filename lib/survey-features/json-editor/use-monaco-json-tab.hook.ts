@@ -4,12 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import { useInitOnly } from "@/lib/utils/hooks";
 import { loadedMonaco, loadMonaco, warmMonaco } from "@/lib/monaco/load-monaco";
-import { bindMonacoJsonTab, type MonacoJsonTabBinding } from "./monaco-json-tab";
+import {
+  bindMonacoJsonTab,
+  type MonacoJsonTabBinding,
+} from "./monaco-json-tab";
 import type { JsonTabLoadingProps } from "./ui/json-tab-loading";
 
 export interface UseMonacoJsonTabOptions {
   /** Monaco failed to load and the JSON tab fell back to the textarea. */
   onLoadFailed: (error: unknown) => void;
+  /** The author cancelled the wait for the JSON tab. */
+  onCancel?: () => void;
 }
 
 export interface MonacoJsonTab {
@@ -26,21 +31,31 @@ export interface MonacoJsonTab {
  */
 export function useMonacoJsonTab(
   creator: SurveyCreatorModel | null,
-  { onLoadFailed }: UseMonacoJsonTabOptions,
+  { onLoadFailed, onCancel }: UseMonacoJsonTabOptions,
 ): MonacoJsonTab {
   const [visible, setVisible] = useState(false);
   const onLoadFailedRef = useInitOnly(onLoadFailed);
+  const onCancelRef = useRef(onCancel);
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  });
   const binding = useRef<MonacoJsonTabBinding | null>(null);
-  const bindMonacoTab = useCallback((newCreator: SurveyCreatorModel) => {
-    binding.current = bindMonacoJsonTab(newCreator, {
-      loaded: loadedMonaco,
-      load: loadMonaco,
-      onLoadingChange: setVisible,
-      onLoadFailed: (error) => onLoadFailedRef.current(error),
-    });
-    return binding.current.unbind;
-  }, [onLoadFailedRef]);
-  const onCancel = useCallback(() => binding.current?.cancelWait(), []);
+  const bindMonacoTab = useCallback(
+    (newCreator: SurveyCreatorModel) => {
+      binding.current = bindMonacoJsonTab(newCreator, {
+        loaded: loadedMonaco,
+        load: loadMonaco,
+        onLoadingChange: setVisible,
+        onLoadFailed: (error) => onLoadFailedRef.current(error),
+      });
+      return binding.current.unbind;
+    },
+    [onLoadFailedRef],
+  );
+  const cancel = useCallback(() => {
+    binding.current?.cancelWait();
+    onCancelRef.current?.();
+  }, []);
   useEffect(() => (creator ? warmMonaco() : undefined), [creator]);
-  return { bindMonacoTab, jsonTabLoading: { visible, onCancel } };
+  return { bindMonacoTab, jsonTabLoading: { visible, onCancel: cancel } };
 }

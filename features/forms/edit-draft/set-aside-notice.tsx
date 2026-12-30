@@ -1,5 +1,6 @@
 "use client";
 
+import type { ShowText } from "./text-keeper";
 import dynamic from "next/dynamic";
 import { type ComponentProps, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
@@ -161,7 +162,7 @@ const KeptTextNotice = dynamic(
 type RecoveryNoticesProps = {
   draft: OpenFormDraft;
   save: SetAsideNoticeProps["save"];
-  openText: (text: string) => boolean;
+  openText: ShowText;
 };
 
 /** JSON text that was not saved, then what of the canvas was restored or could not be. */

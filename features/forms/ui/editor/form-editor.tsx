@@ -1,5 +1,6 @@
 "use client";
 
+import type { ShowText } from "../../edit-draft/text-keeper";
 import { toast } from "@/components/ui/toast";
 import { LoadingState } from "@/components/common/loading-state";
 import { TelemetryLogger } from "@/features/telemetry";
@@ -146,7 +147,7 @@ export interface JsonTextHandle {
   /** Hands the JSON tab's text to the autosave; an error says why that text cannot be saved. */
   commitText: () => Result<void>;
   /** Opens the JSON tab with `text` as an unsaved edit; false when it cannot. */
-  openText: (text: string) => boolean;
+  openText: ShowText;
 }
 
 /** What the designer's header and the assistant ask of the canvas. */
@@ -275,6 +276,7 @@ function FormEditor({
   });
   const { bindMonacoTab, jsonTabLoading } = useMonacoJsonTab(creator, {
     onLoadFailed: logMonacoLoadFailure,
+    onCancel: () => autosave.keptText?.setAside(),
   });
   const { isReady: isExtensionsReady, onCreatorCreated } = useSurveyExtensions({
     runtimeDeps: designerRuntimeDeps(designerRuntime.stateRef),
@@ -421,7 +423,8 @@ function FormEditor({
   useEffect(() => {
     onEditorReady?.({
       commitText,
-      openText: (text) => !!creator && hasDraft && openText(creator, text),
+      openText: (text, isWanted) =>
+        !!creator && hasDraft && openText(creator, text, isWanted),
       saveTheme,
       survey: () => (creator ? getJsonModel(creator) : undefined),
       // Not before the draft is on it: a tab chosen until then is kept in the address.

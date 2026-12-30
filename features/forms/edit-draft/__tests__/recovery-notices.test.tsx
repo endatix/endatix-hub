@@ -16,8 +16,15 @@ vi.mock("next/dynamic", async () => {
 });
 
 const loaded = vi.hoisted(() => vi.fn());
-vi.mock("../kept-text-notice", () => {
+// Holds the notice's code back, so a test can look at the page while it loads.
+const code = vi.hoisted(() => {
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  return { arrive: () => arrive(), arrived };
+});
+vi.mock("../kept-text-notice", async () => {
   loaded();
+  await code.arrived;
   return { KeptTextNotice: () => <p>your JSON was not saved</p> };
 });
 
@@ -68,6 +75,7 @@ describe("RecoveryNotices", () => {
     // Assert
     expect(screen.queryByText("loading the page")).toBeNull();
     expect(screen.getByText("canvas")).toBeTruthy();
+    code.arrive();
     expect(await screen.findByText("your JSON was not saved")).toBeTruthy();
   });
 });

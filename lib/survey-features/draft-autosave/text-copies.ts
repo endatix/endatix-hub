@@ -6,6 +6,7 @@ import {
   isExpired,
   keyOf,
   lockName,
+  orRelease,
   partsOf,
   stored,
   within,
@@ -202,7 +203,10 @@ class OwnText {
   async adopt(id: string): Promise<KeptText | undefined> {
     await this.letGo();
     if (!(await this.hold(id))) return undefined;
-    const [still] = await readTexts((one) => one.id === id);
+    const [still] = await orRelease(
+      () => this.letGo(),
+      () => within(readTexts((one) => one.id === id)),
+    );
     if (still) return keptTextOf(still);
     await this.letGo();
   }

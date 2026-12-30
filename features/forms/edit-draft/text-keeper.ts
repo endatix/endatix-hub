@@ -21,6 +21,9 @@ export type Offered = TextToKeep & { id: string; at: number };
 /** Why this text cannot be saved; `undefined` when it can. */
 export type TextCheck = (text: string) => UnsavedText["reason"] | undefined;
 
+/** Puts a kept text in the JSON tab, now or once the tab opens; `false` when the tab cannot take it. */
+export type ShowText = (text: string, isWanted: () => boolean) => boolean;
+
 /**
  * Decides when the JSON tab's text is kept on the device: while it cannot be saved, until a text that
  * can is on the server. It also offers what no designer shows any more.
@@ -38,6 +41,8 @@ class Keeper {
   private isTyped = false;
   /** The record of the text the JSON tab shows, known before its write ends. */
   private own?: Offered;
+  /** The opened text the JSON tab is to show. */
+  private wanted?: Offered;
   /** Only the newest write says what is kept. */
   private writes = 0;
   private left: Offered[];
@@ -106,6 +111,7 @@ class Keeper {
     this.isTyped = false;
     this.isMovedText = false;
     this.isKept = false;
+    this.wanted = undefined;
     this.clear();
   }
 
@@ -138,15 +144,16 @@ class Keeper {
   /**
    * Makes a left text this tab's own and has `show` put it in the JSON tab. `false` when another tab
    * has it, which also ends the offer, when the tab holds text that is not saved, or when `show`
-   * does not take it.
+   * does not take it. `show` may put it there later, so only while `isWanted()`.
    */
-  async open(kept: Offered, show: (text: string) => boolean = () => true) {
+  async open(kept: Offered, show: ShowText = () => true) {
     // Taking another record now would let a later write or save replace it.
     if (this.isTyped || this.isCommitted) return false;
     const now = await this.take(kept.id);
     if (!now) return false;
     const isMoved = await this.isMoved(now);
-    if (!show(now.text)) {
+    this.wanted = now;
+    if (!show(now.text, () => this.wanted === now)) {
       // Text typed meanwhile has its own record by now.
       if (!this.own) this.release();
       return false;
@@ -170,6 +177,7 @@ class Keeper {
   /** The JSON tab no longer shows its text: what was kept and not handed over is offered. */
   setAside() {
     this.flush();
+    this.wanted = undefined;
     this.isShowing = false;
     this.isTyped = false;
     this.isKept = false;
