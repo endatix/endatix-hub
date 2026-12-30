@@ -35,7 +35,8 @@ interface CopyToClipboardProps extends Omit<
   confirmation?: "toast" | "inline";
 }
 
-async function writeToClipboard(value: string): Promise<boolean> {
+/** Writes without a toast, for a caller that confirms the copy itself. */
+export async function writeToClipboard(value: string): Promise<boolean> {
   if (!value || typeof value !== "string" || value.trim().length === 0) {
     return false;
   }
@@ -53,25 +54,19 @@ async function writeToClipboard(value: string): Promise<boolean> {
   }
 }
 
-/**
- * Await clipboard write; return whether it succeeded (no toast on failure).
- * A `title` that has to be read first is read after the write, which browsers allow only right after a click.
- */
+/** Await clipboard write; return whether it succeeded (no toast on failure). */
 export const copyValueToClipboard = async (
   value: string,
-  title: string | (() => Promise<string>) = TOOLTIP_TEXT_COPIED,
+  title = TOOLTIP_TEXT_COPIED,
 ): Promise<boolean> => {
   if (!(await writeToClipboard(value))) {
     return false;
   }
 
-  const say = (text: string) =>
-    toast.success({ title: text, duration: ANIMATION_DURATION });
-  if (typeof title === "string") {
-    say(title);
-  } else {
-    void title().then(say);
-  }
+  toast.success({
+    title,
+    duration: ANIMATION_DURATION,
+  });
 
   return true;
 };

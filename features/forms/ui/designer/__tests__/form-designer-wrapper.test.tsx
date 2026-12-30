@@ -5683,10 +5683,16 @@ describe("Copy link", () => {
     await screen.findByText("Private");
   });
 
-  it("only says that the link was copied when access cannot be read", async () => {
+  it.each([
+    [
+      "the API refuses",
+      () => Promise.resolve(new Response(null, { status: 500 })),
+    ],
+    ["no answer comes", () => Promise.reject(new TypeError("Failed to fetch"))],
+  ])("only says that the link was copied when %s", async (_, fails) => {
     // Arrange
     await open({ isPublic: true });
-    now = null;
+    vi.stubGlobal("fetch", fails);
 
     // Act
     await copyLink();
