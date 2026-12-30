@@ -63,8 +63,9 @@ function withOpenText<TBase extends JsonEditorModelClass>(Base: TBase) {
       activated.add(this);
       const text = toOpen.get(this);
       if (text === undefined) return;
-      toOpen.delete(this);
       this.text = text;
+      // React strict mode starts the editor twice in one go, and the second start writes the draft.
+      queueMicrotask(() => toOpen.delete(this));
     }
   }
   return OpensText;

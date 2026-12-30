@@ -2,7 +2,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SurveyCreatorModel } from "survey-creator-core";
-import { HubTextareaJsonPlugin } from "../hub-json-editor-models";
+import {
+  HubMonacoJsonEditorModel,
+  HubTextareaJsonPlugin,
+} from "../hub-json-editor-models";
 import { useJsonEditor } from "../use-json-editor.hook";
 
 const KEPT = '{ "title": "Half typed", ';
@@ -68,5 +71,50 @@ describe("opening kept text in the JSON tab", () => {
     // Assert
     expect(opened).toBe(false);
     expect(editor.editedText()).toBe('{ "title": "Mine" }');
+  });
+});
+
+/** The parts of Monaco that Creator's model calls. */
+function stubMonaco() {
+  let value = "";
+  const textModel = {
+    getEOL: () => "\n",
+    getLineCount: () => 1,
+    getLineMaxColumn: () => 1,
+    dispose: () => {},
+  };
+  vi.stubGlobal("monaco", {
+    MarkerSeverity: { Error: 8 },
+    editor: {
+      createModel: () => textModel,
+      setModelMarkers: () => {},
+      create: () => ({
+        getValue: () => value,
+        setValue: (text: string) => {
+          value = text;
+        },
+        onDidChangeModelContent: () => ({ dispose: () => {} }),
+        getModel: () => textModel,
+        focus: () => {},
+        dispose: () => {},
+      }),
+    },
+  });
+}
+
+describe("kept text and the Monaco editor", () => {
+  it("survives the editor starting twice, as React strict mode does", () => {
+    // Arrange
+    stubMonaco();
+    const model = new HubMonacoJsonEditorModel(new SurveyCreatorModel());
+    const editor = model as unknown as { init(element: HTMLElement): void };
+    model.openText(KEPT);
+
+    // Act
+    editor.init(document.createElement("div"));
+    editor.init(document.createElement("div"));
+
+    // Assert
+    expect(model.text).toBe(KEPT);
   });
 });
