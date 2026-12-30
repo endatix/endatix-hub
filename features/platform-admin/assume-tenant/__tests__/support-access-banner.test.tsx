@@ -1,14 +1,52 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Result } from "@/lib/result";
 import { SupportAccessBannerView } from "../ui/support-access-banner-view";
 
 const toastError = vi.fn();
+let pathname = "/forms";
+vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 vi.mock("@/components/ui/toast", () => ({
   toast: { error: (...args: unknown[]) => toastError(...args) },
 }));
 
 describe("SupportAccessBanner", () => {
+  beforeEach(() => {
+    pathname = "/forms";
+  });
+
+  it("is one line in the Admin area that opens the forms and cannot be closed", () => {
+    // Arrange
+    pathname = "/platform/tenants";
+
+    // Act
+    render(<SupportAccessBannerView tenantName="Acme" exitAction={vi.fn()} />);
+
+    // Assert
+    expect(screen.getByText("Support session open: Acme")).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Open" }).getAttribute("href"),
+    ).toBe("/forms");
+    expect(screen.getByRole("button", { name: "End" })).toBeTruthy();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+  });
+
+  it("still shows the line after the banner was closed outside the area", () => {
+    // Arrange
+    const view = <SupportAccessBannerView exitAction={vi.fn()} />;
+    const { rerender } = render(view);
+    fireEvent.click(
+      screen.getByRole("button", { name: /dismiss support access banner/i }),
+    );
+
+    // Act
+    pathname = "/platform";
+    rerender(<SupportAccessBannerView exitAction={vi.fn()} />);
+
+    // Assert
+    expect(screen.getByText("Support session open")).toBeTruthy();
+  });
+
   it("shows the tenant name when provided", () => {
     render(
       <SupportAccessBannerView

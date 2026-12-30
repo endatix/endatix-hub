@@ -1,5 +1,0 @@
-/* The layout's banner is shared by every route; the Admin area replaces it with its line. */
-[data-slot="sidebar-inset"]:has([data-slot="platform-support-line"])
-  [data-slot="support-access-banner"] {
-  display: none;
-}
