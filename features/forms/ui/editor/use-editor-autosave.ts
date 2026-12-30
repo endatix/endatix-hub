@@ -9,6 +9,7 @@ import {
   getJsonModel,
   jsonTabModel,
   type useJsonEditor,
+  validateBuffer,
 } from "@/lib/survey-features/json-editor/use-json-editor.hook";
 import type { TextCheck, TextKeeper } from "../../edit-draft/text-keeper";
 import {
@@ -33,13 +34,41 @@ type JsonTab = Pick<
   isPaused: boolean;
 };
 
+type UnsavedReason = ReturnType<TextCheck>;
+
+const hasLongNumber = (text: string) => findChangedNumbers(text).length > 0;
+
+function openTabReason(
+  creator: SurveyCreatorModel,
+  text: string,
+): UnsavedReason {
+  if (!Result.isError(getJsonModel(creator))) return undefined;
+  return readsAsJson(jsonTabModel(creator)) && hasLongNumber(text)
+    ? "number"
+    : "error";
+}
+
+function isJson(text: string) {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** As the open tab says it: JSON that reads and holds a long number is about the number. */
+function closedTabReason(text: string): UnsavedReason {
+  if (isJson(text) && hasLongNumber(text)) return "number";
+  return Result.isError(validateBuffer(text)) ? "error" : undefined;
+}
+
 function textCheck(creator: SurveyCreatorModel | null): TextCheck {
   return (text) => {
-    if (!Result.isError(getJsonModel(creator))) return undefined;
-    const model = creator && jsonTabModel(creator);
-    const isNumber =
-      !!model && readsAsJson(model) && findChangedNumbers(text).length > 0;
-    return isNumber ? "number" : "error";
+    // A load closes the tab before the last text is kept.
+    const isOpen =
+      creator?.activeTab === JSON_EDITOR_PLUGIN_NAME && !!jsonTabModel(creator);
+    return isOpen ? openTabReason(creator, text) : closedTabReason(text);
   };
 }
 

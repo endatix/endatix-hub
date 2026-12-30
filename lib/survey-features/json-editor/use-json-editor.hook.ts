@@ -20,7 +20,10 @@ import {
 import { addObfuscatedJsonDownload } from "./json-download-menu";
 import { onJsonModelEdit, openModelText } from "./hub-json-editor-models";
 import { Result } from "@/lib/result";
-import { definitionSource, prepareDefinitionSave } from "../survey-design/definition-source";
+import {
+  definitionSource,
+  prepareDefinitionSave,
+} from "../survey-design/definition-source";
 
 const INVALID_JSON_ERROR_MESSAGE =
   "Please fix the errors in the JSON schema and try again.";
@@ -44,11 +47,13 @@ function jsonTabBlocks(model: JsonEditorBaseModel): boolean {
   return model.allowingDeactivate() !== true;
 }
 
-function validateBuffer(text: string): Result<object> {
+/** Whether the text is a survey, asked of the text alone: no JSON tab has to be open. */
+export function validateBuffer(text: string): Result<object> {
   try {
     const survey = new Model();
     survey.fromJSON(JSON.parse(text));
-    if (survey.jsonErrors?.length > 0) return Result.validationError(INVALID_JSON_ERROR_MESSAGE);
+    if (survey.jsonErrors?.length > 0)
+      return Result.validationError(INVALID_JSON_ERROR_MESSAGE);
     return Result.success(survey.toJSON());
   } catch {
     return Result.validationError(MALFORMED_JSON_ERROR_MESSAGE);
@@ -57,16 +62,23 @@ function validateBuffer(text: string): Result<object> {
 
 /** The JSON tab's editor model. Not before the tab first opened: asking would build the stock one. */
 export function jsonTabModel(creator: SurveyCreatorModel) {
-  return creator.getPlugin<TabJsonEditorBasePlugin>(JSON_EDITOR_PLUGIN_NAME)?.model;
+  return creator.getPlugin<TabJsonEditorBasePlugin>(JSON_EDITOR_PLUGIN_NAME)
+    ?.model;
 }
 
 /** The definition a Save submits: the canvas, or the validated JSON tab buffer. */
-export function getJsonModel(creator: SurveyCreatorModel | null): Result<object> {
+export function getJsonModel(
+  creator: SurveyCreatorModel | null,
+): Result<object> {
   if (!creator) return Result.error(UNEXPECTED_ERROR_MESSAGE);
-  if (creator.activeTab !== JSON_EDITOR_PLUGIN_NAME) return Result.success(creator.JSON);
-  const plugin: TabJsonEditorBasePlugin = creator.getPlugin(JSON_EDITOR_PLUGIN_NAME);
+  if (creator.activeTab !== JSON_EDITOR_PLUGIN_NAME)
+    return Result.success(creator.JSON);
+  const plugin: TabJsonEditorBasePlugin = creator.getPlugin(
+    JSON_EDITOR_PLUGIN_NAME,
+  );
   if (!plugin) return Result.error(UNEXPECTED_ERROR_MESSAGE);
-  if (jsonTabBlocks(plugin.model)) return Result.validationError(INVALID_JSON_ERROR_MESSAGE);
+  if (jsonTabBlocks(plugin.model))
+    return Result.validationError(INVALID_JSON_ERROR_MESSAGE);
   return validateBuffer(plugin.model.text);
 }
 
@@ -129,7 +141,8 @@ function useJsonSaveBuffer() {
     const buffer = activeBuffer.current;
     const submitted = buffer?.model.text;
     return () => {
-      if (activeBuffer.current !== buffer || save !== latestSave.current) return false;
+      if (activeBuffer.current !== buffer || save !== latestSave.current)
+        return false;
       if (!buffer || submitted === undefined) return true;
       buffer.savedText = submitted;
       buffer.modified = buffer.model.text !== submitted;
@@ -137,11 +150,15 @@ function useJsonSaveBuffer() {
     };
   }, []);
   const prepareSave = useCallback(
-    (creator: SurveyCreatorModel | null) => prepareCreatorSave(creator, activeBuffer, captureJsonSave),
+    (creator: SurveyCreatorModel | null) =>
+      prepareCreatorSave(creator, activeBuffer, captureJsonSave),
     [captureJsonSave],
   );
   /** Asked while the page closes, when React may not have rendered the last edit yet. */
-  const hasEditedText = useCallback(() => activeBuffer.current?.modified ?? false, []);
+  const hasEditedText = useCallback(
+    () => activeBuffer.current?.modified ?? false,
+    [],
+  );
   const editedText = useCallback(() => {
     const buffer = activeBuffer.current;
     return buffer?.modified ? buffer.model.text : undefined;
@@ -158,9 +175,15 @@ function prepareCreatorSave(
   const active = activeBuffer.current;
   const buffer = active?.creator === creator ? active : null;
   const validated: Result<object> =
-    active?.modified && !buffer ? Result.validationError(OTHER_EDITOR_MESSAGE) : getJsonModel(creator);
+    active?.modified && !buffer
+      ? Result.validationError(OTHER_EDITOR_MESSAGE)
+      : getJsonModel(creator);
   if (Result.isError(validated)) return validated;
-  const request = prepareDefinitionSave(creator, validated.value, buffer ? editorText(buffer) : undefined);
+  const request = prepareDefinitionSave(
+    creator,
+    validated.value,
+    buffer ? editorText(buffer) : undefined,
+  );
   if (Result.isError(request)) return request;
   const acknowledgeBuffer = captureJsonSave();
   return Result.success({
@@ -250,13 +273,15 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
       function closeBuffer() {
         removeModelListener?.();
         removeModelListener = undefined;
-        if (activeBuffer.current?.creator === creator) activeBuffer.current = null;
+        if (activeBuffer.current?.creator === creator)
+          activeBuffer.current = null;
       }
 
       function leaveJsonTab() {
         const buffer = activeBuffer.current;
         if (buffer && buffer.creator !== creator) return;
-        if (buffer?.modified) definitionSource(creator)?.acceptEditorText(editorText(buffer));
+        if (buffer?.modified)
+          definitionSource(creator)?.acceptEditorText(editorText(buffer));
         closeBuffer();
         notify(NOT_ON_JSON_TAB_STATE);
       }
@@ -270,14 +295,20 @@ export function useJsonEditor(options: UseJsonEditorOptions) {
 
         // Reading creator.text after an edit applies the pending buffer to Designer.
         // Compare with the saved text captured before the editor starts editing instead.
-        const buffer = { creator, model, savedText: creator.text, modified: false };
+        const buffer = {
+          creator,
+          model,
+          savedText: creator.text,
+          modified: false,
+        };
         activeBuffer.current = buffer;
         const onEdit = onJsonModelEdit(model);
         if (!onEdit) onEditsNotTracked?.();
         const stopEdits = onEdit
           ? listenForJsonEdits(buffer, onEdit, {
               onModified: () => notify({ hasErrors: jsonTabBlocks(model) }),
-              onText: () => textListeners.current.forEach((listener) => listener()),
+              onText: () =>
+                textListeners.current.forEach((listener) => listener()),
             })
           : () => {};
 

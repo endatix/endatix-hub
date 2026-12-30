@@ -311,6 +311,25 @@ describe("textKeeper", () => {
     expect(show).toHaveBeenCalledWith("{ newer");
   });
 
+  it("offers nothing while the tab shows an opened text, and again once it is closed", async () => {
+    // Arrange
+    const newer = await leftText(ON_SCREEN);
+    const older = { ...newer, id: "older" };
+    const { keeper } = setup([newer, older]);
+    const offers: (string | undefined)[] = [];
+    keeper.subscribe(() => offers.push(keeper.offer()?.id));
+
+    // Act
+    await keeper.open(newer);
+    const whileShown = keeper.offer();
+    keeper.setAside();
+
+    // Assert
+    expect(whileShown).toBeUndefined();
+    expect(keeper.offer()?.id).toBe("left");
+    expect(offers.at(-1)).toBe("left");
+  });
+
   it("takes no left text while the tab holds text that is not saved", async () => {
     // Arrange
     const left = await leftText(ON_SCREEN);

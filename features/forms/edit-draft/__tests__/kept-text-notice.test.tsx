@@ -20,18 +20,28 @@ function setup(
   { isMoved = false, isTaken = false } = {},
 ) {
   let offered = left;
+  let isShowing = false;
+  const listeners = new Set<() => void>();
+  const drop = (kept: KeptText) => {
+    offered = offered.filter((one) => one !== kept);
+    listeners.forEach((listener) => listener());
+  };
   const keeper = {
     offered: () => offered,
+    offer: () => (isShowing ? undefined : offered[0]),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
     isMoved: vi.fn(async () => isMoved),
     open: vi.fn<TextKeeper["open"]>(async (kept, show) => {
-      if (isTaken) offered = offered.filter((one) => one !== kept);
+      if (isTaken) drop(kept as KeptText);
       if (isTaken || !show?.(kept.text)) return false;
-      offered = offered.filter((one) => one !== kept);
+      isShowing = true;
+      drop(kept as KeptText);
       return true;
     }),
-    discard: vi.fn((kept: KeptText) => {
-      offered = offered.filter((one) => one !== kept);
-    }),
+    discard: vi.fn(drop),
   };
   render(
     <KeptTextNotice

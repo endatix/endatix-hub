@@ -41,6 +41,9 @@ class Keeper {
   /** Only the newest write says what is kept. */
   private writes = 0;
   private left: Offered[];
+  /** The JSON tab shows a text that was opened from an offer. */
+  private isShowing = false;
+  private readonly listeners = new Set<() => void>();
 
   constructor(
     private readonly slot: TextSlot,
@@ -109,12 +112,21 @@ class Keeper {
   dropAll() {
     this.drop();
     this.left = [];
+    this.changed();
   }
 
   /** Left texts, newest first. */
   offered() {
     return this.left;
   }
+
+  /** The text to offer now: none while the JSON tab shows an opened one. */
+  offer = () => (this.isShowing ? undefined : this.left[0]);
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
 
   /** Whether the draft changed since this text was typed. */
   async isMoved(kept: Offered) {
@@ -138,6 +150,7 @@ class Keeper {
       if (!this.own) this.release();
       return false;
     }
+    this.isShowing = true;
     this.forget(kept.id);
     this.own = now;
     this.isMovedText = isMoved;
@@ -156,16 +169,18 @@ class Keeper {
   /** The JSON tab no longer shows its text: what was kept and not handed over is offered. */
   setAside() {
     this.flush();
+    this.isShowing = false;
     this.isTyped = false;
     this.isKept = false;
     this.isMovedText = false;
     // A committed text waits for the server, which clears it.
     const { own } = this;
-    if (this.isCommitted || !own) return;
+    if (this.isCommitted || !own) return this.changed();
     this.own = undefined;
     this.baseHash = undefined;
     this.left = [own, ...this.left];
     this.release();
+    this.changed();
   }
 
   discard({ id }: Offered) {
@@ -215,6 +230,11 @@ class Keeper {
 
   private forget(id: string) {
     this.left = this.left.filter((one) => one.id !== id);
+    this.changed();
+  }
+
+  private changed() {
+    this.listeners.forEach((listener) => listener());
   }
 }
 

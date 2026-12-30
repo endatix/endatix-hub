@@ -169,9 +169,7 @@ export function RecoveryNotices({
   const { keptText } = draft;
   return (
     <>
-      {!!keptText?.offered().length && (
-        <KeptTextNotice keeper={keptText} openText={openText} />
-      )}
+      {keptText && <KeptTextNotice keeper={keptText} openText={openText} />}
       <CopyNotices draft={draft} save={save} />
     </>
   );

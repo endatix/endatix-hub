@@ -17,13 +17,21 @@ vi.mock("@/lib/survey-features/designer/design-survey.context", () => ({
     setIsJsonModified: vi.fn(),
   }),
 }));
-vi.mock("@/lib/survey-features/json-editor/use-json-editor.hook", () => ({
-  getJsonModel: vi.fn(),
-  jsonTabModel: vi.fn(),
-}));
-vi.mock("@/lib/survey-features/json-editor/long-number-errors", () => ({
-  readsAsJson: vi.fn(),
-}));
+vi.mock(
+  "@/lib/survey-features/json-editor/use-json-editor.hook",
+  async (original) => ({
+    ...(await original<object>()),
+    getJsonModel: vi.fn(),
+    jsonTabModel: vi.fn(),
+  }),
+);
+vi.mock(
+  "@/lib/survey-features/json-editor/long-number-errors",
+  async (original) => ({
+    ...(await original<object>()),
+    readsAsJson: vi.fn(),
+  }),
+);
 
 const tabListeners = new Set<() => void>();
 const leftListeners = new Set<(_: unknown, tab: { tabName: string }) => void>();
@@ -32,6 +40,7 @@ const eventOf = <T,>(listeners: Set<T>) => ({
   remove: (listener: T) => void listeners.delete(listener),
 });
 const creator = {
+  activeTab: "json",
   onActiveTabChanging: eventOf(tabListeners),
   onActiveTabChanged: eventOf(leftListeners),
 } as unknown as SurveyCreatorModel;
@@ -131,6 +140,21 @@ describe("the JSON tab's text while the designer is open", () => {
 
     // Assert
     expect(tab.saves).toHaveBeenCalled();
+  });
+
+  it("is checked by itself once a load has closed the tab", () => {
+    // Arrange
+    const { keeper, type } = setup();
+    type();
+    const check = keeper.edited.mock.calls[0][1];
+    vi.mocked(jsonTabModel).mockReturnValue(undefined!);
+    // What the Creator answers on the canvas.
+    vi.mocked(getJsonModel).mockReturnValue(Result.success({}));
+
+    // Act & Assert
+    expect(check("{")).toBe("error");
+    expect(check('{ "id": 9007199254740993 }')).toBe("number");
+    expect(check("{}")).toBeUndefined();
   });
 
   it("is set aside once the tab is closed, not while it stays", () => {

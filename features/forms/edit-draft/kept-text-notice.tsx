@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import type { Offered, TextKeeper } from "./text-keeper";
@@ -29,7 +29,6 @@ type KeptTextNoticeProps = {
 };
 
 function useOpening({ keeper, openText }: KeptTextNoticeProps) {
-  const [isOpened, setIsOpened] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
 
   const open = async (text: Offered) => {
@@ -37,31 +36,24 @@ function useOpening({ keeper, openText }: KeptTextNoticeProps) {
     const isShown = await keeper.open(text, openText);
     // Still offered: the JSON tab did not take it. Gone: another tab has it.
     if (!isShown && keeper.offered().includes(text)) toast.error(NOT_SHOWN);
-    setIsOpened(isShown);
     setIsOpening(false);
   };
 
-  return { isOpened, isOpening, open };
+  return { isOpening, open };
 }
 
 function useKeptOffer(props: KeptTextNoticeProps) {
   const { keeper } = props;
-  const { isOpened, isOpening, open } = useOpening(props);
-  const [, setDiscarded] = useState(0);
-  const offered = keeper.offered()[0];
-  const isMoved = useIsMoved(keeper, offered);
-  const discard = (text: Offered) => {
-    keeper.discard(text);
-    setDiscarded((count) => count + 1);
-  };
+  const { isOpening, open } = useOpening(props);
+  const kept = useSyncExternalStore(
+    keeper.subscribe,
+    keeper.offer,
+    keeper.offer,
+  );
+  const isMoved = useIsMoved(keeper, kept);
+  const discard = (text: Offered) => keeper.discard(text);
 
-  return {
-    kept: isOpened ? undefined : offered,
-    isMoved,
-    isOpening,
-    open,
-    discard,
-  };
+  return { kept, isMoved, isOpening, open, discard };
 }
 
 /** JSON that an earlier visit could not save. It opens only when the author asks. */
