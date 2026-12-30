@@ -12,6 +12,7 @@ import {
   brandLayoutMetadata,
   getBrand,
 } from "@/lib/branding/server";
+import { FirstStepsOnFormsPage } from "@/features/first-steps";
 import { HubGuideSlot } from "@/features/hub-guide/hub-guide-slot";
 import { SupportAccessBannerSlot } from "@/features/platform-admin/assume-tenant/ui/support-access-banner-slot";
 import { TermsBannerSlot } from "@/features/legal/show-terms-banner/ui/terms-banner-slot";
@@ -67,7 +68,10 @@ export default async function RootLayout({
               <SupportAccessBannerSlot accessToken={session?.accessToken} />
               <TermsBannerSlot accessToken={session?.accessToken} />
               {header}
-              <div data-slot="content-wrapper">{children}</div>
+              <div data-slot="content-wrapper">
+                <FirstStepsOnFormsPage />
+                {children}
+              </div>
             </main>
           </HubGuideSlot>
         </AppProvider>

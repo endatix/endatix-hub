@@ -32,7 +32,7 @@ import { createFormFromChoice } from "./create-form-from-choice";
 import { CreateFormTemplatePanel } from "./create-form-template-panel";
 import type { CreateFormOption } from "./types";
 import { NO_FOLDER_ID } from "./types";
-import { registerOpenCreateFormSheet } from "../open-create-form-button";
+import { registerOpenCreateFormSheet } from "../../open-sheet";
 
 interface CreateFormSheetProps {
   defaultFolderId?: string;

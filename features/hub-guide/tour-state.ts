@@ -12,7 +12,7 @@ export function newestEdition(releases: readonly ReleaseEdition[]): number {
 
 /** A new person has nothing unseen: everything in the Hub is new to them. */
 export function describeTour(
-  guide: HubGuide | null,
+  guide: Pick<HubGuide, "seenEdition" | "canEditForms"> | null,
   releases: readonly ReleaseEdition[],
 ): TourState {
   const seen = guide?.seenEdition ?? null;
