@@ -72,27 +72,22 @@ function firstOpened(options: SharedDraftOptions): Opened {
   return { id: 0, draft, isWatching };
 }
 
-/** Whether this device has edits for a designer that opened read-only, which only an editable one shows. */
+/** Calls `onFound` when this device has edits for a designer that opened read-only; no `scope`, no look. */
 function useKeptEdits(
-  { scope, mayKeepCopies }: SharedDraftOptions,
-  opened: RefObject<Opened>,
-  openForEditing: () => Promise<unknown>,
-  /** Set once found, for who opens the designer and who reports the others. */
-  hasKept: RefObject<boolean>,
+  scope: string | undefined,
+  savedSurvey: string,
+  onFound: () => void,
 ) {
   useEffect(() => {
-    const { isWatching, draft } = opened.current;
-    if (!isWatching || !mayKeepCopies || !canKeepCopies()) return;
+    if (!scope || !canKeepCopies()) return;
     let isGone = false;
-    void hasKeptEdits(scope, draft.jsonData).then((found) => {
-      if (isGone || !found) return;
-      hasKept.current = true;
-      void openForEditing();
+    void hasKeptEdits(scope, savedSurvey).then((found) => {
+      if (found && !isGone) onFound();
     });
     return () => {
       isGone = true;
     };
-  }, [scope, mayKeepCopies, opened, openForEditing, hasKept]);
+  }, [scope, savedSurvey, onFound]);
 }
 
 /**
@@ -147,7 +142,17 @@ export function useSharedDraft(options: SharedDraftOptions) {
     }
     return read;
   }, [owner, publishingRef]);
-  useKeptEdits(options, openedRef, openForEditing, hasKept);
+  const openForKept = useCallback(() => {
+    hasKept.current = true;
+    void openForEditing();
+  }, [openForEditing]);
+  // Only an editable designer gives the edits back.
+  const looksFor = opened.isWatching && options.mayKeepCopies;
+  useKeptEdits(
+    looksFor ? owner.scope : undefined,
+    opened.draft.jsonData,
+    openForKept,
+  );
 
   const receive = (read: DraftEditor) => {
     const name = otherEditor(read, myUserId);
