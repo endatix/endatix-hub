@@ -1,10 +1,10 @@
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 
 type Props = {
   /** Why the author cannot do this now; the item stays reachable and says so. */
   reason: string | undefined;
-  variant?: ComponentProps<typeof DropdownMenuItem>["variant"];
+  variant?: "default" | "destructive";
   onSelect: () => void;
   children: ReactNode;
 };
