@@ -41,9 +41,17 @@ vi.mock("@/components/layout-ui/sidebar/sidebar-nav", () => ({
   default: () => null,
 }));
 
+type AsyncSlot = ReactElement<Record<string, unknown>> & {
+  type: (props: Record<string, unknown>) => Promise<ReactElement>;
+};
+
 async function sidebarProps() {
-  const element = (await NavSlot()) as ReactElement<Record<string, unknown>>;
-  return element.props;
+  // The route renders the slot, and the slot renders the menu.
+  const slot = (await NavSlot()) as AsyncSlot;
+  const menu = (await slot.type(slot.props)) as ReactElement<
+    Record<string, unknown>
+  >;
+  return menu.props;
 }
 
 describe("Admin area menu slot", () => {
