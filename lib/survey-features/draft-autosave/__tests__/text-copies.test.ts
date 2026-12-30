@@ -105,7 +105,7 @@ describe("JSON text that could not be saved", () => {
     const bySecond = await second.adoptText(second.texts[0].id);
 
     // Assert
-    expect([byFirst, bySecond]).toEqual([true, false]);
+    expect([byFirst, bySecond]).toEqual([first.texts[0], undefined]);
   });
 
   it("stays on the device until the designer that opened it saves or discards it", async () => {

@@ -25,7 +25,7 @@ function setup(
     isMoved: vi.fn(async () => isMoved),
     open: vi.fn<TextKeeper["open"]>(async (kept, show) => {
       if (isTaken) offered = offered.filter((one) => one !== kept);
-      if (isTaken || !show?.()) return false;
+      if (isTaken || !show?.(kept.text)) return false;
       offered = offered.filter((one) => one !== kept);
       return true;
     }),

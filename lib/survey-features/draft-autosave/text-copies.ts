@@ -65,17 +65,16 @@ async function readLeftTexts(isWanted: (text: Tab) => boolean) {
 const isOffered = ({ entry }: StoredText) =>
   entry.format === FORMAT && !isExpired(entry.at);
 
+const keptTextOf = ({
+  id,
+  entry: { text, reason, baseHash, at },
+}: StoredText): KeptText => ({ id, text, reason, baseHash, at });
+
 async function leftTexts(scope: string): Promise<KeptText[]> {
   const texts = await readLeftTexts((one) => one.scope === scope);
   return texts
     .filter((one) => isOffered(one))
-    .map(({ id, entry: { text, reason, baseHash, at } }) => ({
-      id,
-      text,
-      reason,
-      baseHash,
-      at,
-    }))
+    .map(keptTextOf)
     .sort((a, b) => b.at - a.at);
 }
 
@@ -134,7 +133,7 @@ export type TextSlot = {
   /** This tab's text is saved, or gone from the JSON tab. */
   clearText(): Promise<void>;
   /** Makes a left text this tab's own. `false` when another tab has it. */
-  adoptText(id: string): Promise<boolean>;
+  adoptText(id: string): Promise<KeptText | undefined>;
   discardText(id: string): Promise<void>;
   releaseText(): Promise<void>;
 };
@@ -199,13 +198,13 @@ class OwnText {
     await this.letGo();
   }
 
-  async adopt(id: string) {
+  /** The record as the device holds it now: another tab may have written it since it was offered. */
+  async adopt(id: string): Promise<KeptText | undefined> {
     await this.letGo();
-    if (!(await this.hold(id))) return false;
-    const still = await readTexts((one) => one.id === id);
-    if (still.length) return true;
+    if (!(await this.hold(id))) return undefined;
+    const [still] = await readTexts((one) => one.id === id);
+    if (still) return keptTextOf(still);
     await this.letGo();
-    return false;
   }
 
   discard(id: string) {

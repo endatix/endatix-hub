@@ -28,7 +28,10 @@ function setup(left: KeptText[] = []) {
       at: 1,
     })),
     clearText: vi.fn(async () => {}),
-    adoptText: vi.fn(async () => true),
+    adoptText: vi.fn(
+      async (id: string): Promise<KeptText | undefined> =>
+        left.find((one) => one.id === id),
+    ),
     discardText: vi.fn(async () => {}),
     releaseText: vi.fn(async () => {}),
   } satisfies TextSlot;
@@ -235,7 +238,7 @@ describe("textKeeper", () => {
     // Arrange
     const left = await leftText(ON_SCREEN);
     const { slot, keeper } = setup([left]);
-    slot.adoptText.mockResolvedValueOnce(false);
+    slot.adoptText.mockResolvedValueOnce(undefined);
 
     // Act & Assert
     expect(await keeper.open(left)).toBe(false);
@@ -292,6 +295,20 @@ describe("textKeeper", () => {
     // Assert
     expect(slot.releaseText).toHaveBeenCalledOnce();
     expect(keeper.offered()).toEqual([left]);
+  });
+
+  it("shows the text the device holds now, which another tab may have changed", async () => {
+    // Arrange
+    const left = await leftText(ON_SCREEN);
+    const { slot, keeper } = setup([left]);
+    slot.adoptText.mockResolvedValueOnce({ ...left, text: "{ newer" });
+    const show = vi.fn(() => true);
+
+    // Act
+    await keeper.open(left, show);
+
+    // Assert
+    expect(show).toHaveBeenCalledWith("{ newer");
   });
 
   it("takes no left text while the tab holds text that is not saved", async () => {

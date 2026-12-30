@@ -127,25 +127,30 @@ class Keeper {
    * has it, which also ends the offer, when the tab holds text that is not saved, or when `show`
    * does not take it.
    */
-  async open(kept: Offered, show: () => boolean = () => true) {
+  async open(kept: Offered, show: (text: string) => boolean = () => true) {
     // Taking another record now would let a later write or save replace it.
     if (this.isTyped || this.isCommitted) return false;
-    this.setAside();
-    if (!(await this.slot.adoptText(kept.id))) {
-      this.forget(kept.id);
-      return false;
-    }
-    const isMoved = await this.isMoved(kept);
-    if (!show()) {
+    const now = await this.take(kept.id);
+    if (!now) return false;
+    const isMoved = await this.isMoved(now);
+    if (!show(now.text)) {
       // Text typed meanwhile has its own record by now.
       if (!this.own) this.release();
       return false;
     }
     this.forget(kept.id);
-    this.own = kept;
+    this.own = now;
     this.isMovedText = isMoved;
-    this.baseHash = kept.baseHash ? Promise.resolve(kept.baseHash) : undefined;
+    this.baseHash = now.baseHash ? Promise.resolve(now.baseHash) : undefined;
     return true;
+  }
+
+  private async take(id: string) {
+    this.setAside();
+    const now = await this.slot.adoptText(id);
+    // Gone: another tab has it.
+    if (!now) this.forget(id);
+    return now;
   }
 
   /** The JSON tab no longer shows its text: what was kept and not handed over is offered. */

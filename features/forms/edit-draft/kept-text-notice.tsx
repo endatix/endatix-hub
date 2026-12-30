@@ -34,7 +34,7 @@ function useOpening({ keeper, openText }: KeptTextNoticeProps) {
 
   const open = async (text: Offered) => {
     setIsOpening(true);
-    const isShown = await keeper.open(text, () => openText(text.text));
+    const isShown = await keeper.open(text, openText);
     // Still offered: the JSON tab did not take it. Gone: another tab has it.
     if (!isShown && keeper.offered().includes(text)) toast.error(NOT_SHOWN);
     setIsOpened(isShown);
