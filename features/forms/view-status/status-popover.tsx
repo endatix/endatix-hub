@@ -31,7 +31,8 @@ const ENTER_AFTER_MS = 300;
 /** Long enough to reach the details from the status without them closing. */
 const LEAVE_AFTER_MS = 150;
 
-const loadRows = () => import("./status-rows");
+/** The details and View changes share one chunk: two cost the route more than it has room for. */
+export const loadDetails = () => import("./details-on-demand");
 
 /** When the draft was last saved. A save's reply does not say when, so this is when it arrived. */
 function useSavedAt({ version, lastModifiedAt }: FormDraft) {
@@ -148,7 +149,7 @@ export function StatusPopover({
   const { isOpen, hasOpened, change, pin, hover, content, anchor } =
     useDetails();
   // Fetched with the header, so the details still open when the connection is lost.
-  const Rows = useLazyModule(loadRows, isOpen)?.default;
+  const Rows = useLazyModule(loadDetails, isOpen)?.StatusRows;
   const savedAt = useSavedAt(facts.head);
   const draftLine = isSaved ? savedText(savedAt) : text;
   const Icon = isProblem ? TriangleAlertIcon : InfoIcon;

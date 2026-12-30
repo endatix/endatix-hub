@@ -6,6 +6,7 @@ import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { DraftMenu } from "../../discard-draft/ui/draft-menu";
 import type { DesignerOwner } from "../../edit-draft/designer-access.server";
 import { ReasonedMenuItem } from "../reasoned-menu-item";
+import { loadDetails } from "../../view-status/status-popover";
 import { useLazyModule } from "../use-lazy-module";
 
 type Props = Pick<ComponentProps<typeof DraftMenu>, "trigger" | "onDiscard"> & {
@@ -22,8 +23,6 @@ type Props = Pick<ComponentProps<typeof DraftMenu>, "trigger" | "onDiscard"> & {
   blockedBy: (isPublishing: boolean) => string | undefined;
 };
 
-const loadDialog = () => import("../../view-changes/view-changes-dialog");
-
 /** Publish, split: the button itself, and what else can be done with the draft. */
 export function PublishMenu({
   publishButton,
@@ -37,11 +36,11 @@ export function PublishMenu({
   trigger,
   onDiscard,
 }: Readonly<Props>) {
-  const Dialog = useLazyModule(loadDialog, isViewing, () => {
+  const Dialog = useLazyModule(loadDetails, isViewing, () => {
     if (!isViewing) return;
     onViewingChange(false);
     toast.error("Could not open the changes. Reload the page and try again.");
-  })?.default;
+  })?.ViewChangesDialog;
 
   if (!canAct) return publishButton;
   return (

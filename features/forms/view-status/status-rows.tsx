@@ -48,10 +48,11 @@ async function readLive(owner: Props["owner"]): Promise<string> {
       withBasePath(`/api/hub/v0/forms/${owner.formId}/live-form`),
       { headers: ownerHeaders(owner) },
     );
-    return response.ok ? liveText(await response.json()) : "Could not read";
+    if (response.ok) return liveText(await response.json());
   } catch {
-    return "Could not read";
+    // A lost answer reads as a refused one.
   }
+  return "Could not read";
 }
 
 /** Read again each time the details open: a colleague may have published since. */

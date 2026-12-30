@@ -56,7 +56,7 @@
     "/settings": { "initial": 1063693, "total": 1063987, "main": { "initial": 1042836, "total": 1043124 } },
     "/settings/organization": { "initial": 1063693, "total": 1063987, "main": { "initial": 1042836, "total": 1043124 } },
     "/settings/organization/export-formats": { "initial": 1166345, "total": 1166639, "main": { "initial": 1143475, "total": 1143763 } },
-    "/settings/organization/forms": { "initial": 1086298, "total": 1086592, "main": { "initial": 1064998, "total": 1065286 } },
+    "/settings/organization/forms": { "initial": 1060132, "total": 1062631, "main": { "initial": 1039345, "total": 1041795 } },
     "/settings/organization/overview": { "initial": 1203938, "total": 1204232, "main": { "initial": 1180331, "total": 1180619 } },
     "/settings/organization/roles": { "initial": 1159152, "total": 1159446, "main": { "initial": 1136423, "total": 1136711 } },
     "/settings/organization/users": { "initial": 1166375, "total": 1166668, "main": { "initial": 1143504, "total": 1143792 } },
