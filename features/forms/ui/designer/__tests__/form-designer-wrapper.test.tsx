@@ -3021,6 +3021,28 @@ describe("a draft saved elsewhere", () => {
     expect(screen.queryByRole("dialog", { name: "Changes" })).toBeNull();
   });
 
+  it("takes what someone else saved while the changes are open", async () => {
+    // Arrange
+    await open({ draft: draftOf("1", "Draft", { activeNumber: 2 }) });
+    await openDraftMenu();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /View changes/ }));
+    });
+    await screen.findByRole("dialog", { name: "Changes" });
+    vi.mocked(readDraftAction).mockResolvedValue(
+      Result.success(draftOf("9", "Theirs", { activeNumber: 2 })),
+    );
+
+    // Act
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    // Assert
+    await waitFor(() => expect(creator().survey.title).toBe("Theirs"));
+    screen.getByRole("dialog", { name: "Changes" });
+  });
+
   it("asks again when the author publishes before deciding", async () => {
     // Arrange
     await open();
