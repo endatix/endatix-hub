@@ -73,29 +73,31 @@ function textCheck(creator: SurveyCreatorModel | null): TextCheck {
   };
 }
 
+function missingTypesProblem(creator: SurveyCreatorModel) {
+  try {
+    const text = jsonTabModel(creator)?.text ?? "";
+    const types = missingQuestionTypesOf(creator, JSON.parse(text));
+    if (types.length)
+      return `Custom questions could not be loaded (${types.join(", ")}). Use Try again.`;
+  } catch {
+    // Not JSON: the tab's own errors say so.
+  }
+  return undefined;
+}
+
+type Refusal = {
+  creator: SurveyCreatorModel | null;
+  reportText: EditorAutosave["reportText"] | undefined;
+  onTextEdit: JsonTab["onTextEdit"];
+  isRefused: boolean;
+};
+
 /** A refused JSON tab says so when it is for custom questions that did not load. */
-function useNameMissingTypes(
-  creator: SurveyCreatorModel | null,
-  reportText: EditorAutosave["reportText"] | undefined,
-  { onTextEdit }: JsonTab,
-  isRefused: boolean,
-) {
+function useNameMissingTypes(refusal: Refusal) {
+  const { creator, reportText, onTextEdit, isRefused } = refusal;
   useEffect(() => {
     if (!isRefused || !creator || !reportText) return;
-    const check = () => {
-      let types: string[] = [];
-      try {
-        const text = jsonTabModel(creator)?.text ?? "";
-        types = missingQuestionTypesOf(creator, JSON.parse(text));
-      } catch {
-        // Not JSON: the tab's own errors say so.
-      }
-      reportText(
-        types.length
-          ? `Custom questions could not be loaded (${types.join(", ")}). Use Try again.`
-          : undefined,
-      );
-    };
+    const check = () => reportText(missingTypesProblem(creator));
     check();
     const stop = onTextEdit(check);
     return () => {
@@ -246,12 +248,12 @@ export function useEditorAutosave(
   });
   useKeptText(creator, autosave.keptText, jsonTab);
   useSetAsideOnLeave(creator, autosave.keptText);
-  useNameMissingTypes(
+  useNameMissingTypes({
     creator,
-    autosave.reportText,
-    jsonTab,
-    isJsonModified && hasJsonErrors,
-  );
+    reportText: autosave.reportText,
+    onTextEdit: jsonTab.onTextEdit,
+    isRefused: isJsonModified && hasJsonErrors,
+  });
 
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;
   useEffect(() => {

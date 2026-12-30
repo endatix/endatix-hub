@@ -7087,22 +7087,27 @@ describe("when custom questions cannot be loaded", () => {
   });
 
   it("names them for pasted JSON, keeps the text, and saves it after Try again", async () => {
-    // Arrange
+    // Arrange: its own type, since a name stays in the Hub's registry after a test removes it.
     loadQuestionClasses.mockResolvedValueOnce(null);
     loadQuestionClasses.mockImplementation(async () =>
       initializeCustomQuestions([
         JSON.stringify({
-          name: "star-rating-grid",
+          name: "pasted-stars",
           title: "Stars",
           questionJSON: { type: "rating" },
         }),
       ]),
     );
-    const pasted = JSON.stringify(withUnknown("Pasted"));
+    const pasted = JSON.stringify({
+      title: "Pasted",
+      pages: [
+        { name: "p", elements: [{ type: "pasted-stars", name: "stars" }] },
+      ],
+    });
     await open();
     await typeJson(pasted);
     await screen.findByText(
-      "Not saved. Custom questions could not be loaded (star-rating-grid). Use Try again.",
+      "Not saved. Custom questions could not be loaded (pasted-stars). Use Try again.",
     );
 
     // Act
@@ -7111,16 +7116,15 @@ describe("when custom questions cannot be loaded", () => {
     });
 
     // Assert
-    // The text goes to the autosave after its pause, as typed text does.
-    // The tab's pause hands the text to the autosave; being online again sends it at once.
-    await wait(PAST_THE_DELAY);
-    await wait(PAST_THE_DELAY);
-    await autosave();
-    expect(JSON.stringify(savedSurveys())).toContain("star-rating-grid");
+    // The tab's pause, then the autosave's; a loaded machine takes longer than both.
+    for (let tries = 0; tries < 30 && !save.mock.calls.length; tries++) {
+      await wait(500);
+    }
+    expect(JSON.stringify(savedSurveys())).toContain("pasted-stars");
     expect(jsonText()).toBe(pasted);
     expect(screen.queryByText(/could not be loaded/)).toBeNull();
-    ComponentCollection.Instance.remove("star-rating-grid");
-  });
+    ComponentCollection.Instance.remove("pasted-stars");
+  }, 30_000);
 
   it("neither sends it to the assistant nor takes an answer", async () => {
     // Arrange

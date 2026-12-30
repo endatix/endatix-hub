@@ -34,6 +34,14 @@ type Retry = {
   reshow?: () => void;
 };
 
+/** The open JSON tab may have refused its text for them. It checks a text once and keeps the answer. */
+function recheckJsonTab(creator: SurveyCreatorModel) {
+  const tab = jsonTabModel(creator);
+  if (!tab) return;
+  (tab as unknown as { lastTextWorker?: object }).lastTextWorker = undefined;
+  tab.processErrors(tab.text);
+}
+
 /**
  * Loads the custom questions again, and brings back what the canvas left out without them.
  * Answers whether they loaded.
@@ -46,13 +54,7 @@ export function useRetryCustomQuestions({ creator, onLoaded, reshow }: Retry) {
     recordCustomQuestionsLoad(creator, questionClasses);
     addToToolbox(creator, questionClasses);
     onLoaded(questionClasses);
-    // The open JSON tab may have refused its text for them. It checks a text once and keeps the answer.
-    const tab = jsonTabModel(creator);
-    if (tab) {
-      (tab as unknown as { lastTextWorker?: object }).lastTextWorker =
-        undefined;
-      tab.processErrors(tab.text);
-    }
+    recheckJsonTab(creator);
     if (!definitionSource(creator)?.missingTypes.length) return true;
 
     if (reshow) reshow();
