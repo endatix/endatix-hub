@@ -79,3 +79,15 @@ describe("findChangedNumbers", () => {
     );
   });
 });
+
+describe("findChangedNumbers on a very long string", () => {
+  // An image kept inside the survey as a data URL is one string this long.
+  const longString = `"${"x".repeat(9_000_000)}"`;
+
+  it("reads past it and still names the number after it", () => {
+    // Act & Assert
+    expect(changed(`{"a": ${longString}, "b": 9007199254740993}`)).toEqual([
+      ["9007199254740993", "9007199254740992"],
+    ]);
+  });
+});
