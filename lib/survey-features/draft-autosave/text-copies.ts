@@ -53,7 +53,6 @@ function readTexts(isWanted: (text: Tab) => boolean): Promise<StoredText[]> {
   });
 }
 
-/** Asked, not claimed: what no tab holds. */
 async function readLeftTexts(isWanted: (text: Tab) => boolean) {
   const texts = await readTexts(isWanted);
   const { held = [] } = await navigator.locks.query();
@@ -64,7 +63,6 @@ async function readLeftTexts(isWanted: (text: Tab) => boolean) {
 const isOffered = ({ entry }: StoredText) =>
   entry.format === FORMAT && !isExpired(entry.at);
 
-/** Newest first. */
 async function leftTexts(scope: string): Promise<KeptText[]> {
   const texts = await readLeftTexts((one) => one.scope === scope);
   return texts
@@ -106,7 +104,6 @@ export async function deleteTextsOf(
       store.delete([kind, scope, id]);
 }
 
-/** Deletes a text unless an open tab holds it. */
 async function removeLeft(text: Tab) {
   const release = await claim(text, "text");
   if (!release) return;
@@ -142,7 +139,6 @@ export type TextSlot = {
 
 type Held = { id: string; release: () => Promise<void> };
 
-/** Writes and deletes reach the device in the order they were asked for. */
 function oneAtATime() {
   let queue: Promise<unknown> = Promise.resolve();
   return <T>(work: () => Promise<T>) => {
@@ -152,7 +148,6 @@ function oneAtATime() {
   };
 }
 
-/** The one stored text a tab holds at a time. */
 class OwnText {
   private held?: Held;
 
@@ -221,7 +216,6 @@ export async function textSlot(tab: Tab, formName: string): Promise<TextSlot> {
   const own = new OwnText(tab, formName);
   const inOrder = oneAtATime();
   return {
-    // The form opens also when the texts cannot be listed.
     texts: await within(leftTexts(tab.scope)).catch(() => []),
     keepText: (text) => inOrder(() => own.keep(text)),
     clearText: () => inOrder(() => own.clear()),

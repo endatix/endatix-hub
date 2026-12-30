@@ -26,7 +26,6 @@ function valueOf(number: string) {
   return { digits: digits.slice(start, end), power };
 }
 
-/** The saved form of a whole number the browser changes; `false` for one it keeps, or a decimal. */
 function savedAs(token: string): string | undefined | false {
   const typed = valueOf(token);
   if (typed.power < 0) return false;
@@ -45,7 +44,6 @@ type NumberPlace = {
   rowStart: number;
 };
 
-/** `undefined` for a number the browser keeps. */
 function changedNumberAt(
   text: string,
   { number, index, row, rowStart }: NumberPlace,

@@ -174,7 +174,6 @@ type PendingText = { creator: SurveyCreatorModel; text: string };
 /** Text that waits for the tab to open: its model exists only then. */
 function usePendingText() {
   const pending = useRef<PendingText>(null);
-  /** Called once the tab has its model. */
   const openPendingText = useCallback(
     (creator: SurveyCreatorModel, model: JsonEditorBaseModel) => {
       if (pending.current?.creator !== creator) return;
@@ -186,7 +185,6 @@ function usePendingText() {
   return { pending, openPendingText };
 }
 
-/** Puts kept text in the JSON tab, opening it first when it is closed. */
 function useOpenText(activeBuffer: ActiveBuffer) {
   const { pending, openPendingText } = usePendingText();
   /** False over unsaved text already in the tab. */

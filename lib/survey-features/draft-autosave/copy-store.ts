@@ -1,7 +1,6 @@
 import { createStore, promisifyRequest } from "idb-keyval";
 import { inTime } from "@/lib/utils/in-time";
 
-/** The browser's storage and its locks, shared by the copies of a survey and of its JSON text. */
 
 /** Raise it when an older Hub could not restore the copy. */
 export const FORMAT = 1;

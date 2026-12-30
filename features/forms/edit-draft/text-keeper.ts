@@ -53,15 +53,16 @@ class Keeper {
   /** Stores what still waits, now; `true` when the last text is kept. */
   flush() {
     const last = this.stopWaiting();
-    // Nothing waits: the answer for the last text stands.
     if (!last) return this.isKept;
     const { text } = last;
     const reason = last.check(text);
     this.isKept = !!reason;
     if (!reason) return false;
     const baseHash = (this.baseHash ??= writerHash(this.canvas.onScreen));
-    // The device may refuse, after a sign-out: then nothing of it is kept, as it should be.
-    void this.slot.keepText({ text, reason, baseHash }).catch(() => {});
+    // A refused write is known only later: a close after it says the text is lost.
+    void this.slot.keepText({ text, reason, baseHash }).catch(() => {
+      this.isKept = false;
+    });
     return true;
   }
 
@@ -130,7 +131,6 @@ class Keeper {
   recording(record: (survey: object) => boolean) {
     return (survey: object) => {
       if (!this.isMovedText) return record(survey);
-      // Theirs is what the canvas shows before the text replaces it.
       const theirs = {
         ...this.head,
         ...this.canvas.savedHead,

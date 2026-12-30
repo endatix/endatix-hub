@@ -29,7 +29,6 @@ type KeptTextNoticeProps = {
   openText: (text: string) => boolean;
 };
 
-/** Opening makes the text this tab's own, so it may be refused. */
 function useOpening({ keeper, openText }: KeptTextNoticeProps) {
   const [isOpened, setIsOpened] = useState(false);
   const [isOpening, setIsOpening] = useState(false);
@@ -46,7 +45,6 @@ function useOpening({ keeper, openText }: KeptTextNoticeProps) {
   return { isOpened, isOpening, open };
 }
 
-/** The newest text left, and what the author can do with it. */
 function useKeptOffer(props: KeptTextNoticeProps) {
   const { keeper } = props;
   const { isOpened, isOpening, open } = useOpening(props);

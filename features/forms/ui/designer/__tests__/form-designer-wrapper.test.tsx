@@ -5748,7 +5748,6 @@ describe("edits that did not reach the server", () => {
     unmount();
     await waitFor(async () => expect(await kept()).not.toEqual([]));
     page.closePage();
-    // The next visit does not start on the JSON tab.
     window.history.replaceState(null, "", window.location.pathname);
     await open();
     await screen.findByText(/has an error and was not saved/);

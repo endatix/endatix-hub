@@ -177,7 +177,6 @@ export function RecoveryNotices({
   );
 }
 
-/** What an earlier visit left of the canvas on this device. */
 function CopyNotices({
   draft: { restored, setAside, owner, dismissSetAside },
   save,

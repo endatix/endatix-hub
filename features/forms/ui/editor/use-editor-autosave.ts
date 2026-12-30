@@ -37,7 +37,6 @@ function textCheck(creator: SurveyCreatorModel | null): TextCheck {
   };
 }
 
-/** Keeps on the device what the JSON tab holds and cannot be saved, also when the page closes. */
 function useKeptText(
   creator: SurveyCreatorModel | null,
   keeper: TextKeeper | undefined,
@@ -76,7 +75,6 @@ function handOver(
   return true;
 }
 
-/** Hands the JSON tab's text to `save`; nothing to do while the author typed none. */
 function useCommitText(
   { reportText, keptText }: Partial<EditorAutosave>,
   { prepareSave, hasEditedText }: JsonTab,

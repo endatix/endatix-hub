@@ -95,6 +95,17 @@ describe("textKeeper", () => {
     expect(slot.keepText).toHaveBeenCalledOnce();
   });
 
+  it("says the text is not kept once the device refused it", async () => {
+    // Arrange
+    const { slot, keeper } = setup();
+    slot.keepText.mockRejectedValue(new Error("the device is full"));
+    keeper.edited("{", broken);
+    await wait();
+
+    // Act & Assert
+    expect(keeper.flush()).toBe(false);
+  });
+
   it("says nothing is kept on close when the text can be saved", () => {
     // Arrange
     const { keeper } = setup();
