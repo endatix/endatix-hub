@@ -37,9 +37,8 @@ function useViewOnlyWhileTypesAreMissing(
   return missing;
 }
 
-function TryAgainButton({
-  onRetry,
-}: Readonly<{ onRetry: () => Promise<boolean> }>) {
+/** Whether a retry is running, or the last one failed. */
+function useRetryState(onRetry: () => Promise<boolean>) {
   const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
   const retry = async () => {
     setState("loading");
@@ -50,6 +49,14 @@ function TryAgainButton({
       setState(hasLoaded ? "idle" : "failed");
     }
   };
+
+  return { state, retry };
+}
+
+function TryAgainButton({
+  onRetry,
+}: Readonly<{ onRetry: () => Promise<boolean> }>) {
+  const { state, retry } = useRetryState(onRetry);
   const isLoading = state === "loading";
 
   return (
@@ -72,6 +79,27 @@ function Reason({ missing }: Readonly<{ missing: readonly string[] }>) {
       This uses custom questions that are not loaded ({missing.join(", ")}), so
       it cannot be edited: a save would delete them.
     </p>
+  );
+}
+
+function NotLoadedAlert({
+  missing,
+  onRetry,
+}: Readonly<{
+  missing: readonly string[];
+  onRetry: () => Promise<boolean>;
+}>) {
+  return (
+    <Alert variant="warning" className="mx-6 my-2 w-auto">
+      <TriangleAlert />
+      <AlertTitle>Custom questions could not be loaded</AlertTitle>
+      <AlertDescription>
+        <Reason missing={missing} />
+      </AlertDescription>
+      <AlertAction>
+        <TryAgainButton onRetry={onRetry} />
+      </AlertAction>
+    </Alert>
   );
 }
 
@@ -101,16 +129,5 @@ export function CustomQuestionsNotice({
   if (!canvas.creator || (questionClasses !== null && !missing.length))
     return null;
 
-  return (
-    <Alert variant="warning" className="mx-6 my-2 w-auto">
-      <TriangleAlert />
-      <AlertTitle>Custom questions could not be loaded</AlertTitle>
-      <AlertDescription>
-        <Reason missing={missing} />
-      </AlertDescription>
-      <AlertAction>
-        <TryAgainButton onRetry={retry} />
-      </AlertAction>
-    </Alert>
-  );
+  return <NotLoadedAlert missing={missing} onRetry={retry} />;
 }

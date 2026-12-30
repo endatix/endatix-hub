@@ -476,7 +476,6 @@ function FormEditor({
       questionTypes.current ??= loadBuiltInCustomQuestionClasses();
       const loadedClasses = await questionTypes.current;
       // A failed load still opens the designer; it says so and can try again.
-      setCustomQuestionsUnavailable(loadedClasses === null);
       setQuestionClasses(loadedClasses);
 
       try {
@@ -490,6 +489,7 @@ function FormEditor({
           }
         }
         if (isStale) return;
+        setCustomQuestionsUnavailable(loadedClasses === null);
 
         const creatorOptions = {
           ...(options || defaultCreatorOptions),

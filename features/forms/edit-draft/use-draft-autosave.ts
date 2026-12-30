@@ -24,6 +24,8 @@ import {
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { showSurvey } from "@/lib/survey-features/survey-design/ui";
 import { parseSurveyJson } from "@/lib/survey-js";
+import { missingQuestionTypes } from "@/lib/survey-features/survey-design/missing-question-types";
+import { Model } from "survey-core";
 import type { DesignerOwner } from "./designer-access.server";
 import { withDeviceCopy, type DeviceCopy } from "./device-copy";
 import { newestDraft } from "./newest-draft";
@@ -68,6 +70,14 @@ type Opened = {
   /** This tab left the draft moments ago and still saves it; editing waits, so the two never conflict. */
   finishing?: DraftAutosave;
 };
+
+const NOT_APPLIED =
+  "The assistant's version was not applied. Choose which draft to keep, then ask again.";
+const NOT_LOADED =
+  "The assistant's version was not applied: it needs custom questions that are not loaded.";
+
+const needsMissingQuestions = (survey: object) =>
+  missingQuestionTypes(new Model(survey).jsonErrors).length > 0;
 
 /** Runs `open` once no earlier designer is saving this draft, and what it returned on cleanup. */
 function afterEarlierSave(scope: string, open: () => (() => void) | void) {
@@ -302,15 +312,15 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     [controller],
   );
 
-  /** Puts another version on the canvas and saves it; `false` while editing is paused. */
+  /** Puts another version on the canvas and saves it, or says why not. */
   const load = useCallback(
     (survey: object) => {
       if (!journal.current || !controller || controller.editingPaused)
-        return false;
-      // A new survey would replace one that can only be looked at, without the questions it left out.
-      if (hasLeftOutQuestions()) return false;
+        return NOT_APPLIED;
+      // Neither over a canvas that lacks questions, nor bringing some that would be left out.
+      if (hasLeftOutQuestions() || needsMissingQuestions(survey))
+        return NOT_LOADED;
       journal.current.load(JSON.stringify(survey));
-      return true;
     },
     [controller, journal, hasLeftOutQuestions],
   );

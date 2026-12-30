@@ -6896,6 +6896,24 @@ describe("when custom questions cannot be loaded", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it("does not take an answer that brings one", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValue(null);
+    assistant();
+    const view = await open();
+    await ask("Add a page");
+    assistant(JSON.parse(unknownDraft("9", "Answer").jsonData));
+
+    // Act
+    await act(async () => view.refresh({}));
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(creator().survey.title).not.toBe("Answer");
+    expect(creator().readOnly).toBe(false);
+    expect(vi.mocked(toast.error).mock.lastCall![0]).toMatch(/not loaded/);
+  });
+
   it("leaves a type that is unknown after a successful load as it was: editable", async () => {
     // Act
     await open({ draft: unknownDraft("3", "Draft") });
