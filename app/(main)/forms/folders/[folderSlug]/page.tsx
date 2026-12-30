@@ -1,7 +1,10 @@
 import { auth } from "@/auth";
-import { authorization } from "@/features/auth/authorization";
+import { authorization, Permissions } from "@/features/auth/authorization";
 import { AssetStorageProvider } from "@/features/asset-storage/server";
-import { getFormsListPromise } from "@/features/forms/list-forms/list-forms.server";
+import {
+  getFormsListPromise,
+  listsPublishStates,
+} from "@/features/forms/list-forms/list-forms.server";
 import { FormsListSection } from "@/features/forms/list-forms/ui/forms-list-section";
 import { getFormWorkspaceFlags } from "@/features/forms/form-workspace/form-workspace-flags.server";
 import { FormsListSkeleton } from "@/features/forms/list-forms/ui/forms-list-skeleton";
@@ -41,7 +44,7 @@ export default async function FolderSlugFormsPage({
 }: Readonly<PageProps>) {
   const { folderSlug } = await params;
   const session = await auth();
-  const { requireHubAccess } = await authorization(session);
+  const { requireHubAccess, checkPermission } = await authorization(session);
   await requireHubAccess();
 
   const api = new EndatixApi(session?.accessToken);
@@ -64,6 +67,9 @@ export default async function FolderSlugFormsPage({
     folderId: folder.id,
   });
   const formsPromise = getFormsListPromise(listRequest, session);
+  const mayPublishPromise = checkPermission(Permissions.Forms.Publish).then(
+    (grant) => grant.success,
+  );
 
   return (
     <AssetStorageProvider>
@@ -73,12 +79,18 @@ export default async function FolderSlugFormsPage({
         </p>
       ) : null}
       <PagedListUrlProvider>
-        <FormsListToolbar variant="folder" />
+        <FormsListToolbar
+          variant="folder"
+          publishStatesPromise={listsPublishStates(formsPromise)}
+        />
         <PagedListFrame
           listKey={listQueryKey(listRequest)}
           fallback={<FormsListSkeleton pageSize={listRequest.pageSize} />}
         >
-          <FolderFormsListSection formsPromise={formsPromise} />
+          <FolderFormsListSection
+            formsPromise={formsPromise}
+            mayPublishPromise={mayPublishPromise}
+          />
         </PagedListFrame>
       </PagedListUrlProvider>
     </AssetStorageProvider>
@@ -88,13 +100,21 @@ export default async function FolderSlugFormsPage({
 /** Reads the workspace flags inside the Suspense boundary, so the shell streams first. */
 async function FolderFormsListSection({
   formsPromise,
-}: Readonly<{ formsPromise: ReturnType<typeof getFormsListPromise> }>) {
-  const workspaceFlags = await getFormWorkspaceFlags();
+  mayPublishPromise,
+}: Readonly<{
+  formsPromise: ReturnType<typeof getFormsListPromise>;
+  mayPublishPromise: Promise<boolean>;
+}>) {
+  const [workspaceFlags, mayPublish] = await Promise.all([
+    getFormWorkspaceFlags(),
+    mayPublishPromise,
+  ]);
   return (
     <FormsListSection
       formsPromise={formsPromise}
       scope="folder"
       workspaceFlags={workspaceFlags}
+      mayPublish={mayPublish}
       emptyState={<NoFolderFormsEmptyState />}
       filteredEmptyState={<NoMatchingFormsEmptyState />}
     />

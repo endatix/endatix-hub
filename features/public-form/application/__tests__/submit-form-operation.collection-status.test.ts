@@ -22,7 +22,7 @@ vi.mock("@/features/auth", () => ({
 const tokenStore = {
   getToken: vi.fn(),
   setToken: vi.fn(),
-  deleteToken: vi.fn(),
+  finish: vi.fn(),
 };
 
 function answerUpdateWith(collectionStatus: string) {
@@ -64,7 +64,7 @@ describe("submitFormOperation cookie and collection status", () => {
       "existing-token",
       screenOutData,
     );
-    expect(tokenStore.deleteToken).toHaveBeenCalledWith("form-1");
+    expect(tokenStore.finish).toHaveBeenCalledWith("form-1", "submission-123");
     expect(tokenStore.setToken).not.toHaveBeenCalled();
     expect(ApiResult.isSuccess(result)).toBe(true);
   });
@@ -83,7 +83,7 @@ describe("submitFormOperation cookie and collection status", () => {
       );
 
       // Assert
-      expect(tokenStore.deleteToken).toHaveBeenCalledWith("form-1");
+      expect(tokenStore.finish).toHaveBeenCalledWith("form-1", "submission-123");
       expect(tokenStore.setToken).not.toHaveBeenCalled();
     },
   );
@@ -103,7 +103,8 @@ describe("submitFormOperation cookie and collection status", () => {
     expect(tokenStore.setToken).toHaveBeenCalledWith({
       formId: "form-1",
       token: "existing-token",
+      submissionId: "submission-123",
     });
-    expect(tokenStore.deleteToken).not.toHaveBeenCalled();
+    expect(tokenStore.finish).not.toHaveBeenCalled();
   });
 });

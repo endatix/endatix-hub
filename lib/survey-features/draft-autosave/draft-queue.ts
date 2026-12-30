@@ -5,21 +5,25 @@ import type {
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import type { LocalEdit } from "./journal-batch";
 
+/** One save. The survey is large, so its journal does not repeat it: the API's batch takes `jsonData` from here. */
 export type DraftWrite = DraftObservation & {
   jsonData: string;
-  batch?: DraftJournalBatch;
+  batch?: Omit<DraftJournalBatch, "jsonData">;
 };
 
 export type WriteResult =
   | { kind: "saved"; head: FormDraft }
   | { kind: "stale"; head: FormDraft; acknowledged?: boolean }
-  | { kind: "auth" | "offline" | "error" | "rejected"; message: string };
+  | {
+      kind: "auth" | "offline" | "error" | "rejected" | "outdated";
+      message: string;
+    };
 
 export type DiscardResult =
   | Exclude<WriteResult, { kind: "stale" }>
   | { kind: "stale"; head?: FormDraft };
 
-/** One device's unsent work for one draft, as kept in IndexedDB. */
+/** One designer's unsent work for one draft. */
 export interface DraftQueue {
   base: FormDraft;
   edits: LocalEdit[];
@@ -31,6 +35,8 @@ export interface DraftQueue {
   replacementThrough?: number;
   recovery?: boolean;
   rejected?: boolean;
+  /** Why the server refused the survey in `request`; it holds until a correction is sent. */
+  rejection?: string;
   rawText?: string;
   /** Newest draft version whose live metadata was read; never a write precondition. */
   observedVersion?: string;
@@ -40,10 +46,12 @@ export type DraftStatus =
   | "saved"
   | "invalid"
   | "saving"
-  /** Saving to the server works, but this device could not keep the edits. */
-  | "unkept"
   | "offline"
   | "auth"
+  /** The server no longer takes this page's saves, and never will: only a reload helps. */
+  | "outdated"
+  /** The survey does not fit in one request: an edit must make it smaller. */
+  | "tooLarge"
   | "conflict"
   | "recovery"
   | "error";
@@ -52,6 +60,10 @@ export interface DraftView {
   status: DraftStatus;
   head: FormDraft;
   count: number;
+  /** An edit waits for the publication to start. */
+  isHeld: boolean;
+  /** This device has a copy of the edits: they survive a crash. */
+  isKept: boolean;
   message?: string;
 }
 

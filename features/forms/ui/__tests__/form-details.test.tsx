@@ -19,8 +19,8 @@ vi.mock("@/components/ui/toast", () => ({
   },
 }));
 
-vi.mock("../../application/actions/update-form-status.action", () => ({
-  updateFormStatusAction: vi.fn(),
+vi.mock("../../close-form/set-form-open.action", () => ({
+  setFormOpenAction: vi.fn(),
 }));
 
 vi.mock("../../application/actions/update-form-visibility.action", () => ({
@@ -51,10 +51,6 @@ vi.mock("../webhook-settings", () => ({
   WebhookSettings: () => <div data-testid="webhook-settings" />,
 }));
 
-vi.mock("../share-dialog", () => ({
-  ShareDialog: () => <div data-testid="share-dialog" />,
-}));
-
 vi.mock("../save-as-template-dialog", () => ({
   SaveAsTemplateDialog: () => <div data-testid="save-as-template-dialog" />,
 }));
@@ -66,6 +62,36 @@ describe("FormDetails", () => {
       value: "form-1",
     });
   });
+
+  it.each([
+    { mayClose: true, isEnabled: true, button: "Close form" },
+    { mayClose: true, isEnabled: false, button: "Open form" },
+    { mayClose: false, isEnabled: true, button: null },
+  ])(
+    "offers $button when mayClose is $mayClose and isEnabled is $isEnabled",
+    ({ mayClose, isEnabled, button }) => {
+      // Arrange
+      const form = {
+        id: "form-1",
+        name: "Form",
+        isEnabled,
+        isPublic: true,
+        limitOnePerUser: false,
+        folderId: null,
+        createdAt: new Date(),
+      };
+
+      // Act
+      render(<FormDetails form={form} enableEditing mayClose={mayClose} />);
+
+      // Assert
+      const offered = screen.queryByRole("button", {
+        name: /^(Close|Open) form$/,
+      });
+      expect(offered?.textContent ?? null).toBe(button);
+      expect(screen.getByText(isEnabled ? "Open" : "Closed")).toBeDefined();
+    },
+  );
 
   it("disables limit one per user switch when already enabled", () => {
     // Arrange

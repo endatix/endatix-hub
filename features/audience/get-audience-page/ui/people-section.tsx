@@ -15,6 +15,7 @@ import { CopyTestLinkDialog } from "../../copy-test-link/ui/copy-test-link-dialo
 import { useCopyTestLinkDialog } from "../../copy-test-link/ui/use-copy-test-link-dialog.hook";
 import { AddPersonPanel } from "../../create-person/ui/add-person-panel";
 import { DownloadTestLinksPanel } from "../../download-test-links/ui/download-test-links-panel";
+import type { LinksWaitFor } from "../../generate-links/links-wait-for";
 import { GenerateLinksPanel } from "../../generate-links/ui/generate-links-panel";
 import { ImportCsvPanel } from "../../import-csv/ui/import-csv-panel";
 import {
@@ -46,6 +47,8 @@ type PeopleSectionProps = {
   importLimits: AudienceImportLimits;
   people: AudiencePerson[];
   totalPeople: number;
+  /** What has to happen before a personalized link opens; absent when it opens now. */
+  linksWaitFor?: LinksWaitFor;
   page: number;
   pageSize: number;
   totalPages: number;

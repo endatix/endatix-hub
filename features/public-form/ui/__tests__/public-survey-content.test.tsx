@@ -46,6 +46,11 @@ vi.mock(
   }),
 );
 
+vi.mock("@/features/public-form/application/respondent-key.server", () => ({
+  ANONYMOUS: "anonymous",
+  respondentKey: vi.fn(async (formId: string) => `who-opened-${formId}`),
+}));
+
 vi.mock("@/features/public-form/ui/embed-height-reporter", () => ({
   EmbedHeightReporter: () => <div data-testid="embed-height-reporter" />,
 }));
@@ -84,10 +89,12 @@ vi.mock("@/features/public-form/ui/survey-js-wrapper", () => ({
       data-requires-recaptcha={String(
         Boolean(props.survey.activeDefinition.requiresReCaptcha),
       )}
+      data-respondent={props.survey.respondentKey}
       data-submission-id={props.survey.submission?.id}
       data-testid="survey-js-wrapper"
       data-test-mode={String(Boolean(props.survey.isRespondentTestMode))}
       data-token={props.survey.urlToken}
+      data-submission={JSON.stringify(props.survey.submission)}
     />
   ),
 }));
@@ -138,12 +145,39 @@ describe("PublicSurveyContent", () => {
       urlToken: "submission.1705824000.rw.signature",
     });
     expect(wrapper.getAttribute("data-form-id")).toBe("form-1");
+    expect(wrapper.getAttribute("data-respondent")).toBe("who-opened-form-1");
     expect(wrapper.getAttribute("data-is-embed")).toBe("false");
     expect(wrapper.getAttribute("data-test-mode")).toBe("true");
     expect(wrapper.getAttribute("data-submission-id")).toBe("submission-1");
     expect(wrapper.getAttribute("data-token")).toBe(
       "submission.1705824000.rw.signature",
     );
+  });
+
+  it.each([
+    ["withholds the token of a respondent's response", undefined, ""],
+    [
+      "keeps the token a tester's own submission saves with",
+      { source: "test" },
+      "secret",
+    ],
+  ])("%s", async (_name, personalization, token) => {
+    // Arrange
+    vi.mocked(loadPublicSurveyPageUseCase).mockResolvedValue({
+      ...successResult,
+      submission: {
+        id: "submission-1",
+        token: "secret",
+        personalization,
+      } as never,
+    });
+
+    // Act
+    render(await PublicSurveyContent({ formId: "form-1", variant: "share" }));
+
+    // Assert
+    const sent = screen.getByTestId("survey-js-wrapper").dataset.submission;
+    expect(JSON.parse(sent ?? "")).toMatchObject({ id: "submission-1", token });
   });
 
   it("renders embed-only props and height reporter for embed content", async () => {

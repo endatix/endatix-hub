@@ -36,6 +36,13 @@ const detailsDateTimeFormatter = new Intl.DateTimeFormat("en-US", {
   hour12: true,
 });
 
+const calendarDateFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: HUB_LIST_DATE_TIMEZONE,
+});
+
 const preciseDateTimeFormatter = new Intl.DateTimeFormat("en-US", {
   month: "2-digit",
   day: "2-digit",
@@ -109,6 +116,17 @@ export function formatDetailsDateTime(
   }
 
   return detailsDateTimeFormatter.format(dateValue);
+}
+
+/** A day with its year and no time, e.g. `Mar 12, 2025`, for facts that can be years old. */
+export function formatCalendarDate(
+  date?: DateInput,
+  fallbackMessage = "-",
+): string {
+  const dateValue = toValidDate(date);
+  return dateValue === null
+    ? fallbackMessage
+    : calendarDateFormatter.format(dateValue);
 }
 
 /**

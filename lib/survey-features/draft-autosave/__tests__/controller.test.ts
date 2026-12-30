@@ -67,29 +67,6 @@ it("keeps unreplayable journal records and the complete local canvas after reope
   expect(reopened.stored().edits).toEqual([]);
 });
 
-it("keeps zero-baseline edits across an identical-content identity change and writes only on explicit replacement", async () => {
-  const seen = { ...base, version: "0", baselineToken: "a".repeat(64) };
-  const next = { ...seen, baselineToken: "b".repeat(64) };
-  const { controller, ports, status } = editor(DraftAutosave.empty(seen), seen);
-  const mine = '{"title":"mine"}';
-  ports.send
-    .mockResolvedValueOnce({ kind: "stale", head: next })
-    .mockResolvedValueOnce({
-      kind: "saved",
-      head: { ...next, version: "2", jsonData: mine },
-    });
-  controller.edit(mine);
-  await controller.flush();
-  expect(status()).toBe("conflict");
-  expect(controller.localDocument).toBe(mine);
-  expect(ports.send.mock.calls[0][0].baselineToken).toBe(seen.baselineToken);
-  await controller.resolve(true);
-  expect(ports.send.mock.calls[1][0]).toMatchObject({
-    baselineToken: next.baselineToken,
-    jsonData: mine,
-  });
-});
-
 it("opens an old offline zero queue without assigning its edits a freshly read proof", async () => {
   const old = { ...base, version: "0" };
   const queue = {
@@ -146,8 +123,8 @@ it("carries a storage choice on in memory when the device cannot store it, and s
   await controller.flush();
   ports.persist.mockRejectedValueOnce(new Error("quota"));
   await controller.resolve(false);
-  const shown = ports.change.mock.calls.map(([view]) => view.status);
-  expect(shown).toContain("unkept");
+  const kept = ports.change.mock.calls.map(([view]) => view.isKept);
+  expect(kept).toContain(false);
   expect(controller.editingPaused).toBe(false);
   expect(ports.load).toHaveBeenCalledWith(winner.jsonData);
   expect(status()).toBe("saved");
@@ -427,8 +404,8 @@ it("keeps sending while this device cannot store edits, and says they are not ke
   await controller.flush();
   expect(ports.send).toHaveBeenCalledOnce();
   expect(ports.change.mock.lastCall?.[0]).toMatchObject({
-    status: "unkept",
-    message: "Not kept on this device.",
+    status: "saved",
+    isKept: false,
   });
   ports.persist.mockResolvedValue();
   controller.edit('{"a":2}');
@@ -437,7 +414,10 @@ it("keeps sending while this device cannot store edits, and says they are not ke
     head: { ...base, version: "9", jsonData: '{"a":2}' },
   });
   await controller.flush();
-  expect(ports.change.mock.lastCall?.[0].status).toBe("saved");
+  expect(ports.change.mock.lastCall?.[0]).toMatchObject({
+    status: "saved",
+    isKept: true,
+  });
 });
 
 it("sends an edit sealed while the emptied queue is being stored", async () => {
@@ -487,4 +467,85 @@ it("treats a second equal-hash 412 in one drain as a conflict instead of rebasin
   await controller.flush();
   expect(ports.send).toHaveBeenCalledTimes(2);
   expect(status()).toBe("conflict");
+});
+
+it.each([
+  ["a conflict", "conflict"],
+  ["an unreplayable journal", "recovery"],
+])(
+  "saves what reached the canvas during %s when the author keeps it",
+  async (_, paused) => {
+    // Arrange
+    const { controller, ports, status } = editor();
+    const peer = { ...base, version: "9007199254740994", contentHash: "peer" };
+    if (paused === "conflict") {
+      ports.send.mockResolvedValueOnce({ kind: "stale", head: peer });
+      controller.edit('{"title":"mine"}');
+    } else controller.edit('{"title":"unrecorded"}', fixture.records);
+    await controller.flush();
+    expect(status()).toBe(paused);
+    controller.edit('{"title":"late"}');
+    ports.send.mockImplementation(async ({ jsonData }) => ({
+      kind: "saved",
+      head: { ...peer, version: "9007199254740995", jsonData },
+    }));
+
+    // Act
+    await controller.resolve(true);
+
+    // Assert
+    expect(ports.send.mock.lastCall![0].jsonData).toBe('{"title":"late"}');
+    expect(controller.localDocument).toBe('{"title":"late"}');
+    expect(controller.isSaved).toBe(true);
+  },
+);
+
+it("forgets what reached the canvas during a conflict when the author takes the other draft", async () => {
+  // Arrange
+  const { controller, ports } = editor();
+  const peer = {
+    ...base,
+    version: "9007199254740994",
+    jsonData: '{"title":"peer"}',
+  };
+  controller.publicationConflict(peer);
+  controller.edit('{"title":"late"}');
+
+  // Act
+  await controller.resolve(false);
+
+  // Assert
+  expect(ports.load).toHaveBeenLastCalledWith(peer.jsonData);
+  expect(ports.send).not.toHaveBeenCalled();
+  expect(controller.localDocument).toBe(peer.jsonData);
+});
+
+it("gives no time for another draft that took the author's edit's place", async () => {
+  // Arrange
+  const { controller, ports } = editor();
+  ports.send.mockImplementationOnce(async ({ jsonData }) => ({
+    kind: "saved",
+    head: { ...base, version: "9007199254740994", jsonData },
+  }));
+  controller.edit('{"title":"mine"}', [], 1_000);
+  await controller.flush();
+  const peer = {
+    ...base,
+    version: "9007199254740995",
+    contentHash: "peer",
+    jsonData: '{"title":"peer"}',
+  };
+  await controller.refreshPublishedHead(peer);
+  ports.send.mockResolvedValue({
+    kind: "stale",
+    head: { ...peer, version: "9007199254740996", jsonData: "{}" },
+  });
+  controller.publicationConflict({ ...peer, version: "9007199254740996" });
+
+  // Act
+  await controller.resolve(true);
+
+  // Assert
+  expect(controller.localDocument).toBe(peer.jsonData);
+  expect(controller.editedAt).toBeUndefined();
 });

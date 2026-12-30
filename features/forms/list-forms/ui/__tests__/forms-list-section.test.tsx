@@ -1,8 +1,9 @@
 import { Suspense } from "react";
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { truncateId } from "@/components/common/truncated-id";
 import { Result } from "@/lib/result";
+import { addLeavingSave } from "../../../leaving-saves";
 import { FormsListSection } from "../forms-list-section";
 import type { FormsListResult } from "../../list-forms.server";
 import type { FormFolderContext } from "../../utils";
@@ -20,9 +21,9 @@ function fulfilledPromise<T>(value: T): Promise<T> {
 }
 
 const url = vi.hoisted(() => ({ query: "" }));
-
+const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
+  useRouter: () => ({ refresh }),
 }));
 
 vi.mock("@/components/table", async (importOriginal) => {
@@ -133,7 +134,7 @@ describe("FormsListSection", () => {
       return container.querySelector("[data-no-forms]") !== null;
     }
 
-    beforeEach(() => {
+    afterEach(() => {
       url.query = "";
     });
 
@@ -158,5 +159,31 @@ describe("FormsListSection", () => {
       // Act & Assert
       expect(saysNoForms(0, noFolder)).toBe(false);
     });
+  });
+
+  it("reads a restored list again only after the designer's save", async () => {
+    // Arrange
+    const listResult = Result.success({
+      items: [],
+      page: 1,
+      pageSize: 25,
+      totalRecords: 0,
+      totalPages: 0,
+      hasNextPage: false,
+    });
+    const first = renderSection(fulfilledPromise(listResult));
+    await screen.findByText("empty");
+    first.unmount();
+    const save = Promise.withResolvers<void>();
+    addLeavingSave(save.promise);
+
+    // Act
+    renderSection(fulfilledPromise(listResult));
+    await screen.findByText("empty");
+    expect(refresh).not.toHaveBeenCalled();
+    await act(async () => save.resolve());
+
+    // Assert
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

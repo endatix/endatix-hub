@@ -88,6 +88,8 @@ export interface SendVerificationEmailRequest {
 
 export interface AuthorizationData {
   userId: string;
+  /** The ID that records name a person by; `userId` is another one after an external sign-in. */
+  localUserId?: string | null;
   tenantId: string;
   roles: string[];
   permissions: string[];

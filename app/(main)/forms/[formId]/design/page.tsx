@@ -4,9 +4,9 @@ import { HubPageLoadError } from "@/components/error-handling/error-page";
 import { Button } from "@/components/ui/button";
 import { AssetStorageProvider } from "@/features/asset-storage/server";
 import { authorization, Permissions } from "@/features/auth/authorization";
-import FormDesignerWrapper, {
-  FormDesignerWrapperProps,
-} from "@/features/forms/ui/designer/form-designer-wrapper";
+import type { FormDesignerWrapperProps } from "@/features/forms/ui/designer/form-designer-wrapper";
+import { SharedDesigner } from "@/features/forms/share-designer/shared-designer";
+import { lastEditor } from "@/features/forms/edit-draft/draft-editor";
 import { getSurveyLicenseKey } from "@/features/config/server";
 import { SurveyLicenseProvider } from "@/features/config/survey-license-provider";
 import { DesignerRuntimeProvider } from "@/lib/designer-runtime";
@@ -26,8 +26,17 @@ import { FormAssistantProvider } from "@/features/forms/use-cases/design-form/fo
 import { getCurrentConversationUseCase } from "@/features/forms/use-cases/design-form/get-current-conversation.use-case";
 import { aiFeaturesFlag } from "@/lib/feature-flags/flags";
 import { getFormDesignReturn } from "@/features/forms/form-workspace";
+import {
+  editorScope,
+  localUserId,
+} from "@/features/forms/edit-draft/designer-access.server";
 import { FormDraftChecks } from "@/features/forms/publish-form/draft-checks-provider";
-import { firstSearchParam, type SearchParamValue } from "@/lib/utils/next-utils";
+import { readAssumeSession } from "@/features/platform-admin/assume-tenant/read-assume-session";
+import { isNeverPublished } from "@/lib/forms/is-never-published";
+import {
+  firstSearchParam,
+  type SearchParamValue,
+} from "@/lib/utils/next-utils";
 import { EndatixApi, type ApiResult } from "@/lib/endatix-api";
 import { Result, toResult } from "@/lib/result";
 import { Form } from "@/types";
@@ -59,39 +68,53 @@ export default async function FormDesignerPage({
   searchParams,
 }: Readonly<Params>) {
   const session = await auth();
-  const { requireHubAccess, checkPermission } = await authorization(session);
+  const access = await authorization(session);
+  const { requireHubAccess, checkPermission } = access;
   await requireHubAccess();
 
   const { formId } = await params;
+  const scope = await editorScope(access, formId);
+  if (!scope) {
+    const unknown = Result.error("Could not check your account. Try again.");
+    return Result.isError(unknown) && <HubPageLoadError result={unknown} />;
+  }
   const aiFeaturesEnabled = await aiFeaturesFlag();
   const chatContextPromise = getCurrentConversationUseCase(formId, session);
 
   const api = new EndatixApi(session?.accessToken);
   const isAllowed = (permission: string) =>
     checkPermission(permission).then((result) => result.success);
-  const [settingsRes, foldersRes, formResult, draftResult, audienceForDesign, canEdit, canCreate, canPublish] =
-    await Promise.all([
-      api.tenant.getSettings(),
-      api.folders.list(),
-      api.forms.get(formId).then((apiResult) =>
-        toResult(apiResult, {
-          fallbackMessage: "Failed to load form.",
-          logMessage: "Failed to load form for design.",
-          loggerName: "forms.design",
-        }),
-      ),
-      api.forms.drafts.get(formId).then((apiResult) =>
-        toResult(apiResult, {
-          fallbackMessage: "Failed to load the form's draft.",
-          logMessage: "Failed to load the form's draft for design.",
-          loggerName: "forms.design",
-        }),
-      ),
-      loadDesignerAudience({ api, formId, checkPermission }),
-      isAllowed(Permissions.Forms.Edit),
-      isAllowed(Permissions.Forms.Create),
-      isAllowed(Permissions.Forms.Publish),
-    ]);
+  const [
+    settingsRes,
+    foldersRes,
+    formResult,
+    draftResult,
+    audienceForDesign,
+    canEdit,
+    canCreate,
+    canPublish,
+  ] = await Promise.all([
+    api.tenant.getSettings(),
+    api.folders.list(),
+    api.forms.get(formId).then((apiResult) =>
+      toResult(apiResult, {
+        fallbackMessage: "Failed to load form.",
+        logMessage: "Failed to load form for design.",
+        loggerName: "forms.design",
+      }),
+    ),
+    api.forms.drafts.get(formId).then((apiResult) =>
+      toResult(apiResult, {
+        fallbackMessage: "Failed to load the form's draft.",
+        logMessage: "Failed to load the form's draft for design.",
+        loggerName: "forms.design",
+      }),
+    ),
+    loadDesignerAudience({ api, formId, checkPermission }),
+    isAllowed(Permissions.Forms.Edit),
+    isAllowed(Permissions.Forms.Create),
+    isAllowed(Permissions.Forms.Publish),
+  ]);
 
   if (Result.isError(formResult)) {
     if (formResult.statusCode === 404) {
@@ -114,13 +137,18 @@ export default async function FormDesignerPage({
   const designerState = designerScope(form, canEdit, canCreate);
   const props: FormDesignerWrapperProps = {
     formId: formId,
+    scope,
     draft: draftResult.value,
+    myUserId: await localUserId(access),
     canEdit,
     canPublish,
+    // Support staff leave nothing of a customer's form on their device.
+    mayKeepCopies: !readAssumeSession(session?.accessToken),
     formName: form.name,
     themeId: form.themeId ?? undefined,
     isPublic: form.isPublic,
     formIsEnabled: form.isEnabled,
+    awaitsFirstPublish: isNeverPublished(form),
     audience: audienceForDesign && designerAudience(formId, audienceForDesign),
     designReturn: getFormDesignReturn(
       formId,
@@ -132,10 +160,7 @@ export default async function FormDesignerPage({
     <div data-full-bleed className="h-dvh max-w-[100vw] overflow-hidden">
       <Suspense fallback={<FormEditorLoader />}>
         <SurveyLicenseProvider value={getSurveyLicenseKey()}>
-          <DesignerRuntimeProvider
-            key={formId}
-            initialState={designerState}
-          >
+          <DesignerRuntimeProvider key={formId} initialState={designerState}>
             <AssetStorageProvider>
               <FormAssistantProvider
                 isAssistantEnabled={aiFeaturesEnabled}
@@ -143,8 +168,17 @@ export default async function FormDesignerPage({
                 requireFolderForNewForms={requireFolderForNewForms}
                 assignableFolders={assignableFolders}
               >
-                <FormDraftChecks formId={formId} allowed={canEdit}>
-                  <FormDesignerWrapper key={formId} {...props} />
+                <FormDraftChecks
+                  key={formId}
+                  formId={formId}
+                  scope={scope}
+                  allowed={canEdit}
+                >
+                  <SharedDesigner
+                    key={formId}
+                    {...props}
+                    editor={lastEditor(draftResult.value, Date.now())}
+                  />
                 </FormDraftChecks>
               </FormAssistantProvider>
             </AssetStorageProvider>
@@ -169,7 +203,11 @@ function folderRules(
   return { requireFolderForNewForms, assignableFolders };
 }
 
-function designerScope(form: Form, canConvertImages: boolean, canCreate: boolean) {
+function designerScope(
+  form: Form,
+  canConvertImages: boolean,
+  canCreate: boolean,
+) {
   return {
     formId: form.id,
     formName: form.name,

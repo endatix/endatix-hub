@@ -1,4 +1,5 @@
 export {
+  DesignerRuntimeAccess,
   DesignerRuntimeProvider,
   useDesignerRuntime,
   useOptionalDesignerRuntime,

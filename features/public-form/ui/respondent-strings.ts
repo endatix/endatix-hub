@@ -7,11 +7,50 @@ import { surveyLocalization, type SurveyModel } from "survey-core";
 const HUB_STRINGS = {
   hubSecurityCheckFailed:
     "We couldn't run the security check. Disable content blockers and try again.",
+  hubNotSubmittedTitle: "Your answers are not submitted yet",
+  hubAnswersKept:
+    "Your answers are still on this page. Try again when the survey is open.",
+  hubResponseExpiredTitle: "Your response has expired",
+  hubResponseExpired: "It was open for too long to be continued.",
+  hubResponseUnconfirmedTitle: "Your response may already be submitted",
+  hubResponseUnconfirmed:
+    "Your answers were sent, but no confirmation came back. Ask whoever sent you this form before you answer it again.",
+  hubResponseFinishedTitle: "This response is already submitted",
+  hubResponseFinished:
+    "It was finished outside this page, so it can't be changed here.",
+  hubResponseReplacedTitle: "You have a newer response",
+  hubResponseReplaced:
+    "Another response to this form was opened in this browser. You can continue that one.",
+  hubReplacedByLink:
+    "A personal link to this form was opened in this browser. If the link is yours, open it again to continue. Otherwise, use another browser to answer.",
+  hubResponseSignInTitle: "Sign in again to continue",
+  hubResponseSignIn:
+    "This response belongs to the account that was signed in when it was saved. Sign in with that account to continue it.",
+  hubResponseNotYours:
+    "If it isn't yours, load this page again to start your own.",
+  hubSignIn: "Sign in",
+  hubLinkStoppedTitle: "This page can't save your answers anymore",
+  hubLinkStopped:
+    "To continue, open the personal link from your latest invitation. If it doesn't open, ask whoever sent it to you.",
+  hubOneResponsePerPerson:
+    "This form takes one response per person, so you may not be able to start another.",
+  hubAnswersCarried:
+    "If you start a new response, the answers you gave here are filled in for you.",
+  hubStartsEmpty: "If you start a new response, it starts empty.",
+  hubUploadsNotCarried:
+    "Files, recordings and signatures can't be moved, so please add them again.",
+  hubLastChangesNotSaved: "Your last changes on this page were not saved.",
+  hubStartNewResponse: "Start a new response",
+  hubOpenCurrentResponse: "Open the newer response",
+  hubNotOpenedTitle: "We couldn't open a new response",
+  hubNotOpened:
+    "Your answers are still here. Try again, and they are filled in for you.",
+  hubTryAgain: "Try again",
 } as const;
 
-type HubStringKey = keyof typeof HUB_STRINGS;
-/** SurveyJS's own save strings that the complete page reuses as titles. */
-type SaveStringKey = "savingData" | "savingDataError";
+export type HubStringKey = keyof typeof HUB_STRINGS;
+/** The complete page's titles around a save: SurveyJS's own, and one for a form that closed meanwhile. */
+type SaveStringKey = "savingData" | "savingDataError" | "hubNotSubmittedTitle";
 
 function registerHubStrings(): void {
   const english = (surveyLocalization.locales.en ??= {});
@@ -37,6 +76,7 @@ export function completePageTitle(
   survey: SurveyModel,
   key: SaveStringKey,
 ): Record<string, string> {
+  registerHubStrings();
   const title: Record<string, string> = {
     default: heading(
       surveyLocalization.getString(key, surveyLocalization.defaultLocale),

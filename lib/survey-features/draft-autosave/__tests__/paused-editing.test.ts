@@ -18,11 +18,32 @@ async function inConflict() {
   return session;
 }
 
-it("reloads the local copy after Keep mine when the canvas took edits during the conflict", async () => {
+it("leaves what the canvas took during the conflict on screen after Keep mine", async () => {
   const { controller, ports } = await inConflict();
   controller.edit('{"mine":1,"during":"conflict"}');
   await controller.resolve(true);
-  expect(ports.load).toHaveBeenCalledExactlyOnceWith('{"mine":1}');
+  expect(ports.load).not.toHaveBeenCalled();
+  expect(controller.localDocument).toBe('{"mine":1,"during":"conflict"}');
+});
+
+it("saves a value that reached the canvas while the choice was being stored", async () => {
+  // Arrange
+  const { controller, ports } = await inConflict();
+  const held = Promise.withResolvers<void>();
+  ports.persist.mockReturnValueOnce(held.promise);
+  const choosing = controller.resolve(true);
+  await vi.waitFor(() =>
+    expect(ports.persist.mock.lastCall?.[0].base).toEqual(winner),
+  );
+
+  // Act
+  controller.edit('{"mine":"late"}');
+  held.resolve();
+  await choosing;
+
+  // Assert
+  expect(ports.load).not.toHaveBeenCalled();
+  expect(ports.send.mock.lastCall![0].jsonData).toBe('{"mine":"late"}');
 });
 
 it("keeps the canvas after Keep mine when it took no edits during the conflict", async () => {
@@ -155,3 +176,23 @@ it("cancels pending assistant proposals when the journal goes to recovery", asyn
   expect(signal.aborted).toBe(true);
   expect(controller.revision).toBeGreaterThan(revision);
 });
+
+it.each([
+  ["counts as unsaved", '{"mine":1}', true],
+  ["does not count when it is the draft itself", "{ not JSON", false],
+])(
+  "a change refused over a saved draft that is not JSON %s",
+  async (_, refused, isUnsaved) => {
+    // Arrange
+    const { controller } = editor();
+    controller.open({ ...base, version: "9", jsonData: "{ not JSON" });
+    controller.publicationConflict(winner);
+
+    // Act
+    controller.edit(refused);
+
+    // Assert
+    expect(controller.onScreen).toBe(refused);
+    expect(controller.hasUnsavedWork).toBe(isUnsaved);
+  },
+);

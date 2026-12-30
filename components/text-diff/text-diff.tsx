@@ -1,4 +1,5 @@
 import { structuredPatch, type StructuredPatchHunk } from "diff";
+import { TEXT_DIFF_FRAME, TextHunks } from "./text-hunks";
 
 type Texts = Readonly<{
   before: string;
@@ -11,6 +12,8 @@ type DiffOptions = Readonly<{
   context: number;
   maxEditLength: number;
   maxLines: number;
+  /** Milliseconds to look for a diff; only where one side renders. */
+  timeout?: number;
 }>;
 
 export type TextDiffProps = Readonly<{
@@ -26,52 +29,6 @@ export type TextDiffProps = Readonly<{
   /** Most added plus removed lines the diff looks for before it shows both texts. */
   maxEditLength?: number;
 }>;
-
-const lineMarkers = new Map([
-  [
-    "+",
-    {
-      style:
-        "border-l-2 border-success bg-success-background pl-2.5 text-foreground",
-      label: "added: ",
-    },
-  ],
-  [
-    "-",
-    {
-      style:
-        "border-l-2 border-destructive bg-destructive/10 pl-2.5 text-foreground dark:bg-destructive/35",
-      label: "removed: ",
-    },
-  ],
-  ["\\", { style: "text-muted-foreground", label: "" }],
-]);
-
-const isNoNewlineMarker = (line: string) => line.startsWith("\\");
-
-function DiffLine({ line }: Readonly<{ line: string }>) {
-  const marker = lineMarkers.get(line[0]);
-  return (
-    <span className={`block px-3 ${marker?.style ?? ""}`}>
-      {marker?.label && <span className="sr-only">{marker.label}</span>}
-      {line}
-    </span>
-  );
-}
-
-function DiffHunk({ hunk }: Readonly<{ hunk: StructuredPatchHunk }>) {
-  const { oldStart, oldLines, newStart, newLines } = hunk;
-  return (
-    <span className="block" data-hunk>
-      <span className="block px-3 text-muted-foreground">
-        @@ -{oldStart},{oldLines} +{newStart},{newLines} @@
-      </span>
-      {hunk.lines.map((line, offset) => (
-        <DiffLine key={`${oldStart}:${newStart}:${offset}`} line={line} />
-      ))}
-    </span>
-  );
-}
 
 function LabelledText({
   label,
@@ -106,6 +63,8 @@ function isOverLines(text: string, maxLines: number) {
   return false;
 }
 
+const isNoNewlineMarker = (line: string) => line.startsWith("\\");
+
 const endsWithNewline = (text: string) => /\r?\n$/.test(text);
 
 const withoutNoNewlineMarkers = (hunk: StructuredPatchHunk) => ({
@@ -114,10 +73,15 @@ const withoutNoNewlineMarkers = (hunk: StructuredPatchHunk) => ({
 });
 
 // The "\ No newline at end of file" marker is kept only when it is the change.
-function linePatch(before: string, after: string, options: DiffOptions) {
-  const { context, maxEditLength, maxLines } = options;
+export function linePatch(before: string, after: string, options: DiffOptions) {
+  const { context, maxEditLength, maxLines, timeout } = options;
   if (isOverLines(before, maxLines) || isOverLines(after, maxLines)) return;
-  const diffOptions = { context, maxEditLength, stripTrailingCr: true };
+  const diffOptions = {
+    context,
+    maxEditLength,
+    stripTrailingCr: true,
+    ...(timeout && { timeout }),
+  };
   const patch = structuredPatch("", "", before, after, "", "", diffOptions);
   if (!patch || endsWithNewline(before) !== endsWithNewline(after)) {
     return patch;
@@ -139,9 +103,7 @@ function DiffBody(props: Readonly<{ texts: Texts; options: DiffOptions }>) {
       </span>
     );
   }
-  return patch.hunks.map((hunk) => (
-    <DiffHunk key={`${hunk.oldStart}:${hunk.newStart}`} hunk={hunk} />
-  ));
+  return <TextHunks hunks={patch.hunks} />;
 }
 
 /**
@@ -161,7 +123,7 @@ export function TextDiff(props: TextDiffProps) {
   return (
     <section
       aria-label={props["aria-label"] ?? "Changes"}
-      className="rounded-lg border bg-card py-2 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap"
+      className={TEXT_DIFF_FRAME}
     >
       <DiffBody
         texts={{ before, after, beforeLabel, afterLabel }}

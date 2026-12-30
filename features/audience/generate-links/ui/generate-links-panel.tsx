@@ -13,6 +13,7 @@ import {
   type GenerateLinks,
   type GenerateLinksSetup,
 } from "../use-generate-links.hook";
+import type { LinksWaitFor } from "../links-wait-for";
 import { FILTERED_LINKS_NEED_NEWER_API } from "../personal-links";
 import {
   generateBlock,
@@ -159,6 +160,33 @@ function OnlyCopyNote() {
   );
 }
 
+const WAITS: Record<LinksWaitFor, { title: string; text: string }> = {
+  publish: {
+    title: "This form is not published yet",
+    text: "The links open only after the form is published. Publish it before you send them.",
+  },
+  publishAndOpen: {
+    title: "This form is not published yet",
+    text: "The links open only after the form is published and opened. Do both before you send them.",
+  },
+  open: {
+    title: "This form is closed",
+    text: "The links open only while the form is open. Open it before you send them.",
+  },
+};
+
+/** The links work, but not yet: said before they are made, since the file is often sent at once. */
+function LinksWaitNote({ waitFor }: Readonly<{ waitFor: LinksWaitFor }>) {
+  const { title, text } = WAITS[waitFor];
+  return (
+    <Alert variant="warning">
+      <TriangleAlert />
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription>{text}</AlertDescription>
+    </Alert>
+  );
+}
+
 const NOTHING_NEW =
   "Nothing new to send: everyone it is for already has a link.";
 
@@ -207,6 +235,9 @@ export function GenerateLinksPanel(setup: Readonly<GenerateLinksSetup>) {
       ) : (
         <>
           <RecipientsSection {...setup} preview={run.preview} />
+          {setup.linksWaitFor ? (
+            <LinksWaitNote waitFor={setup.linksWaitFor} />
+          ) : null}
           <OnlyCopyNote />
         </>
       )}

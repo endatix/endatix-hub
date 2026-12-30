@@ -1,5 +1,6 @@
 "use client";
 
+import { lastChangedAt } from "@/lib/forms/live-version";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -90,7 +91,7 @@ export function FolderDetailsView({
       name: form.name,
       href: `/forms/${form.id}` as Route,
       type: "form" as const,
-      updatedAt: form.modifiedAt ?? form.createdAt,
+      updatedAt: lastChangedAt(form) ?? form.createdAt,
     })),
     ...templates.map((template) => ({
       id: `template-${template.id}`,

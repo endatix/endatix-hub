@@ -5,7 +5,7 @@ import {
   type TabJsonEditorMonacoPlugin,
   type TabJsonEditorTextareaPlugin,
 } from "survey-creator-core";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
 import { bindHubJsonTab, stubMonaco } from "@/test/stubs/monaco";
 import {
@@ -15,7 +15,7 @@ import {
 import { Result } from "@/lib/result";
 import { getJsonModel, useJsonEditor } from "../use-json-editor.hook";
 import { conversionSession } from "../../form-diagnostics/conversion-session";
-import { bindDefinitionSource } from "../../survey-design/definition-source";
+import { bindDefinitionSource, definitionSource } from "../../survey-design/definition-source";
 
 beforeEach(stubResizeObserver);
 
@@ -297,4 +297,53 @@ it("reports a JSON tab whose edits it cannot see", () => {
   expect(onEditsNotTracked).toHaveBeenCalledTimes(1);
   unregister();
   creator.dispose();
+});
+
+describe("text typed for another Creator", () => {
+  const other = () => {
+    const creator = new SurveyCreatorModel();
+    creator.JSON = { title: "Other" };
+    return creator;
+  };
+
+  it("is refused, and that Creator's canvas is not saved in its place", () => {
+    // Arrange
+    view.editor.setValue('{"title":"Typed"}');
+
+    // Act
+    const prepared = view.hook.prepareSave(other());
+
+    // Assert
+    expect(Result.isError(prepared)).toBe(true);
+    expect(view.hook.hasEditedText()).toBe(true);
+  });
+
+  it("stays when that Creator changes tabs", () => {
+    // Arrange
+    view.editor.setValue('{"title":"Typed"}');
+    const second = other();
+    bindDefinitionSource(second, second.JSON);
+    const accept = vi.spyOn(definitionSource(second)!, "acceptEditorText");
+    const unregister = view.hook.registerJsonEditor(second);
+
+    // Act
+    second.activeTab = "preview";
+
+    // Assert
+    expect(second.activeTab).toBe("preview");
+    expect(accept).not.toHaveBeenCalled();
+    expect(view.hook.hasEditedText()).toBe(true);
+    unregister();
+    expect(view.hook.hasEditedText()).toBe(true);
+    second.dispose();
+  });
+
+  it("does not hold back that Creator's own canvas when nothing was typed", () => {
+    // Act
+    const prepared = view.hook.prepareSave(other());
+
+    // Assert
+    if (Result.isError(prepared)) throw new Error(prepared.message);
+    expect(prepared.value.payload).toMatchObject({ title: "Other" });
+  });
 });

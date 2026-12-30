@@ -16,6 +16,9 @@ export const publicationFindingSchema = formCheckFindingSchema.extend({
 
 export type PublicationFinding = z.infer<typeof publicationFindingSchema>;
 
+/** The finding's code when the live form holds a change that the draft has not seen. */
+export const LIVE_CHANGED_CODE = "draft/live-changed";
+
 /** A publication or check run, as start, get and latest-check return it. It has ended once `completedAt` is set. */
 export const formPublicationSchema = z.object({
   id: int64Schema,

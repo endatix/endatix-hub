@@ -17,7 +17,8 @@ import {
   conversationStateReducer,
 } from "./form-assistant.reducer";
 import { Model } from "survey-core";
-import { defineFormAction } from "../../application/actions/define-form.action";
+import { Result } from "@/lib/result";
+import { requestFormDefinition } from "./request-form-definition";
 import { resolveAssistantFolderGateError } from "./assistant-folder-gate";
 import { generateFormForConversationAction } from "./generate-form-for-conversation.action";
 import { ChatMessage } from "@/lib/endatix-api/conversations/types";
@@ -125,22 +126,22 @@ export function FormAssistantProvider({
       },
     });
 
-    const result = await defineFormAction({
+    const result = await requestFormDefinition({
       prompt,
       definition,
       threadId: chatContext?.threadId,
       formId: chatContext?.formId,
     });
 
-    if (!result.success) {
+    if (Result.isError(result)) {
       dispatch({
         type: ConversationActionType.SET_ERROR,
-        payload: { error: result.error.message },
+        payload: { error: result.message },
       });
       return chatContext;
     }
 
-    const promptResponse = result.data;
+    const promptResponse = result.value;
     let definitionErrors: string[] = [];
     let validatedDefinition: object | undefined = undefined;
 

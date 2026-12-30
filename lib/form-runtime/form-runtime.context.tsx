@@ -20,6 +20,10 @@ export interface FormRuntimeState {
   token?: string;
   tokenType?: string;
   submissionId?: string;
+  /** This browser's cookie held the response, so a missing cookie means that it is gone. */
+  isResponseKept?: boolean;
+  /** Who opened the page; unknown without it. */
+  respondentKey?: string;
   surveyModel?: Model;
   formAccessJwt?: string;
   formAccessJwtExpiresAtUtc?: string;
@@ -48,10 +52,12 @@ export function FormRuntimeProvider({
   const stateRef = useRef<FormRuntimeState>(initialState);
 
   const updateState = useCallback((newState: Partial<FormRuntimeState>) => {
-    stateRef.current = {
-      ...stateRef.current,
-      ...newState,
-    };
+    const { submissionId } = stateRef.current;
+    stateRef.current = { ...stateRef.current, ...newState };
+    // The form access names the response, so another response needs a new one.
+    if (stateRef.current.submissionId !== submissionId) {
+      invalidateRuntimeFormAccessJwt(stateRef.current);
+    }
   }, []);
 
   const invalidateFormAccessJwt = useCallback(() => {

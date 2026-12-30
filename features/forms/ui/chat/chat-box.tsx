@@ -23,7 +23,6 @@ import { toast } from "@/components/ui/toast";
 import { Result } from "@/lib/result";
 import { cn } from "@/lib/utils";
 import {
-  useActionState,
   useEffect,
   useState,
   startTransition,
@@ -93,6 +92,8 @@ interface ChatBoxProps extends React.HTMLAttributes<HTMLDivElement> {
   readDefinition?: () => Result<string>;
   placeholder?: string;
   onFormGenerated?: () => void;
+  /** Off for a box that appears without the user asking for it. */
+  takesFocus?: boolean;
 }
 
 const ChatBox = ({
@@ -100,6 +101,7 @@ const ChatBox = ({
   placeholder,
   readDefinition,
   onFormGenerated,
+  takesFocus = true,
   ...props
 }: ChatBoxProps) => {
   const brand = useBrand();
@@ -110,26 +112,24 @@ const ChatBox = ({
   const [targetLanguage, setTargetLanguage] = useState("");
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
   const languageInputRef = useRef<HTMLInputElement>(null);
+  const mayTakeFocus = useRef(takesFocus);
   const isGeneratingResponse = chatContext?.isResponsePending ?? false;
   const hasFormCreated = !!chatContext?.formId;
 
   useEffect(() => {
     if (isTranslationMode) {
+      // Only the user gets here, so the prompt may take the focus afterwards.
+      mayTakeFocus.current = true;
       languageInputRef.current?.focus();
-    } else {
+    } else if (mayTakeFocus.current) {
       chatInputRef.current?.focus();
     }
   }, [isTranslationMode]);
 
-  const [, promptAction] = useActionState(
-    async (
-      _: ConversationState | undefined,
-      formData: FormData,
-    ): Promise<ConversationState | undefined> => {
-      return await handleSendPrompt(formData);
-    },
-    undefined as unknown as ConversationState,
-  );
+  /** Returns at once: React holds every navigation until a form action that is awaited ends. */
+  const promptAction = (formData: FormData) => {
+    void handleSendPrompt(formData);
+  };
 
   const handleTranslateSubmit = () => {
     setRetryMode(false);

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 
 type Retry = () => Promise<void>;
 type Latest<T> = { read: () => Promise<T>; receive: (value: T) => void };
@@ -53,8 +53,9 @@ function watch<T>(latest: RefObject<Latest<T>>, retry: RefObject<Retry>) {
 
 /**
  * Reads again when the author comes back to the tab: on `visibilitychange` to visible and on
- * window `focus`. Not on mount (the page loaded the value) and never on an interval. One read
- * at a time, and a late reply from a previous watch is ignored. Returns a read-now call.
+ * window `focus`. Not on mount (the page loaded the value) and not on an interval of its own: a
+ * caller that needs either uses the returned read-now call. One read at a time, and a late reply
+ * from a previous watch is ignored.
  */
 export function useReadOnFocus<T>(
   key: string | null,
@@ -67,5 +68,5 @@ export function useReadOnFocus<T>(
     latest.current = { read, receive };
   });
   useEffect(() => (key ? watch(latest, retry) : undefined), [key]);
-  return () => retry.current();
+  return useCallback(() => retry.current(), []);
 }

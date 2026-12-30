@@ -69,7 +69,7 @@ function completeConversion(
 
   void uiDeps?.refreshDataLists();
   uiDeps?.markFormModified();
-  toast.success("Data list created and attached. Save the form when ready.");
+  toast.success("Data list created and attached.");
 }
 
 /**

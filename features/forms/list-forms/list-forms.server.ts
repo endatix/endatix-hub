@@ -2,8 +2,9 @@ import { EndatixApi } from "@/lib/endatix-api";
 import type { PagedResponse } from "@/lib/endatix-api/shared/types";
 import type { FormsListRequest } from "@/lib/endatix-api/forms/types";
 import { Form } from "@/types";
-import { toResult, type ResultType } from "@/lib/result";
+import { Result, toResult, type ResultType } from "@/lib/result";
 import type { Session } from "next-auth";
+import { sendsLiveVersion } from "@/lib/forms/live-version";
 
 export type FormsListResult = ResultType<PagedResponse<Form>>;
 
@@ -22,4 +23,12 @@ export async function getFormsListPromise(
     logMessage: "Failed to load forms list.",
     loggerName: "forms.list",
   });
+}
+
+/** False only when a listed form shows that the API is too old: a failed or empty read says nothing. */
+export async function listsPublishStates(
+  formsPromise: Promise<FormsListResult>,
+): Promise<boolean> {
+  const list = await formsPromise;
+  return Result.isError(list) || list.value.items.every(sendsLiveVersion);
 }

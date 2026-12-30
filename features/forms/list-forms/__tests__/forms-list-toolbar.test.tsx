@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { stubScrollIntoView } from "@/test/stubs/scroll-into-view";
 import { FormsListToolbar } from "../ui/forms-list-toolbar";
 
 const updateUrl = vi.fn();
@@ -37,6 +38,33 @@ describe("FormsListToolbar", () => {
       browse: null,
       page: "1",
     });
+  });
+
+  it.each([
+    [
+      "a new API",
+      true,
+      ["All statuses", "Open", "Closed", "Not published yet"],
+    ],
+    ["an older API", false, ["All statuses", "Open", "Closed"]],
+  ])("offers the statuses %s can filter by", async (_, supported, names) => {
+    // Arrange
+    stubScrollIntoView();
+    render(
+      <FormsListToolbar
+        variant="root"
+        publishStatesPromise={Promise.resolve(supported)}
+      />,
+    );
+    await act(async () => {});
+
+    // Act
+    fireEvent.click(screen.getByRole("combobox", { name: "Form status" }));
+
+    // Assert
+    expect(
+      screen.getAllByRole("option").map((option) => option.textContent),
+    ).toEqual(names);
   });
 
   it("clears browse along with other filters on folder pages", () => {

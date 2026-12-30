@@ -47,6 +47,14 @@ import {
   useRecordOpen,
   useSubmissionQueue,
 } from "../application/submission-queue";
+import {
+  endResponse,
+  stateAfterSave,
+} from "../application/response-end";
+import { useCheckOnReturn } from "../application/use-check-on-return.hook";
+import { ResponseEnded } from "./response-ended";
+import { ResponseNotOpened } from "./response-not-opened";
+import { useResponsePage } from "./use-response-page.hook";
 import { LanguageSelector } from "./language-selector";
 import { initializeRespondentLanguage } from "../application/use-language-selection.hook";
 import styles from "./survey-component.module.css";
@@ -56,7 +64,8 @@ import { completePageTitle, respondentString } from "./respondent-strings";
 import { useCompletePageCopy } from "./use-complete-page-copy";
 import {
   saveCompletion,
-  SUBMIT_FAILURE_MESSAGE,
+  saveErrorText,
+  saveErrorTitle,
   toFormErrorMessage,
 } from "./save-completion";
 
@@ -77,6 +86,7 @@ interface SurveyComponentProps {
   customQuestions?: string[];
   requiresReCaptcha?: boolean;
   isEmbed?: boolean;
+  limitOnePerUser?: boolean;
   /** What the page decided for a test submission; nothing for a real respondent. */
   testSubmission?: TestSubmissionView;
   embedForm?: EmbedFormInfo;
@@ -98,6 +108,7 @@ export default function SurveyComponent({
   customQuestions,
   requiresReCaptcha,
   isEmbed = false,
+  limitOnePerUser = false,
   testSubmission,
   embedForm,
   onModelCreated,
@@ -106,8 +117,17 @@ export default function SurveyComponent({
   const formRuntime = useFormRuntime();
   const { stateRef, updateState } = formRuntime;
   const runtimeToken = stateRef.current.token ?? testSubmission?.writeToken;
+  const { page, ended, isReloading, endIfReplacedByLink } = useResponsePage({
+    formRuntime,
+    runtimeToken,
+    submission,
+  });
 
-  const { error: surveyModelError, surveyModel } = useSurveyModel({
+  const {
+    error: surveyModelError,
+    surveyModel,
+    notOpened,
+  } = useSurveyModel({
     formId,
     definition,
     submission,
@@ -116,9 +136,8 @@ export default function SurveyComponent({
     onModelCreated,
     formRuntime,
     urlToken: runtimeToken,
+    page,
   });
-  const { enqueueSubmission, clearQueue, waitForInFlightPartial } =
-    useSubmissionQueue(formId, runtimeToken);
   const [, startSubmitting] = useTransition();
   const { theme: appliedTheme } = useSurveyTheme(theme, surveyModel);
   useRichText(surveyModel, { renderImage: useRespondentImagePass() });
@@ -147,11 +166,18 @@ export default function SurveyComponent({
     return stateRef.current.submissionId;
   }, [stateRef]);
   const handleSubmissionIdChange = useCallback(
-    (id: string) => {
-      updateState({ submissionId: id });
-    },
-    [updateState],
+    (submissionId: string) =>
+      updateState(stateAfterSave(stateRef.current, { submissionId })),
+    [stateRef, updateState],
   );
+  const { enqueueSubmission, sendSubmit, clearQueue, waitForInFlightPartial } =
+    useSubmissionQueue(formId, runtimeToken, page);
+  useCheckOnReturn({
+    formId,
+    page,
+    isCompletingRef: submissionUpdateGuard,
+    waitForInFlightPartial,
+  });
 
   const { registerStorageHandlers, isStorageReady } = useStorageWithSurvey({
     model: surveyModel,
@@ -240,8 +266,8 @@ export default function SurveyComponent({
   useRecordOpen({
     formId,
     urlToken: runtimeToken,
-    isReady: Boolean(isModelReady),
-    onOpened: (opened) => handleSubmissionIdChange(opened.submissionId),
+    isReady: Boolean(isModelReady) && !isReloading,
+    page,
   });
 
   const surveyLocales = useMemo(() => surveyModel?.getUsedLocales() ?? [], [surveyModel]);
@@ -295,9 +321,9 @@ export default function SurveyComponent({
         // Swap thank-you copy for a failure title; detail stays in the red banner.
         completePageCopy.showInterim(
           sender,
-          completePageTitle(sender, "savingDataError"),
+          completePageTitle(sender, saveErrorTitle(error)),
         );
-        event.showSaveError(error.message ?? SUBMIT_FAILURE_MESSAGE);
+        event.showSaveError(saveErrorText(sender, error));
         trackException("Form submission failed", {
           form_id: formId,
           error_message: error.message,
@@ -307,18 +333,25 @@ export default function SurveyComponent({
       };
 
       startSubmitting(async () => {
-        const result = await saveCompletion({
-          formId,
-          submissionData,
-          runtimeToken,
-          needsReCaptcha:
-            recaptchaConfig.isReCaptchaEnabled() && Boolean(requiresReCaptcha),
-          securityCheckMessage: respondentString(
-            sender,
-            "hubSecurityCheckFailed",
-          ),
-          waitForInFlightPartial,
-        });
+        const result = await sendSubmit(submissionData, () =>
+          saveCompletion({
+            formId,
+            submissionData,
+            runtimeToken,
+            needsReCaptcha:
+              recaptchaConfig.isReCaptchaEnabled() &&
+              Boolean(requiresReCaptcha),
+            securityCheckMessage: respondentString(
+              sender,
+              "hubSecurityCheckFailed",
+            ),
+            waitForInFlightPartial,
+            getShown: page.getShown,
+          }),
+        );
+        if (endResponse(page, result)) {
+          return;
+        }
         if (!ApiResult.isSuccess(result)) {
           failSubmission(result.error);
           return;
@@ -340,6 +373,7 @@ export default function SurveyComponent({
     [
       formId,
       updateState,
+      sendSubmit,
       clearQueue,
       completePageCopy,
       waitForInFlightPartial,
@@ -350,6 +384,7 @@ export default function SurveyComponent({
       onSubmitSuccess,
       surveyLocales.length,
       runtimeToken,
+      page,
     ],
   );
 
@@ -383,6 +418,9 @@ export default function SurveyComponent({
     registerEmbedHandlers,
   ]);
 
+  const bringIntoView = () =>
+    sendEmbedMessage("scroll", { behavior: "instant" });
+
   if (surveyModelError) {
     // The hook's message is for developers ("Failed to parse submission data"), not
     // for the respondent.
@@ -397,8 +435,35 @@ export default function SurveyComponent({
     );
   }
 
-  if (!isModelReady) {
+  if (notOpened) {
+    return (
+      <ResponseNotOpened
+        formId={formId}
+        isEmbed={isEmbed}
+        notOpened={notOpened}
+        onSeen={bringIntoView}
+      />
+    );
+  }
+
+  // Not even a last keystroke may reach the response that is about to load.
+  if (!isModelReady || isReloading) {
     return <div>Loading...</div>;
+  }
+
+  if (ended) {
+    return (
+      <ResponseEnded
+        ended={ended}
+        endIfReplacedByLink={endIfReplacedByLink}
+        formId={formId}
+        isEmbed={isEmbed}
+        limitOnePerUser={limitOnePerUser}
+        model={surveyModel}
+        respondentKey={stateRef.current.respondentKey}
+        onSeen={bringIntoView}
+      />
+    );
   }
 
   const shellClassName = isEmbed

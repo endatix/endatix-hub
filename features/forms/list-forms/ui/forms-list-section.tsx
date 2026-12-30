@@ -10,6 +10,7 @@ import { normalizePagedResponse } from "@/lib/endatix-api/shared/paged-response"
 import { usePagedListUrl } from "@/components/table";
 import { Result } from "@/lib/result";
 import type { FormsListResult } from "../list-forms.server";
+import { useRefreshFormsWhenRestored } from "../../ui/refresh-when-restored";
 import type { FormWorkspaceFlags } from "../../form-workspace";
 import {
   hasActiveFormsListFilters,
@@ -24,6 +25,7 @@ interface FormsListSectionProps {
   scope: "root" | "folder";
   folderContextById?: ReadonlyMap<string, FormFolderContext>;
   workspaceFlags?: FormWorkspaceFlags;
+  mayPublish?: boolean;
 }
 
 /** An empty root list can also mean that every form is in a folder. */
@@ -48,10 +50,12 @@ export function FormsListSection({
   scope,
   folderContextById,
   workspaceFlags,
+  mayPublish,
 }: Readonly<FormsListSectionProps>) {
   const listResult = use(formsPromise);
   const router = useRouter();
   const { updateUrl, searchParams } = usePagedListUrl();
+  useRefreshFormsWhenRestored(listResult);
 
   if (Result.isError(listResult)) {
     return (
@@ -98,6 +102,7 @@ export function FormsListSection({
           showFolderContext={showFolderContext}
           folderContextById={folderContextById}
           workspaceFlags={workspaceFlags}
+          mayPublish={mayPublish}
         />
       )}
       {pagedForms.totalRecords > 0 ? (

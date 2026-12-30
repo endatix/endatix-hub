@@ -65,9 +65,18 @@ function enrichDetails(
     problemTitle: problemDetails?.title ?? details.problemTitle,
     problemMediaType: problemMediaType || details.problemMediaType,
     existingId: problemDetails?.existingId ?? details.existingId,
+    peopleWithSeveral: peopleWithSeveral(problemDetails),
     previousSchemaRetained:
       problemDetails?.previousSchemaRetained ?? details.previousSchemaRetained,
   };
+}
+
+function peopleWithSeveral(
+  problemDetails: ProblemDetails | null,
+): number | undefined {
+  if (problemDetails?.errorCode !== "repeat_responses") return undefined;
+  const count = problemDetails.extensions?.peopleWithSeveral;
+  return Number.isSafeInteger(count) ? Number(count) : undefined;
 }
 
 /** What a 412 tells the caller to retry with: the current version, its ETag, the winning resource. */

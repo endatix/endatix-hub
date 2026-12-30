@@ -98,6 +98,30 @@ export function DesignerRuntimeProvider({
 }
 
 /**
+ * Takes away the survey changes that the page allows while its designer is read-only: they would
+ * upload files for a survey that is never saved.
+ */
+export function DesignerRuntimeAccess({
+  isReadOnly,
+  children,
+}: Readonly<{ isReadOnly: boolean; children: React.ReactNode }>) {
+  const runtime = useContext(DesignerRuntimeContext);
+  const value = useMemo(
+    () =>
+      runtime && isReadOnly
+        ? { ...runtime, canConvertImages: false, canCreateListCopy: false }
+        : runtime,
+    [runtime, isReadOnly],
+  );
+
+  return (
+    <DesignerRuntimeContext.Provider value={value}>
+      {children}
+    </DesignerRuntimeContext.Provider>
+  );
+}
+
+/**
  * The page can send new props without a remount (a rename revalidates it). Values that changed
  * win, one commit after the props arrive; what only the runtime set stays.
  */

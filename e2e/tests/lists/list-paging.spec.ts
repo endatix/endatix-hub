@@ -80,18 +80,38 @@ test.describe("Paged lists", () => {
     });
   }
 
+  test.describe("on a phone, one card a row", () => {
+    test.use({ viewport: { width: 375, height: 812 } });
+
+    test("forms: the pager stays under the pointer", async ({ page }) => {
+      // Arrange
+      const pagedList = new PagedListPage(page, lists[0].rows);
+      await pagedList.open(lists[0].url);
+      // Paging needs a second page; a smaller seed has nothing to page to.
+      test.skip(
+        await pagedList.nextPage.isDisabled(),
+        "forms: seed at least 2 pages of rows",
+      );
+
+      // Act & Assert: goToNextPage fails when the pager moves.
+      await pagedList.goToNextPage();
+    });
+  });
+
   test("users: typing a search keeps focus while the grid reloads", async ({
     page,
   }) => {
     // Arrange
-    await page.goto("/settings/organization/users");
-    const search = page.getByLabel(
+    const pagedList = new PagedListPage(page, TABLE_ROWS);
+    await pagedList.open("/settings/organization/users");
+    const search = await pagedList.readySearchBox(
       "Search organization users by name or email",
     );
 
     // Act
     await search.pressSequentially("zz-no-match", { delay: 120 });
     await expect(page).toHaveURL(/search=zz-no-match/);
+    await expect(pagedList.rows).toHaveText([/No users match/]);
 
     // Assert
     await expect(search).toBeFocused();
