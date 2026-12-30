@@ -23,11 +23,17 @@ export async function copyFormLink(
     return false;
   }
 
+  confirmCopy(access);
+  return true;
+}
+
+/** Says at once that the link was copied, and again when a read of the access adds who can open the form. */
+function confirmCopy(access: FormAccessKnown): void {
   const say = (known: FormAccess | null) =>
     toast.success({ title: linkCopiedMessage(known) });
   if (typeof access !== "function") {
     say(access);
-    return true;
+    return;
   }
 
   const first = say(null);
@@ -37,5 +43,4 @@ export async function copyFormLink(
     toast.dismiss(first);
     say(known);
   });
-  return true;
 }
