@@ -112,4 +112,32 @@ describe("missingQuestionTypes", () => {
     // Assert
     expect(types).toEqual(["first-missing", "second-missing"]);
   });
+
+  it("leaves alone a cellType that names no column type", () => {
+    // Arrange
+    const survey = {
+      elements: [
+        {
+          type: "matrix",
+          name: "single",
+          cellType: "radio",
+          columns: [1],
+          rows: [1],
+        },
+        {
+          type: "matrixdynamic",
+          name: "m",
+          columns: [{ name: "cellType", cellType: "text" }],
+          defaultValue: [{ cellType: "not-a-type" }],
+        },
+      ],
+    };
+    recordCustomQuestionsLoad(creator, null);
+
+    // Act
+    const types = missingQuestionTypesOf(creator, survey);
+
+    // Assert
+    expect(types).toEqual([]);
+  });
 });
