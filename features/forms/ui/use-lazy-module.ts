@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 /**
  * A module outside the route's first chunk, fetched once the caller shows. A failed fetch is tried
@@ -10,6 +10,8 @@ export function useLazyModule<TModule>(
   onFail?: () => void,
 ) {
   const [loaded, setLoaded] = useState<{ module: TModule }>();
+  // Not a dependency: a caller may pass a new callback on every render, and only `attempt` tries again.
+  const fail = useEffectEvent(() => onFail?.());
   useEffect(() => {
     if (loaded) return;
     let isGone = false;
@@ -18,12 +20,12 @@ export function useLazyModule<TModule>(
         if (!isGone) setLoaded({ module });
       },
       () => {
-        if (!isGone) onFail?.();
+        if (!isGone) fail();
       },
     );
     return () => {
       isGone = true;
     };
-  }, [load, attempt, loaded, onFail]);
+  }, [load, attempt, loaded]);
   return loaded?.module;
 }

@@ -7,9 +7,9 @@ import {
   type ReactNode,
 } from "react";
 import { PopoverContent } from "@/components/ui/popover";
-import { Result } from "@/lib/result";
+import { withBasePath } from "@/lib/hosting";
 import type { Form } from "@/types";
-import { getFormAction } from "../application/actions/get-form.action";
+import { ownerHeaders } from "../edit-draft/owner-headers";
 import { isNeverPublished } from "@/lib/forms/is-never-published";
 import { publishedDetail } from "../published-detail";
 import { useDraftChanges } from "../publish-form/use-draft-changes";
@@ -42,28 +42,36 @@ function liveText(form: Form) {
   return `${version}${publishedDetail(form)}`;
 }
 
+async function readLive(owner: Props["owner"]): Promise<string> {
+  try {
+    const response = await fetch(
+      withBasePath(`/api/hub/v0/forms/${owner.formId}/live-form`),
+      { headers: ownerHeaders(owner) },
+    );
+    return response.ok ? liveText(await response.json()) : "Could not read";
+  } catch {
+    return "Could not read";
+  }
+}
+
 /** Read again each time the details open: a colleague may have published since. */
 function LiveLine({
-  formId,
+  owner,
   activeNumber,
-}: Readonly<{ formId: string; activeNumber: number | null | undefined }>) {
+}: Readonly<{
+  owner: Props["owner"];
+  activeNumber: number | null | undefined;
+}>) {
   const [text, setText] = useState("Loading…");
   useEffect(() => {
     let isLate = false;
-    const show = (next: string) => {
+    void readLive(owner).then((next) => {
       if (!isLate) setText(next);
-    };
-    getFormAction(formId).then(
-      (result) =>
-        show(
-          Result.isSuccess(result) ? liveText(result.value) : "Could not read",
-        ),
-      () => show("Could not read"),
-    );
+    });
     return () => {
       isLate = true;
     };
-  }, [formId, activeNumber]);
+  }, [owner, activeNumber]);
   return text;
 }
 
@@ -71,8 +79,20 @@ function ReadChanges({ owner, head }: Readonly<Pick<Props, "owner" | "head">>) {
   const { state } = useDraftChanges(owner, "list", head);
   if (state.step === "loading") return "Counting…";
   if (state.step === "failed") return "Could not read";
+  if (state.isOther) return "Changed elsewhere";
   if (!state.changes.isListed) return "Not listed";
   return state.changes.total ? `${state.changes.total} not published` : "None";
+}
+
+function ChangesLine({
+  owner,
+  head,
+  isUnsaved,
+}: Readonly<Pick<Props, "owner" | "head" | "isUnsaved">>) {
+  // An edit that is not saved is in no count yet, and "None" would deny it.
+  if (isUnsaved) return "Not counted until saved";
+  if (!head.hasUnpublishedChanges) return "None";
+  return <ReadChanges owner={owner} head={head} />;
 }
 
 /** One check of each saved draft, run when the details first open on it. */
@@ -98,15 +118,15 @@ export default function StatusRows(props: Readonly<Props>) {
       <dl className="flex flex-col gap-2 text-sm">
         {isEditor && <Row label="Draft">{draftLine}</Row>}
         <Row label="Live">
-          <LiveLine formId={owner.formId} activeNumber={head.activeNumber} />
+          <LiveLine owner={owner} activeNumber={head.activeNumber} />
         </Row>
         {isEditor && !isNew && (
           <Row label="Changes">
-            {head.hasUnpublishedChanges ? (
-              <ReadChanges owner={owner} head={head} />
-            ) : (
-              "None"
-            )}
+            <ChangesLine
+              owner={owner}
+              head={head}
+              isUnsaved={props.isUnsaved}
+            />
           </Row>
         )}
         {isEditor && <Row label="Checks">{checks}</Row>}

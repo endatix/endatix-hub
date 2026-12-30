@@ -7,15 +7,10 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
-import { Result } from "@/lib/result";
-import { getFormAction } from "../../application/actions/get-form.action";
 import { useDraftChanges } from "../../publish-form/use-draft-changes";
 import { useDraftCheck } from "../../publish-form/use-draft-check";
 import { StatusPopover, type StatusFacts } from "../status-popover";
 
-vi.mock("../../application/actions/get-form.action", () => ({
-  getFormAction: vi.fn(),
-}));
 vi.mock("../../publish-form/use-draft-changes", () => ({
   useDraftChanges: vi.fn(),
 }));
@@ -42,15 +37,15 @@ const facts = (changes: Partial<StatusFacts> = {}): StatusFacts => ({
   ...changes,
 });
 
-const form = (changes: object = {}) =>
-  Result.success({
-    id: "1",
-    isEnabled: true,
-    activeNumber: 3,
-    publishedAt: "2025-03-12T10:00:00Z",
-    publishedBy: null,
-    ...changes,
-  } as never);
+const liveRead = vi.fn();
+const form = (changes: object = {}) => ({
+  id: "1",
+  isEnabled: true,
+  activeNumber: 3,
+  publishedAt: "2025-03-12T10:00:00Z",
+  publishedBy: null,
+  ...changes,
+});
 
 const changes = (total: number) =>
   ({
@@ -73,7 +68,14 @@ async function open() {
 }
 
 beforeEach(() => {
-  vi.mocked(getFormAction).mockResolvedValue(form());
+  liveRead.mockResolvedValue(form());
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      const body = await liveRead();
+      return { ok: true, json: async () => body };
+    }),
+  );
   vi.mocked(useDraftChanges).mockReturnValue(changes(2));
   vi.mocked(useDraftCheck).mockReturnValue({
     check: { step: "checked", findings: [] },
@@ -90,7 +92,7 @@ describe("StatusPopover", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "Saved · Unpublished changes",
     );
-    expect(getFormAction).not.toHaveBeenCalled();
+    expect(liveRead).not.toHaveBeenCalled();
   });
 
   it("says nothing of publishing while the edits are not saved", () => {
@@ -134,9 +136,7 @@ describe("StatusPopover", () => {
 
   it("says a form was never published, with no changes to count", async () => {
     // Arrange
-    vi.mocked(getFormAction).mockResolvedValue(
-      form({ publishedAt: null, activeNumber: null }),
-    );
+    liveRead.mockResolvedValue(form({ publishedAt: null, activeNumber: null }));
     render(
       <StatusPopover text="Saved" {...facts({ isNeverPublished: true })} />,
     );
@@ -151,7 +151,7 @@ describe("StatusPopover", () => {
 
   it("says a closed form takes no responses", async () => {
     // Arrange
-    vi.mocked(getFormAction).mockResolvedValue(form({ isEnabled: false }));
+    liveRead.mockResolvedValue(form({ isEnabled: false }));
     render(<StatusPopover text="Saved" {...facts()} />);
 
     // Act
@@ -163,7 +163,7 @@ describe("StatusPopover", () => {
 
   it("does not guess the live version or the changes when the reads fail", async () => {
     // Arrange
-    vi.mocked(getFormAction).mockRejectedValue(new Error("offline"));
+    liveRead.mockRejectedValue(new Error("offline"));
     vi.mocked(useDraftChanges).mockReturnValue({
       state: { step: "failed", message: "no" },
       readAgain: vi.fn(),
@@ -298,5 +298,39 @@ describe("StatusPopover", () => {
 
     // Assert
     expect(screen.getByRole("status").textContent).toBe("Not published yet");
+  });
+
+  it("does not count changes while an edit is not saved", async () => {
+    // Arrange
+    render(
+      <StatusPopover
+        text="Saving…"
+        {...facts({
+          head: head({ hasUnpublishedChanges: false }),
+          isUnsaved: true,
+        })}
+      />,
+    );
+
+    // Act
+    await open();
+
+    // Assert
+    expect(row("Changes")).toBe("ChangesNot counted until saved");
+  });
+
+  it("does not give another draft's count as this one's", async () => {
+    // Arrange
+    vi.mocked(useDraftChanges).mockReturnValue({
+      state: { step: "ready", isOther: true, changes: { total: 4 } },
+      readAgain: vi.fn(),
+    } as never);
+    render(<StatusPopover text="Saved" {...facts()} />);
+
+    // Act
+    await open();
+
+    // Assert
+    expect(row("Changes")).toBe("ChangesChanged elsewhere");
   });
 });
