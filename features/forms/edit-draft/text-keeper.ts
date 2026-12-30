@@ -132,7 +132,9 @@ class Keeper {
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
-    return () => void this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   };
 
   /** Whether the draft changed since this text was typed. */

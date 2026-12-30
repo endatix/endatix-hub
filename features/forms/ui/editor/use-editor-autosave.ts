@@ -84,7 +84,9 @@ function useKeptText(
       const text = editedText();
       if (text !== undefined) keeper.edited(text, check);
     });
-    const flush = () => void keeper.flush();
+    const flush = () => {
+      keeper.flush();
+    };
     window.addEventListener("pagehide", flush);
     return () => {
       stop();

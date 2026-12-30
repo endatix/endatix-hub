@@ -9,8 +9,19 @@ export type ChangedNumber = {
 };
 
 /** Text, comments and names are matched only so that their digits are passed over. */
-const PARTS =
-  /"(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S]|[^'\\\n])*'?|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|[A-Za-z_$][\w$]*|(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)|\n/g;
+const PASSED_OVER = [
+  /"(?:\\[\s\S]|[^"\\\n])*"?/, // a string, closed or not
+  /'(?:\\[\s\S]|[^'\\\n])*'?/,
+  /\/\/[^\n]*/,
+  /\/\*[\s\S]*?(?:\*\/|$)/,
+  /[A-Za-z_$][\w$]*/, // a name
+];
+const NUMBER = /(\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/;
+/** Line breaks are matched to count the rows. */
+const PARTS = new RegExp(
+  [...PASSED_OVER, NUMBER, /\n/].map((part) => part.source).join("|"),
+  "g",
+);
 
 /** A number's digits without zeros at either end, and the power of ten they are times. */
 function valueOf(number: string) {
