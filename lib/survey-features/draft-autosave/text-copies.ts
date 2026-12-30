@@ -74,7 +74,7 @@ async function leftTexts(scope: string): Promise<KeptText[]> {
   const texts = await readLeftTexts((one) => one.scope === scope);
   return texts
     .filter((one) => isOffered(one))
-    .map(keptTextOf)
+    .map((one) => keptTextOf(one))
     .sort((a, b) => b.at - a.at);
 }
 
