@@ -46,7 +46,7 @@ const HubGuideContext = createContext<HubGuideContextValue>({
   canGetStarted: false,
   dismissChecklist: () => {},
   recordFinished: () => {},
-  showChecklist: async () => false,
+  showChecklist: () => Promise.resolve(false),
   hasTour: false,
   unseen: false,
   opensByItself: false,

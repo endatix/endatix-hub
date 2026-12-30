@@ -78,9 +78,9 @@ export function FirstStepsChecklist({
             <X aria-hidden="true" />
           </Button>
         </div>
-        <p role="status" className="px-3 pb-2 text-sm font-medium empty:hidden">
+        <output className="block px-3 pb-2 text-sm font-medium empty:hidden">
           {isFinished && "All done. Your organization is ready."}
-        </p>
+        </output>
         <CollapsibleContent className="flex flex-col gap-2 px-3 pb-3">
           {/* The heading says it in words. */}
           <Progress
