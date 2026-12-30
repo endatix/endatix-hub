@@ -42,21 +42,27 @@ export function missingQuestionTypes(
   return [...new Set(types)];
 }
 
-/** The matrices whose `cellType` names a question type. On a single-choice matrix it is radio or checkbox. */
-const MATRICES_OF_QUESTIONS = new Set(["matrixdynamic", "matrixdropdown"]);
+const isColumnType = (name: unknown): name is string =>
+  typeof name === "string" && !!name && name !== "default";
 
-/** The `cellType` values of a matrix of questions and of its columns. */
+/** The `cellType` values of a matrix of questions and of its columns. The JSON may be malformed. */
 function cellTypesOf(node: object): string[] {
   const { type, cellType, columns } = node as {
-    type?: string;
-    cellType?: string;
-    columns?: { cellType?: string }[];
+    type?: unknown;
+    cellType?: unknown;
+    columns?: unknown;
   };
-  if (!MATRICES_OF_QUESTIONS.has(type ?? "")) return [];
+  // On a single-choice matrix `cellType` is radio or checkbox, not a question type.
+  if (
+    typeof type !== "string" ||
+    !Serializer.isDescendantOf(type, "matrixdropdownbase")
+  )
+    return [];
 
-  return [cellType, ...(columns ?? []).map((column) => column.cellType)].filter(
-    (name): name is string => !!name && name !== "default",
-  );
+  const ofColumns = Array.isArray(columns)
+    ? columns.map((column: { cellType?: unknown } | null) => column?.cellType)
+    : [];
+  return [cellType, ...ofColumns].filter(isColumnType);
 }
 
 /** SurveyJS reports no error for a column type it does not know: it draws text cells and drops their settings. */

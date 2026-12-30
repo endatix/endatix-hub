@@ -36,7 +36,8 @@ const columnType = (draw: Draw) =>
   used(draw, draw.pick([undefined, "default", "text", "boolean", ...UNKNOWN]));
 
 const matrixOfQuestions = (draw: Draw) => ({
-  type: draw.pick(["matrixdynamic", "matrixdropdown"]),
+  // SurveyJS matches a type name in any case.
+  type: draw.pick(["matrixdynamic", "matrixdropdown", "MatrixDynamic"]),
   name: draw.name(),
   cellType: columnType(draw),
   rows: ["r1"],
@@ -46,7 +47,7 @@ const matrixOfQuestions = (draw: Draw) => ({
   ],
 });
 
-/** A single-choice matrix, and data that only looks like a definition. */
+/** Shapes that name no column type: a single-choice matrix, data, and malformed input. */
 const lookAlike = (draw: Draw) =>
   draw.pick([
     {
@@ -60,6 +61,12 @@ const lookAlike = (draw: Draw) =>
       type: "text",
       name: draw.name(),
       defaultValue: [{ cellType: "custom-a", type: "custom-b" }],
+    },
+    {
+      type: "matrixdynamic",
+      name: draw.name(),
+      cellType: 5,
+      columns: draw.pick([[null], "x", { a: 1 }]),
     },
   ]);
 

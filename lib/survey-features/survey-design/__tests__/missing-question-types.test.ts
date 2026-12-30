@@ -140,4 +140,25 @@ describe("missingQuestionTypes", () => {
     // Assert
     expect(types).toEqual([]);
   });
+
+  it("reads the column types of a matrix whose type is written in another case", () => {
+    // Arrange
+    const survey = {
+      elements: [
+        {
+          type: "MatrixDynamic",
+          name: "m",
+          columns: [{ name: "a", cellType: "not-a-type" }],
+        },
+      ],
+    };
+    const creator = {} as SurveyCreatorModel;
+    recordCustomQuestionsLoad(creator, null);
+
+    // Act
+    const types = missingQuestionTypesOf(creator, survey);
+
+    // Assert
+    expect(types).toEqual(["not-a-type"]);
+  });
 });
