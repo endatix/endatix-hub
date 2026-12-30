@@ -219,19 +219,21 @@ function sender(owner: DesignerOwner, savedHead: () => FormDraft) {
 /**
  * What reading a page again waits for. A refresh that fails loads the whole Hub again, which asks to
  * leave while edits are unsaved: after a save that got no answer, pages wait for one that does.
+ * They wait likewise when the Hub was updated, until the edits are no longer kept.
  */
 function holdWhileUnanswered() {
-  let isUnanswered = false;
+  let isHeld = false;
   let release = () => {};
   return {
     onChange({ status }: DraftView) {
-      isUnanswered = status === "offline" || status === "saving";
-      if (!isUnanswered) release();
+      // After the Hub was updated, any read loads it again.
+      isHeld = ["offline", "saving", "outdated"].includes(status);
+      if (!isHeld) release();
     },
     /** Another designer has the edits now, or nothing has. */
     release: () => release(),
     async after(stopped: Promise<boolean>) {
-      if (!(await stopped) || !isUnanswered) return;
+      if (!(await stopped) || !isHeld) return;
       await new Promise<void>((resolve) => {
         release = resolve;
       });

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { UnrecognizedActionError } from "next/dist/client/components/unrecognized-action-error";
 import { webcrypto } from "node:crypto";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type {
@@ -293,17 +294,24 @@ describe("a leaving save that got no answer", () => {
   };
 
   /** Leaves the designer as its save fails, and tells whether pages may be read again. */
-  async function leaveUnsaved() {
-    vi.mocked(saveDraftAction).mockRejectedValueOnce(new TypeError("lost"));
+  async function leaveUnsaved(error: Error = new TypeError("lost")) {
+    vi.mocked(saveDraftAction).mockRejectedValueOnce(error);
     const autosave = open();
     autosave.controller.edit('{"title":"Edited"}');
     onTestFinished(forgetUnsavedForTests);
     await expect(autosave.stop()).resolves.toBe(true);
     const read = vi.fn();
-    void leavingSaves()?.then(read);
+    void (leavingSaves() ?? Promise.resolve()).then(read);
+    // The answer can come after the designer has stopped; let it, and what waits for it, run.
     await new Promise((resolve) => setTimeout(resolve));
     return read;
   }
+
+  it("holds reading pages after the Hub was updated, as reading one loads the Hub again", async () => {
+    const read = await leaveUnsaved(new UnrecognizedActionError("not found"));
+
+    expect(read).not.toHaveBeenCalled();
+  });
 
   it("holds reading pages again until a retry is answered", async () => {
     // Arrange
