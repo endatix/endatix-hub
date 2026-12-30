@@ -62,8 +62,9 @@ export default async function FormsPage({
   const hideFolders = shouldHideFolderShortcuts(resolvedSearchParams);
   const formsPromise = getFormsListPromise(listRequest, session);
   const headerDataPromise = getFormsHeaderDataCached(session?.accessToken);
-  const folderContextByIdPromise = headerDataPromise.then((headerData) =>
-    buildFolderContextById(headerData.folders ?? []),
+  // Undefined when the folders could not be read, which is not the same as none.
+  const folderContextByIdPromise = headerDataPromise.then(
+    ({ folders }) => folders && buildFolderContextById(folders),
   );
 
   const mayPublishPromise = checkPermission(Permissions.Forms.Publish).then(
@@ -111,7 +112,9 @@ async function FormsListSectionWithFolders({
   mayPublishPromise,
 }: Readonly<{
   formsPromise: ReturnType<typeof getFormsListPromise>;
-  folderContextByIdPromise: Promise<ReadonlyMap<string, FormFolderContext>>;
+  folderContextByIdPromise: Promise<
+    ReadonlyMap<string, FormFolderContext> | undefined
+  >;
   emptyStatePromise: Promise<FormsEmptyStateModel>;
   mayPublishPromise: Promise<boolean>;
 }>) {

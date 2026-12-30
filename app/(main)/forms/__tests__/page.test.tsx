@@ -32,7 +32,18 @@ vi.mock("@/features/forms/list-forms/load-forms-empty-state.server", () => ({
   loadFormsEmptyState: vi.fn(),
 }));
 vi.mock("@/features/forms/list-forms/ui/forms-list-section", () => ({
-  FormsListSection: ({ emptyState }: { emptyState: ReactNode }) => emptyState,
+  FormsListSection: ({
+    emptyState,
+    folderContextById,
+  }: {
+    emptyState: ReactNode;
+    folderContextById?: ReadonlyMap<string, unknown>;
+  }) => (
+    <>
+      {emptyState}
+      <p>Folders: {folderContextById?.size ?? "unknown"}</p>
+    </>
+  ),
 }));
 vi.mock("@/features/forms/list-forms/ui/forms-list-toolbar", () => ({
   FormsListToolbar: () => null,
@@ -96,6 +107,27 @@ describe("FormsPage", () => {
 
     // Assert
     expect(await screen.findByText("Empty: first-form")).toBeTruthy();
+  });
+
+  it("tells the list that the folders could not be read, not that there are none", async () => {
+    // Arrange
+    vi.mocked(getFormsHeaderDataCached).mockResolvedValue({
+      requireFolderForNewForms: false,
+      folders: undefined,
+    });
+    vi.mocked(loadFormsEmptyState).mockResolvedValue({
+      kind: "first-form",
+      canCreateForms: true,
+    });
+
+    // Act
+    const page = await visit();
+    await act(async () => {
+      render(<Suspense>{page}</Suspense>);
+    });
+
+    // Assert
+    expect(await screen.findByText("Folders: unknown")).toBeTruthy();
   });
 
   it("loads nothing for someone without Hub access", async () => {
