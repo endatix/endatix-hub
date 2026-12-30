@@ -103,6 +103,7 @@ describe("CopyFormLinkButton", () => {
     ]);
     // A toast of its own, so it gets a full countdown.
     expect(mocks.dismiss).toHaveBeenCalledExactlyOnceWith("first");
+    expect(mocks.success.mock.lastCall?.[0]).not.toHaveProperty("id");
   });
 
   it("keeps the first toast when there is nothing to add", async () => {
