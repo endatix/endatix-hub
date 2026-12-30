@@ -64,6 +64,18 @@ type CommitText = (
   save: EditorAutosave["record"] | undefined,
 ) => Result<void>;
 
+/** Whether `save` took the text. The kept copy of it then goes once the edit is saved. */
+function handOver(
+  payload: Parameters<EditorAutosave["record"]>[0],
+  save: EditorAutosave["record"],
+  keptText: EditorAutosave["keptText"],
+): boolean {
+  const record = keptText?.recording(save) ?? save;
+  if (!record(payload)) return false;
+  keptText?.committed();
+  return true;
+}
+
 /** Hands the JSON tab's text to `save`; nothing to do while the author typed none. */
 function useCommitText(
   { reportText, keptText }: Partial<EditorAutosave>,
@@ -76,9 +88,7 @@ function useCommitText(
       const prepared = prepareSave(editor);
       reportText?.(Result.isError(prepared) ? prepared.message : undefined);
       if (Result.isError(prepared)) return prepared;
-      const hand = keptText?.recording(save) ?? save;
-      if (!hand(prepared.value.payload)) return Result.error(PAUSED);
-      keptText?.committed();
+      if (!handOver(prepared.value.payload, save, keptText)) return Result.error(PAUSED);
       if (prepared.value.acknowledge()) setIsJsonModified(false);
       return Result.success(undefined);
     },
