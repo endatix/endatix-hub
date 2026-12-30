@@ -21,7 +21,12 @@ const fine = () => undefined;
 function setup(left: KeptText[] = []) {
   const slot = {
     texts: left,
-    keepText: vi.fn<TextSlot["keepText"]>(async () => {}),
+    keepText: vi.fn<TextSlot["keepText"]>(async ({ text, reason }) => ({
+      id: "own",
+      text,
+      reason,
+      at: 1,
+    })),
     clearText: vi.fn(async () => {}),
     adoptText: vi.fn(async () => true),
     discardText: vi.fn(async () => {}),
@@ -273,5 +278,99 @@ describe("textKeeper", () => {
     // Assert
     expect(slot.discardText).toHaveBeenCalledWith("left");
     expect(keeper.offered()).toEqual([]);
+  });
+
+  it("gives a left text back when the JSON tab does not take it", async () => {
+    // Arrange
+    const left = await leftText(ON_SCREEN);
+    const { slot, keeper } = setup([left]);
+
+    // Act
+    await keeper.open(left, () => false);
+
+    // Assert
+    expect(slot.releaseText).toHaveBeenCalledOnce();
+    expect(keeper.offered()).toEqual([left]);
+  });
+
+  it("takes no left text while the tab holds text that is not saved", async () => {
+    // Arrange
+    const left = await leftText(ON_SCREEN);
+    const { slot, keeper } = setup([left]);
+    keeper.edited("{", broken);
+
+    // Act
+    const isShown = await keeper.open(left, () => true);
+
+    // Assert
+    expect(isShown).toBe(false);
+    expect(slot.adoptText).not.toHaveBeenCalled();
+  });
+
+  it("offers its own kept text once the designer is shown again", async () => {
+    // Arrange
+    const { slot, keeper } = setup();
+    keeper.edited("{", broken);
+    keeper.flush();
+    await wait();
+
+    // Act
+    keeper.reshown();
+
+    // Assert
+    expect(slot.releaseText).toHaveBeenCalledOnce();
+    expect(keeper.offered()).toMatchObject([{ id: "own", text: "{" }]);
+  });
+
+  it("offers nothing again when the kept text was fixed", async () => {
+    // Arrange
+    const { keeper } = setup();
+    keeper.edited("{", broken);
+    await wait();
+    keeper.queued(1);
+    keeper.committed();
+
+    // Act
+    keeper.reshown();
+
+    // Assert
+    expect(keeper.offered()).toEqual([]);
+  });
+
+  it("keeps a later text with the draft it was typed on, not an earlier one's", async () => {
+    // Arrange
+    const { slot, controller, keeper } = setup();
+    keeper.edited("{", broken);
+    await wait();
+    keeper.edited("{}", fine);
+    keeper.queued(1);
+    keeper.committed();
+    controller.onScreen = '{"title":"later"}';
+
+    // Act
+    keeper.edited("{", broken);
+    await wait();
+
+    // Assert
+    const [kept] = slot.keepText.mock.calls[1];
+    expect(await kept.baseHash).toBe(await writerHash(controller.onScreen));
+  });
+
+  it("still says the newer text is kept when an older write fails late", async () => {
+    // Arrange
+    const { slot, keeper } = setup();
+    const older = Promise.withResolvers<KeptText>();
+    slot.keepText.mockReturnValueOnce(older.promise);
+    keeper.edited("{", broken);
+    await wait();
+    keeper.edited("{[", broken);
+    await wait();
+
+    // Act
+    older.reject(new Error("the device is full"));
+    await wait();
+
+    // Assert
+    expect(keeper.flush()).toBe(true);
   });
 });

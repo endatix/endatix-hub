@@ -31,6 +31,12 @@ class Keeper {
   private unsent = 0;
   private isMovedText = false;
   private isKept = false;
+  /** Typed since the autosave last took the text. */
+  private isTyped = false;
+  /** The record this tab holds. */
+  private stored?: KeptText;
+  /** Only the newest write says what is kept. */
+  private writes = 0;
   private left: KeptText[];
 
   constructor(
@@ -45,6 +51,7 @@ class Keeper {
   edited(text: string, check: TextCheck) {
     this.stopWaiting();
     this.isCommitted = false;
+    this.isTyped = true;
     this.isKept = false;
     this.waiting = { text, check };
     this.timer = setTimeout(() => this.flush(), KEEP_TEXT_MS);
@@ -59,10 +66,16 @@ class Keeper {
     this.isKept = !!reason;
     if (!reason) return false;
     const baseHash = (this.baseHash ??= writerHash(this.canvas.onScreen));
+    const write = ++this.writes;
     // A refused write is known only later: a close after it says the text is lost.
-    void this.slot.keepText({ text, reason, baseHash }).catch(() => {
-      this.isKept = false;
-    });
+    void this.slot.keepText({ text, reason, baseHash }).then(
+      (stored) => {
+        if (write === this.writes) this.stored = stored;
+      },
+      () => {
+        if (write === this.writes) this.isKept = false;
+      },
+    );
     return true;
   }
 
@@ -70,6 +83,8 @@ class Keeper {
   committed() {
     this.stopWaiting();
     this.isCommitted = true;
+    this.isTyped = false;
+    this.baseHash = undefined;
     this.clearSaved();
   }
 
@@ -83,6 +98,7 @@ class Keeper {
   drop() {
     this.stopWaiting();
     this.isCommitted = false;
+    this.isTyped = false;
     this.isMovedText = false;
     this.isKept = false;
     this.clear();
@@ -106,20 +122,42 @@ class Keeper {
 
   /**
    * Makes a left text this tab's own and has `show` put it in the JSON tab. `false` when another tab
-   * has it, which also ends the offer, or when `show` does not take it.
+   * has it, which also ends the offer, when the tab holds text that is not saved, or when `show`
+   * does not take it.
    */
   async open(kept: KeptText, show: () => boolean = () => true) {
+    // Taking another record now would let a later write or save replace it.
+    if (this.isTyped || this.isCommitted) return false;
     if (!(await this.slot.adoptText(kept.id))) {
       this.forget(kept.id);
       return false;
     }
     const isMoved = await this.isMoved(kept);
-    if (!show()) return false;
+    if (!show()) {
+      this.release();
+      return false;
+    }
     this.forget(kept.id);
+    this.stored = kept;
     this.isMovedText = isMoved;
     const { baseHash } = kept;
     this.baseHash = baseHash ? Promise.resolve(baseHash) : undefined;
     return true;
+  }
+
+  /** The same autosave has a new designer: its JSON tab shows none of what this one kept. */
+  reshown() {
+    const kept = this.stored;
+    // A committed text waits for the server, which clears it.
+    if (!kept || this.isCommitted) return;
+    this.stored = undefined;
+    this.isTyped = false;
+    this.isKept = false;
+    this.isMovedText = false;
+    this.baseHash = undefined;
+    this.forget(kept.id);
+    this.left = [kept, ...this.left];
+    this.release();
   }
 
   discard({ id }: KeptText) {
@@ -150,7 +188,13 @@ class Keeper {
     return last;
   }
 
+  private release() {
+    void this.slot.releaseText().catch(() => {});
+  }
+
   private clear() {
+    this.writes += 1;
+    this.stored = undefined;
     this.baseHash = undefined;
     void this.slot.clearText().catch(() => {});
   }

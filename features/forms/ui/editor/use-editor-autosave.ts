@@ -3,8 +3,10 @@ import type { SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { findChangedNumbers } from "@/lib/survey-features/json-editor/changed-numbers";
+import { readsAsJson } from "@/lib/survey-features/json-editor/long-number-errors";
 import {
   getJsonModel,
+  jsonTabModel,
   type useJsonEditor,
 } from "@/lib/survey-features/json-editor/use-json-editor.hook";
 import type { TextCheck, TextKeeper } from "../../edit-draft/text-keeper";
@@ -33,7 +35,9 @@ type JsonTab = Pick<
 function textCheck(creator: SurveyCreatorModel | null): TextCheck {
   return (text) => {
     if (!Result.isError(getJsonModel(creator))) return undefined;
-    return findChangedNumbers(text).length ? "number" : "error";
+    const model = creator && jsonTabModel(creator);
+    const isNumber = !!model && readsAsJson(model) && findChangedNumbers(text).length > 0;
+    return isNumber ? "number" : "error";
   };
 }
 
@@ -115,6 +119,28 @@ function useCanvasConnection(
 }
 
 /**
+ * The Creator applies the text itself when the tab is left, which would pass by the kept copy and
+ * the changed-draft check: the autosave takes it first. A tab closed to drop its text has no model.
+ */
+function useCommitOnTabLeave(
+  creator: SurveyCreatorModel | null,
+  record: EditorAutosave["record"] | undefined,
+  hasEditedText: JsonTab["hasEditedText"],
+  commitTextOf: CommitText,
+) {
+  const commitOnLeave = useEffectEvent(() => {
+    if (creator && hasEditedText() && jsonTabModel(creator))
+      commitTextOf(creator, record);
+  });
+  useEffect(() => {
+    if (!creator || !record) return;
+    const leave = () => commitOnLeave();
+    creator.onActiveTabChanging.add(leave);
+    return () => creator.onActiveTabChanging.remove(leave);
+  }, [creator, record]);
+}
+
+/**
  * Connects the canvas to the autosave, and hands it the JSON tab's text, which the Creator applies
  * only when the tab closes. The returned call does so now; an error says why the text cannot be saved.
  */
@@ -132,6 +158,7 @@ export function useEditorAutosave(
     [commitTextOf, creator, record],
   );
   useCanvasConnection(creator, autosave, commitTextOf);
+  useCommitOnTabLeave(creator, record, jsonTab.hasEditedText, commitTextOf);
   useKeptText(creator, autosave.keptText, jsonTab);
 
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;

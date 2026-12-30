@@ -128,7 +128,7 @@ export type TextSlot = {
   /** What earlier tabs left unsaved, newest first. Nothing opens it by itself. */
   texts: KeptText[];
   /** Keeps what this tab's JSON tab holds. Rejects when this device does not keep it. */
-  keepText(text: TextToKeep): Promise<void>;
+  keepText(text: TextToKeep): Promise<KeptText>;
   /** This tab's text is saved, or gone from the JSON tab. */
   clearText(): Promise<void>;
   /** Makes a left text this tab's own. `false` when another tab has it. */
@@ -182,7 +182,9 @@ class OwnText {
     const { formName } = this;
     const at = Date.now();
     const entry = { ...text, baseHash, format: FORMAT, formName, at };
-    await this.write(this.held!.id, entry);
+    const { id } = this.held!;
+    await this.write(id, entry);
+    return { ...entry, id };
   }
 
   async clear() {

@@ -429,6 +429,7 @@ export function openAutosave(
       unsaved.delete(scope);
       holding.release();
       controller.reshow();
+      keptText?.reshown();
       // The author may have signed in again in this very tab.
       if (controller.needsSignIn) resume();
       return autosave;

@@ -72,7 +72,12 @@ it("lets the next designer wait until the device has edits back that were not sh
   const tab = {
     setAside: [],
     texts: [],
-    keepText: vi.fn(async () => {}),
+    keepText: vi.fn(async () => ({
+      id: "own",
+      text: "",
+      reason: "error" as const,
+      at: 1,
+    })),
     clearText: vi.fn(async () => {}),
     adoptText: vi.fn(async () => true),
     discardText: vi.fn(async () => {}),

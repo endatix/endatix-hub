@@ -55,6 +55,11 @@ function validateBuffer(text: string): Result<object> {
   }
 }
 
+/** The JSON tab's editor model. Not before the tab first opened: asking would build the stock one. */
+export function jsonTabModel(creator: SurveyCreatorModel) {
+  return creator.getPlugin<TabJsonEditorBasePlugin>(JSON_EDITOR_PLUGIN_NAME)?.model;
+}
+
 /** The definition a Save submits: the canvas, or the validated JSON tab buffer. */
 export function getJsonModel(creator: SurveyCreatorModel | null): Result<object> {
   if (!creator) return Result.error(UNEXPECTED_ERROR_MESSAGE);

@@ -96,3 +96,8 @@ export function refuseLongNumbers(
   addNumberErrors(own, base);
   titleQuoteButton(own, base);
 }
+
+/** Whether the tab's text parses; a long number in text that does not is the lesser problem. */
+export function readsAsJson(model: JsonEditorBaseModel): boolean {
+  return (model as unknown as EditorInternals).createTextWorker().isJsonCorrect;
+}

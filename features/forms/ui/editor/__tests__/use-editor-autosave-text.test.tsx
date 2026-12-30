@@ -2,7 +2,11 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import { Result } from "@/lib/result";
-import { getJsonModel } from "@/lib/survey-features/json-editor/use-json-editor.hook";
+import {
+  getJsonModel,
+  jsonTabModel,
+} from "@/lib/survey-features/json-editor/use-json-editor.hook";
+import { readsAsJson } from "@/lib/survey-features/json-editor/long-number-errors";
 import type { TextKeeper } from "../../../edit-draft/text-keeper";
 import { useEditorAutosave } from "../use-editor-autosave";
 
@@ -15,9 +19,21 @@ vi.mock("@/lib/survey-features/designer/design-survey.context", () => ({
 }));
 vi.mock("@/lib/survey-features/json-editor/use-json-editor.hook", () => ({
   getJsonModel: vi.fn(),
+  jsonTabModel: vi.fn(),
+}));
+vi.mock("@/lib/survey-features/json-editor/long-number-errors", () => ({
+  readsAsJson: vi.fn(),
 }));
 
-const creator = {} as SurveyCreatorModel;
+const tabListeners = new Set<() => void>();
+const creator = {
+  onActiveTabChanging: {
+    add: (listener: () => void) => tabListeners.add(listener),
+    remove: (listener: () => void) => void tabListeners.delete(listener),
+  },
+} as unknown as SurveyCreatorModel;
+const changeTab = () =>
+  act(() => tabListeners.forEach((listener) => listener()));
 
 function setup(text = "{") {
   const listeners = new Set<() => void>();
@@ -30,9 +46,11 @@ function setup(text = "{") {
   };
   const disconnect = vi.fn();
   const record = vi.fn(() => true);
+  const saves = vi.fn((): Result<never> =>
+    Result.validationError("The JSON has errors."),
+  );
   const jsonTab = {
-    prepareSave: (): Result<never> =>
-      Result.validationError("The JSON has errors."),
+    prepareSave: saves,
     hasEditedText: () => true,
     editedText: () => text,
     onTextEdit: (listener: () => void) => {
@@ -51,6 +69,7 @@ function setup(text = "{") {
   return {
     keeper,
     record,
+    saves,
     disconnect,
     view,
     type: () => act(() => listeners.forEach((listener) => listener())),
@@ -62,6 +81,8 @@ function setup(text = "{") {
 
 describe("the JSON tab's text while the designer is open", () => {
   beforeEach(() => {
+    vi.mocked(jsonTabModel).mockReturnValue({} as never);
+    vi.mocked(readsAsJson).mockReturnValue(true);
     vi.mocked(getJsonModel).mockReturnValue(
       Result.validationError("The JSON has errors."),
     );
@@ -81,6 +102,42 @@ describe("the JSON tab's text while the designer is open", () => {
     expect(check("{")).toBe("error");
     vi.mocked(getJsonModel).mockReturnValue(Result.success({}));
     expect(check("{}")).toBeUndefined();
+  });
+
+  it("is called an error, not a long number, when it does not read as JSON", () => {
+    // Arrange
+    const { keeper, type } = setup('{ "id": 9007199254740993');
+    vi.mocked(readsAsJson).mockReturnValue(false);
+
+    // Act
+    type();
+
+    // Assert
+    const [, check] = keeper.edited.mock.calls[0];
+    expect(check('{ "id": 9007199254740993')).toBe("error");
+  });
+
+  it("is saved before the tab is left", () => {
+    // Arrange
+    const tab = setup("{}");
+
+    // Act
+    changeTab();
+
+    // Assert
+    expect(tab.saves).toHaveBeenCalled();
+  });
+
+  it("is not saved when the tab is closed to drop it", () => {
+    // Arrange
+    const tab = setup("{}");
+    vi.mocked(jsonTabModel).mockReturnValue(undefined!);
+
+    // Act
+    changeTab();
+
+    // Assert
+    expect(tab.saves).not.toHaveBeenCalled();
   });
 
   it("is stored when the page is hidden or closed", () => {

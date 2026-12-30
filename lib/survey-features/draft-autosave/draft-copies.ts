@@ -409,10 +409,10 @@ export async function deleteCopiesOf(userIds: string[]): Promise<void> {
 
 /** Deletes what closed tabs left of a form whose changes were discarded. */
 export async function deleteLeftCopies(scope: string): Promise<void> {
-  await deleteLeftTexts(scope);
   for (const tab of await readTabs((one) => one.scope === scope)) {
     const release = await claim(tab);
     if (!release) continue;
     await remove(tab).finally(release);
   }
+  await deleteLeftTexts(scope);
 }
