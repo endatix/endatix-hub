@@ -17,6 +17,7 @@ import {
   useState,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   type RefObject,
@@ -69,11 +70,17 @@ export interface FormDesignerWrapperProps {
   themeId?: string;
   isPublic?: boolean;
   formIsEnabled?: boolean;
+  /** The author chose who can respond in the Publish dialog. Must be stable. */
+  onAccess?: (isPublic: boolean) => void;
   /** Nobody had published the form when the page was opened. */
   awaitsFirstPublish?: boolean;
   /** The workspace page the designer was opened from; Back returns there. */
   designReturn?: FormDesignReturn;
   audience?: DesignerAudience | null;
+  /** The ID that a draft names this person by. */
+  myUserId?: string;
+  /** Whether the author publishes now: closing the designer then would hide how that ends. */
+  publishingRef?: RefObject<boolean | null>;
 }
 
 type OpenDraftOptions = Pick<
@@ -243,6 +250,17 @@ function DesignerEditor({
   );
 }
 
+/** Tells the owner of the ref whether a publication is open, starting or running. */
+function usePublishingRef(
+  ref: RefObject<boolean | null> | undefined,
+  { isOpen, isStarting, view }: ReturnType<typeof usePublishForm>,
+) {
+  useImperativeHandle(
+    ref,
+    () => isOpen || isStarting || view.step === "publishing",
+  );
+}
+
 function FormDesignerContent({
   formId,
   scope,
@@ -253,8 +271,11 @@ function FormDesignerContent({
   formName,
   themeId,
   isPublic,
+  onAccess,
   awaitsFirstPublish = false,
   designReturn,
+  myUserId,
+  publishingRef,
   ...editorProps
 }: Readonly<FormDesignerWrapperProps>) {
   const router = useRouter();
@@ -262,6 +283,14 @@ function FormDesignerContent({
   const [isThemeUnsaved, setIsThemeUnsaved] = useState(false);
   /** Chosen in the Publish dialog; the page does not read the form again. */
   const [chosenPublic, setChosenPublic] = useState<boolean>();
+  // Stable: a new one would read who can open the form again on every render.
+  const chooseAccess = useCallback(
+    (chosen: boolean) => {
+      setChosenPublic(chosen);
+      onAccess?.(chosen);
+    },
+    [onAccess],
+  );
   const isPublishOpen = useRef(false);
   const isDiscardOpen = useRef(false);
   const isDialogOpen = useMemo(
@@ -311,7 +340,7 @@ function FormDesignerContent({
     onEnded: draft.refresh,
     readAgain: draft.refresh,
     onHubUpdated: draft.onHubUpdated,
-    onAccess: setChosenPublic,
+    onAccess: chooseAccess,
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);
@@ -339,6 +368,7 @@ function FormDesignerContent({
     settle: settleAll,
     risk,
   });
+  usePublishingRef(publishingRef, publishing);
   const { onDialogClosed } = draft.assistant;
   const canAnswer = !isAskingOther(publishing, discarding, draft);
   useEffect(() => {
@@ -419,7 +449,7 @@ function FormDesignerContent({
         hasUnpublishedChanges={hasUnpublishedChanges}
       />
       <DiscardDialog discarding={discarding} trigger={draftMenu} />
-      <DraftConflictDialog conflict={draft.conflict} />
+      <DraftConflictDialog conflict={draft.conflict} myUserId={myUserId} />
       <AssistantVersionDialog {...draft.assistant.dialog} />
       <DesignerEditor
         {...shared}

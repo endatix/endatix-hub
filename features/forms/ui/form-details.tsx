@@ -224,8 +224,7 @@ const FormDetails = ({
       if (result === undefined || Result.isError(result)) {
         setTokenExpiryHoursInput(previous);
         toast.error(
-          "Failed to update session expiry. Error: " +
-            errorMessage(result, ""),
+          "Failed to update session expiry. Error: " + errorMessage(result, ""),
         );
         return;
       }

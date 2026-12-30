@@ -32,6 +32,7 @@ vi.mock("@/lib/endatix-api", async (original) => ({
 }));
 vi.mock("@/features/forms/edit-draft/designer-access.server", () => ({
   editorScope: async () => "1:2:42",
+  localUserId: async () => "1",
 }));
 vi.mock("@/features/audience/server", () => ({
   loadDesignerAudience: async () => null,
@@ -53,6 +54,7 @@ vi.mock("@/features/asset-storage/server", () => ({
 }));
 vi.mock("@/lib/designer-runtime", () => ({
   DesignerRuntimeProvider: mocks.passThrough,
+  DesignerRuntimeAccess: mocks.passThrough,
 }));
 vi.mock(
   "@/features/forms/use-cases/design-form/form-assistant.context",
@@ -62,7 +64,10 @@ vi.mock("@/features/forms/publish-form/draft-checks-provider", () => ({
   FormDraftChecks: mocks.passThrough,
 }));
 vi.mock("@/features/forms/ui/designer/form-designer-wrapper", () => ({
-  default: (props: { awaitsFirstPublish?: boolean; mayKeepCopies: boolean }) => (
+  default: (props: {
+    awaitsFirstPublish?: boolean;
+    mayKeepCopies: boolean;
+  }) => (
     <>
       <p>First publish to come: {String(props.awaitsFirstPublish)}</p>
       <p>Copies on this device: {String(props.mayKeepCopies)}</p>
@@ -105,23 +110,26 @@ describe("the form designer page", () => {
   it.each([
     ["the person's own session", {}, true],
     ["a support session", { act: "9", tid: "1" }, false],
-  ])("decides in %s whether this device keeps copies", async (_, claims, mayKeep) => {
-    // Arrange
-    const accessToken = new UnsecuredJWT(claims).encode();
-    vi.mocked(auth).mockResolvedValue({ accessToken } as never);
-    mocks.getForm.mockResolvedValue(
-      ApiResult.success({ id: "42", name: "Survey", isEnabled: true }),
-    );
+  ])(
+    "decides in %s whether this device keeps copies",
+    async (_, claims, mayKeep) => {
+      // Arrange
+      const accessToken = new UnsecuredJWT(claims).encode();
+      vi.mocked(auth).mockResolvedValue({ accessToken } as never);
+      mocks.getForm.mockResolvedValue(
+        ApiResult.success({ id: "42", name: "Survey", isEnabled: true }),
+      );
 
-    // Act
-    render(
-      await FormDesignerPage({
-        params: Promise.resolve({ formId: "42" }),
-        searchParams: Promise.resolve({}),
-      }),
-    );
+      // Act
+      render(
+        await FormDesignerPage({
+          params: Promise.resolve({ formId: "42" }),
+          searchParams: Promise.resolve({}),
+        }),
+      );
 
-    // Assert
-    await screen.findByText(`Copies on this device: ${mayKeep}`);
-  });
+      // Assert
+      await screen.findByText(`Copies on this device: ${mayKeep}`);
+    },
+  );
 });

@@ -112,6 +112,7 @@ function useConflictChoice(
       conflict: {
         isOpen: viewed.conflict !== undefined,
         isUnreplayable,
+        theirs: viewed.conflict,
         problem: undefined,
         mineAt: undefined,
         theirsAt: changedAt(viewed.conflict),
@@ -127,6 +128,7 @@ function useConflictChoice(
     conflict: {
       isOpen: isPaused && view?.head !== closed,
       isUnreplayable,
+      theirs: view?.head,
       /** Why the last choice could not be carried out. */
       problem: isPaused ? view?.message : undefined,
       ...lastChanges(autosave),

@@ -69,7 +69,8 @@ vi.mock("@/lib/survey-features/json-editor/use-monaco-json-tab.hook", () => ({
 vi.mock("@/lib/survey-features/json-editor/use-json-editor.hook", () => ({
   useJsonEditor: () => ({
     registerJsonEditor: () => vi.fn(),
-    prepareSave: () => Result.success({ payload: { title: "Edited" }, acknowledge: () => true }),
+    prepareSave: () =>
+      Result.success({ payload: { title: "Edited" }, acknowledge: () => true }),
   }),
 }));
 

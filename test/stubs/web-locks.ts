@@ -16,10 +16,12 @@ export function stubWebLocks() {
       page.delete(name);
     }
   };
+  const query = async () => ({ held: [...held].map((name) => ({ name })) });
+  const locks = { request, query };
   // jsdom's own getters only work on its own object.
   const withLocks = new Proxy(navigator, {
     get: (own, key) =>
-      key === "locks" ? { request } : Reflect.get(own, key, own),
+      key === "locks" ? locks : Reflect.get(own, key, own),
   });
   vi.stubGlobal("navigator", withLocks);
   return {

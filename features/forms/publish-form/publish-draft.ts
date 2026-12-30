@@ -48,7 +48,8 @@ type Unconfirmed = Unfinished<"unconfirmed">;
 /** `ended` can be another editor's publication: compare the draft it names. */
 export type PublishOutcome =
   /** `startedHere`: this start, and no other, made the run, so it carries this note. */
-  (| { kind: "ended"; run: FormPublication; startedHere?: boolean }
+  (
+    | { kind: "ended"; run: FormPublication; startedHere?: boolean }
     /** `mayFinish`: an earlier start may be running. */
     | { kind: "stale"; head: FormDraft; mayFinish?: boolean }
     /** It may be running or done: nothing says it failed. */
