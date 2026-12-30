@@ -26,7 +26,7 @@ export type TextCheck = (text: string) => UnsavedText["reason"] | undefined;
  * can is on the server. It also offers what no designer shows any more.
  */
 class Keeper {
-  private waiting?: { text: string; check: TextCheck };
+  private waiting?: { text: string; check: TextCheck; draft: string };
   private timer?: ReturnType<typeof setTimeout>;
   /** Fingerprint of the draft the text was typed on. */
   private baseHash?: Promise<string>;
@@ -55,10 +55,11 @@ class Keeper {
 
   /** The author changed the text of the JSON tab. */
   edited(text: string, check: TextCheck) {
-    this.stopWaiting();
+    // The draft it was typed on: a load may replace it before the text is kept.
+    const draft = this.stopWaiting()?.draft ?? this.canvas.onScreen;
     this.isTyped = true;
     this.isKept = false;
-    this.waiting = { text, check };
+    this.waiting = { text, check, draft };
     this.timer = setTimeout(() => this.flush(), KEEP_TEXT_MS);
   }
 
@@ -72,7 +73,7 @@ class Keeper {
     if (!reason) return false;
     // This write takes the record over: the server no longer clears it.
     this.isCommitted = false;
-    const baseHash = (this.baseHash ??= writerHash(this.canvas.onScreen));
+    const baseHash = (this.baseHash ??= writerHash(last.draft));
     const id = this.own?.id ?? crypto.randomUUID();
     this.own = { id, text, reason, baseHash, at: Date.now() };
     const write = ++this.writes;

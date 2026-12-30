@@ -410,4 +410,67 @@ describe("textKeeper", () => {
     // Assert
     expect(keeper.flush()).toBe(true);
   });
+
+  it.each([
+    {
+      order: "typed",
+      before: (_: ReturnType<typeof textKeeper>) => {},
+    },
+    {
+      order: "typed after a commit that the server confirmed since",
+      before: (keeper: ReturnType<typeof textKeeper>) => {
+        keeper.queued(1);
+        keeper.committed();
+        keeper.edited("{", broken);
+        keeper.queued(0);
+      },
+    },
+  ])(
+    "keeps the draft of text $order before a load closed over it",
+    async ({ before }) => {
+      // Arrange
+      const { slot, controller, keeper } = setup();
+      before(keeper);
+      keeper.edited("{", broken);
+
+      // Act
+      controller.onScreen = '{"title":"loaded"}';
+      keeper.setAside();
+
+      // Assert
+      const [kept] = keeper.offered();
+      expect(await keeper.isMoved(kept)).toBe(true);
+      expect(await slot.keepText.mock.calls[0][0].baseHash).toBe(
+        await writerHash(ON_SCREEN),
+      );
+    },
+  );
+
+  it("takes the draft on screen for text typed after valid text was closed over", async () => {
+    // Arrange
+    const { controller, keeper } = setup();
+    keeper.edited("{}", fine);
+    keeper.setAside();
+    controller.onScreen = '{"title":"loaded"}';
+
+    // Act
+    keeper.edited("{", broken);
+    keeper.setAside();
+
+    // Assert
+    expect(await keeper.isMoved(keeper.offered()[0])).toBe(false);
+  });
+
+  it("ends the offer when every left text is thrown away", async () => {
+    // Arrange
+    const { keeper } = setup([await leftText(ON_SCREEN)]);
+    const offers: (string | undefined)[] = [];
+    keeper.subscribe(() => offers.push(keeper.offer()?.id));
+
+    // Act
+    keeper.dropAll();
+
+    // Assert
+    expect(offers).toEqual([undefined]);
+  });
 });

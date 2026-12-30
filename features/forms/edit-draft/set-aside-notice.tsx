@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useState } from "react";
+import { type ComponentProps, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import {
@@ -173,10 +173,17 @@ export function RecoveryNotices({
   const { keptText } = draft;
   return (
     <>
-      {keptText && <KeptTextNotice keeper={keptText} openText={openText} />}
+      {keptText && <KeptTextOffer keeper={keptText} openText={openText} />}
       <CopyNotices draft={draft} save={save} />
     </>
   );
+}
+
+/** Asks for the notice's code only once there is a text to offer. */
+function KeptTextOffer(props: Readonly<ComponentProps<typeof KeptTextNotice>>) {
+  const { subscribe, offer } = props.keeper;
+  const kept = useSyncExternalStore(subscribe, offer, offer);
+  return kept && <KeptTextNotice {...props} />;
 }
 
 function CopyNotices({

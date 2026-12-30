@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { writerHash } from "@endatix/survey-journal/hash";
 import { promisifyRequest } from "idb-keyval";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
@@ -14,7 +15,8 @@ import { textKeeper, type TextKeeper } from "../text-keeper";
 
 /*
  * The rule: text of the JSON tab that was kept stays on the device, and is either what the open tab
- * holds or offered, until the server has a later version of it or the author throws it away.
+ * holds or offered, until the server has a later version of it or the author throws it away. It says
+ * which draft it was typed on, also when another one is loaded over it.
  */
 
 type Step =
@@ -24,6 +26,7 @@ type Step =
   | "commit"
   | "serverHasIt"
   | "leaveTab"
+  | "load"
   | "openNewest"
   | "openOldest"
   | "discardChanges"
@@ -40,6 +43,7 @@ const STEPS: Step[] = [
   "serverHasIt",
   "leaveTab",
   "leaveTab",
+  "load",
   "openNewest",
   "openOldest",
   "discardChanges",
@@ -61,7 +65,12 @@ type Text = { kept?: string };
 /** What the author is owed, told without looking at the keeper. */
 class Author {
   /** What the open JSON tab holds and has not handed over; `kept` is what the device must have. */
-  tab?: Text & { text: string; isTyped: boolean };
+  tab?: Text & { text: string; isTyped: boolean; draft: string };
+  /** The draft on screen. */
+  draft = "{}";
+  /** The draft each kept text was typed on. */
+  readonly typedOn = new Map<string, string>();
+  private loaded = 0;
   /** Kept texts that no tab holds. */
   left: string[] = [];
   /** Handed over, so it may go once the server has it. */
@@ -77,12 +86,23 @@ class Author {
 
   type(text: string) {
     // The tab's record is written over: what was handed over is in the survey copy.
-    this.tab = { kept: this.tab?.kept, text, isTyped: true };
+    this.tab = {
+      kept: this.tab?.kept,
+      draft: this.tab?.draft ?? this.draft,
+      text,
+      isTyped: true,
+    };
+  }
+
+  load() {
+    this.loaded += 1;
+    this.draft = `{"loaded":${this.loaded}}`;
   }
 
   pause() {
     if (!this.tab || !check(this.tab.text)) return;
     this.tab.kept = this.tab.text;
+    this.typedOn.set(this.tab.text, this.tab.draft);
     this.handedOver = undefined;
     this.isUnsent = false;
   }
@@ -112,7 +132,9 @@ function tracked(slot: TextSlot, pending: Promise<unknown>[]): TextSlot {
   };
 }
 
-async function onDevice(scope: string): Promise<string[]> {
+type Stored = { text: string; baseHash?: string };
+
+async function onDevice(scope: string): Promise<Stored[]> {
   return device("readonly", async (store) => {
     const keys = (await promisifyRequest(store.getAllKeys())) as unknown as [
       string,
@@ -121,16 +143,18 @@ async function onDevice(scope: string): Promise<string[]> {
     const mine = keys.filter(([kind, of]) => kind === "text" && of === scope);
     const entries = await Promise.all(
       mine.map((key) =>
-        promisifyRequest<{ text: string }>(store.get(key as IDBValidKey)),
+        promisifyRequest<Stored>(store.get(key as IDBValidKey)),
       ),
     );
-    return entries.map(({ text }) => text).sort();
+    return entries.toSorted((a, b) => a.text.localeCompare(b.text));
   });
 }
 
 type World = {
   keeper: TextKeeper;
   author: Author;
+  /** Puts another draft on screen. */
+  draft(next: string): void;
   /** Closes the page, as a browser does, and opens the designer again. */
   reload(): Promise<void>;
 };
@@ -152,7 +176,12 @@ async function open(world: World, index: number) {
   }
   author.leave();
   author.left.splice(author.left.indexOf(kept.text), 1);
-  author.tab = { text: kept.text, kept: kept.text, isTyped: false };
+  author.tab = {
+    text: kept.text,
+    kept: kept.text,
+    draft: author.typedOn.get(kept.text) ?? author.draft,
+    isTyped: false,
+  };
 }
 
 const ACTIONS: Record<Step, (world: World) => unknown> = {
@@ -188,6 +217,12 @@ const ACTIONS: Record<Step, (world: World) => unknown> = {
     author.leave();
     keeper.setAside();
   },
+  // A load closes the tab after the draft on screen has changed.
+  load: (world) => {
+    world.author.load();
+    world.draft(world.author.draft);
+    return ACTIONS.leaveTab(world);
+  },
   openNewest: (world) => open(world, 0),
   openOldest: (world) => open(world, -1),
   discardChanges: ({ keeper, author }) => {
@@ -214,8 +249,16 @@ const ACTIONS: Record<Step, (world: World) => unknown> = {
   },
 };
 
-function compare(world: World, stored: string[]) {
+async function wronglyBased({ author }: World, stored: Stored[]) {
+  for (const { text, baseHash } of stored) {
+    const draft = author.typedOn.get(text);
+    if (draft && baseHash !== (await writerHash(draft))) return text;
+  }
+}
+
+async function compare(world: World, entries: Stored[]) {
   const { author } = world;
+  const stored = entries.map(({ text }) => text);
   const missing = author.owed().filter((text) => !stored.includes(text));
   const extra = stored.filter(
     (text) => !author.owed().includes(text) && text !== author.handedOver,
@@ -226,6 +269,8 @@ function compare(world: World, stored: string[]) {
   if (missing.length) return `not on the device: ${missing.join(", ")}`;
   if (unoffered.length) return `not offered: ${unoffered.join(", ")}`;
   if (extra.length) return `still on the device: ${extra.join(", ")}`;
+  const moved = await wronglyBased(world, entries);
+  if (moved) return `typed on another draft: ${moved}`;
 }
 
 let cases = 0;
@@ -252,18 +297,28 @@ async function run(moves: Move[]): Promise<string | undefined> {
   cases += 1;
   const scope = scopeOf("ann", String(cases));
   const pending: Promise<unknown>[] = [];
+  let draft = "{}";
+  let canvas: { onScreen: string };
   const designer = async () => {
     const tab = await openTabCopy(scope, "Survey");
-    const canvas = {
-      onScreen: "{}",
+    canvas = {
+      onScreen: draft,
       savedHead: { version: "3", contentHash: "c" },
       publicationConflict: () => {},
-    } as unknown as Parameters<typeof textKeeper>[1];
-    return textKeeper(tracked(tab, pending), canvas, head);
+    } as { onScreen: string };
+    return textKeeper(
+      tracked(tab, pending),
+      canvas as unknown as Parameters<typeof textKeeper>[1],
+      head,
+    );
   };
   const world: World = {
     keeper: await designer(),
     author: new Author(),
+    draft(next) {
+      draft = next;
+      canvas.onScreen = next;
+    },
     async reload() {
       world.keeper.flush();
       await Promise.all(pending);
