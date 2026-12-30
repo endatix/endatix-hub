@@ -4,7 +4,7 @@ import {
 } from "@/lib/date-utils";
 import type { Form } from "@/types";
 
-/** When the live version was published, and by whom where that is known. */
+/** Who published the live version and when. Releases before 0.9.6 recorded no publisher, so their date claims no publish. */
 export function publishedDetail(form: Form): string {
   if (form.publishedBy === null)
     return `Live since ${formatCalendarDate(form.publishedAt)}`;

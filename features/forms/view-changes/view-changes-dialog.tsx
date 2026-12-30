@@ -52,7 +52,11 @@ export default function ViewChangesDialog({
             What publishing the draft would change for respondents.
           </DialogDescription>
         </DialogHeader>
-        <Changes owner={owner} head={head} />
+        <Changes
+          key={`${head.version}:${head.baselineToken ?? ""}`}
+          owner={owner}
+          head={head}
+        />
       </DialogContent>
     </Dialog>
   );

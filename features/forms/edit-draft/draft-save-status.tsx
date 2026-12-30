@@ -169,7 +169,12 @@ function useStatusText(
 }
 
 /** Draws the status itself, so more can be told about it where it stands. */
-type FramedProps = StatusProps & { frame: (text: string) => ReactNode };
+type FramedProps = StatusProps & {
+  frame: (
+    text: string,
+    tone: { isSaved: boolean; isProblem: boolean },
+  ) => ReactNode;
+};
 
 function StatusLine({
   draft,
@@ -180,7 +185,13 @@ function StatusLine({
   const text = useStatusText(view, draft) ?? "";
   return (
     <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-      {frame(text)}
+      {frame(text, {
+        isSaved: text === LABELS.saved,
+        isProblem:
+          text === LABELS.invalid ||
+          !!draft.blockedBy ||
+          (view.status !== "saved" && view.status !== "saving"),
+      })}
       <StatusActions draft={draft} commitText={commitText} />
     </div>
   );

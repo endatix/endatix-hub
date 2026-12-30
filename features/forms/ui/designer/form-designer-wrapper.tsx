@@ -306,10 +306,13 @@ function FormDesignerContent({
   );
   const isPublishOpen = useRef(false);
   const isDiscardOpen = useRef(false);
+  const isViewOpen = useRef(false);
   const isDialogOpen = useMemo(
     () => ({
       get current() {
-        return isPublishOpen.current || isDiscardOpen.current;
+        return (
+          isPublishOpen.current || isDiscardOpen.current || isViewOpen.current
+        );
       },
     }),
     [],
@@ -357,6 +360,12 @@ function FormDesignerContent({
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);
+  const [isViewing, setIsViewing] = useState(false);
+  // A draft that changed elsewhere has its own dialog, and these changes are no longer the draft's.
+  if (isViewing && draft.isPaused) setIsViewing(false);
+  useEffect(() => {
+    isViewOpen.current = isViewing;
+  }, [isViewing]);
   const { isStarting, isUnanswered, whenAnswered } = publishing;
   const settleAll = useCallback(async () => {
     await whenAnswered();
@@ -383,7 +392,7 @@ function FormDesignerContent({
   });
   usePublishingRef(publishingRef, publishing);
   const { onDialogClosed } = draft.assistant;
-  const canAnswer = !isAskingOther(publishing, discarding, draft);
+  const canAnswer = !isViewing && !isAskingOther(publishing, discarding, draft);
   useEffect(() => {
     if (canAnswer) onDialogClosed();
   }, [canAnswer, onDialogClosed]);
@@ -440,6 +449,8 @@ function FormDesignerContent({
             />
             <PreviewButton onToggle={draft.openOrClosePreview} />
             <PublishMenu
+              isViewing={isViewing}
+              onViewingChange={setIsViewing}
               publishButton={
                 <PublishButton
                   blockedBy={publishBlockedBy({

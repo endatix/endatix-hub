@@ -25,7 +25,7 @@ export function DesignerSaveStatus({
     <DraftSaveStatus
       draft={draft}
       commitText={commitText}
-      frame={(text) => <StatusPopover text={text} {...facts} />}
+      frame={(text, tone) => <StatusPopover text={text} {...tone} {...facts} />}
     />
   );
 }

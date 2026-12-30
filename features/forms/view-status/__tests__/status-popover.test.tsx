@@ -86,7 +86,7 @@ beforeEach(() => {
 describe("StatusPopover", () => {
   it("shows the status with the unpublished changes, and reads nothing until it opens", () => {
     // Act
-    render(<StatusPopover text="Saved" {...facts()} />);
+    render(<StatusPopover text="Saved" isSaved {...facts()} />);
 
     // Assert
     expect(screen.getByRole("status").textContent).toBe(
@@ -105,7 +105,7 @@ describe("StatusPopover", () => {
 
   it("gives the draft, the live version, the changes and the checks", async () => {
     // Arrange
-    render(<StatusPopover text="Saved" {...facts()} />);
+    render(<StatusPopover text="Saved" isSaved {...facts()} />);
 
     // Act
     await open();
@@ -138,7 +138,11 @@ describe("StatusPopover", () => {
     // Arrange
     liveRead.mockResolvedValue(form({ publishedAt: null, activeNumber: null }));
     render(
-      <StatusPopover text="Saved" {...facts({ isNeverPublished: true })} />,
+      <StatusPopover
+        text="Saved"
+        isSaved
+        {...facts({ isNeverPublished: true })}
+      />,
     );
 
     // Act
@@ -152,7 +156,7 @@ describe("StatusPopover", () => {
   it("says a closed form takes no responses", async () => {
     // Arrange
     liveRead.mockResolvedValue(form({ isEnabled: false }));
-    render(<StatusPopover text="Saved" {...facts()} />);
+    render(<StatusPopover text="Saved" isSaved {...facts()} />);
 
     // Act
     await open();
@@ -168,7 +172,7 @@ describe("StatusPopover", () => {
       state: { step: "failed", message: "no" },
       readAgain: vi.fn(),
     });
-    render(<StatusPopover text="Saved" {...facts()} />);
+    render(<StatusPopover text="Saved" isSaved {...facts()} />);
 
     // Act
     await open();
@@ -183,6 +187,7 @@ describe("StatusPopover", () => {
     render(
       <StatusPopover
         text="Saved"
+        isSaved
         {...facts({ head: head({ hasUnpublishedChanges: false }) })}
       />,
     );
@@ -204,7 +209,7 @@ describe("StatusPopover", () => {
       check: { step: "unknown" },
       isChecking: false,
     });
-    render(<StatusPopover text="Saved" {...facts(changed)} />);
+    render(<StatusPopover text="Saved" isSaved {...facts(changed)} />);
 
     // Act
     await open();
@@ -222,7 +227,7 @@ describe("StatusPopover", () => {
       check: { step: "checked", findings: [{}, {}] as never },
       isChecking: false,
     });
-    render(<StatusPopover text="Saved" {...facts()} />);
+    render(<StatusPopover text="Saved" isSaved {...facts()} />);
 
     // Act
     await open();
@@ -233,7 +238,9 @@ describe("StatusPopover", () => {
 
   it("keeps one check of a draft across openings, and starts none while closed", async () => {
     // Arrange
-    const { rerender } = render(<StatusPopover text="Saved" {...facts()} />);
+    const { rerender } = render(
+      <StatusPopover text="Saved" isSaved {...facts()} />,
+    );
     await open();
 
     // Act
@@ -241,6 +248,7 @@ describe("StatusPopover", () => {
     rerender(
       <StatusPopover
         text="Saved"
+        isSaved
         {...facts({ head: head({ version: "4" }) })}
       />,
     );
@@ -252,7 +260,7 @@ describe("StatusPopover", () => {
 
   it("opens from the keyboard without taking focus, and closes on Escape", async () => {
     // Arrange
-    render(<StatusPopover text="Saved" {...facts()} />);
+    render(<StatusPopover text="Saved" isSaved {...facts()} />);
 
     // Act
     act(() => trigger().focus());
@@ -268,7 +276,7 @@ describe("StatusPopover", () => {
 
   it("stays open when the focused trigger is clicked", async () => {
     // Arrange
-    render(<StatusPopover text="Saved" {...facts()} />);
+    render(<StatusPopover text="Saved" isSaved {...facts()} />);
     act(() => trigger().focus());
 
     // Act
@@ -325,12 +333,48 @@ describe("StatusPopover", () => {
       state: { step: "ready", isOther: true, changes: { total: 4 } },
       readAgain: vi.fn(),
     } as never);
-    render(<StatusPopover text="Saved" {...facts()} />);
+    render(<StatusPopover text="Saved" isSaved {...facts()} />);
 
     // Act
     await open();
 
     // Assert
     expect(row("Changes")).toBe("ChangesChanged elsewhere");
+  });
+
+  it("waits for a pointer to stay before it opens", async () => {
+    // Arrange
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<StatusPopover text="Saved" isSaved {...facts()} />);
+    const area = trigger().parentElement!;
+
+    // Act: a pointer that only crosses the status
+    fireEvent.pointerEnter(area, { pointerType: "mouse" });
+    fireEvent.pointerLeave(area, { pointerType: "mouse" });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    // Assert
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+
+    // Act
+    fireEvent.pointerEnter(area, { pointerType: "mouse" });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+
+    // Assert
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+    vi.useRealTimers();
+  });
+
+  it("checks nothing for a viewer", async () => {
+    // Arrange
+    render(<StatusPopover {...facts()} />);
+
+    // Act
+    await open();
+
+    // Assert
+    expect(
+      vi.mocked(useDraftCheck).mock.calls.every(([, , isOff]) => isOff),
+    ).toBe(true);
   });
 });

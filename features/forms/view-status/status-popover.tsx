@@ -1,6 +1,6 @@
 "use client";
 
-import { InfoIcon } from "lucide-react";
+import { InfoIcon, TriangleAlertIcon } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -26,6 +26,8 @@ export type StatusFacts = {
   canPublish: boolean;
 };
 
+/** A pointer on its way to Publish crosses the status: opening them starts a check. */
+const ENTER_AFTER_MS = 300;
 /** Long enough to reach the details from the status without them closing. */
 const LEAVE_AFTER_MS = 150;
 
@@ -73,10 +75,15 @@ function useDetails() {
   };
   const hover = {
     onPointerEnter: ({ pointerType }: PointerEvent) => {
-      if (pointerType === "mouse") change(true);
+      if (pointerType !== "mouse") return;
+      clearTimeout(leaving.current);
+      if (!isOpen)
+        leaving.current = setTimeout(() => change(true), ENTER_AFTER_MS);
     },
     onPointerLeave: ({ pointerType }: PointerEvent) => {
-      if (pointerType !== "mouse" || isPinned.current) return;
+      if (pointerType !== "mouse") return;
+      clearTimeout(leaving.current);
+      if (isPinned.current) return;
       leaving.current = setTimeout(() => change(false), LEAVE_AFTER_MS);
     },
   };
@@ -94,13 +101,21 @@ function useDetails() {
   return { isOpen, hasOpened, change, pin, hover, content, anchor };
 }
 
+export type SaveTone = {
+  /** Nothing waits to be saved and nothing is wrong. */
+  isSaved?: boolean;
+  /** The edits are not being saved; a phone, which shows only an icon, says so with it. */
+  isProblem?: boolean;
+};
+
 /** What the header reads. A viewer has no save to hear of, only what is published. */
 function StatusText({
   text,
+  isSaved,
   head,
   isNeverPublished,
 }: Readonly<
-  Pick<StatusFacts, "head" | "isNeverPublished"> & { text?: string }
+  Pick<StatusFacts, "head" | "isNeverPublished"> & SaveTone & { text?: string }
 >) {
   const unpublished = head.hasUnpublishedChanges && !isNeverPublished;
   const published = unpublished ? "Unpublished changes" : "Live version";
@@ -109,7 +124,7 @@ function StatusText({
   return (
     <>
       <span>{text}</span>
-      {text === "Saved" && unpublished && (
+      {isSaved && unpublished && (
         <>
           {" · "}
           <span>Unpublished changes</span>
@@ -125,15 +140,18 @@ function StatusText({
  */
 export function StatusPopover({
   text,
+  isSaved,
+  isProblem,
   ...facts
-}: Readonly<StatusFacts & { text?: string }>) {
+}: Readonly<StatusFacts & SaveTone & { text?: string }>) {
   const id = useId();
   const { isOpen, hasOpened, change, pin, hover, content, anchor } =
     useDetails();
   // Fetched with the header, so the details still open when the connection is lost.
   const Rows = useLazyModule(loadRows, isOpen)?.default;
   const savedAt = useSavedAt(facts.head);
-  const draftLine = text === "Saved" ? savedText(savedAt) : text;
+  const draftLine = isSaved ? savedText(savedAt) : text;
+  const Icon = isProblem ? TriangleAlertIcon : InfoIcon;
   return (
     <Popover open={isOpen} onOpenChange={change}>
       <PopoverAnchor asChild>
@@ -143,7 +161,7 @@ export function StatusPopover({
           {...hover}
         >
           <output id={id} className="min-w-0 max-md:sr-only">
-            <StatusText text={text} {...facts} />
+            <StatusText text={text} isSaved={isSaved} {...facts} />
           </output>
           {/* Over the text rather than around it, so the status is still announced. */}
           <button
@@ -156,7 +174,7 @@ export function StatusPopover({
             onClick={pin}
             onFocus={pin}
           >
-            <InfoIcon className="size-4 md:hidden" aria-hidden="true" />
+            <Icon className="size-4 md:hidden" aria-hidden="true" />
           </button>
         </div>
       </PopoverAnchor>

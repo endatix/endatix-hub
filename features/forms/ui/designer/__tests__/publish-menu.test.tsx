@@ -1,3 +1,4 @@
+import { useState, type ComponentProps } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDraftChanges } from "../../../publish-form/use-draft-changes";
@@ -9,11 +10,25 @@ vi.mock("../../../publish-form/use-draft-changes", () => ({
 
 const onDiscard = vi.fn();
 
+type MenuProps = ComponentProps<typeof PublishMenu>;
+
+/** The designer keeps whether the changes are open. */
+function Menu(props: Omit<MenuProps, "isViewing" | "onViewingChange">) {
+  const [isViewing, setIsViewing] = useState(false);
+  return (
+    <PublishMenu
+      {...props}
+      isViewing={isViewing}
+      onViewingChange={setIsViewing}
+    />
+  );
+}
+
 function renderMenu(
   blockedBy: (isPublishing: boolean) => string | undefined = () => undefined,
 ) {
   render(
-    <PublishMenu
+    <Menu
       publishButton={<button type="button">Publish</button>}
       canAct
       owner={{ formId: "1" } as never}
@@ -96,7 +111,7 @@ describe("PublishMenu", () => {
   it("keeps only Publish for an author with no draft to act on", () => {
     // Act
     render(
-      <PublishMenu
+      <Menu
         publishButton={<button type="button">Publish</button>}
         canAct={false}
         owner={{ formId: "1" } as never}

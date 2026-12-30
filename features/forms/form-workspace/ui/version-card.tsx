@@ -11,7 +11,6 @@ import {
   hasWaitingEdits,
 } from "../form-status";
 
-/** Who published the live version and when. Releases before 0.9.6 recorded no publisher, so their date claims no publish. */
 function VersionValue({ form }: Readonly<{ form: Form }>) {
   if (isNeverPublished(form))
     return <span className="text-base">Not published yet</span>;

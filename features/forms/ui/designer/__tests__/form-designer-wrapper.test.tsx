@@ -3005,6 +3005,22 @@ describe("a draft saved elsewhere", () => {
     await conflictDialog();
   });
 
+  it("closes the changes it was showing", async () => {
+    // Arrange
+    await open({ draft: draftOf("1", "Draft", { activeNumber: 2 }) });
+    await openDraftMenu();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /View changes/ }));
+    });
+    await screen.findByRole("dialog", { name: "Changes" });
+
+    // Act
+    await meetConflict();
+
+    // Assert
+    expect(screen.queryByRole("dialog", { name: "Changes" })).toBeNull();
+  });
+
   it("asks again when the author publishes before deciding", async () => {
     // Arrange
     await open();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentProps, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { toast } from "@/components/ui/toast";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { DraftMenu } from "../../discard-draft/ui/draft-menu";
@@ -15,6 +15,9 @@ type Props = Pick<ComponentProps<typeof DraftMenu>, "trigger" | "onDiscard"> & {
   owner: DesignerOwner;
   head: FormDraft;
   isPublishing: boolean;
+  /** The changes are open; the designer holds its own dialogs back meanwhile. */
+  isViewing: boolean;
+  onViewingChange: (isViewing: boolean) => void;
   /** Why the draft cannot be compared or discarded now; publishing only stops discarding. */
   blockedBy: (isPublishing: boolean) => string | undefined;
 };
@@ -28,14 +31,15 @@ export function PublishMenu({
   owner,
   head,
   isPublishing,
+  isViewing,
+  onViewingChange,
   blockedBy,
   trigger,
   onDiscard,
 }: Readonly<Props>) {
-  const [isViewing, setIsViewing] = useState(false);
   const Dialog = useLazyModule(loadDialog, isViewing, () => {
     if (!isViewing) return;
-    setIsViewing(false);
+    onViewingChange(false);
     toast.error("Could not open the changes. Reload the page and try again.");
   })?.default;
 
@@ -51,7 +55,7 @@ export function PublishMenu({
         {() => (
           <ReasonedMenuItem
             reason={blockedBy(false)}
-            onSelect={() => setIsViewing(true)}
+            onSelect={() => onViewingChange(true)}
           >
             View changes
           </ReasonedMenuItem>
@@ -62,7 +66,7 @@ export function PublishMenu({
           owner={owner}
           head={head}
           trigger={trigger}
-          onClose={() => setIsViewing(false)}
+          onClose={() => onViewingChange(false)}
         />
       )}
     </div>

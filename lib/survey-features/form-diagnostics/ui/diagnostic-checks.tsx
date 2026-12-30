@@ -35,14 +35,14 @@ function checkRows({audienceFindings, stats: s, image, audience, isPublic, requi
   ];
 }
 const variants = { OK: "success", "Needs review": "warning", Unavailable: "secondary", Pending: "info", Setting: "outline" } as const;
-/** `healthy` comes from the Hub's own checks: a server result that arrives later never collapses the section. */
 /**
- * How many checks tried and gave no answer, for the headline. A check that does not apply here, or one
- * that needs a permission, is "Unavailable" in its row and is not counted.
+ * How many checks tried and gave no answer, for the headline. A draft check row that says "Unavailable"
+ * tried; a settings row that says it does not apply or needs a permission is not counted.
  */
 export const unrunChecks = ({ audience, imageFailed, draft }: { audience: AudienceCheck; imageFailed: boolean; draft?: DraftCheckInputs }) =>
   Number(audience === "failed") + Number(imageFailed) + (draft?.rows.filter(row => row[2] === "Unavailable").length ?? 0);
 
+/** `healthy` comes from the Hub's own checks: a server result that arrives later never collapses the section. */
 export function AllChecks({healthy, optional, draft, ...inputs}: Readonly<CheckInputs & {healthy: boolean; optional?: React.ReactNode; draft?: DraftCheckInputs}>) {
   const [choice, setChoice] = useState<boolean>();
   const rows = [...checkRows(inputs), ...(draft?.rows ?? [])];
@@ -79,6 +79,13 @@ function overviewTitle(actions: number, notice: string, unrun: number) {
   if (!actions) return notice || "No action needed";
   return `${actions} ${actions === 1 ? "thing" : "things"} worth reviewing`;
 }
+/** What the headline has no room for: the notice it replaced, and the checks that did not run. */
+function headlineNotes(status: string, actions: number, notice: string, unrun: number) {
+  const isPending = unrun > 0 && notice.startsWith("Checking");
+  const shown = actions > 0 || isPending ? notice : "";
+  const skipped = actions > 0 && unrun > 0 ? unrunTitle(unrun) : "";
+  return [shown === status ? "" : shown, skipped].filter(Boolean);
+}
 export function OverviewHeader({ actions, notice, unrun, bytes, questions }: Readonly<{
   actions: number; notice: string; unrun: number; bytes: number; questions: number;
 }>) {
@@ -87,8 +94,7 @@ export function OverviewHeader({ actions, notice, unrun, bytes, questions }: Rea
   return <header className="space-y-2 border-b pb-5">
     <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Icon aria-hidden="true" className="size-4" /> Diagnostics</p>
     <h2 className="text-2xl font-semibold tracking-tight">{status}</h2>
-    {actions > 0 && notice && status !== notice && <p className="text-sm">{notice}</p>}
-    {actions > 0 && unrun > 0 && <p className="text-sm">{unrunTitle(unrun)}</p>}
+    {headlineNotes(status, actions, notice, unrun).map((line) => <p key={line} className="text-sm">{line}</p>)}
     <p className="text-sm text-muted-foreground">{formatBytes(bytes)} definition · {questions} {questions === 1 ? "question" : "questions"}</p>
     <p className="text-xs text-muted-foreground">Checks cover size, questions, logic, choices, images, files, personalization and access. They do not certify performance or security.</p>
   </header>;

@@ -92,15 +92,25 @@ function ChangesLine({
   // An edit that is not saved is in no count yet, and "None" would deny it.
   if (isUnsaved) return "Not counted until saved";
   if (!head.hasUnpublishedChanges) return "None";
-  return <ReadChanges owner={owner} head={head} />;
+  const draft = `${head.version}:${head.baselineToken ?? ""}`;
+  return <ReadChanges key={draft} owner={owner} head={head} />;
 }
 
 /** One check of each saved draft, run when the details first open on it. */
-function useChecksLine({ owner, head, isOpen, isUnsaved, canPublish }: Props) {
+function useChecksLine({
+  owner,
+  head,
+  isOpen,
+  isUnsaved,
+  canPublish,
+  draftLine,
+}: Props) {
   const draft = `${head.version}:${head.baselineToken ?? ""}`;
   const [asked, setAsked] = useState<string>();
   if (isOpen && asked !== draft) setAsked(draft);
-  const isOff = !canPublish || isUnsaved || asked !== draft;
+  // A viewer has no Checks line, so nothing is checked for them.
+  const isOff =
+    draftLine === undefined || !canPublish || isUnsaved || asked !== draft;
   const { check, isChecking } = useDraftCheck(owner, head, isOff);
   if (isChecking) return "Checking…";
   if (check.step !== "checked") return "Not checked";
