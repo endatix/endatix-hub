@@ -93,7 +93,6 @@ import {
   loadBuiltInCustomQuestionClasses,
 } from "./survey-creator-custom-questions";
 import { CustomQuestionsNotice } from "./custom-questions-notice";
-import { useRetryCustomQuestions } from "./use-retry-custom-questions";
 
 Serializer.addProperty("theme", {
   name: "id",
@@ -237,7 +236,6 @@ function FormEditor({
     useRef<ReturnType<typeof loadBuiltInCustomQuestionClasses>>(undefined);
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [hasLoadFailed, setHasLoadFailed] = useState(false);
   const [bindAudience, findParticipantDialog] = useDesignerAudience(
     formId,
     audience,
@@ -272,7 +270,7 @@ function FormEditor({
   });
 
   const [questionClasses, setQuestionClasses] = useState<
-    SpecializedSurveyQuestionType[]
+    SpecializedSurveyQuestionType[] | null
   >([]);
   const { recordCanvas } = autosave;
   const markFormModified = useCallback(() => recordCanvas?.(), [recordCanvas]);
@@ -446,7 +444,7 @@ function FormEditor({
   );
 
   useEffect(() => {
-    customizeQuestionClassesOnCreator(creator, questionClasses);
+    customizeQuestionClassesOnCreator(creator, questionClasses ?? []);
   }, [creator, questionClasses]);
 
   useEffect(() => {
@@ -469,7 +467,7 @@ function FormEditor({
       questionTypes.current ??= loadBuiltInCustomQuestionClasses();
       const loadedClasses = await questionTypes.current;
       // A failed load still opens the designer; it says so and can try again.
-      setHasLoadFailed(loadedClasses === null);
+      setQuestionClasses(loadedClasses);
       const newQuestionClasses = loadedClasses ?? [];
 
       try {
@@ -536,10 +534,6 @@ function FormEditor({
           },
         );
 
-        if (newQuestionClasses.length > 0) {
-          setQuestionClasses(newQuestionClasses);
-        }
-
         const unbindCreator = () => {
           cleanupQuestionLoops?.();
           applyFormDiagnosticsAudience(newCreator, undefined);
@@ -586,19 +580,6 @@ function FormEditor({
     initFormDiagnosticsGlobals,
     initQuestionLoopsGlobals,
   ]);
-
-  const onQuestionsLoaded = useCallback(
-    (classes: Awaited<ReturnType<typeof loadBuiltInCustomQuestionClasses>>) => {
-      setQuestionClasses(classes ?? []);
-      setHasLoadFailed(false);
-    },
-    [],
-  );
-  const retryCustomQuestions = useRetryCustomQuestions({
-    creator,
-    onLoaded: onQuestionsLoaded,
-    reshow: autosave.reshow,
-  });
 
   useEffect(() => {
     if (!creator) return;
@@ -657,8 +638,9 @@ function FormEditor({
       <CustomQuestionsNotice
         creator={creator}
         readOnly={readOnly}
-        hasLoadFailed={hasLoadFailed}
-        onRetry={retryCustomQuestions}
+        questionClasses={questionClasses}
+        onLoaded={setQuestionClasses}
+        reshow={autosave.reshow}
       />
       <JsonTabLoading {...jsonTabLoading} />
       <ConvertInlineChoicesDialog {...convertInlineChoicesUi.dialog} />

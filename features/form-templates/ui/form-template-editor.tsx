@@ -3,7 +3,10 @@
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { LoadingState } from "@/components/common/loading-state";
-import { CreatorImageStorage, useStorageWithCreator } from "@/features/asset-storage/client";
+import {
+  CreatorImageStorage,
+  useStorageWithCreator,
+} from "@/features/asset-storage/client";
 import { useTemplateDiagnostics } from "@/lib/survey-features/form-diagnostics";
 import { TelemetryLogger } from "@/features/telemetry";
 import { useSurveyLicenseKey } from "@/features/config/survey-license-provider";
@@ -13,7 +16,6 @@ import {
   loadBuiltInCustomQuestionClasses,
 } from "@/features/forms/ui/editor/survey-creator-custom-questions";
 import { CustomQuestionsNotice } from "@/features/forms/ui/editor/custom-questions-notice";
-import { useRetryCustomQuestions } from "@/features/forms/ui/editor/use-retry-custom-questions";
 import { Result, toActionFailure } from "@/lib/result";
 import {
   ALL_EXTENSIONS,
@@ -98,7 +100,6 @@ function FormTemplateEditorContent({
 }: Readonly<FormTemplateEditorProps>) {
   const slkVal = useSurveyLicenseKey();
   const isCreatorInitializedRef = useRef(false);
-  const [hasLoadFailed, setHasLoadFailed] = useState(false);
   const [creator, setCreator] = useState<SurveyCreator | null>(null);
   const {
     hasUnsavedChanges,
@@ -145,19 +146,11 @@ function FormTemplateEditorContent({
   const [isSaving, setIsSaving] = useState(false);
   const [showSavedSuccess, setShowSavedSuccess] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [questionClasses, setQuestionClasses] = useState<any[]>([]);
+  const [questionClasses, setQuestionClasses] = useState<any[] | null>([]);
   useRichTextEditing(creator);
   useCreatorJson(creator, templateJson);
   useTemplateDiagnostics(creator);
   useCreatorTabUrl(creator);
-  const onQuestionsLoaded = useCallback((classes: any[]) => {
-    setQuestionClasses(classes);
-    setHasLoadFailed(false);
-  }, []);
-  const retryCustomQuestions = useRetryCustomQuestions({
-    creator,
-    onLoaded: onQuestionsLoaded,
-  });
 
   const creatorTheme = useEndatixCreatorTheme();
   const creatorThemeRef = useRef(creatorTheme);
@@ -210,7 +203,7 @@ function FormTemplateEditorContent({
   }, [templateId, name, originalName]);
 
   useEffect(() => {
-    customizeQuestionClassesOnCreator(creator, questionClasses);
+    customizeQuestionClassesOnCreator(creator, questionClasses ?? []);
   }, [creator, questionClasses]);
 
   useEffect(() => {
@@ -230,7 +223,7 @@ function FormTemplateEditorContent({
       // Before the await: a second run of this effect must not build a second Creator.
       isCreatorInitializedRef.current = true;
       const loadedClasses = await loadBuiltInCustomQuestionClasses();
-      setHasLoadFailed(loadedClasses === null);
+      setQuestionClasses(loadedClasses);
       const newQuestionClasses = loadedClasses ?? [];
 
       try {
@@ -250,10 +243,6 @@ function FormTemplateEditorContent({
 
         const unregisterStorage = registerStorageHandlers(newCreator);
         const unregisterJsonEditor = registerJsonEditor(newCreator);
-
-        if (newQuestionClasses.length > 0) {
-          setQuestionClasses(newQuestionClasses);
-        }
 
         keepCreatorCleanup(() => {
           unregisterJsonEditor();
@@ -469,8 +458,8 @@ function FormTemplateEditorContent({
       <div id="surveyCreatorContainer" className="relative">
         <CustomQuestionsNotice
           creator={creator}
-          hasLoadFailed={hasLoadFailed}
-          onRetry={retryCustomQuestions}
+          questionClasses={questionClasses}
+          onLoaded={setQuestionClasses}
         />
         <JsonTabLoading {...jsonTabLoading} />
         {isCreatorLoading ? (
@@ -478,7 +467,13 @@ function FormTemplateEditorContent({
             <LoadingState label="Loading designer..." />
           </div>
         ) : creator ? (
-          <CreatorImageStorage creator={creator} itemType="template" itemId={templateId}><SurveyCreatorComponent creator={creator} /></CreatorImageStorage>
+          <CreatorImageStorage
+            creator={creator}
+            itemType="template"
+            itemId={templateId}
+          >
+            <SurveyCreatorComponent creator={creator} />
+          </CreatorImageStorage>
         ) : (
           <div>Error loading form editor</div>
         )}

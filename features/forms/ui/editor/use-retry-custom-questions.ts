@@ -1,4 +1,3 @@
-import { useCallback } from "react";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import type { SpecializedSurveyQuestion } from "@/lib/questions";
 import type { SpecializedSurveyQuestionType } from "@/lib/questions/infrastructure/specialized-survey-question";
@@ -12,7 +11,8 @@ function addToToolbox(
   questionClasses: readonly SpecializedSurveyQuestionType[],
 ) {
   for (const QuestionClass of questionClasses) {
-    const Question = QuestionClass as unknown as new () => SpecializedSurveyQuestion;
+    const Question =
+      QuestionClass as unknown as new () => SpecializedSurveyQuestion;
     const { name, title, iconName } = new Question().customQuestionConfig;
     if (creator.toolbox.getItemByName(name)) continue;
     creator.toolbox.addItem({
@@ -34,7 +34,7 @@ type Retry = {
 
 /** Loads the custom questions again, and brings back what the canvas left out without them. */
 export function useRetryCustomQuestions({ creator, onLoaded, reshow }: Retry) {
-  return useCallback(async () => {
+  return async () => {
     const questionClasses = await loadBuiltInCustomQuestionClasses();
     if (!questionClasses || !creator) return;
 
@@ -44,5 +44,5 @@ export function useRetryCustomQuestions({ creator, onLoaded, reshow }: Retry) {
 
     if (reshow) reshow();
     else reloadDefinition(creator);
-  }, [creator, onLoaded, reshow]);
+  };
 }
