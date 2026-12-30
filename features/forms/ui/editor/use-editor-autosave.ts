@@ -124,20 +124,18 @@ function useCanvasConnection(
  */
 function useCommitOnTabLeave(
   creator: SurveyCreatorModel | null,
-  record: EditorAutosave["record"] | undefined,
   hasEditedText: JsonTab["hasEditedText"],
-  commitTextOf: CommitText,
+  commitText: () => void,
 ) {
   const commitOnLeave = useEffectEvent(() => {
-    if (creator && hasEditedText() && jsonTabModel(creator))
-      commitTextOf(creator, record);
+    if (creator && hasEditedText() && jsonTabModel(creator)) commitText();
   });
   useEffect(() => {
-    if (!creator || !record) return;
+    if (!creator) return;
     const leave = () => commitOnLeave();
     creator.onActiveTabChanging.add(leave);
     return () => creator.onActiveTabChanging.remove(leave);
-  }, [creator, record]);
+  }, [creator]);
 }
 
 /**
@@ -158,7 +156,7 @@ export function useEditorAutosave(
     [commitTextOf, creator, record],
   );
   useCanvasConnection(creator, autosave, commitTextOf);
-  useCommitOnTabLeave(creator, record, jsonTab.hasEditedText, commitTextOf);
+  useCommitOnTabLeave(creator, jsonTab.hasEditedText, commitText);
   useKeptText(creator, autosave.keptText, jsonTab);
 
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;

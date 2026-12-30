@@ -35,6 +35,9 @@ const creator = {
 const changeTab = () =>
   act(() => tabListeners.forEach((listener) => listener()));
 
+const refuse = (): Result<never> =>
+  Result.validationError("The JSON has errors.");
+
 function setup(text = "{") {
   const listeners = new Set<() => void>();
   let isKept = false;
@@ -46,11 +49,8 @@ function setup(text = "{") {
   };
   const disconnect = vi.fn();
   const record = vi.fn(() => true);
-  const saves = vi.fn((): Result<never> =>
-    Result.validationError("The JSON has errors."),
-  );
   const jsonTab = {
-    prepareSave: saves,
+    prepareSave: vi.fn(refuse),
     hasEditedText: () => true,
     editedText: () => text,
     onTextEdit: (listener: () => void) => {
@@ -69,7 +69,7 @@ function setup(text = "{") {
   return {
     keeper,
     record,
-    saves,
+    saves: jsonTab.prepareSave,
     disconnect,
     view,
     type: () => act(() => listeners.forEach((listener) => listener())),
