@@ -53,8 +53,7 @@ function setup(text = "{") {
     setAside: vi.fn(),
     recording: vi.fn((record: (survey: object) => boolean) => record),
   };
-  const disconnect = vi.fn();
-  const record = vi.fn(() => true);
+  const [disconnect, record] = [vi.fn(), vi.fn(() => true)];
   const jsonTab = {
     prepareSave: vi.fn(refuse),
     hasEditedText: () => true,

@@ -144,8 +144,7 @@ class Keeper {
     this.forget(kept.id);
     this.own = kept;
     this.isMovedText = isMoved;
-    this.baseHash =
-      kept.baseHash === undefined ? undefined : Promise.resolve(kept.baseHash);
+    this.baseHash = kept.baseHash ? Promise.resolve(kept.baseHash) : undefined;
     return true;
   }
 

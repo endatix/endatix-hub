@@ -57,16 +57,26 @@ function useKeptText(
     });
     const flush = () => void keeper.flush();
     window.addEventListener("pagehide", flush);
-    const setAsideOnLeave = (_: unknown, { tabName }: { tabName: string }) => {
-      if (tabName !== JSON_EDITOR_PLUGIN_NAME) keeper.setAside();
-    };
-    creator?.onActiveTabChanged.add(setAsideOnLeave);
     return () => {
-      creator?.onActiveTabChanged.remove(setAsideOnLeave);
       stop();
       window.removeEventListener("pagehide", flush);
     };
   }, [creator, keeper, editedText, onTextEdit]);
+}
+
+/** A closed JSON tab shows its text no longer, committed or not. */
+function useSetAsideOnLeave(
+  creator: SurveyCreatorModel | null,
+  keeper: TextKeeper | undefined,
+) {
+  useEffect(() => {
+    if (!creator || !keeper) return;
+    const setAside = (_: unknown, { tabName }: { tabName: string }) => {
+      if (tabName !== JSON_EDITOR_PLUGIN_NAME) keeper.setAside();
+    };
+    creator.onActiveTabChanged.add(setAside);
+    return () => creator.onActiveTabChanged.remove(setAside);
+  }, [creator, keeper]);
 }
 
 type CommitText = (
@@ -134,12 +144,9 @@ function useCommitOnTabLeave(
   creator: SurveyCreatorModel | null,
   hasEditedText: JsonTab["hasEditedText"],
   commitText: () => void,
-  keptText: EditorAutosave["keptText"],
 ) {
   const commitOnLeave = useEffectEvent(() => {
     if (!creator || !hasEditedText() || !jsonTabModel(creator)) return;
-    // While the tab can still say what is wrong with it.
-    keptText?.flush();
     commitText();
   });
   useEffect(() => {
@@ -168,13 +175,13 @@ export function useEditorAutosave(
     [commitTextOf, creator, record],
   );
   useCanvasConnection(creator, autosave, commitTextOf);
-  useCommitOnTabLeave(
-    creator,
-    jsonTab.hasEditedText,
-    commitText,
-    autosave.keptText,
-  );
+  useCommitOnTabLeave(creator, jsonTab.hasEditedText, () => {
+    // While the tab can still say what is wrong with it.
+    autosave.keptText?.flush();
+    commitText();
+  });
   useKeptText(creator, autosave.keptText, jsonTab);
+  useSetAsideOnLeave(creator, autosave.keptText);
 
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;
   useEffect(() => {

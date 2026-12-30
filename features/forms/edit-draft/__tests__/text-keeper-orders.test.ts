@@ -233,6 +233,20 @@ let cases = 0;
 /** A step, and whether its writes end before the next one. */
 type Move = { step: Step; isSlow: boolean };
 
+/** Plays the steps, and looks for a fault after each that waits for its writes. */
+async function play(
+  moves: Move[],
+  world: World,
+  settled: () => Promise<string | undefined>,
+) {
+  for (const [at, { step, isSlow }] of moves.entries()) {
+    await ACTIONS[step](world);
+    if (isSlow && at < moves.length - 1) continue;
+    const fault = await settled();
+    if (fault) return `step ${at + 1} ${step}: ${fault}`;
+  }
+}
+
 /** The first broken rule of these steps, if any. */
 async function run(moves: Move[]): Promise<string | undefined> {
   cases += 1;
@@ -258,14 +272,11 @@ async function run(moves: Move[]): Promise<string | undefined> {
     },
   };
   try {
-    for (const [at, { step, isSlow }] of moves.entries()) {
-      await ACTIONS[step](world);
-      if (isSlow && at < moves.length - 1) continue;
+    return await play(moves, world, async () => {
       await Promise.all(pending);
       // A write waits for the next pause, so only what was paused on is owed until then.
-      const fault = compare(world, await onDevice(scope));
-      if (fault) return `step ${at + 1} ${step}: ${fault}`;
-    }
+      return compare(world, await onDevice(scope));
+    });
   } catch (error) {
     return String(error);
   } finally {
