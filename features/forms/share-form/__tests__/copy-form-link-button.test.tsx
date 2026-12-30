@@ -59,4 +59,45 @@ describe("CopyFormLinkButton", () => {
     );
     expect(mocks.success).not.toHaveBeenCalled();
   });
+
+  it("copies before it has read who can open the form, and says so once it has", async () => {
+    // Arrange
+    mocks.writeText.mockResolvedValue(undefined);
+    let answer: (access: typeof PRIVATE) => void = () => {};
+    const read = vi.fn(
+      () => new Promise<typeof PRIVATE>((resolve) => (answer = resolve)),
+    );
+    render(<CopyFormLinkButton formId="7" access={read} />);
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+    const wasCopiedAtOnce = mocks.writeText.mock.calls.length;
+
+    // Assert
+    expect(wasCopiedAtOnce).toBe(1);
+    await waitFor(() => expect(read).toHaveBeenCalledOnce());
+    expect(mocks.success).not.toHaveBeenCalled();
+    answer(PRIVATE);
+    await waitFor(() =>
+      expect(mocks.success).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Link copied. Only people in your organization can open it",
+        }),
+      ),
+    );
+  });
+
+  it("does not read who can open the form when nothing was copied", async () => {
+    // Arrange
+    mocks.writeText.mockRejectedValue(new Error("denied"));
+    const read = vi.fn(() => Promise.resolve(PRIVATE));
+    render(<CopyFormLinkButton formId="7" access={read} />);
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
+
+    // Assert
+    await waitFor(() => expect(mocks.error).toHaveBeenCalled());
+    expect(read).not.toHaveBeenCalled();
+  });
 });

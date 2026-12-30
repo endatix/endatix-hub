@@ -53,19 +53,25 @@ async function writeToClipboard(value: string): Promise<boolean> {
   }
 }
 
-/** Await clipboard write; return whether it succeeded (no toast on failure). */
+/**
+ * Await clipboard write; return whether it succeeded (no toast on failure).
+ * A `title` that has to be read first is read after the write, which browsers allow only right after a click.
+ */
 export const copyValueToClipboard = async (
   value: string,
-  title = TOOLTIP_TEXT_COPIED,
+  title: string | (() => Promise<string>) = TOOLTIP_TEXT_COPIED,
 ): Promise<boolean> => {
   if (!(await writeToClipboard(value))) {
     return false;
   }
 
-  toast.success({
-    title,
-    duration: ANIMATION_DURATION,
-  });
+  const say = (text: string) =>
+    toast.success({ title: text, duration: ANIMATION_DURATION });
+  if (typeof title === "string") {
+    say(title);
+  } else {
+    void title().then(say);
+  }
 
   return true;
 };

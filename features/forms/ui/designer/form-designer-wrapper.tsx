@@ -51,6 +51,8 @@ import {
 } from "../../publish-form/use-publish-form";
 import type { DesignerAudience, FormEditorHandle } from "../editor/form-editor";
 import { PreviewButton } from "../editor/preview-button";
+import { CopyFormLinkButton } from "../../share-form/ui/copy-form-link-button";
+import type { FormAccessSource } from "../../ask-who-can-open/use-form-access";
 import { SaveThemeButton } from "../editor/save-theme-button";
 import { AssistantVersionDialog } from "./assistant-version-dialog";
 import { useAssistantVersion } from "./use-assistant-version";
@@ -261,6 +263,10 @@ function usePublishingRef(
   );
 }
 
+/** Read at each copy: the page does not read the form again, and a colleague can change its access meanwhile. */
+const latestAccess = (source: FormAccessSource) => () =>
+  source.read().then((known) => known?.access ?? null);
+
 function FormDesignerContent({
   formId,
   scope,
@@ -409,6 +415,10 @@ function FormDesignerContent({
         }
         publishAction={
           <>
+            <CopyFormLinkButton
+              formId={formId}
+              access={latestAccess(publishing.access)}
+            />
             <PreviewButton onToggle={draft.openOrClosePreview} />
             <PublishButton
               blockedBy={publishBlockedBy({

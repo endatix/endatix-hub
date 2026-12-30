@@ -5619,6 +5619,94 @@ describe("discarding the unpublished changes", () => {
   });
 });
 
+describe("Copy link", () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  /** Who can open the form, as it is when asked. */
+  let now: Record<string, unknown> | null;
+  const openToAll = {
+    isEnabled: true,
+    isPublic: true,
+    publishedAt: "2026-12-01T00:00:00Z",
+    limitOnePerUser: false,
+  };
+  beforeEach(() => {
+    now = openToAll;
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(
+        url.endsWith("/who-can-open") && now ? { access: now } : null,
+      ),
+    );
+  });
+  const copyLink = () => press("Copy link");
+  const says = (title: string) =>
+    waitFor(() =>
+      expect(toast.success).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title }),
+      ),
+    );
+
+  it.each([
+    ["closed it", { isEnabled: false }, "Link copied. This form is closed"],
+    [
+      "made it private",
+      { isPublic: false },
+      "Link copied. Only people in your organization can open it",
+    ],
+  ])(
+    "says who can open the form now, after a colleague %s",
+    async (_, change, message) => {
+      // Arrange
+      await open({ isPublic: true, formIsEnabled: true });
+      now = { ...openToAll, ...change };
+
+      // Act
+      await copyLink();
+
+      // Assert
+      await says(message);
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/share/42`,
+      );
+    },
+  );
+
+  it("shows in the header what it read", async () => {
+    // Arrange
+    await open({ isPublic: true });
+    now = { ...openToAll, isPublic: false };
+
+    // Act
+    await copyLink();
+
+    // Assert
+    await screen.findByText("Private");
+  });
+
+  it("only says that the link was copied when access cannot be read", async () => {
+    // Arrange
+    await open({ isPublic: true });
+    now = null;
+
+    // Act
+    await copyLink();
+
+    // Assert
+    await says("Link copied");
+  });
+
+  it("is there for someone who may not edit the form", async () => {
+    // Arrange
+    await open({ canEdit: false });
+
+    // Act
+    await copyLink();
+
+    // Assert
+    await says("Link copied");
+  });
+});
+
 describe("Preview", () => {
   /** Next reads the address again after each history change. */
   const follow = (refresh: (next: Props) => void) => {
