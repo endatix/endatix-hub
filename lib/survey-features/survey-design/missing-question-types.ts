@@ -1,4 +1,5 @@
 import type { JsonError } from "survey-core";
+import type { SurveyCreatorModel } from "survey-creator-core";
 
 interface LeftOutError {
   type: string;
@@ -6,11 +7,15 @@ interface LeftOutError {
   jsonObj?: { type?: string };
 }
 
-let areCustomQuestionsUnavailable = false;
+/** The designers whose last load of the custom questions failed. */
+const withoutCustomQuestions = new WeakSet<SurveyCreatorModel>();
 
-/** Whether the last load of the custom questions failed. */
-export function setCustomQuestionsUnavailable(isUnavailable: boolean) {
-  areCustomQuestionsUnavailable = isUnavailable;
+export function setCustomQuestionsUnavailable(
+  creator: SurveyCreatorModel,
+  isUnavailable: boolean,
+) {
+  if (isUnavailable) withoutCustomQuestions.add(creator);
+  else withoutCustomQuestions.delete(creator);
 }
 
 /**
@@ -19,9 +24,10 @@ export function setCustomQuestionsUnavailable(isUnavailable: boolean) {
  * is then not something loading again could bring.
  */
 export function missingQuestionTypes(
-  errors: readonly JsonError[] | undefined,
+  creator: SurveyCreatorModel,
+  errors: readonly JsonError[] | undefined = creator.survey?.jsonErrors,
 ): string[] {
-  if (!areCustomQuestionsUnavailable) return [];
+  if (!withoutCustomQuestions.has(creator)) return [];
 
   // An unknown validator or trigger is left out too, but the question stays on the canvas.
   const types = ((errors ?? []) as (JsonError & LeftOutError)[])

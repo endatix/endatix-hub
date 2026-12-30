@@ -223,6 +223,42 @@ function canShowDraft(
   return !!json || !!connect;
 }
 
+/** Loads every custom question of this build; one that fails is skipped. */
+async function loadRegisteredQuestions() {
+  for (const questionName of customQuestions) {
+    try {
+      await questionLoaderModule.loadQuestion(questionName);
+      console.debug(`✅ Loaded custom question: ${questionName}`);
+    } catch {
+      console.warn(`⚠️ Failed to load custom question: ${questionName}`);
+    }
+  }
+}
+
+function CreatorCanvas({
+  creator,
+  formId,
+  isLoading,
+}: Readonly<{
+  creator: SurveyCreator | null;
+  formId: string;
+  isLoading: boolean;
+}>) {
+  if (isLoading)
+    return (
+      <div className="flex h-[calc(100vh-80px)] items-center justify-center">
+        <LoadingState label="Loading designer..." />
+      </div>
+    );
+  if (!creator) return <div>Error loading form editor</div>;
+
+  return (
+    <CreatorImageStorage creator={creator} itemType="form" itemId={formId}>
+      <SurveyCreatorComponent creator={creator} />
+    </CreatorImageStorage>
+  );
+}
+
 function FormEditor({
   loaded,
   formId,
@@ -479,17 +515,8 @@ function FormEditor({
       setQuestionClasses(loadedClasses);
 
       try {
-        // Load dynamic questions using greedy loading strategy (load all custom questions for now)
-        for (const questionName of customQuestions) {
-          try {
-            await questionLoaderModule.loadQuestion(questionName);
-            console.debug(`✅ Loaded custom question: ${questionName}`);
-          } catch {
-            console.warn(`⚠️ Failed to load custom question: ${questionName}`);
-          }
-        }
+        await loadRegisteredQuestions();
         if (isStale) return;
-        setCustomQuestionsUnavailable(loadedClasses === null);
 
         const creatorOptions = {
           ...(options || defaultCreatorOptions),
@@ -501,6 +528,7 @@ function FormEditor({
         initQuestionLoopsGlobals();
         initFormDiagnosticsGlobals();
         const newCreator = new SurveyCreator(creatorOptions);
+        setCustomQuestionsUnavailable(newCreator, loadedClasses === null);
         hidePreviewTab(newCreator);
         const unbindMonacoTab = bindMonacoTab(newCreator);
         applyEndatixCreatorTheme(
@@ -664,17 +692,11 @@ function FormEditor({
       />
       {findParticipantDialog}
 
-      {isCreatorLoading ? (
-        <div className="flex h-[calc(100vh-80px)] items-center justify-center">
-          <LoadingState label="Loading designer..." />
-        </div>
-      ) : creator ? (
-        <CreatorImageStorage creator={creator} itemType="form" itemId={formId}>
-          <SurveyCreatorComponent creator={creator} />
-        </CreatorImageStorage>
-      ) : (
-        <div>Error loading form editor</div>
-      )}
+      <CreatorCanvas
+        creator={creator}
+        formId={formId}
+        isLoading={isCreatorLoading}
+      />
     </div>
   );
 }

@@ -780,14 +780,14 @@ describe("a draft with a translation that repeats the default text", () => {
 });
 
 describe("a draft opened while the custom questions could not be loaded", () => {
-  afterEach(() => setCustomQuestionsUnavailable(false));
-
   it("is not saved when the canvas left one of its questions out", () => {
     // Arrange
-    setCustomQuestionsUnavailable(true);
+    const creator = new SurveyCreatorModel({ showJSONEditorTab: true });
+    creators.push(creator);
+    setCustomQuestionsUnavailable(creator, true);
 
     // Act
-    const creator = open({
+    showSurvey(creator, {
       pages: [{ name: "p", elements: [{ type: "mysteryWidget", name: "m" }] }],
     });
 

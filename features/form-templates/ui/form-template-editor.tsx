@@ -224,7 +224,6 @@ function FormTemplateEditorContent({
       // Before the await: a second run of this effect must not build a second Creator.
       isCreatorInitializedRef.current = true;
       const loadedClasses = await loadBuiltInCustomQuestionClasses();
-      setCustomQuestionsUnavailable(loadedClasses === null);
       setQuestionClasses(loadedClasses);
 
       try {
@@ -232,6 +231,7 @@ function FormTemplateEditorContent({
           ...(options || defaultCreatorOptions),
           showCreatorThemeSettings: false,
         });
+        setCustomQuestionsUnavailable(newCreator, loadedClasses === null);
         const unbindMonacoTab = bindMonacoTab(newCreator);
 
         applyEndatixCreatorTheme(

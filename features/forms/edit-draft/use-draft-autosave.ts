@@ -76,8 +76,8 @@ const NOT_APPLIED =
 const NOT_LOADED =
   "The assistant's version was not applied: it needs custom questions that are not loaded.";
 
-const needsMissingQuestions = (survey: object) =>
-  missingQuestionTypes(new Model(survey).jsonErrors).length > 0;
+const needsMissingQuestions = (creator: SurveyCreatorModel, survey: object) =>
+  missingQuestionTypes(creator, new Model(survey).jsonErrors).length > 0;
 
 /** Runs `open` once no earlier designer is saving this draft, and what it returned on cleanup. */
 function afterEarlierSave(scope: string, open: () => (() => void) | void) {
@@ -197,12 +197,15 @@ function useCanvasConnection(
     blocked.current = reason;
     setBlockedBy(reason);
   }, []);
-  const hasLeftOutQuestions = useCallback(
-    () =>
-      !!canvas.current &&
-      !!definitionSource(canvas.current)?.missingTypes.length,
-    [],
-  );
+  /** Neither over a canvas that lacks questions, nor bringing some that would be left out. */
+  const wouldLeaveOutQuestions = useCallback((survey: object) => {
+    const creator = canvas.current;
+    if (!creator) return false;
+    return (
+      !!definitionSource(creator)?.missingTypes.length ||
+      needsMissingQuestions(creator, survey)
+    );
+  }, []);
   const connect = useMemo(
     () =>
       autosave &&
@@ -236,7 +239,7 @@ function useCanvasConnection(
       }),
     [autosave, journal, isLossTold, block],
   );
-  return { connect, blockedBy, blocked, hasLeftOutQuestions, ...typed };
+  return { connect, blockedBy, blocked, wouldLeaveOutQuestions, ...typed };
 }
 
 type RestoredOptions = Pick<Opened, "controller" | "restored"> & {
@@ -296,7 +299,7 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     blocked,
     isTyping,
     isTypingNow,
-    hasLeftOutQuestions,
+    wouldLeaveOutQuestions,
   } = useCanvasConnection(autosave, journal, isLossTold);
   const { isJsonModified, hasJsonErrors } = useSurveyDesigner();
   const [textProblem, setTextProblem] = useState<string>();
@@ -317,12 +320,10 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     (survey: object) => {
       if (!journal.current || !controller || controller.editingPaused)
         return NOT_APPLIED;
-      // Neither over a canvas that lacks questions, nor bringing some that would be left out.
-      if (hasLeftOutQuestions() || needsMissingQuestions(survey))
-        return NOT_LOADED;
+      if (wouldLeaveOutQuestions(survey)) return NOT_LOADED;
       journal.current.load(JSON.stringify(survey));
     },
-    [controller, journal, hasLeftOutQuestions],
+    [controller, journal, wouldLeaveOutQuestions],
   );
 
   /** Puts the draft on the canvas again, without saving: it shows more once more types are registered. */

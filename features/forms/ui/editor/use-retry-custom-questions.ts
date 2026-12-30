@@ -42,7 +42,7 @@ export function useRetryCustomQuestions({ creator, onLoaded, reshow }: Retry) {
     const questionClasses = await loadBuiltInCustomQuestionClasses();
     if (!questionClasses || !creator) return false;
 
-    setCustomQuestionsUnavailable(false);
+    setCustomQuestionsUnavailable(creator, false);
     addToToolbox(creator, questionClasses);
     onLoaded(questionClasses);
     if (!definitionSource(creator)?.missingTypes.length) return true;

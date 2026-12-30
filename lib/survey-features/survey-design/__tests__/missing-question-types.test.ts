@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { SurveyModel } from "survey-core";
+import type { SurveyCreatorModel } from "survey-creator-core";
 import {
   missingQuestionTypes,
   setCustomQuestionsUnavailable,
@@ -9,14 +10,17 @@ const errorsOf = (json: object) =>
   new SurveyModel(structuredClone(json)).jsonErrors;
 
 describe("missingQuestionTypes", () => {
-  afterEach(() => setCustomQuestionsUnavailable(false));
+  let creator: SurveyCreatorModel;
+  beforeEach(() => {
+    creator = {} as SurveyCreatorModel;
+  });
 
   it("names none after the custom questions loaded", () => {
     // Arrange
     const survey = { elements: [{ type: "first-missing", name: "a" }] };
 
     // Act
-    const types = missingQuestionTypes(errorsOf(survey));
+    const types = missingQuestionTypes(creator, errorsOf(survey));
 
     // Assert
     expect(types).toEqual([]);
@@ -45,10 +49,10 @@ describe("missingQuestionTypes", () => {
       ],
     };
 
-    setCustomQuestionsUnavailable(true);
+    setCustomQuestionsUnavailable(creator, true);
 
     // Act
-    const types = missingQuestionTypes(errorsOf(survey));
+    const types = missingQuestionTypes(creator, errorsOf(survey));
 
     // Assert
     expect(types).toEqual(["first-missing", "second-missing", "third-missing"]);
@@ -62,10 +66,22 @@ describe("missingQuestionTypes", () => {
       ],
     };
 
-    setCustomQuestionsUnavailable(true);
+    setCustomQuestionsUnavailable(creator, true);
 
     // Act
-    const types = missingQuestionTypes(errorsOf(survey));
+    const types = missingQuestionTypes(creator, errorsOf(survey));
+
+    // Assert
+    expect(types).toEqual([]);
+  });
+
+  it("leaves another designer as it was", () => {
+    // Arrange
+    const survey = { elements: [{ type: "first-missing", name: "a" }] };
+    setCustomQuestionsUnavailable({} as SurveyCreatorModel, true);
+
+    // Act
+    const types = missingQuestionTypes(creator, errorsOf(survey));
 
     // Assert
     expect(types).toEqual([]);
