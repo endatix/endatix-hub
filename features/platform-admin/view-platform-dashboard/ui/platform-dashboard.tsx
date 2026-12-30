@@ -37,14 +37,14 @@ export function PlatformDashboard({
           title="Tenants"
           value={dashboard.tenants}
           description="Organizations currently known to the platform."
-          href="/admin/tenants"
+          href="/platform/tenants"
           icon={Building2}
         />
         <DashboardCard
           title="Platform Admins"
           value={dashboard.admins}
           description="Users with local PlatformAdmin approval."
-          href="/admin/platform-admins"
+          href="/platform/admins"
           icon={UserCog}
         />
         {dashboard.signupRequests ? (
@@ -52,7 +52,7 @@ export function PlatformDashboard({
             title="Signup Requests"
             value={dashboard.signupRequests.pending}
             description="Workspace requests waiting for a decision."
-            href="/admin/signup-requests"
+            href="/platform/signup-requests"
             icon={Inbox}
           />
         ) : null}
@@ -65,25 +65,25 @@ export function PlatformDashboard({
         <DashboardCard
           title="Environment"
           description="Review Hub runtime API origin and SurveyJS extensions status."
-          href="/admin/environment"
+          href="/platform/configuration/environment"
           icon={Server}
         />
         <DashboardCard
           title="Storage"
           description="Review allowlisted storage provider status and file configuration."
-          href="/admin/storage"
+          href="/platform/configuration/storage"
           icon={HardDrive}
         />
         <DashboardCard
           title="Email"
           description="Review email provider status, templates, and test sending."
-          href="/admin/email"
+          href="/platform/configuration/email"
           icon={Mail}
         />
         <DashboardCard
           title="Auth"
           description="Review authentication provider status and PlatformAdmin approval rules."
-          href="/admin/auth"
+          href="/platform/configuration/auth"
           icon={KeyRound}
         />
       </DashboardSection>

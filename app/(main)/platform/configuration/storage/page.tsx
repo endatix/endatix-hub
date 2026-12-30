@@ -6,7 +6,7 @@ import { PlatformAdminShell } from "@/features/platform-admin/ui/platform-admin-
 import { StorageSettingsPanel } from "@/features/platform-admin/view-storage-settings/ui/storage-settings-panel";
 
 export const metadata = {
-  title: "Storage Settings | Admin",
+  title: "Admin · Storage",
   description: "View platform storage configuration status.",
 };
 

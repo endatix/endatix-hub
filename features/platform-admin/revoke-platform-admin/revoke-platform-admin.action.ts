@@ -26,7 +26,7 @@ export async function revokePlatformAdminAction(
 
   if (Result.isSuccess(result)) {
     invalidateUserAuthorizationCache({ allUsers: true });
-    revalidatePath("/admin/platform-admins");
+    revalidatePath("/platform/admins");
   }
 
   return result;

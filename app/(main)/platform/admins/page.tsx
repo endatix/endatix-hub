@@ -16,6 +16,8 @@ import type {
 import { parsePlatformAdminListParams } from "@/features/platform-admin/utils";
 import { listQueryKey } from "@/lib/list-page/list-query-key";
 
+export const metadata = { title: "Admin · Platform admins" };
+
 interface PlatformAdminsPageProps {
   searchParams?: Promise<PlatformAdminSearchParams>;
 }

@@ -5,6 +5,8 @@ import {
 import { PlatformAdminShell } from "@/features/platform-admin/ui/platform-admin-shell";
 import { EmailSettingsPanel } from "@/features/platform-admin/view-email-settings/ui/email-settings-panel";
 
+export const metadata = { title: "Admin · Email" };
+
 export default async function EmailSettingsPage() {
   const session = await requirePlatformAdmin();
   const settings = await getEmailSettings(session);

@@ -10,7 +10,7 @@ import type { TenantsListUrlState } from "../../utils";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => "/admin/tenants",
+  usePathname: () => "/platform/tenants",
   useSearchParams: () => new URLSearchParams(),
 }));
 

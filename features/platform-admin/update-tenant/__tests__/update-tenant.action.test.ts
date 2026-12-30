@@ -88,7 +88,7 @@ describe("update-tenant actions", () => {
     expect(updateMock).toHaveBeenCalledWith("42", {
       allowSelfRegistration: false,
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/(main)/admin/tenants");
+    expect(revalidatePath).toHaveBeenCalledWith("/(main)/platform/tenants");
   });
 
   it("does not revalidate when update fails", async () => {

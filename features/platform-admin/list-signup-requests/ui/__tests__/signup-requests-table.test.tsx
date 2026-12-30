@@ -9,7 +9,7 @@ vi.mock("@/lib/utils/hooks/use-media-query.hook", () => ({
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => "/admin/signup-requests",
+  usePathname: () => "/platform/signup-requests",
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock(

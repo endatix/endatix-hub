@@ -141,7 +141,7 @@ export function SignupRequestDetails({
           {request.approvedTenantId && request.tenantName && (
             <TextLink
               href={
-                `/admin/tenants?search=${encodeURIComponent(request.tenantName)}` as Route
+                `/platform/tenants?search=${encodeURIComponent(request.tenantName)}` as Route
               }
               className="w-fit text-sm"
             >

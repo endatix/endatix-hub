@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
     replace: vi.fn(),
     refresh: vi.fn(),
   }),
-  usePathname: () => "/admin/platform-admins",
+  usePathname: () => "/platform/admins",
   useSearchParams: () => new URLSearchParams(),
 }));
 

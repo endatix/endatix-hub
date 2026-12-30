@@ -10,6 +10,8 @@ import { listQueryKey } from "@/lib/list-page/list-query-key";
 import type { PlatformTenantSearchParams } from "@/features/platform-admin/types";
 import { tenantManagementFlag } from "@/lib/feature-flags/flags";
 
+export const metadata = { title: "Admin · Tenants" };
+
 interface TenantsPageProps {
   searchParams?: Promise<PlatformTenantSearchParams>;
 }

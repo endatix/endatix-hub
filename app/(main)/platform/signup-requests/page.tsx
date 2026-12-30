@@ -9,6 +9,8 @@ import { getAllFlags } from "@/lib/feature-flags/flags";
 import { listQueryKey } from "@/lib/list-page/list-query-key";
 import { notFound } from "next/navigation";
 
+export const metadata = { title: "Admin · Sign-up requests" };
+
 interface SignupRequestsPageProps {
   searchParams?: Promise<SignupRequestsSearchParams>;
 }
