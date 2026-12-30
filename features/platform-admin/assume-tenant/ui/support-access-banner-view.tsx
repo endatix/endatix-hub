@@ -21,6 +21,19 @@ interface SupportAccessBannerViewProps {
   exitAction: () => Promise<ResultType<unknown>>;
 }
 
+const BANNER_TEXT = {
+  label: "Support access —",
+  untitled: "Support access",
+  exit: "Exit tenant",
+  exiting: "Exiting…",
+};
+const LINE_TEXT = {
+  label: "Support session open:",
+  untitled: "Support session open",
+  exit: "End",
+  exiting: "Ending…",
+};
+
 /** In the Admin area the banner is one line that opens the organization and cannot be closed. */
 export function SupportAccessBannerView({
   tenantName,
@@ -42,10 +55,7 @@ export function SupportAccessBannerView({
       }
     });
 
-  const label = isLine ? "Support session open:" : "Support access —";
-  const fallbackTitle = isLine ? "Support session open" : "Support access";
-  const exitLabel = isLine ? "End" : "Exit tenant";
-  const pendingLabel = isLine ? "Ending…" : "Exiting…";
+  const text = isLine ? LINE_TEXT : BANNER_TEXT;
 
   return (
     <Alert
@@ -56,7 +66,7 @@ export function SupportAccessBannerView({
       <ShieldAlert aria-hidden="true" />
       <div className="col-start-2 flex min-w-0 flex-col gap-0.5 md:flex-row md:items-baseline md:gap-2">
         <AlertTitle className="col-start-auto min-h-0 shrink-0">
-          {tenantName ? `${label} ${tenantName}` : fallbackTitle}
+          {tenantName ? `${text.label} ${tenantName}` : text.untitled}
         </AlertTitle>
         {isLine ? null : (
           <AlertDescription className="col-start-auto line-clamp-2 md:line-clamp-1">
@@ -78,7 +88,7 @@ export function SupportAccessBannerView({
           disabled={isExiting}
           onClick={exit}
         >
-          {isExiting ? pendingLabel : exitLabel}
+          {isExiting ? text.exiting : text.exit}
         </Button>
         {isLine ? null : (
           <Button
