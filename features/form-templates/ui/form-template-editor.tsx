@@ -16,6 +16,7 @@ import {
   loadBuiltInCustomQuestionClasses,
 } from "@/features/forms/ui/editor/survey-creator-custom-questions";
 import { CustomQuestionsNotice } from "@/features/forms/ui/editor/custom-questions-notice";
+import { setCustomQuestionsUnavailable } from "@/lib/survey-features/survey-design/missing-question-types";
 import { Result, toActionFailure } from "@/lib/result";
 import {
   ALL_EXTENSIONS,
@@ -223,8 +224,8 @@ function FormTemplateEditorContent({
       // Before the await: a second run of this effect must not build a second Creator.
       isCreatorInitializedRef.current = true;
       const loadedClasses = await loadBuiltInCustomQuestionClasses();
+      setCustomQuestionsUnavailable(loadedClasses === null);
       setQuestionClasses(loadedClasses);
-      const newQuestionClasses = loadedClasses ?? [];
 
       try {
         const newCreator = new SurveyCreator({

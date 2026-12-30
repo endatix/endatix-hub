@@ -2,6 +2,7 @@ import type { SurveyCreatorModel } from "survey-creator-core";
 import type { SpecializedSurveyQuestion } from "@/lib/questions";
 import type { SpecializedSurveyQuestionType } from "@/lib/questions/infrastructure/specialized-survey-question";
 import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
+import { setCustomQuestionsUnavailable } from "@/lib/survey-features/survey-design/missing-question-types";
 import { reloadDefinition } from "@/lib/survey-features/survey-design/ui";
 import { loadBuiltInCustomQuestionClasses } from "./survey-creator-custom-questions";
 
@@ -32,17 +33,22 @@ type Retry = {
   reshow?: () => void;
 };
 
-/** Loads the custom questions again, and brings back what the canvas left out without them. */
+/**
+ * Loads the custom questions again, and brings back what the canvas left out without them.
+ * Answers whether they loaded.
+ */
 export function useRetryCustomQuestions({ creator, onLoaded, reshow }: Retry) {
   return async () => {
     const questionClasses = await loadBuiltInCustomQuestionClasses();
-    if (!questionClasses || !creator) return;
+    if (!questionClasses || !creator) return false;
 
+    setCustomQuestionsUnavailable(false);
     addToToolbox(creator, questionClasses);
     onLoaded(questionClasses);
-    if (!definitionSource(creator)?.missingTypes.length) return;
+    if (!definitionSource(creator)?.missingTypes.length) return true;
 
     if (reshow) reshow();
     else reloadDefinition(creator);
+    return true;
   };
 }

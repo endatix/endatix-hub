@@ -1,7 +1,27 @@
-import { describe, expect, it } from "vitest";
-import { missingQuestionTypes } from "../missing-question-types";
+import { afterEach, describe, expect, it } from "vitest";
+import { SurveyModel } from "survey-core";
+import {
+  missingQuestionTypes,
+  setCustomQuestionsUnavailable,
+} from "../missing-question-types";
+
+const errorsOf = (json: object) =>
+  new SurveyModel(structuredClone(json)).jsonErrors;
 
 describe("missingQuestionTypes", () => {
+  afterEach(() => setCustomQuestionsUnavailable(false));
+
+  it("names none after the custom questions loaded", () => {
+    // Arrange
+    const survey = { elements: [{ type: "first-missing", name: "a" }] };
+
+    // Act
+    const types = missingQuestionTypes(errorsOf(survey));
+
+    // Assert
+    expect(types).toEqual([]);
+  });
+
   it("names unknown questions, in a panel and in a dynamic panel too", () => {
     // Arrange
     const survey = {
@@ -25,8 +45,10 @@ describe("missingQuestionTypes", () => {
       ],
     };
 
+    setCustomQuestionsUnavailable(true);
+
     // Act
-    const types = missingQuestionTypes(survey);
+    const types = missingQuestionTypes(errorsOf(survey));
 
     // Assert
     expect(types).toEqual(["first-missing", "second-missing", "third-missing"]);
@@ -40,8 +62,10 @@ describe("missingQuestionTypes", () => {
       ],
     };
 
+    setCustomQuestionsUnavailable(true);
+
     // Act
-    const types = missingQuestionTypes(survey);
+    const types = missingQuestionTypes(errorsOf(survey));
 
     // Assert
     expect(types).toEqual([]);

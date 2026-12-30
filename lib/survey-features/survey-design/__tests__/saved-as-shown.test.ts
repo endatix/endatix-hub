@@ -2,6 +2,7 @@
 import { Serializer } from "survey-core";
 import { SurveyCreatorModel } from "survey-creator-core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { setCustomQuestionsUnavailable } from "../missing-question-types";
 import { registerDragCategorizeModel } from "@/lib/questions/drag-categorize/drag-categorize.registry";
 import { registerAudioQuestionModel } from "@/lib/questions/audio-recorder/audio-question-pdf";
 import { initializeCustomQuestions } from "@/lib/questions/infrastructure/specialized-survey-question";
@@ -231,14 +232,8 @@ const surveyCases: [string, Item, Edit][] = [
 
 const beside: [string, Item[]][] = [
   [
-    "beside a validator of an unknown type",
-    [
-      {
-        type: "text",
-        name: "m",
-        validators: [{ type: "mysteryRule" }],
-      },
-    ],
+    "beside a question of an unknown type",
+    [{ type: "mysteryWidget", name: "m" }],
   ],
   [
     "with only an unknown property elsewhere",
@@ -483,16 +478,7 @@ describe("a draft with a renamed page", () => {
 
   it.each([
     ["", []],
-    [
-      " beside an unknown validator",
-      [
-        {
-          type: "text",
-          name: "m",
-          validators: [{ type: "mysteryRule" }],
-        },
-      ],
-    ],
+    [" beside an unknown question", [{ type: "mysteryWidget", name: "m" }]],
   ])("keeps the unknown properties on it%s", (_, more) => {
     // Arrange
     const [page, ...others] = pages;
@@ -732,8 +718,8 @@ describe("a question taken from the canvas", () => {
   });
 });
 
-describe("a draft with a question of an unknown type", () => {
-  it("is not saved, because the canvas leaves the question out", () => {
+describe("a draft with names that SurveyJS reads as one", () => {
+  it("keeps the known question and not the unknown one", () => {
     // Arrange
     const creator = open({
       pages: [
@@ -751,10 +737,8 @@ describe("a draft with a question of an unknown type", () => {
     question(creator).title = "New";
 
     // Assert
-    expect(() => saved(creator)).toThrow("mysteryWidget");
-    expect(() => definitionSource(creator)!.wholeSurvey()).toThrow(
-      "mysteryWidget",
-    );
+    expect(reopened(saved(creator))).toEqual(reopened(creator.JSON));
+    expect(JSON.stringify(saved(creator))).not.toContain("mysteryWidget");
   });
 });
 
@@ -795,6 +779,26 @@ describe("a draft with a translation that repeats the default text", () => {
   });
 });
 
+describe("a draft opened while the custom questions could not be loaded", () => {
+  afterEach(() => setCustomQuestionsUnavailable(false));
+
+  it("is not saved when the canvas left one of its questions out", () => {
+    // Arrange
+    setCustomQuestionsUnavailable(true);
+
+    // Act
+    const creator = open({
+      pages: [{ name: "p", elements: [{ type: "mysteryWidget", name: "m" }] }],
+    });
+
+    // Assert
+    expect(() => saved(creator)).toThrow("mysteryWidget");
+    expect(() => definitionSource(creator)!.wholeSurvey()).toThrow(
+      "mysteryWidget",
+    );
+  });
+});
+
 describe("a draft without pages", () => {
   it("keeps unknown properties when it is split over two pages", () => {
     // Arrange
@@ -802,7 +806,7 @@ describe("a draft without pages", () => {
       elements: [
         { type: "text", name: "a", hint: "kept" },
         { type: "text", name: "c" },
-        { type: "text", name: "m", validators: [{ type: "mysteryRule" }] },
+        { type: "mysteryWidget", name: "m" },
       ],
     });
 

@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { Helpers } from "survey-core";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import { bindDefinitionSource, definitionSource, unbindDefinitionSource } from "../definition-source";
+import { discardJsonTab } from "./use-loaded-survey";
 
 /** Definition equality — survey-core defaults compare answers. See AGENTS.md SurveyJS domain. */
 const SAME_DEFINITION = {
@@ -28,6 +29,7 @@ function alreadyLoaded(next: Applied, last: Applied | null) {
 export function reloadDefinition(creator: SurveyCreatorModel) {
   const source = definitionSource(creator)?.authored;
   if (!source) return;
+  discardJsonTab(creator);
   creator.JSON = structuredClone(source);
   bindDefinitionSource(creator, source);
 }

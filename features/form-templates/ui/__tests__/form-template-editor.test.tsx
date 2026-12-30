@@ -1,8 +1,16 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { SurveyCreatorModel } from "survey-creator-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ComponentCollection } from "survey-core";
 import { toast } from "@/components/ui/toast";
 import { stubResizeObserver } from "@/test/stubs/resize-observer";
+import { initializeCustomQuestions } from "@/lib/questions/infrastructure/specialized-survey-question";
 import { updateTemplateJsonAction } from "../../application/update-template-json.action";
 import FormTemplateEditor from "../form-template-editor";
 
@@ -131,5 +139,34 @@ describe("a template when custom questions cannot be loaded", () => {
     expect(toast.error).toHaveBeenCalledWith(
       expect.stringContaining("star-rating-grid"),
     );
+  });
+
+  it("keeps the question when Try again is pressed on the JSON tab", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValueOnce(null);
+    loadQuestionClasses.mockImplementation(async () =>
+      initializeCustomQuestions([
+        JSON.stringify({
+          name: "star-rating-grid",
+          title: "Stars",
+          questionJSON: { type: "rating" },
+        }),
+      ]),
+    );
+    await open(template(text, { type: "star-rating-grid", name: "stars" }));
+    await act(async () => {
+      creator().activeTab = "json";
+    });
+
+    // Act
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    });
+
+    // Assert
+    expect(creator().activeTab).toBe("designer");
+    expect(creator().survey.getQuestionByName("stars")).toBeTruthy();
+    expect(creator().readOnly).toBe(false);
+    ComponentCollection.Instance.remove("star-rating-grid");
   });
 });

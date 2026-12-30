@@ -39,21 +39,28 @@ function useViewOnlyWhileTypesAreMissing(
 
 function TryAgainButton({
   onRetry,
-}: Readonly<{ onRetry: () => Promise<void> }>) {
-  const [isRetrying, setIsRetrying] = useState(false);
+}: Readonly<{ onRetry: () => Promise<boolean> }>) {
+  const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
   const retry = async () => {
-    setIsRetrying(true);
+    setState("loading");
+    let hasLoaded = false;
     try {
-      await onRetry();
+      hasLoaded = await onRetry();
     } finally {
-      setIsRetrying(false);
+      setState(hasLoaded ? "idle" : "failed");
     }
   };
+  const isLoading = state === "loading";
 
   return (
-    <Button variant="outline" size="sm" disabled={isRetrying} onClick={retry}>
-      Try again
-    </Button>
+    <div className="flex items-center gap-3">
+      <Button variant="outline" size="sm" disabled={isLoading} onClick={retry}>
+        {isLoading ? "Loading..." : "Try again"}
+      </Button>
+      <span role="status">
+        {state === "failed" && "Still could not be loaded."}
+      </span>
+    </div>
   );
 }
 
@@ -62,27 +69,9 @@ function Reason({ missing }: Readonly<{ missing: readonly string[] }>) {
 
   return (
     <p>
-      It uses custom questions that are not loaded ({missing.join(", ")}), so it
-      cannot be edited: a save would delete them.
+      This uses custom questions that are not loaded ({missing.join(", ")}), so
+      it cannot be edited: a save would delete them.
     </p>
-  );
-}
-
-function Message({
-  hasLoadFailed,
-  missing,
-}: Readonly<{ hasLoadFailed: boolean; missing: readonly string[] }>) {
-  const title = hasLoadFailed
-    ? "Custom questions could not be loaded"
-    : "This form can only be viewed";
-
-  return (
-    <>
-      <AlertTitle>{title}</AlertTitle>
-      <AlertDescription>
-        <Reason missing={missing} />
-      </AlertDescription>
-    </>
   );
 }
 
@@ -108,12 +97,17 @@ export function CustomQuestionsNotice({
 }: Readonly<CustomQuestionsNoticeProps>) {
   const missing = useViewOnlyWhileTypesAreMissing(canvas.creator, readOnly);
   const retry = useRetryCustomQuestions(canvas);
-  if (questionClasses !== null && !missing.length) return null;
+  // Before the Creator there is nothing to load them into.
+  if (!canvas.creator || (questionClasses !== null && !missing.length))
+    return null;
 
   return (
     <Alert variant="warning" className="mx-6 my-2 w-auto">
       <TriangleAlert />
-      <Message hasLoadFailed={questionClasses === null} missing={missing} />
+      <AlertTitle>Custom questions could not be loaded</AlertTitle>
+      <AlertDescription>
+        <Reason missing={missing} />
+      </AlertDescription>
       <AlertAction>
         <TryAgainButton onRetry={retry} />
       </AlertAction>

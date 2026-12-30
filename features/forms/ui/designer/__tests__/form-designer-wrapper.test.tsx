@@ -1588,24 +1588,24 @@ describe("properties SurveyJS does not know", () => {
     await waitFor(() => expect(savedSurveys()).toEqual([whole("Typed")]));
   });
 
-  it("lock the form when one of them is a question type", async () => {
+  it("do not hold back an edit that cannot be matched to them", async () => {
     // Arrange
     const unknown = { type: "mysteryWidget", name: "m" };
     const jsonData = JSON.stringify({
       pages: [{ name: "p", elements: [known, unknown] }],
     });
+    await open({ draft: { ...opened, jsonData } });
 
     // Act
-    await open({ draft: { ...opened, jsonData } });
     await act(async () => {
       creator().survey.getQuestionByName("q").title = "Edited";
     });
-    await sendNow();
-    await wait(PAST_THE_DELAY);
+    await autosave();
 
     // Assert
-    expect(creator().readOnly).toBe(true);
-    expect(save).not.toHaveBeenCalled();
+    expect(savedSurveys()[0].pages[0].elements).toEqual([
+      { ...known, title: "Edited" },
+    ]);
   });
 });
 
@@ -6447,6 +6447,7 @@ describe("edits that did not reach the server", () => {
     await crashWith({ survey: JSON.stringify(restored) });
 
     // Act
+    loadQuestionClasses.mockResolvedValue(null);
     await open();
     await wait(PAST_THE_DELAY);
     await sendNow();
@@ -6750,7 +6751,8 @@ describe("edits that did not reach the server", () => {
 });
 
 describe("when custom questions cannot be loaded", () => {
-  const notice = () => screen.findByText(/^Custom questions could not be loaded/);
+  const notice = () =>
+    screen.findByText(/^Custom questions could not be loaded/);
 
   it("opens a form without them for editing, and says so", async () => {
     // Arrange
@@ -6805,6 +6807,7 @@ describe("when custom questions cannot be loaded", () => {
 
   it("locks when a colleague's draft brings one, and unlocks when a later one has none", async () => {
     // Arrange
+    loadQuestionClasses.mockResolvedValue(null);
     await open();
     vi.mocked(readDraftAction).mockResolvedValue(
       Result.success(unknownDraft("4", "Theirs")),
@@ -6870,6 +6873,54 @@ describe("when custom questions cannot be loaded", () => {
     // Assert
     expect(await screen.findByText("Invalid JSON. Not saved")).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("neither sends it to the assistant nor takes an answer", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValue(null);
+    assistant();
+    const view = await open({ draft: unknownDraft("3", "Draft") });
+    await viewOnly();
+
+    // Act
+    await ask("Add a page");
+    assistant(survey("Answer"));
+    await act(async () => view.refresh({}));
+    await press("Replace my edits");
+    await wait(PAST_THE_DELAY);
+
+    // Assert
+    expect(sendPrompt).not.toHaveBeenCalled();
+    expect(creator().survey.title).toBe("Draft");
+    expect(creator().readOnly).toBe(true);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("leaves a type that is unknown after a successful load as it was: editable", async () => {
+    // Act
+    await open({ draft: unknownDraft("3", "Draft") });
+    await retitle("Edited");
+    await autosave();
+
+    // Assert
+    expect(creator().readOnly).toBe(false);
+    expect(screen.queryByText(/star-rating-grid/)).toBeNull();
+    expect(savedSurveys()).toHaveLength(1);
+  });
+
+  it("says when Try again fails too", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValue(null);
+    await open();
+    await notice();
+
+    // Act
+    await act(async () => {
+      fireEvent.click(button("Try again"));
+    });
+
+    // Assert
+    expect(screen.getByText("Still could not be loaded.")).toBeTruthy();
   });
 
   it("does not unlock a viewer", async () => {

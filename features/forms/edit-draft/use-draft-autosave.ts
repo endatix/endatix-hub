@@ -187,6 +187,12 @@ function useCanvasConnection(
     blocked.current = reason;
     setBlockedBy(reason);
   }, []);
+  const hasLeftOutQuestions = useCallback(
+    () =>
+      !!canvas.current &&
+      !!definitionSource(canvas.current)?.missingTypes.length,
+    [],
+  );
   const connect = useMemo(
     () =>
       autosave &&
@@ -220,7 +226,7 @@ function useCanvasConnection(
       }),
     [autosave, journal, isLossTold, block],
   );
-  return { connect, blockedBy, blocked, ...typed };
+  return { connect, blockedBy, blocked, hasLeftOutQuestions, ...typed };
 }
 
 type RestoredOptions = Pick<Opened, "controller" | "restored"> & {
@@ -274,8 +280,14 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     journal,
     isLossTold,
   } = useOpenedAutosave(owner, draft);
-  const { connect, blockedBy, blocked, isTyping, isTypingNow } =
-    useCanvasConnection(autosave, journal, isLossTold);
+  const {
+    connect,
+    blockedBy,
+    blocked,
+    isTyping,
+    isTypingNow,
+    hasLeftOutQuestions,
+  } = useCanvasConnection(autosave, journal, isLossTold);
   const { isJsonModified, hasJsonErrors } = useSurveyDesigner();
   const [textProblem, setTextProblem] = useState<string>();
   const isTextBlocked = isJsonModified && !hasJsonErrors;
@@ -295,10 +307,12 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     (survey: object) => {
       if (!journal.current || !controller || controller.editingPaused)
         return false;
+      // A new survey would replace one that can only be looked at, without the questions it left out.
+      if (hasLeftOutQuestions()) return false;
       journal.current.load(JSON.stringify(survey));
       return true;
     },
-    [controller, journal],
+    [controller, journal, hasLeftOutQuestions],
   );
 
   /** Puts the draft on the canvas again, without saving: it shows more once more types are registered. */

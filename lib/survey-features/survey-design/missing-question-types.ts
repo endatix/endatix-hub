@@ -1,4 +1,4 @@
-import { Serializer, SurveyModel, type JsonError } from "survey-core";
+import type { JsonError } from "survey-core";
 
 interface LeftOutError {
   type: string;
@@ -6,21 +6,31 @@ interface LeftOutError {
   jsonObj?: { type?: string };
 }
 
+let areCustomQuestionsUnavailable = false;
+
+/** Whether the last load of the custom questions failed. */
+export function setCustomQuestionsUnavailable(isUnavailable: boolean) {
+  areCustomQuestionsUnavailable = isUnavailable;
+}
+
 /**
- * The types of the elements SurveyJS leaves out of this survey because they are not registered,
- * such as a custom question whose definition did not load. A save from that canvas would delete them.
+ * The types of the elements SurveyJS left out of a survey because the custom questions did not load.
+ * A save from that canvas would delete them. After a successful load there are none: an unknown type
+ * is then not something loading again could bring.
  */
-export function missingQuestionTypes(json: object): string[] {
-  const model = new SurveyModel();
-  model.fromJSON(structuredClone(json));
+export function missingQuestionTypes(
+  errors: readonly JsonError[] | undefined,
+): string[] {
+  if (!areCustomQuestionsUnavailable) return [];
+
   // An unknown validator or trigger is left out too, but the question stays on the canvas.
-  const types = ((model.jsonErrors ?? []) as (JsonError & LeftOutError)[])
+  const types = ((errors ?? []) as (JsonError & LeftOutError)[])
     .filter(
       (error) =>
         error.type === "incorrecttypeproperty" &&
         error.baseClassName === "question",
     )
     .map((error) => error.jsonObj?.type)
-    .filter((type): type is string => !!type && !Serializer.findClass(type));
+    .filter((type): type is string => !!type);
   return [...new Set(types)];
 }

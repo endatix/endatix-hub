@@ -93,6 +93,8 @@ import {
   loadBuiltInCustomQuestionClasses,
 } from "./survey-creator-custom-questions";
 import { CustomQuestionsNotice } from "./custom-questions-notice";
+import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
+import { setCustomQuestionsUnavailable } from "@/lib/survey-features/survey-design/missing-question-types";
 
 Serializer.addProperty("theme", {
   name: "id",
@@ -179,6 +181,13 @@ interface FormEditorProps {
   onPropertyGridControllerReady?: (
     controller: (visible: boolean) => void,
   ) => void;
+}
+
+/** The canvas lacks the questions that did not load, so nothing builds on a copy of it. */
+function surveyOnCanvas(creator: SurveyCreator): Result<object> {
+  return definitionSource(creator)?.missingTypes.length
+    ? Result.error("This uses custom questions that are not loaded.")
+    : getJsonModel(creator);
 }
 
 const defaultCreatorOptions: ICreatorOptions = {
@@ -410,7 +419,7 @@ function FormEditor({
     onEditorReady?.({
       commitText,
       saveTheme,
-      survey: () => (creator ? getJsonModel(creator) : undefined),
+      survey: () => (creator ? surveyOnCanvas(creator) : undefined),
       // Not before the draft is on it: a tab chosen until then is kept in the address.
       getCreator: () => (hasDraft ? creator : null),
       questionLinks: () => (creator ? questionLinks(creator) : () => undefined),
@@ -467,8 +476,8 @@ function FormEditor({
       questionTypes.current ??= loadBuiltInCustomQuestionClasses();
       const loadedClasses = await questionTypes.current;
       // A failed load still opens the designer; it says so and can try again.
+      setCustomQuestionsUnavailable(loadedClasses === null);
       setQuestionClasses(loadedClasses);
-      const newQuestionClasses = loadedClasses ?? [];
 
       try {
         // Load dynamic questions using greedy loading strategy (load all custom questions for now)

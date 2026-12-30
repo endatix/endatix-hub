@@ -95,9 +95,7 @@ export class DefinitionSource {
     this.baseline = creator.JSON;
     this.proof = new CanvasProof({ saved: source, canvas: this.baseline });
     this.dropsUnknown = keepUnknown && !!creator.survey.jsonErrors?.length;
-    this.missingTypes = creator.survey?.jsonErrors?.length
-      ? missingQuestionTypes(source)
-      : [];
+    this.missingTypes = missingQuestionTypes(creator.survey?.jsonErrors);
     creator.onModified?.add(this.onModified);
   }
 
