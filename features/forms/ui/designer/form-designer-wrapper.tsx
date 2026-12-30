@@ -248,6 +248,13 @@ function usePublishingRef(
   );
 }
 
+/** Whether View changes is open. A draft that changed elsewhere has its own dialog, and these changes are no longer the draft's. */
+function useViewingChanges(isPaused: boolean) {
+  const [isViewing, setIsViewing] = useState(false);
+  if (isViewing && isPaused) setIsViewing(false);
+  return [isViewing, setIsViewing] as const;
+}
+
 /** Read at each copy: the page does not read the form again, and a colleague can change its access meanwhile. */
 const latestAccess = (source: FormAccessSource) => () =>
   source.read().then((known) => known?.access ?? null);
@@ -335,9 +342,7 @@ function FormDesignerContent({
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);
-  const [isViewing, setIsViewing] = useState(false);
-  // A draft that changed elsewhere has its own dialog, and these changes are no longer the draft's.
-  if (isViewing && draft.isPaused) setIsViewing(false);
+  const [isViewing, setIsViewing] = useViewingChanges(draft.isPaused);
   const { isStarting, isUnanswered, whenAnswered } = publishing;
   const settleAll = useCallback(async () => {
     await whenAnswered();
