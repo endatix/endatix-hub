@@ -285,3 +285,49 @@ it("says a save is leaving as soon as its designer closes, until the save is ans
   await leaving;
   expect(leavingSaves()).toBeUndefined();
 });
+
+describe("a leaving save that got no answer", () => {
+  const stored: DraftSaveReply = {
+    kind: "saved",
+    head: { ...head, version: "4", jsonData: '{"title":"Edited"}' },
+  };
+
+  /** Leaves the designer as its save fails, and tells whether pages may be read again. */
+  async function leaveUnsaved() {
+    vi.mocked(saveDraftAction).mockRejectedValueOnce(new TypeError("lost"));
+    const autosave = open();
+    autosave.controller.edit('{"title":"Edited"}');
+    onTestFinished(forgetUnsavedForTests);
+    await expect(autosave.stop()).resolves.toBe(true);
+    const read = vi.fn();
+    void leavingSaves()?.then(read);
+    await new Promise((resolve) => setTimeout(resolve));
+    return read;
+  }
+
+  it("holds reading pages again until a retry is answered", async () => {
+    // Arrange
+    const read = await leaveUnsaved();
+    expect(read).not.toHaveBeenCalled();
+    vi.mocked(saveDraftAction).mockResolvedValue(stored);
+
+    // Act
+    window.dispatchEvent(new Event("online"));
+
+    // Assert
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    expect(leavingSaves()).toBeUndefined();
+  });
+
+  it("holds no page back once another designer takes it over", async () => {
+    // Arrange
+    const read = await leaveUnsaved();
+
+    // Act
+    earlierSave("s")?.reopen({ change, load: vi.fn() });
+
+    // Assert
+    await vi.waitFor(() => expect(read).toHaveBeenCalled());
+    expect(leavingSaves()).toBeUndefined();
+  });
+});

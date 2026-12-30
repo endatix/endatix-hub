@@ -8,20 +8,24 @@ const shown = new WeakSet<object>();
 
 type Read = { read: object; isDue: boolean };
 
-/** Runs `run` once `pending` settles, at once without one. The returned call gives that up. */
-function afterSettled(
+/**
+ * Runs `run` once `pending` has settled and the browser is online, at once when both are so. A refresh
+ * without a connection loads the whole page. The returned call gives it up.
+ */
+function whenReadable(
   pending: Promise<unknown> | undefined,
   run: () => void,
 ): () => void {
-  let isGone = false;
+  const gone = new AbortController();
+  const { signal } = gone;
   const go = () => {
-    if (!isGone) run();
+    if (signal.aborted) return;
+    if (navigator.onLine) run();
+    else window.addEventListener("online", go, { once: true, signal });
   };
   if (pending) void pending.then(go, go);
   else go();
-  return () => {
-    isGone = true;
-  };
+  return () => gone.abort();
 }
 
 /** The read on screen, due again when it was on screen before. */
@@ -41,7 +45,7 @@ function showingOf(last: { current: Read | null }, read: object): Read {
  * `writes` says which changes are still on their way, and the page is read again after them.
  * It must not be read before: the read drops Next's cached pages, so Forward has to fetch the
  * page that was left, and a write sent meanwhile holds that navigation until it is answered.
- * A write that is only sent later, such as a retry, is not waited for.
+ * While the browser is offline the page is not read; it is once the connection is back.
  */
 export function useRefreshWhenRestored(
   read: object,
@@ -55,7 +59,7 @@ export function useRefreshWhenRestored(
     if (!showing.isDue) return;
 
     // Asked here, not while rendering: the page that was left has not handed over its writes then.
-    return afterSettled(writes?.(), () => {
+    return whenReadable(writes?.(), () => {
       showing.isDue = false;
       router.refresh();
     });

@@ -1,6 +1,6 @@
 /**
- * The saves of designers that closed and are still on their way, for a page that must not read
- * from the server before them. Kept apart from the autosave, so such a page does not load it.
+ * The saves of designers that closed and are still on their way, or got no answer and are not saved
+ * yet, for a page that must not read from the server before them. Kept apart from the autosave, so such a page does not load it.
  */
 const leaving = new Set<Promise<unknown>>();
 
