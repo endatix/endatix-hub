@@ -18,7 +18,7 @@ export function SharedDesigner({
   editor,
   ...designer
 }: Readonly<SharedDesignerProps>) {
-  const { formId, scope, draft, myUserId, canEdit } = designer;
+  const { formId, scope, draft, myUserId, canEdit, mayKeepCopies } = designer;
   const root = useRef<HTMLElement>(null);
   const publishingRef = useRef<boolean>(null);
   // Kept here: the designer is replaced when it opens for editing, and the page does not read the form again.
@@ -30,6 +30,7 @@ export function SharedDesigner({
     editor,
     myUserId,
     canEdit,
+    mayKeepCopies,
     publishingRef,
   });
 

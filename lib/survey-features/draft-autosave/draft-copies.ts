@@ -1,6 +1,7 @@
 import { createStore, promisifyRequest } from "idb-keyval";
 import type { DraftObservation } from "@/lib/endatix-api/forms/draft-observation";
 import { inTime } from "@/lib/utils/in-time";
+import { sameSurvey } from "./same-survey";
 
 /** Raise it when an older Hub could not restore the copy. */
 const FORMAT = 1;
@@ -126,6 +127,8 @@ function forgetTry(tab: Tab) {
   }
 }
 
+const lockName = (tab: Tab) => JSON.stringify(keyOf("tab", tab));
+
 /** Holds the tab's copy until it is released, or the page is gone; `undefined` while another page holds it. */
 function claim(tab: Tab) {
   return new Promise<(() => Promise<void>) | undefined>((resolve, reject) => {
@@ -135,10 +138,8 @@ function claim(tab: Tab) {
         return ended;
       });
     const ended: Promise<void> = navigator.locks
-      .request(
-        JSON.stringify(keyOf("tab", tab)),
-        { ifAvailable: true },
-        (lock) => (lock ? new Promise<void>(hold) : resolve(undefined)),
+      .request(lockName(tab), { ifAvailable: true }, (lock) =>
+        lock ? new Promise<void>(hold) : resolve(undefined),
       )
       .then(() => {});
     ended.catch(reject);
@@ -180,14 +181,17 @@ const askedForFirst = (a: StoredTab, b: StoredTab) =>
   Number(isAskedFor(b)) - Number(isAskedFor(a)) ||
   b.entry.editedAt! - a.entry.editedAt!;
 
-/** The newest copy of this form that a closed tab left, one the author asks for first. A newer Hub's copy and one that crashed the designer stay where they are. */
-async function claimLeft(scope: string): Promise<Claimed | undefined> {
-  const tabs = await readTabs((tab) => tab.scope === scope);
-  const left = tabs
+/** The copies a designer restores by itself, in the order it takes them. A newer Hub's copy and one that crashed the designer stay where they are. */
+const restorable = (tabs: StoredTab[]) =>
+  tabs
     .filter(({ entry }) => entry.format === FORMAT && entry.editedAt)
     .filter((tab) => !wasTried(tab))
     .sort(askedForFirst);
-  for (const { id } of left) {
+
+/** The newest copy of this form that a closed tab left, one the author asks for first. */
+async function claimLeft(scope: string): Promise<Claimed | undefined> {
+  const tabs = await readTabs((tab) => tab.scope === scope);
+  for (const { id } of restorable(tabs)) {
     const tab = { scope, id };
     const release = await claim(tab);
     if (!release) continue;
@@ -227,6 +231,27 @@ async function setAsideCopies(scope: string): Promise<SetAsideCopy[]> {
     copies.push({ id: one.id, reason, editedAt: one.entry.editedAt! });
   }
   return copies.sort((a, b) => b.editedAt - a.editedAt);
+}
+
+async function findKeptEdits(scope: string, savedSurvey: string) {
+  const tabs = await readTabs((tab) => tab.scope === scope);
+  // Asked, not claimed: a lock taken here would hide the copy from the designer.
+  const { held = [] } = await navigator.locks.query();
+  const open = new Set(held.map(({ name }) => name));
+  const left = tabs.filter((tab) => !open.has(lockName(tab)));
+  if (left.some((tab) => setAsideReason(tab))) return true;
+  const [next] = restorable(left);
+  const copy = next && (await readCopy(next));
+  return !!copy && !sameSurvey(copy.survey, savedSurvey);
+}
+
+/** Whether a designer opened now would give the author edits that `savedSurvey` lacks, or offer a set-aside copy. */
+export function hasKeptEdits(
+  scope: string,
+  savedSurvey: string,
+): Promise<boolean> {
+  const found = findKeptEdits(scope, savedSurvey).catch(() => false);
+  return inTime(found, LISTED_WITHIN_MS, false);
 }
 
 /** Whether a copy that crashed a designer is still here, and no open tab holds it. */

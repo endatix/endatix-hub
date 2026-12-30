@@ -1,8 +1,18 @@
 "use client";
 
-import { useCallback, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { toast } from "@/components/ui/toast";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
+import {
+  canKeepCopies,
+  hasKeptEdits,
+} from "@/lib/survey-features/draft-autosave/draft-copies";
 import { Result } from "@/lib/result";
 import { HUB_UPDATED, isHubUpdated } from "@/lib/utils/hub-updated";
 import { inTime } from "@/lib/utils/in-time";
@@ -33,12 +43,19 @@ type SharedDraftOptions = DesignerOwner & {
   editor: DraftEditor;
   myUserId: string | undefined;
   canEdit: boolean;
+  mayKeepCopies: boolean;
   /** Whether the author publishes now, which a read-only designer allows. */
   publishingRef: RefObject<boolean | null>;
 };
 
 /** One opening of the designer; another `id` opens it again. */
-type Opened = { id: number; draft: FormDraft; isWatching: boolean };
+type Opened = {
+  id: number;
+  draft: FormDraft;
+  isWatching: boolean;
+  /** Saves up to this version are not reported: the author opened the draft knowing of them. */
+  since?: string;
+};
 
 /** Who else was editing when the page was read. */
 function nameAtOpen(options: SharedDraftOptions) {
@@ -55,9 +72,32 @@ function firstOpened(options: SharedDraftOptions): Opened {
   return { id: 0, draft, isWatching };
 }
 
+/** Whether this device has edits for a designer that opened read-only, which only an editable one shows. */
+function useKeptEdits(
+  { scope, mayKeepCopies }: SharedDraftOptions,
+  opened: RefObject<Opened>,
+  openForEditing: () => Promise<unknown>,
+  /** Set once found, for who opens the designer and who reports the others. */
+  hasKept: RefObject<boolean>,
+) {
+  useEffect(() => {
+    const { isWatching, draft } = opened.current;
+    if (!isWatching || !mayKeepCopies || !canKeepCopies()) return;
+    let isGone = false;
+    void hasKeptEdits(scope, draft.jsonData).then((found) => {
+      if (isGone || !found) return;
+      hasKept.current = true;
+      void openForEditing();
+    });
+    return () => {
+      isGone = true;
+    };
+  }, [scope, mayKeepCopies, opened, openForEditing, hasKept]);
+}
+
 /**
  * The designer opens read-only while someone else saves the draft, until they stop or the author takes
- * over. Once it can be edited it stays so, because closing it could lose what the author has started:
+ * over. It does not when this tab or device has edits of the author's: only an editable one shows them. Once it can be edited it stays so, because closing it could lose what the author has started:
  * from then on the author is only told. The server still refuses a save against an older draft.
  */
 export function useSharedDraft(options: SharedDraftOptions) {
@@ -75,6 +115,7 @@ export function useSharedDraft(options: SharedDraftOptions) {
   /** Also before React renders `isTakingOver`. */
   const takingOver = useRef(false);
   const opening = useRef<ReturnType<typeof readDraft>>(null);
+  const hasKept = useRef(false);
 
   /**
    * Opens the newest draft for editing, once: a designer that can be edited is never replaced.
@@ -93,24 +134,31 @@ export function useSharedDraft(options: SharedDraftOptions) {
     if (Result.isError(read)) return read;
     const { id, isWatching } = openedRef.current;
     if (isWatching) {
-      openedRef.current = { id: id + 1, draft: read.value, isWatching: false };
+      // Opened for the edits kept here, the author has not seen who else is saving: keep saying it.
+      const keepsName = hasKept.current && !takingOver.current;
+      openedRef.current = {
+        id: id + 1,
+        draft: read.value,
+        isWatching: false,
+        since: keepsName ? undefined : read.value.version,
+      };
       setOpened(openedRef.current);
-      setOther(undefined);
+      if (!keepsName) setOther(undefined);
     }
     return read;
   }, [owner, publishingRef]);
+  useKeptEdits(options, openedRef, openForEditing, hasKept);
 
   const receive = (read: DraftEditor) => {
     const name = otherEditor(read, myUserId);
-    const { id, isWatching, draft } = openedRef.current;
+    const { isWatching, since } = openedRef.current;
     if (isWatching) {
       setOther(name);
       // When it fails, the next check tries again, and the author can too.
-      if (!name) void openForEditing();
+      if (!name || hasKept.current) void openForEditing();
       return;
     }
-    // Their saves until the author opened the draft for editing do not count.
-    const isNews = id === 0 || BigInt(read.version) > BigInt(draft.version);
+    const isNews = !since || BigInt(read.version) > BigInt(since);
     setOther(isNews ? name : undefined);
   };
   useDraftEditor(canEdit ? owner : null, receive);

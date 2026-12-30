@@ -61,6 +61,7 @@ import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { DiscardResult } from "@/lib/survey-features/draft-autosave/controller";
 import {
   openTabCopy,
+  retryCopy,
   unsavedFormsOf,
   type DraftCopy,
   isSetAside,
@@ -5900,6 +5901,190 @@ describe("edits that did not reach the server", () => {
     // Assert
     await waitFor(() => expect(creator().survey.title).toBe("Theirs"));
     expect(hasNotice()).toBe(false);
+  });
+
+  describe("while someone else is editing", () => {
+    const { version, contentHash } = opened;
+    const older = { version, contentHash };
+    let hers: ReturnType<typeof draftOf>;
+    const onHers = { version: "5", contentHash: "Theirs" };
+    const ADA_EDITS = "Ada Lovelace is editing.";
+
+    beforeEach(() => {
+      // Just now by this test's clock: an older save is nobody editing.
+      hers = draftOf("5", "Theirs", {
+        lastModifiedBy: { kind: "user", userId: "7" },
+        lastModifiedByName: "Ada Lovelace",
+        lastModifiedAt: new Date().toISOString(),
+      });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json(lastEditor(hers, Date.now()))),
+      );
+      vi.mocked(readDraftAction).mockResolvedValue(Result.success(hers));
+    });
+
+    async function visit(mayKeepCopies = true) {
+      render(
+        <BuiltInBrand>
+          <TooltipProvider>
+            <SharedDesigner
+              formId="42"
+              scope={scope}
+              formName="Survey"
+              draft={hers}
+              editor={lastEditor(hers, Date.now())}
+              myUserId="1"
+              canEdit
+              canPublish
+              mayKeepCopies={mayKeepCopies}
+            />
+          </TooltipProvider>
+        </BuiltInBrand>,
+      );
+      await waitFor(() =>
+        expect(creator().survey.getQuestionByName("q")).toBeTruthy(),
+      );
+    }
+    const canEditSoon = () =>
+      waitFor(() => expect(creator().readOnly).toBe(false));
+
+    it("opens for edits left on an older draft, asks which to keep, and goes on naming who edits", async () => {
+      // Arrange
+      await crashWith({ base: older });
+
+      // Act
+      await visit();
+
+      // Assert
+      await conflictDialog();
+      expect(creator().survey.title).toBe("Mine");
+      expect(creator().readOnly).toBe(false);
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      expect(screen.getByText(ADA_EDITS)).toBeDefined();
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it("opens for edits left on their draft, and restores them", async () => {
+      // Arrange
+      await crashWith({ base: onHers });
+
+      // Act
+      await visit();
+
+      // Assert
+      await notice();
+      expect(creator().survey.title).toBe("Mine");
+      expect(creator().readOnly).toBe(false);
+      expect(screen.getByText(ADA_EDITS)).toBeDefined();
+    });
+
+    it.each([
+      ["crashed a designer", async () => void (await openTabCopy(scope, "S"))],
+      [
+        "a newer Hub wrote",
+        async () => {
+          const device = createStore("form-draft-copies", "copies");
+          const [entry] = (await keys<[kind: string]>(device)).filter(
+            ([kind]) => kind === "tab",
+          );
+          await update<object>(entry, (old) => ({ ...old, format: 2 }), device);
+        },
+      ],
+    ])("opens to offer a copy that %s", async (_, setAside) => {
+      // Arrange
+      await crashWith({ base: older });
+      await setAside();
+      page.closePage();
+
+      // Act
+      await visit();
+
+      // Assert
+      await screen.findByRole("button", { name: "Download my copy" });
+      expect(creator().readOnly).toBe(false);
+    });
+
+    it("opens for a copy that the author wants tried again", async () => {
+      // Arrange
+      await crashWith({ base: older });
+      const tab = await openTabCopy(scope, "Survey");
+      expect(tab.found?.survey).toBe(mine);
+      page.closePage();
+      const device = createStore("form-draft-copies", "copies");
+      const [[, , id]] = (
+        await keys<[kind: string, scope: string, id: string]>(device)
+      ).filter(([kind]) => kind === "tab");
+      retryCopy(scope, id);
+
+      // Act
+      await visit();
+
+      // Assert
+      await conflictDialog();
+      expect(creator().survey.title).toBe("Mine");
+    });
+
+    it("restores the edits when the author takes over before the device has answered", async () => {
+      // Arrange
+      await crashWith({ base: older });
+      await visit();
+
+      // Act
+      const button = screen.queryByRole("button", { name: "Take over" });
+      if (button) await act(async () => void fireEvent.click(button));
+
+      // Assert
+      await conflictDialog();
+      expect(creator().survey.title).toBe("Mine");
+    });
+
+    it("tries again at the next check when the draft could not be read", async () => {
+      // Arrange
+      await crashWith({ base: older });
+      vi.mocked(readDraftAction).mockResolvedValueOnce(Result.error("Down"));
+      await visit();
+      await waitFor(() => expect(readDraftAction).toHaveBeenCalledOnce());
+
+      // Act
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+
+      // Assert
+      await canEditSoon();
+    });
+
+    it.each([
+      ["this device keeps nothing", async () => {}, true],
+      [
+        "what it keeps is already saved",
+        () => crashWith({ base: older, survey: hers.jsonData }),
+        true,
+      ],
+      [
+        "another tab holds the edits",
+        async () => {
+          const tab = await openTabCopy(scope, "Survey");
+          await tab.keep({ survey: mine, base: older });
+        },
+        true,
+      ],
+      ["the device may keep no copies", () => crashWith(), false],
+    ])("stays read-only when %s", async (_, arrange, mayKeepCopies) => {
+      // Arrange
+      await arrange();
+
+      // Act
+      await visit(mayKeepCopies);
+      await wait(200);
+
+      // Assert
+      expect(creator().readOnly).toBe(true);
+      expect(readDraftAction).not.toHaveBeenCalled();
+    });
   });
 
   describe("and a draft that someone else saved meanwhile", () => {
