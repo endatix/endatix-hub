@@ -23,7 +23,7 @@ export const FIRST_STEPS = [
 export interface FirstStep {
   step: (typeof FIRST_STEPS)[number];
   done: boolean;
-  /** Where to add a sample response. Missing when no published form is on. */
+  /** Where to add a sample response. Missing when no published form is open. */
   formId?: string;
 }
 

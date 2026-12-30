@@ -25,7 +25,7 @@ export interface HubGuideStepResponse {
   step: string;
   /** Whether the organization has done it, whoever did. */
   done: boolean;
-  /** For `AddResponse`: the newest published form that is switched on, when there is one. */
+  /** For `AddResponse`: the newest published form that is open, when there is one. */
   formId?: string | null;
 }
 

@@ -69,7 +69,7 @@ function StepToDo({
       return (
         <>
           <span className="text-muted-foreground">{title}</span>
-          <Note>You need a published form that is switched on.</Note>
+          <Note>You need a published form that is open.</Note>
         </>
       );
     case "InviteTeammate":

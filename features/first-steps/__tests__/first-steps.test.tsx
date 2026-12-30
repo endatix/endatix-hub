@@ -139,7 +139,7 @@ describe("the first steps in the menu", () => {
       screen.queryByRole("link", { name: "Add a sample response" }),
     ).toBeNull();
     expect(list()?.textContent).toContain(
-      "You need a published form that is switched on.",
+      "You need a published form that is open.",
     );
   });
 
