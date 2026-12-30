@@ -38,7 +38,7 @@ function Probe() {
       <button onClick={actions.openTour}>tour</button>
       <button onClick={actions.dismissChecklist}>dismiss</button>
       <button onClick={actions.showChecklist}>show</button>
-      <button onClick={actions.recordFinished}>seen</button>
+      <button onClick={() => actions.recordFinished(DONE)}>seen</button>
       <button onClick={() => setOpen(false)}>close menu</button>
     </>
   );
@@ -129,6 +129,7 @@ describe("the Get started checklist", () => {
     // Act
     await hub.goTo("/settings");
     const finished = shown();
+    await click("seen");
     await hub.layoutReads(guide({ seenEdition: 1, checklist: null }));
     const later = shown();
     await hub.goTo("/forms");
@@ -153,6 +154,20 @@ describe("the Get started checklist", () => {
     expect(change).toHaveBeenCalledExactlyOnceWith({
       checklistDismissed: true,
     });
+  });
+
+  it("drops a finished state nobody has seen when a step is open again", async () => {
+    // Arrange
+    const hub = await renderHub(guide({ seenEdition: 1 }));
+    apiHas(guide({ seenEdition: 1, checklist: DONE }));
+    await hub.goTo("/settings");
+
+    // Act
+    await hub.layoutReads(guide({ seenEdition: 1 }));
+
+    // Assert
+    expect(shown().done).toEqual([true, false]);
+    expect(change).not.toHaveBeenCalled();
   });
 
   it("does not take a new person who finishes for one who never needed it", async () => {
@@ -315,7 +330,7 @@ describe("the Get started checklist", () => {
     expect(shown().done).toBeNull();
   });
 
-  it("wins over the tour, which then waits for the next visit", async () => {
+  it("wins over the tour, which then waits behind its badge", async () => {
     // Arrange
     await renderHub(guide({ seenEdition: 0 }));
     const both = shown();

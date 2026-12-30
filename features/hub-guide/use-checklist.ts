@@ -15,11 +15,13 @@ export function useChecklist(
 ) {
   const [isPutAway, setPutAway] = useState(false);
   const [wasShown, setWasShown] = useState(false);
-  const { toDo, finished, isNeverNeeded, setFinished } = useStepsNow(
-    stored,
-    wasShown,
-  );
-  const steps = stored === null || isPutAway ? null : (finished ?? toDo);
+  // The finished steps, once they were on screen. They stay until the person closes them.
+  const [finished, setFinished] = useState<FirstStep[] | null>(null);
+  const now = describeChecklist(stored, wasShown);
+  const steps =
+    stored === null || isPutAway
+      ? null
+      : (finished ?? now.toDo ?? now.finished);
   if (steps && !wasShown) setWasShown(true);
 
   useOpenMenuOnce(stored?.seenEdition === null && steps !== null);
@@ -27,6 +29,11 @@ export function useChecklist(
 
   const dismiss = useCallback(() => {
     setPutAway(true);
+    putAway();
+  }, []);
+  /** The finished state is on screen: the record says that the checklist is put away. */
+  const recordFinished = useCallback((seen: FirstStep[]) => {
+    setFinished((kept) => kept ?? seen);
     putAway();
   }, []);
   /** False when it could not be brought back. */
@@ -38,21 +45,14 @@ export function useChecklist(
     // Also when every step was done before the first look: the person asked for it now.
     setWasShown(true);
     return true;
-  }, [readAgain, setFinished]);
+  }, [readAgain]);
 
-  return { steps, wasShown, isNeverNeeded, dismiss, show };
-}
-
-/** Keeps the finished steps: once they were seen, the record says that the checklist is put away. */
-function useStepsNow(stored: HubGuide | null, wasShown: boolean) {
-  const [finished, setFinished] = useState<FirstStep[] | null>(null);
-  const now = describeChecklist(stored, wasShown);
-  if (now.finished && !finished) setFinished(now.finished);
-  return { ...now, finished, setFinished };
+  const { isNeverNeeded } = now;
+  return { steps, wasShown, isNeverNeeded, dismiss, recordFinished, show };
 }
 
 // A failed write is only kept for this page; the next load shows the checklist again.
-export const putAway = () => void change(true);
+const putAway = () => void change(true);
 
 const change = (checklistDismissed: boolean) =>
   changeHubGuideAction({ checklistDismissed }).then(

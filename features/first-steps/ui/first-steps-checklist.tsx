@@ -32,8 +32,8 @@ export function FirstStepsChecklist({
   const isFinished = done === steps.length;
   const { recordFinished } = useHubGuide();
   useEffect(() => {
-    if (isFinished) recordFinished();
-  }, [isFinished, recordFinished]);
+    if (isFinished) recordFinished(steps);
+  }, [isFinished, steps, recordFinished]);
 
   return (
     <section
@@ -78,8 +78,13 @@ export function FirstStepsChecklist({
             <X aria-hidden="true" />
           </Button>
         </div>
-        <output className="block px-3 pb-2 text-sm font-medium empty:hidden">
-          {isFinished && "All done. Your organization is ready."}
+        {/* There before it has words, or a screen reader may miss them. */}
+        <output className="block text-sm font-medium">
+          {isFinished && (
+            <span className="block px-3 pb-2">
+              All done. Your organization is ready.
+            </span>
+          )}
         </output>
         <CollapsibleContent className="flex flex-col gap-2 px-3 pb-3">
           {/* The heading says it in words. */}

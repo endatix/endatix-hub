@@ -17,7 +17,7 @@ import type {
   HubGuideRead,
   ReleaseEdition,
 } from "./types";
-import { putAway, useChecklist } from "./use-checklist";
+import { useChecklist } from "./use-checklist";
 import { useStoredGuide } from "./use-stored-guide";
 
 interface HubGuideContextValue extends TourState {
@@ -28,8 +28,8 @@ interface HubGuideContextValue extends TourState {
   /** The person may bring the checklist back. */
   canGetStarted: boolean;
   dismissChecklist: () => void;
-  /** Called when the finished state is on screen, which happens once. */
-  recordFinished: () => void;
+  /** Call with the finished steps when they are on screen. */
+  recordFinished: (steps: FirstStep[]) => void;
   /** False when it could not be brought back. */
   showChecklist: () => Promise<boolean>;
   /** False while no release has news: nothing offers the tour. */
@@ -75,6 +75,7 @@ export function HubGuideProvider({
     wasShown,
     isNeverNeeded,
     dismiss: dismissChecklist,
+    recordFinished,
     show: showChecklist,
   } = useChecklist(stored, readAgain);
   const { guide, markSeen } = useSeenEdition(
@@ -106,7 +107,7 @@ export function HubGuideProvider({
       checklist,
       canGetStarted,
       dismissChecklist,
-      recordFinished: putAway,
+      recordFinished,
       showChecklist,
       hasTour: releases.length > 0,
       unseen,
@@ -120,6 +121,7 @@ export function HubGuideProvider({
       checklist,
       canGetStarted,
       dismissChecklist,
+      recordFinished,
       showChecklist,
       releases,
       unseen,

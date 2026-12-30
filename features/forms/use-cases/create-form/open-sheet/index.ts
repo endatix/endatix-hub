@@ -1,13 +1,16 @@
 let openCreateFormSheet: (() => void) | undefined;
-let openRequestedBeforeReady = false;
+let openRequestedAt: number | undefined;
+
+/** A request waits this long for a page to bring its sheet. Later, opening would surprise. */
+const WAIT_MS = 10_000;
 
 /** The header sheet registers this. Empty-state buttons call it. */
 export function registerOpenCreateFormSheet(open: () => void): () => void {
   openCreateFormSheet = open;
-  if (openRequestedBeforeReady) {
-    openRequestedBeforeReady = false;
+  if (openRequestedAt !== undefined && Date.now() - openRequestedAt < WAIT_MS) {
     open();
   }
+  openRequestedAt = undefined;
 
   return () => {
     if (openCreateFormSheet === open) {
@@ -18,7 +21,7 @@ export function registerOpenCreateFormSheet(open: () => void): () => void {
 
 /** False when this page has no sheet yet: the next one to register opens. */
 export function requestCreateFormSheet(): boolean {
-  openRequestedBeforeReady = !openCreateFormSheet;
+  openRequestedAt = openCreateFormSheet ? undefined : Date.now();
   openCreateFormSheet?.();
-  return !openRequestedBeforeReady;
+  return openRequestedAt === undefined;
 }

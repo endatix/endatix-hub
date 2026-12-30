@@ -30,8 +30,9 @@ export async function readHubGuide(
   if (!guide.success)
     return guide.error.details?.statusCode === 404 ? null : undefined;
   if (!guide.data) return null;
+  if (!permissions.success) return undefined;
   const { seenEdition, checklist } = guide.data;
-  const may = permissions.success ? permissions.data : {};
+  const may = permissions.data;
   return {
     seenEdition,
     canEditForms: may[Permissions.Forms.Edit] === true,

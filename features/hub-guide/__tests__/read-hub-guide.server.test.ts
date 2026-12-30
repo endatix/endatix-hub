@@ -4,7 +4,7 @@ import { ApiResult } from "@/lib/endatix-api";
 import { readHubGuide } from "../read-hub-guide.server";
 
 const getHubGuide = vi.hoisted(() => vi.fn());
-const allowed = vi.hoisted(() => ({ now: [] as string[] }));
+const allowed = vi.hoisted(() => ({ now: [] as string[], fails: false }));
 
 vi.mock("@/lib/endatix-api", async (original) => ({
   ...(await original<object>()),
@@ -16,7 +16,7 @@ vi.mock("@/features/auth/authorization", async () => ({
   ...(await import("@/features/auth/authorization/domain/permissions")),
   authorization: async () => ({
     evaluatePermissions: async (names: string[]) => ({
-      success: true,
+      success: !allowed.fails,
       data: Object.fromEntries(
         names.map((name) => [name, allowed.now.includes(name)]),
       ),
@@ -30,6 +30,19 @@ describe("readHubGuide", () => {
   beforeEach(() => {
     getHubGuide.mockReset();
     allowed.now = ["forms.edit", "forms.create"];
+    allowed.fails = false;
+  });
+
+  it("keeps what is known when the permissions cannot be read", async () => {
+    // Arrange
+    getHubGuide.mockResolvedValue(ApiResult.success({ seenEdition: 0 }));
+    allowed.fails = true;
+
+    // Act
+    const guide = await readHubGuide(SESSION);
+
+    // Assert
+    expect(guide).toBeUndefined();
   });
 
   it.each([0, 3, null])("keeps a recorded edition of %s", async (edition) => {

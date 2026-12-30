@@ -208,6 +208,36 @@ describe("the first steps in the menu", () => {
     expect(page.toastError).toHaveBeenCalledOnce();
   });
 
+  it("comes back on a second try when only the answer was lost", async () => {
+    // Arrange
+    await renderHub(null);
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("offline"));
+    await click("Get started");
+
+    // Act
+    await click("Get started");
+
+    // Assert
+    expect(list()).not.toBeNull();
+    expect(page.toastError).toHaveBeenCalledOnce();
+  });
+
+  it("forgets a create request that no page answered in time", async () => {
+    // Arrange
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await renderHub(STEPS);
+    const open = vi.fn();
+    await click("Create a form");
+
+    // Act
+    vi.advanceTimersByTime(60_000);
+    registerOpenCreateFormSheet(open)();
+    vi.useRealTimers();
+
+    // Assert
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it("remembers in this browser that it was collapsed", async () => {
     // Arrange
     await renderHub(STEPS);
