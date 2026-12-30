@@ -18,22 +18,24 @@ export async function copyFormLink(
     toast.error({
       title: "Couldn't copy the link",
       description:
-        "Open Share on the form's page, then select the link and copy it by hand.",
+        "Select the link in the form's Share panel and copy it by hand.",
     });
     return false;
   }
 
-  // One toast a form, so a second click or a late answer changes it instead of adding another.
   const say = (known: FormAccess | null) =>
-    toast.success({
-      id: `copy-form-link-${formId}`,
-      title: linkCopiedMessage(known),
-    });
-  if (typeof access === "function") {
-    say(null);
-    void access().then((known) => known && say(known));
-  } else {
+    toast.success({ title: linkCopiedMessage(known) });
+  if (typeof access !== "function") {
     say(access);
+    return true;
   }
+
+  const first = say(null);
+  void access().then((known) => {
+    // A new toast, not an update: an updated toast keeps the countdown it already had.
+    if (linkCopiedMessage(known) === linkCopiedMessage(null)) return;
+    toast.dismiss(first);
+    say(known);
+  });
   return true;
 }

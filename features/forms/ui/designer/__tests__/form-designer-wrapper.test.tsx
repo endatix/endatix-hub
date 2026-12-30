@@ -101,7 +101,12 @@ const loadQuestionClasses = vi.hoisted(() => vi.fn());
 const customQuestions = vi.hoisted((): string[] => []);
 
 vi.mock("@/components/ui/toast", () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+  toast: {
+    success: vi.fn(),
+    error: vi.fn(),
+    info: vi.fn(),
+    dismiss: vi.fn(),
+  },
 }));
 // Without Monaco the JSON tab opens the Creator's textarea, which jsdom can run.
 vi.mock("@/lib/monaco/load-monaco", () => ({
@@ -5692,12 +5697,17 @@ describe("Copy link", () => {
   ])("only says that the link was copied when %s", async (_, fails) => {
     // Arrange
     await open({ isPublic: true });
-    vi.stubGlobal("fetch", fails);
+    const read = vi.fn(fails);
+    vi.stubGlobal("fetch", read);
+    vi.mocked(toast.success).mockClear();
 
     // Act
     await copyLink();
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
 
     // Assert
+    expect(toast.success).toHaveBeenCalledOnce();
     await says("Link copied");
   });
 

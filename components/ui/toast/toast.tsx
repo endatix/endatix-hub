@@ -63,6 +63,7 @@ function createToast(toast: ToastOptions & { variant?: ToastVariant }) {
 }
 
 const toast = Object.assign(createToast, {
+  dismiss: (id: string | number) => sonnerToast.dismiss(id),
   success: (arg1: ToastContentInput, arg2?: Omit<ToastOptions, "variant">) => {
     const props = normalizeArgs(arg1, arg2);
     return createToast({ ...props, variant: "success" });
