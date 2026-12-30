@@ -5876,7 +5876,9 @@ describe("edits that did not reach the server", () => {
       const pasted = JSON.stringify({ pages: [{ name: "p", elements }] });
       const { unmount } = await open();
       await typeJson(pasted);
-      await screen.findByText("JSON has errors. Not saved");
+      await screen.findByText(
+        /could not be loaded \(star-rating-grid\)\. Use Try again/,
+      );
 
       // Act
       unmount();
@@ -7082,6 +7084,42 @@ describe("when custom questions cannot be loaded", () => {
     // Assert
     expect(await screen.findByText("JSON has errors. Not saved")).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("names them for pasted JSON, keeps the text, and saves it after Try again", async () => {
+    // Arrange
+    loadQuestionClasses.mockResolvedValueOnce(null);
+    loadQuestionClasses.mockImplementation(async () =>
+      initializeCustomQuestions([
+        JSON.stringify({
+          name: "star-rating-grid",
+          title: "Stars",
+          questionJSON: { type: "rating" },
+        }),
+      ]),
+    );
+    const pasted = JSON.stringify(withUnknown("Pasted"));
+    await open();
+    await typeJson(pasted);
+    await screen.findByText(
+      "Not saved. Custom questions could not be loaded (star-rating-grid). Use Try again.",
+    );
+
+    // Act
+    await act(async () => {
+      fireEvent.click(button("Try again")!);
+    });
+
+    // Assert
+    // The text goes to the autosave after its pause, as typed text does.
+    // The tab's pause hands the text to the autosave; being online again sends it at once.
+    await wait(PAST_THE_DELAY);
+    await wait(PAST_THE_DELAY);
+    await autosave();
+    expect(JSON.stringify(savedSurveys())).toContain("star-rating-grid");
+    expect(jsonText()).toBe(pasted);
+    expect(screen.queryByText(/could not be loaded/)).toBeNull();
+    ComponentCollection.Instance.remove("star-rating-grid");
   });
 
   it("neither sends it to the assistant nor takes an answer", async () => {

@@ -1,6 +1,7 @@
 import type { SurveyCreatorModel } from "survey-creator-core";
 import type { SpecializedSurveyQuestion } from "@/lib/questions";
 import type { SpecializedSurveyQuestionType } from "@/lib/questions/infrastructure/specialized-survey-question";
+import { jsonTabModel } from "@/lib/survey-features/json-editor/use-json-editor.hook";
 import { definitionSource } from "@/lib/survey-features/survey-design/definition-source";
 import { recordCustomQuestionsLoad } from "@/lib/survey-features/survey-design/missing-question-types";
 import { reloadDefinition } from "@/lib/survey-features/survey-design/ui";
@@ -45,6 +46,13 @@ export function useRetryCustomQuestions({ creator, onLoaded, reshow }: Retry) {
     recordCustomQuestionsLoad(creator, questionClasses);
     addToToolbox(creator, questionClasses);
     onLoaded(questionClasses);
+    // The open JSON tab may have refused its text for them. It checks a text once and keeps the answer.
+    const tab = jsonTabModel(creator);
+    if (tab) {
+      (tab as unknown as { lastTextWorker?: object }).lastTextWorker =
+        undefined;
+      tab.processErrors(tab.text);
+    }
     if (!definitionSource(creator)?.missingTypes.length) return true;
 
     if (reshow) reshow();

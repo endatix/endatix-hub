@@ -300,9 +300,8 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     isTypingNow,
     wouldLeaveOutQuestions,
   } = useCanvasConnection(autosave, journal, isLossTold);
-  const { isJsonModified, hasJsonErrors } = useSurveyDesigner();
+  const { isJsonModified } = useSurveyDesigner();
   const [textProblem, setTextProblem] = useState<string>();
-  const isTextBlocked = isJsonModified && !hasJsonErrors;
 
   /** Queues a survey that is not on the canvas yet, such as the JSON tab's text; `false` while editing is paused. */
   const record = useCallback(
@@ -382,7 +381,7 @@ export function useDraftAutosave(owner: DesignerOwner, draft: DraftToEdit) {
     finishing,
     connect,
     /** Why an edit on screen cannot be saved. */
-    blockedBy: blockedBy ?? (isTextBlocked ? textProblem : undefined),
+    blockedBy: blockedBy ?? (isJsonModified ? textProblem : undefined),
     isBlocked,
     /** A field on the canvas holds text that the Creator has not taken yet. */
     isTyping,

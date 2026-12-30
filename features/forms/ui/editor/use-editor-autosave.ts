@@ -4,6 +4,7 @@ import { Result } from "@/lib/result";
 import { useSurveyDesigner } from "@/lib/survey-features/designer/design-survey.context";
 import { findChangedNumbers } from "@/lib/survey-features/json-editor/changed-numbers";
 import { JSON_EDITOR_PLUGIN_NAME } from "@/lib/survey-features/json-editor/json-editor-state";
+import { missingQuestionTypesOf } from "@/lib/survey-features/survey-design/missing-question-types";
 import { readsAsJson } from "@/lib/survey-features/json-editor/long-number-errors";
 import {
   getJsonModel,
@@ -70,6 +71,38 @@ function textCheck(creator: SurveyCreatorModel | null): TextCheck {
       creator?.activeTab === JSON_EDITOR_PLUGIN_NAME && !!jsonTabModel(creator);
     return isOpen ? openTabReason(creator, text) : closedTabReason(text);
   };
+}
+
+/** A refused JSON tab says so when it is for custom questions that did not load. */
+function useNameMissingTypes(
+  creator: SurveyCreatorModel | null,
+  reportText: EditorAutosave["reportText"] | undefined,
+  { onTextEdit }: JsonTab,
+  isRefused: boolean,
+) {
+  useEffect(() => {
+    if (!isRefused || !creator || !reportText) return;
+    const check = () => {
+      let types: string[] = [];
+      try {
+        const text = jsonTabModel(creator)?.text ?? "";
+        types = missingQuestionTypesOf(creator, JSON.parse(text));
+      } catch {
+        // Not JSON: the tab's own errors say so.
+      }
+      reportText(
+        types.length
+          ? `Custom questions could not be loaded (${types.join(", ")}). Use Try again.`
+          : undefined,
+      );
+    };
+    check();
+    const stop = onTextEdit(check);
+    return () => {
+      stop();
+      reportText(undefined);
+    };
+  }, [creator, reportText, onTextEdit, isRefused]);
 }
 
 function useKeptText(
@@ -213,6 +246,12 @@ export function useEditorAutosave(
   });
   useKeptText(creator, autosave.keptText, jsonTab);
   useSetAsideOnLeave(creator, autosave.keptText);
+  useNameMissingTypes(
+    creator,
+    autosave.reportText,
+    jsonTab,
+    isJsonModified && hasJsonErrors,
+  );
 
   const isTextWaiting = isJsonModified && !hasJsonErrors && !isPaused;
   useEffect(() => {
