@@ -1,0 +1,193 @@
+import type { LegalDocumentDetail } from "@/lib/endatix-api/legal/types";
+
+export const AUTOSAVE_DELAY_MS = 1_000;
+
+/** What a save answered. A rejected call means nobody knows whether it landed. */
+export type SaveDraftOutcome =
+  | { status: "saved"; document: LegalDocumentDetail }
+  | { status: "conflict"; document: LegalDocumentDetail }
+  | { status: "failed"; message: string };
+
+export type SaveDraft = (
+  markdown: string,
+  version: string,
+) => Promise<SaveDraftOutcome>;
+
+export type DraftStatus =
+  | "saved"
+  | "unsaved"
+  | "saving"
+  | "blank"
+  | "failed"
+  | "conflict";
+
+export interface DraftState {
+  status: DraftStatus;
+  text: string;
+  /** The server's copy; in a conflict, the one the other admin saved. */
+  document: LegalDocumentDetail;
+  /** Why the last save failed. */
+  message?: string;
+  /** The admin's own text, kept after they chose the other admin's. */
+  replacedText?: string;
+}
+
+const UNREACHABLE = "The server could not be reached.";
+
+/**
+ * Owns one document's draft text and version: every write that names the version goes through here, so the
+ * admin never conflicts with themselves. One save runs at a time and only the newest text waits for it.
+ */
+export class DraftAutosave {
+  state: DraftState;
+  private timer?: ReturnType<typeof setTimeout>;
+  private saving = false;
+  /** Texts sent without an answer: any of them may be what the server holds. */
+  private readonly unanswered = new Set<string>();
+  private readonly listeners = new Set<() => void>();
+
+  constructor(
+    document: LegalDocumentDetail,
+    private readonly save: SaveDraft,
+  ) {
+    this.state = {
+      status: "saved",
+      text: document.draftMarkdown ?? "",
+      document,
+    };
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  snapshot = () => this.state;
+
+  /** Whether leaving the page now could lose text. */
+  get hasUnsavedText(): boolean {
+    return (
+      this.unanswered.size > 0 ||
+      this.state.text !== (this.state.document.draftMarkdown ?? "")
+    );
+  }
+
+  edit(text: string) {
+    this.update({ text });
+    if (this.state.status === "conflict") return;
+    this.update({ status: this.pendingStatus() });
+    this.cancelTimer();
+    this.timer = setTimeout(() => this.flush(), AUTOSAVE_DELAY_MS);
+  }
+
+  /** Saves what waits, without waiting for the admin to pause. */
+  flush() {
+    this.cancelTimer();
+    void this.send();
+  }
+
+  retry() {
+    this.flush();
+  }
+
+  /** The admin's text replaces the draft they were shown. */
+  keepMine() {
+    this.update({ status: "unsaved" });
+    this.flush();
+  }
+
+  takeTheirs() {
+    this.cancelTimer();
+    this.unanswered.clear();
+    this.update({
+      status: "saved",
+      text: this.state.document.draftMarkdown ?? "",
+      replacedText: this.state.text,
+    });
+  }
+
+  /** A document the page was read with again. It never replaces unsaved text or a newer copy. */
+  observe(document: LegalDocumentDetail) {
+    const isNewer =
+      BigInt(document.version) > BigInt(this.state.document.version);
+    if (!isNewer || this.saving || this.hasUnsavedText) return;
+    this.update({
+      status: "saved",
+      document,
+      text: document.draftMarkdown ?? "",
+    });
+  }
+
+  private async send() {
+    const { status, text, document } = this.state;
+    if (this.saving || status === "conflict" || !this.hasUnsavedText) return;
+    if (!text.trim()) return;
+
+    this.saving = true;
+    this.update({ status: "saving", message: undefined });
+    const outcome = await this.save(text, document.version).catch(
+      (): SaveDraftOutcome => ({ status: "failed", message: UNREACHABLE }),
+    );
+    this.saving = false;
+    this.receive(outcome, text);
+  }
+
+  private receive(outcome: SaveDraftOutcome, sent: string) {
+    if (outcome.status === "failed") return this.fail(sent, outcome.message);
+
+    const stored = outcome.document.draftMarkdown ?? "";
+    const isOtherAdmins =
+      outcome.status === "conflict" && !this.unanswered.has(stored);
+    if (isOtherAdmins) {
+      this.update({ status: "conflict", document: outcome.document });
+      return;
+    }
+
+    this.unanswered.clear();
+    this.update({ document: outcome.document });
+    this.update({ status: this.pendingStatus() });
+    // A pending timer means the admin is still typing.
+    if (!this.timer) void this.send();
+  }
+
+  private fail(sent: string, message: string) {
+    this.unanswered.add(sent);
+    this.update({ status: "failed", message });
+  }
+
+  private pendingStatus(): DraftStatus {
+    if (!this.hasUnsavedText) return "saved";
+    if (!this.state.text.trim()) return "blank";
+    return this.saving ? "saving" : "unsaved";
+  }
+
+  private cancelTimer() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  private update(changes: Partial<DraftState>) {
+    this.state = { ...this.state, ...changes };
+    this.listeners.forEach((listener) => listener());
+  }
+}
+
+const drafts = new Map<string, DraftAutosave>();
+
+/**
+ * The browser keeps one owner per document, so text survives leaving the page and coming back, and a page
+ * shown from the router cache cannot bring older text back. The server never shares one between requests.
+ */
+export function draftFor(
+  document: LegalDocumentDetail,
+  save: SaveDraft,
+): DraftAutosave {
+  if (typeof window === "undefined") return new DraftAutosave(document, save);
+  const draft = drafts.get(document.kind) ?? new DraftAutosave(document, save);
+  drafts.set(document.kind, draft);
+  return draft;
+}
+
+export const clearDraftsForTests = () => drafts.clear();

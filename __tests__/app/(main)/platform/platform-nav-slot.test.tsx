@@ -70,7 +70,7 @@ describe("Admin area menu slot", () => {
 
     // Assert
     expect(props).toEqual({
-      showSignupRequests: true,
+      showSaasPages: true,
       backLabel: "Back to Acme",
     });
   });

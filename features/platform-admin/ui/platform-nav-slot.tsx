@@ -14,15 +14,12 @@ export async function PlatformNavSlot({
     return <SidebarNav initialNavItemKeys={navItemKeys} />;
   }
 
-  const [showSignupRequests, backLabel] = await Promise.all([
+  const [showSaasPages, backLabel] = await Promise.all([
     saasManagementFlag(),
     getWayBackLabel(session.accessToken),
   ]);
 
   return (
-    <PlatformSidebar
-      showSignupRequests={showSignupRequests}
-      backLabel={backLabel}
-    />
+    <PlatformSidebar showSaasPages={showSaasPages} backLabel={backLabel} />
   );
 }

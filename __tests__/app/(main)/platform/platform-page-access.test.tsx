@@ -67,6 +67,8 @@ const pages: [string, () => Promise<{ default: Page }>][] = [
     "/platform/configuration/environment",
     () => import("@/app/(main)/platform/configuration/environment/page"),
   ],
+  ["/platform/terms", () => import("@/app/(main)/platform/terms/page")],
+  ["/platform/privacy", () => import("@/app/(main)/platform/privacy/page")],
 ] as unknown as [string, () => Promise<{ default: Page }>][];
 
 function givenCaller(result: unknown, session: Session | null) {

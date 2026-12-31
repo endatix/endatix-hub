@@ -36,7 +36,7 @@ function linkTargets() {
 describe("PlatformSidebar", () => {
   it("lists every Admin page and the way back", () => {
     // Act
-    renderSidebar({ showSignupRequests: true, backLabel: "Back to Acme" });
+    renderSidebar({ showSaasPages: true, backLabel: "Back to Acme" });
 
     // Assert
     expect(linkTargets()).toMatchObject({
@@ -45,19 +45,22 @@ describe("PlatformSidebar", () => {
       Tenants: "/platform/tenants",
       "Sign-up requests": "/platform/signup-requests",
       "Platform admins": "/platform/admins",
+      "Terms of Service": "/platform/terms",
+      "Privacy notice": "/platform/privacy",
       Auth: "/platform/configuration/auth",
       Email: "/platform/configuration/email",
       Storage: "/platform/configuration/storage",
       Environment: "/platform/configuration/environment",
     });
     expect(screen.getByText("Tenants and access")).toBeDefined();
+    expect(screen.getByText("Legal")).toBeDefined();
     expect(screen.getByText("Configuration")).toBeDefined();
     expect(screen.getByText("Platform")).toBeDefined();
   });
 
   it("marks the current page and no other", () => {
     // Act
-    renderSidebar({ showSignupRequests: true, backLabel: "Back to Acme" });
+    renderSidebar({ showSaasPages: true, backLabel: "Back to Acme" });
 
     // Assert
     const marked = screen
@@ -66,17 +69,18 @@ describe("PlatformSidebar", () => {
     expect(marked.map((link) => link.textContent)).toEqual(["Tenants"]);
   });
 
-  it("drops sign-up requests without the SaaS add-on", () => {
+  it("drops sign-up requests and Legal without the SaaS add-on", () => {
     // Act
-    renderSidebar({ showSignupRequests: false, backLabel: "Back to forms" });
+    renderSidebar({ showSaasPages: false, backLabel: "Back to forms" });
 
     // Assert
     expect(screen.queryByRole("link", { name: "Sign-up requests" })).toBeNull();
+    expect(screen.queryByText("Legal")).toBeNull();
   });
 
   it("offers no way back while a support session is open", () => {
     // Act
-    renderSidebar({ showSignupRequests: true });
+    renderSidebar({ showSaasPages: true });
 
     // Assert
     expect(screen.queryByText(/^Back to/)).toBeNull();
