@@ -112,10 +112,12 @@ describe("assume-tenant actions", () => {
     authMock.mockResolvedValue({ accessToken: ASSUMED_TOKEN });
     exitMock.mockResolvedValue(ApiResult.success(TOKENS));
 
-    await expect(exitAssumeAction()).rejects.toThrow("REDIRECT:/admin/tenants");
+    await expect(exitAssumeAction()).rejects.toThrow(
+      "REDIRECT:/platform/tenants",
+    );
     expect(replaceMock).toHaveBeenCalledWith("access", "refresh");
     expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
-    expect(redirect).toHaveBeenCalledWith("/admin/tenants");
+    expect(redirect).toHaveBeenCalledWith("/platform/tenants");
   });
 
   it("still calls exit-assume when the multi-tenancy flag is off", async () => {
@@ -123,18 +125,21 @@ describe("assume-tenant actions", () => {
     authMock.mockResolvedValue({ accessToken: ASSUMED_TOKEN });
     exitMock.mockResolvedValue(ApiResult.success(TOKENS));
 
-    await expect(exitAssumeAction()).rejects.toThrow("REDIRECT:/admin/tenants");
+    await expect(exitAssumeAction()).rejects.toThrow(
+      "REDIRECT:/platform/tenants",
+    );
     expect(exitMock).toHaveBeenCalled();
   });
 
-  it("does not call the API when the session is not assumed", async () => {
+  it("lands on Tenants when the support session already ended elsewhere", async () => {
     authMock.mockResolvedValue({
       accessToken: unsignedJwt({ sub: "7", tid: "1" }),
     });
 
-    const result = await exitAssumeAction();
-
-    expect(Result.isError(result)).toBe(true);
+    await expect(exitAssumeAction()).rejects.toThrow(
+      "REDIRECT:/platform/tenants",
+    );
     expect(exitMock).not.toHaveBeenCalled();
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout");
   });
 });

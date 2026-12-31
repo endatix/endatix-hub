@@ -29,8 +29,8 @@ async function guardSignupManagement(): Promise<ResultType<SignupRequestView> | 
 }
 
 function revalidateSignupInbox(): void {
-  revalidatePath("/admin/signup-requests");
-  revalidatePath("/admin");
+  revalidatePath("/platform/signup-requests");
+  revalidatePath("/platform");
 }
 
 export async function approveSignupRequestAction(

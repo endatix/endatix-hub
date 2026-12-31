@@ -26,7 +26,7 @@ export async function grantPlatformAdminAction(
 
   if (Result.isSuccess(result)) {
     invalidateUserAuthorizationCache({ allUsers: true });
-    revalidatePath("/admin/platform-admins");
+    revalidatePath("/platform/admins");
   }
 
   return result;

@@ -87,7 +87,7 @@ describe("createTenantAction", () => {
       allowSelfRegistration: true,
       defaultRegistrationRoleName: "Respondent",
     });
-    expect(revalidatePath).toHaveBeenCalledWith("/(main)/admin/tenants");
+    expect(revalidatePath).toHaveBeenCalledWith("/(main)/platform/tenants");
   });
 
   it("does not revalidate when the API fails", async () => {

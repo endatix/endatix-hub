@@ -10,7 +10,7 @@ export function PlatformAdminPageHeader({
   return (
     <div className="flex flex-col gap-2">
       <p className="text-sm font-medium tracking-wide text-on-surface-variant uppercase">
-        Platform Admin
+        Platform
       </p>
       <div className="flex flex-col gap-2">
         <h1 className="text-3xl font-semibold tracking-tight text-foreground">

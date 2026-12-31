@@ -1,7 +1,7 @@
 "use client";
 
 import { useBrand } from "@/lib/branding/client";
-import { Info, LogOut, Settings2, Sparkles } from "lucide-react";
+import { Info, LogOut, Settings2, Shield, Sparkles } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { ThemeSwitcher } from "@/components/controls/theme/theme-switcher";
@@ -25,9 +25,23 @@ interface NavUserProps {
   currentUser?: CurrentUserInfo | null;
   /** Optional trigger for sidebar use (e.g. SidebarMenuButton). When provided, used instead of default avatar. */
   trigger?: React.ReactNode;
+  isPlatformAdmin?: boolean;
 }
 
-const NavUser = ({ currentUser, trigger }: NavUserProps) => {
+function AdminAreaMenuItem() {
+  const brand = useBrand();
+
+  return (
+    <DropdownMenuItem asChild>
+      <Link href="/platform">
+        <Shield />
+        {brand.shortName} Admin
+      </Link>
+    </DropdownMenuItem>
+  );
+}
+
+const NavUser = ({ currentUser, trigger, isPlatformAdmin }: NavUserProps) => {
   const { isMobile } = useSidebar();
   const brand = useBrand();
   const [isAboutOpen, setIsAboutOpen] = useState(false);
@@ -85,6 +99,7 @@ const NavUser = ({ currentUser, trigger }: NavUserProps) => {
                     Settings
                   </Link>
                 </DropdownMenuItem>
+                {isPlatformAdmin && <AdminAreaMenuItem />}
                 <DropdownMenuItem onSelect={() => setIsAboutOpen(true)}>
                   <Info />
                   About {brand.shortName}

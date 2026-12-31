@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState, useTransition } from "react";
 import { ShieldAlert, XIcon } from "lucide-react";
 import {
@@ -19,14 +21,29 @@ interface SupportAccessBannerViewProps {
   exitAction: () => Promise<ResultType<unknown>>;
 }
 
+const BANNER_TEXT = {
+  label: "Support access —",
+  untitled: "Support access",
+  exit: "Exit tenant",
+  exiting: "Exiting…",
+};
+const LINE_TEXT = {
+  label: "Support session open:",
+  untitled: "Support session open",
+  exit: "End",
+  exiting: "Ending…",
+};
+
+/** In the Admin area the banner is one line that opens the organization and cannot be closed. */
 export function SupportAccessBannerView({
   tenantName,
   exitAction,
 }: Readonly<SupportAccessBannerViewProps>) {
   const [isDismissed, setIsDismissed] = useState(false);
   const [isExiting, startExit] = useTransition();
+  const isLine = /^\/platform(\/|$)/.test(usePathname());
 
-  if (isDismissed) {
+  if (isDismissed && !isLine) {
     return null;
   }
 
@@ -38,6 +55,8 @@ export function SupportAccessBannerView({
       }
     });
 
+  const text = isLine ? LINE_TEXT : BANNER_TEXT;
+
   return (
     <Alert
       variant="warning"
@@ -47,14 +66,21 @@ export function SupportAccessBannerView({
       <ShieldAlert aria-hidden="true" />
       <div className="col-start-2 flex min-w-0 flex-col gap-0.5 md:flex-row md:items-baseline md:gap-2">
         <AlertTitle className="col-start-auto min-h-0 shrink-0">
-          {tenantName ? `Support access — ${tenantName}` : "Support access"}
+          {tenantName ? `${text.label} ${tenantName}` : text.untitled}
         </AlertTitle>
-        <AlertDescription className="col-start-auto line-clamp-2 md:line-clamp-1">
-          You are viewing this tenant as a platform administrator. You are not a
-          member of the tenant.
-        </AlertDescription>
+        {isLine ? null : (
+          <AlertDescription className="col-start-auto line-clamp-2 md:line-clamp-1">
+            You are viewing this tenant as a platform administrator. You are not
+            a member of the tenant.
+          </AlertDescription>
+        )}
       </div>
       <AlertAction className="col-start-2 mt-1 flex items-center gap-1 md:col-start-3 md:row-start-1 md:mt-0">
+        {isLine ? (
+          <Button asChild variant="outline" size="sm">
+            <Link href="/forms">Open</Link>
+          </Button>
+        ) : null}
         <Button
           type="button"
           variant="outline"
@@ -62,17 +88,19 @@ export function SupportAccessBannerView({
           disabled={isExiting}
           onClick={exit}
         >
-          {isExiting ? "Exiting…" : "Exit tenant"}
+          {isExiting ? text.exiting : text.exit}
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Dismiss support access banner"
-          onClick={() => setIsDismissed(true)}
-        >
-          <XIcon />
-        </Button>
+        {isLine ? null : (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Dismiss support access banner"
+            onClick={() => setIsDismissed(true)}
+          >
+            <XIcon />
+          </Button>
+        )}
       </AlertAction>
     </Alert>
   );

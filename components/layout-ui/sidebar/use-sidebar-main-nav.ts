@@ -16,10 +16,11 @@ type SidebarFolder = {
 };
 
 function authorizedNav(keys: string[] | undefined, brand: Brand): INavItem[] {
+  // "platformAdmin" is an account-menu entry, not a main menu one.
   return filterNavByKeys(
     withBrandHelpLinks(SitemapService.getTopLevelSitemap(), brand),
     keys,
-  );
+  ).filter((item) => item.key !== "platformAdmin");
 }
 
 function navWithFolders(

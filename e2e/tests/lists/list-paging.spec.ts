@@ -35,10 +35,10 @@ const lists = [
     url: "/settings/organization/roles?pageSize=1",
     rows: TABLE_ROWS,
   },
-  { name: "tenants", url: "/admin/tenants?pageSize=1", rows: TABLE_ROWS },
+  { name: "tenants", url: "/platform/tenants?pageSize=1", rows: TABLE_ROWS },
   {
     name: "platform admins",
-    url: "/admin/platform-admins?pageSize=1",
+    url: "/platform/admins?pageSize=1",
     rows: TABLE_ROWS,
   },
   {

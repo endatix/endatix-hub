@@ -306,3 +306,16 @@ describe("shouldRedirectToLogin (pure)", () => {
     expect(shouldRedirectToLogin("/forms", { error: undefined })).toBe(false);
   });
 });
+
+describe("shouldRedirectToLogin for the Admin area", () => {
+  it.each(["/platform", "/platform/tenants", "/platform/configuration/auth"])(
+    "asks a signed-out visitor of %s to sign in",
+    (pathname) => {
+      // Act
+      const redirects = shouldRedirectToLogin(pathname, null);
+
+      // Assert
+      expect(redirects).toBe(true);
+    },
+  );
+});

@@ -14,6 +14,8 @@ import { requireTenantManagement } from "../tenant-management.server";
 import { readAssumeSession } from "./read-assume-session";
 import { replaceSessionTokens } from "./replace-session-tokens";
 
+const TENANTS_AFTER_EXIT: Route = "/platform/tenants";
+
 async function swapSessionAndRedirect(
   tokens: AssumeTenantResponse,
   href: Route,
@@ -64,8 +66,10 @@ export async function exitAssumeAction(): Promise<ResultType<boolean>> {
     return Result.error("You must be signed in to exit the tenant.");
   }
 
+  // Ended in another tab: the person asked to leave, so land where End lands.
   if (!readAssumeSession(session.accessToken)) {
-    return Result.error("Not in an assumed tenant session.");
+    revalidatePath("/", "layout");
+    redirect(TENANTS_AFTER_EXIT);
   }
 
   const result = toResult(
@@ -80,5 +84,5 @@ export async function exitAssumeAction(): Promise<ResultType<boolean>> {
     return result;
   }
 
-  return swapSessionAndRedirect(result.value, "/admin/tenants");
+  return swapSessionAndRedirect(result.value, TENANTS_AFTER_EXIT);
 }

@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { normalizeBasePath } from "./lib/hosting/base-path";
+import { platformRedirects } from "./features/platform-admin/platform-redirects";
 import {
   resolveHubBuild,
   resolveSurveyJsVersions,
@@ -103,6 +104,7 @@ const nextConfig: NextConfig = {
       destination: "/signin",
       permanent: true,
     },
+    ...platformRedirects,
   ],
   headers: async () => [
     {

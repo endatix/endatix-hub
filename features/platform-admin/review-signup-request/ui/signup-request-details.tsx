@@ -2,6 +2,7 @@
 
 import { Building2, Gavel, Inbox } from "lucide-react";
 import type { Route } from "next";
+import type { ComponentProps } from "react";
 import { PanelSection } from "@/components/common/panel-section";
 import { StatusBadge } from "@/components/common/status-badge";
 import { SummaryRow } from "@/components/common/summary-row";
@@ -18,6 +19,8 @@ interface SignupRequestDetailsProps {
   request: SignupRequestView;
   reviewers: SignupReviewers;
 }
+
+type Badge = ComponentProps<typeof StatusBadge>;
 
 /** The record, then who decided and how, then what the decision produced. */
 export function SignupRequestDetails({
@@ -68,89 +71,112 @@ export function SignupRequestDetails({
       )}
 
       {isDecided && (
-        <PanelSection
-          icon={Gavel}
-          title="Decision"
-          description="Recorded when the request was approved or rejected."
-          aside={<StatusBadge {...state.decision} />}
-        >
-          <dl className="grid gap-3">
-            <SummaryRow
-              label="Decided by"
-              value={
-                <SignupReviewerLabel
-                  userId={request.decidedByUserId}
-                  reviewers={reviewers}
-                />
-              }
-            />
-            {request.decidedAt ? (
-              <SummaryRow
-                label="Decided"
-                value={formatPreciseDateTime(request.decidedAt)}
-              />
-            ) : (
-              <SummaryRow
-                label="Last updated"
-                value={
-                  request.modifiedAt ? (
-                    formatPreciseDateTime(request.modifiedAt)
-                  ) : (
-                    <NotSet />
-                  )
-                }
-              />
-            )}
-          </dl>
-          {request.status === "rejected" && (
-            <figure className="grid gap-1.5">
-              <figcaption className="text-sm text-muted-foreground">
-                Reason
-              </figcaption>
-              <blockquote className="rounded-md bg-surface-container-lowest p-3 text-sm break-words whitespace-pre-wrap">
-                {request.rejectionComment?.trim() || <NotSet />}
-              </blockquote>
-            </figure>
-          )}
-        </PanelSection>
+        <DecisionSection
+          request={request}
+          reviewers={reviewers}
+          badge={state.decision}
+        />
       )}
 
       {state.provisioning && (
-        <PanelSection
-          icon={Building2}
-          title="Workspace"
-          description="The tenant created for the requester, who is invited as its Admin."
-          aside={<StatusBadge {...state.provisioning} />}
-        >
-          <dl className="grid gap-3">
-            <SummaryRow label="Name" value={request.tenantName ?? <NotSet />} />
-            <SummaryRow
-              label="Tenant id"
-              value={
-                request.approvedTenantId ? (
-                  <TruncatedId
-                    id={request.approvedTenantId}
-                    copyLabel="Copy tenant id"
-                  />
-                ) : (
-                  <NotSet label="Not created yet" />
-                )
-              }
-            />
-          </dl>
-          {request.approvedTenantId && request.tenantName && (
-            <TextLink
-              href={
-                `/admin/tenants?search=${encodeURIComponent(request.tenantName)}` as Route
-              }
-              className="w-fit text-sm"
-            >
-              Open in Tenants
-            </TextLink>
-          )}
-        </PanelSection>
+        <WorkspaceSection request={request} badge={state.provisioning} />
       )}
     </>
+  );
+}
+
+function DecisionSection({
+  request,
+  reviewers,
+  badge,
+}: Readonly<SignupRequestDetailsProps & { badge: Badge }>) {
+  return (
+    <PanelSection
+      icon={Gavel}
+      title="Decision"
+      description="Recorded when the request was approved or rejected."
+      aside={<StatusBadge {...badge} />}
+    >
+      <dl className="grid gap-3">
+        <SummaryRow
+          label="Decided by"
+          value={
+            <SignupReviewerLabel
+              userId={request.decidedByUserId}
+              reviewers={reviewers}
+            />
+          }
+        />
+        {request.decidedAt ? (
+          <SummaryRow
+            label="Decided"
+            value={formatPreciseDateTime(request.decidedAt)}
+          />
+        ) : (
+          <SummaryRow
+            label="Last updated"
+            value={
+              request.modifiedAt ? (
+                formatPreciseDateTime(request.modifiedAt)
+              ) : (
+                <NotSet />
+              )
+            }
+          />
+        )}
+      </dl>
+      {request.status === "rejected" && (
+        <figure className="grid gap-1.5">
+          <figcaption className="text-sm text-muted-foreground">
+            Reason
+          </figcaption>
+          <blockquote className="rounded-md bg-surface-container-lowest p-3 text-sm break-words whitespace-pre-wrap">
+            {request.rejectionComment?.trim() || <NotSet />}
+          </blockquote>
+        </figure>
+      )}
+    </PanelSection>
+  );
+}
+
+function WorkspaceSection({
+  request,
+  badge,
+}: Readonly<{ request: SignupRequestView; badge: Badge }>) {
+  return (
+    <PanelSection
+      icon={Building2}
+      title="Workspace"
+      description="The tenant created for the requester, who is invited as its Admin."
+      aside={<StatusBadge {...badge} />}
+    >
+      <dl className="grid gap-3">
+        <SummaryRow label="Name" value={request.tenantName ?? <NotSet />} />
+        <SummaryRow
+          label="Tenant id"
+          value={
+            request.approvedTenantId ? (
+              <TruncatedId
+                id={request.approvedTenantId}
+                copyLabel="Copy tenant id"
+              />
+            ) : (
+              <NotSet label="Not created yet" />
+            )
+          }
+        />
+      </dl>
+      {request.approvedTenantId && request.tenantName && (
+        <TextLink
+          href={
+            `/platform/tenants?search=${encodeURIComponent(request.tenantName)}` as Route
+          }
+          className="w-fit text-sm"
+        >
+          Open in Tenants
+        </TextLink>
+      )}
+    </PanelSection>
   );
 }
 

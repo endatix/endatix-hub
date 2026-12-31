@@ -9,6 +9,8 @@ import { getAllFlags } from "@/lib/feature-flags/flags";
 import { listQueryKey } from "@/lib/list-page/list-query-key";
 import { notFound } from "next/navigation";
 
+export const metadata = { title: "Admin · Sign-up requests" };
+
 interface SignupRequestsPageProps {
   searchParams?: Promise<SignupRequestsSearchParams>;
 }
@@ -33,7 +35,7 @@ export default async function SignupRequestsPage({
 
   return (
     <PlatformAdminShell
-      title="Signup Requests"
+      title="Sign-up requests"
       description="Review each workspace request, then approve or reject it. Every decision records who made it."
     >
       <SignupRequestsList

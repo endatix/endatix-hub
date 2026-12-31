@@ -25,6 +25,7 @@ const HUB_PATHS = [
   "/settings",
   "/my-account",
   "/admin",
+  "/platform",
   "/folders",
   "/data-lists",
 ];

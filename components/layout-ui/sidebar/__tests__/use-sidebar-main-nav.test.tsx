@@ -54,4 +54,16 @@ describe("useSidebarMainNav", () => {
     rerender({ folders: undefined, isAuthenticated: false });
     expect(formsChildren(result.current)).not.toContain("Alpha");
   });
+
+  it("keeps the Admin area out of the main menu", () => {
+    // A new array on each render would restart the hook's effect forever.
+    const platformKeys = ["forms", "platformAdmin"];
+    const folders: (typeof alpha)[] = [];
+    const { result } = renderHook(
+      () => useSidebarMainNav(folders, platformKeys, false),
+      { wrapper: BuiltInBrand },
+    );
+
+    expect(result.current.map((item) => item.key)).toEqual(["forms"]);
+  });
 });

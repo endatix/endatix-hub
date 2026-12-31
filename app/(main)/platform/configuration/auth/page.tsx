@@ -6,6 +6,8 @@ import { PlatformAdminShell } from "@/features/platform-admin/ui/platform-admin-
 import { getBrand } from "@/lib/branding/server";
 import { AuthSettingsPanel } from "@/features/platform-admin/view-auth-settings/ui/auth-settings-panel";
 
+export const metadata = { title: "Admin · Auth" };
+
 export default async function AuthSettingsPage() {
   const session = await requirePlatformAdmin();
   const [summary, brand] = await Promise.all([
