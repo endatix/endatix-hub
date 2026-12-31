@@ -275,7 +275,7 @@ describe("publishing from the editor", () => {
     await click(confirm());
 
     // Assert
-    expect(notice).toContain("nothing is published");
+    expect(notice).toContain("has not confirmed the publish");
     expect(publish.mock.calls[1]).toEqual(publish.mock.calls[0]);
   });
 

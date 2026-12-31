@@ -125,7 +125,7 @@ export function usePublication(
         );
       case "unconfirmed":
         return again(
-          "The publish did not go through and nothing is published. You can try again.",
+          "The server has not confirmed the publish, and nothing new is published yet. Trying again cannot publish it twice.",
         );
       case "refused":
         return again(outcome.message);

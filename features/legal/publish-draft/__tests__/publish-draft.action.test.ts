@@ -239,6 +239,18 @@ describe("publishing a draft", () => {
     expect(fetchMock.mock.calls[0][1].method).toBe("GET");
   });
 
+  it("reads nothing for an attempt whose version number is not one", async () => {
+    // Act
+    const checked = await checkPublicationAction("terms", {
+      ...attempt,
+      publishedNumber: "1/../.." as unknown as number,
+    });
+
+    // Assert
+    expect(Result.isError(checked)).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("refuses anyone but a platform admin before calling the API", async () => {
     // Arrange
     signedIn(false);

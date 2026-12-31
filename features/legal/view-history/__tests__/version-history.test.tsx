@@ -156,6 +156,21 @@ describe("the version history", () => {
     expect(draft.snapshot().text).toBe("First");
   });
 
+  it("stays open while a version is loading, so the text cannot change under it", async () => {
+    // Arrange
+    read.mockReturnValueOnce(new Promise(() => {}));
+    await open();
+    await restore();
+
+    // Act
+    await act(async () => {
+      fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    });
+
+    // Assert
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
   it("offers no restore while the draft is in conflict", async () => {
     // Act
     await open(terms(), true);
@@ -175,5 +190,6 @@ describe("the version history", () => {
     expect(screen.getByRole("alert").textContent).toContain(
       "Could not load the history.",
     );
+    expect(screen.queryByRole("button", { name: /older/ })).toBeNull();
   });
 });

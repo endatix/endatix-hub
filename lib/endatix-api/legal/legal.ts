@@ -24,6 +24,21 @@ export type LegalVersionsPage = NormalizedPagedResponse<LegalVersionEntry>;
 
 const DEFAULT_PAGE_SIZE = 20;
 
+export function buildListLegalVersionsEndpoint(
+  kind: LegalDocumentKind,
+  request: IPagedRequest = {},
+): string {
+  const searchParams = new URLSearchParams();
+  appendPagingQueryParams(searchParams, request, {
+    page: 1,
+    pageSize: DEFAULT_PAGE_SIZE,
+  });
+  return buildEndpointWithQuery(
+    `/admin/legal/documents/${kind}/versions`,
+    searchParams,
+  );
+}
+
 /** Soft Terms: these routes read, notify and record; nothing is ever blocked on them. */
 export default class Legal {
   constructor(private readonly endatix: EndatixApi) {}
@@ -105,16 +120,8 @@ export default class Legal {
     kind: LegalDocumentKind,
     request: IPagedRequest = {},
   ): Promise<ApiResult<LegalVersionsPage>> {
-    const searchParams = new URLSearchParams();
-    appendPagingQueryParams(searchParams, request, {
-      page: 1,
-      pageSize: DEFAULT_PAGE_SIZE,
-    });
     const response = await this.endatix.get<PagedResponse<LegalVersionEntry>>(
-      buildEndpointWithQuery(
-        `/admin/legal/documents/${kind}/versions`,
-        searchParams,
-      ),
+      buildListLegalVersionsEndpoint(kind, request),
     );
     if (!ApiResult.isSuccess(response)) return response;
     return ApiResult.success(normalizePagedResponse(response.data));

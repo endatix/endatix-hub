@@ -27,6 +27,10 @@ const UNANSWERED = new Set([
   ApiErrorType.UnknownError,
 ]);
 
+/** The attempt comes from the browser, and its number goes into an API path. */
+const namesAVersion = ({ publishedNumber }: PublicationAttempt) =>
+  Number.isInteger(publishedNumber) && publishedNumber >= 0;
+
 function refusal(error: ApiError): PublicationOutcome {
   const result = toResult(error, LOG);
   return {
@@ -42,6 +46,7 @@ export async function publishLegalDraftAction(
 ): Promise<ResultType<PublicationOutcome>> {
   const admin = await requireLegalAdmin(kind, FAILED);
   if (Result.isError(admin)) return admin;
+  if (!namesAVersion(attempt)) return Result.error(FAILED);
 
   const published = await admin.value.legal.publish(kind, attempt);
   if (published.success) {
@@ -66,6 +71,7 @@ export async function checkPublicationAction(
 ): Promise<ResultType<PublicationOutcome>> {
   const admin = await requireLegalAdmin(kind, FAILED);
   if (Result.isError(admin)) return admin;
+  if (!namesAVersion(attempt)) return Result.error(FAILED);
 
   return Result.success(await reconcilePublication(admin.value, kind, attempt));
 }

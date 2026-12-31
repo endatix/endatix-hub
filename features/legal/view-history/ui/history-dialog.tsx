@@ -119,7 +119,10 @@ function VersionList({
   const versions = useVersions(kind);
   const error = versions.error ?? restoreError;
   const empty = !versions.loading && !error && versions.items.length === 0;
-  const older = !versions.loading && versions.page < versions.totalPages;
+  const older =
+    !versions.loading &&
+    versions.page > 0 &&
+    versions.page < versions.totalPages;
   return (
     <>
       {error && (
@@ -164,8 +167,12 @@ export function HistoryDialog({
   onClose: () => void;
 }>) {
   const restore = useRestore(kind, draft, document, onClose);
+  // The version on its way replaces the draft: nobody types under it.
+  const close = () => {
+    if (!restore.busy) onClose();
+  };
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && close()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{LEGAL_DOCUMENT_NAMES[kind]} history</DialogTitle>
