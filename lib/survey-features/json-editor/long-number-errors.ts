@@ -7,6 +7,8 @@ import {
 } from "./changed-numbers";
 
 export const PUT_IN_QUOTES = "Put in quotes";
+/** Creator's error list overflows the stack on hundreds of thousands; fixing these lists the next. */
+const MAX_LISTED = 100;
 
 /** One entry of the JSON tab's error list, as Creator's own errors are. */
 type TextError = {
@@ -60,10 +62,11 @@ function addNumberErrors(own: EditorInternals, base: EditorInternals) {
   own.createTextWorker = function createTextWorker() {
     const worker = base.createTextWorker.call(this);
     if (worker.isJsonCorrect && !CHECKED.has(worker)) {
-      CHECKED.add(worker);
       const { text } = this as unknown as JsonEditorBaseModel;
-      const found = findChangedNumbers(text);
+      const found = findChangedNumbers(text).slice(0, MAX_LISTED);
       worker.errors.unshift(...found.map((number) => errorOf(number)));
+      // Marked last, so a check that failed runs again instead of passing the text.
+      CHECKED.add(worker);
     }
     return worker;
   };
