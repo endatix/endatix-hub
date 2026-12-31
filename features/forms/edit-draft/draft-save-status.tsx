@@ -2,7 +2,7 @@
 
 import type { Route } from "next";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { SIGNIN_PATH } from "@/features/auth/infrastructure/auth-constants";
@@ -168,15 +168,30 @@ function useStatusText(
   return settledText(view, isTyping);
 }
 
+/** Draws the status itself, so more can be told about it where it stands. */
+type FramedProps = StatusProps & {
+  frame: (
+    text: string,
+    tone: { isSaved: boolean; isProblem: boolean },
+  ) => ReactNode;
+};
+
 function StatusLine({
   draft,
   view,
   commitText,
-}: Readonly<StatusProps & { view: DraftView }>) {
-  const text = useStatusText(view, draft);
+  frame,
+}: Readonly<FramedProps & { view: DraftView }>) {
+  const text = useStatusText(view, draft) ?? "";
   return (
-    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
-      <output className="min-w-0">{text}</output>
+    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground max-lg:has-[>:nth-child(2)]:basis-full">
+      {frame(text, {
+        isSaved: text === LABELS.saved,
+        isProblem:
+          text === LABELS.invalid ||
+          !!draft.blockedBy ||
+          (view.status !== "saved" && view.status !== "saving"),
+      })}
       <StatusActions draft={draft} commitText={commitText} />
     </div>
   );
@@ -192,7 +207,7 @@ function FinishingStatus(copy: Readonly<DownloadCopyProps>) {
     return () => clearTimeout(timer);
   }, []);
   return (
-    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground max-lg:basis-full">
       <output className="min-w-0">
         {isSlow
           ? "Your last save is taking longer than usual…"
@@ -204,14 +219,25 @@ function FinishingStatus(copy: Readonly<DownloadCopyProps>) {
 }
 
 /** Whether the author's edits have reached the draft, and the one step to take when they have not. */
-export function DraftSaveStatus({ draft, commitText }: Readonly<StatusProps>) {
+export function DraftSaveStatus({
+  draft,
+  commitText,
+  frame,
+}: Readonly<FramedProps>) {
   if (draft.error)
-    return <p className="text-sm text-muted-foreground">{draft.error}</p>;
+    return <p className="text-sm text-muted-foreground max-lg:basis-full">
+        {draft.error}
+      </p>;
   if (draft.finishing)
     return (
       <FinishingStatus controller={draft.finishing} commitText={commitText} />
     );
   return draft.view ? (
-    <StatusLine draft={draft} view={draft.view} commitText={commitText} />
+    <StatusLine
+      draft={draft}
+      view={draft.view}
+      commitText={commitText}
+      frame={frame}
+    />
   ) : null;
 }

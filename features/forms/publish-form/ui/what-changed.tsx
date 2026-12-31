@@ -28,8 +28,8 @@ type WhatChangedProps = {
 type Disclosure = ReturnType<typeof useDisclosure>;
 
 /** What the author has open: it outlives a list that is read again after a save. */
-export function useDisclosure() {
-  const [isOpen, setIsOpen] = useState(false);
+export function useDisclosure(isOpenAtFirst = false) {
+  const [isOpen, setIsOpen] = useState(isOpenAtFirst);
   const [isJson, setIsJson] = useState(false);
   return { isOpen, setIsOpen, isJson, setIsJson };
 }

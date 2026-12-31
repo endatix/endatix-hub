@@ -30,21 +30,19 @@ import { togglePreview } from "@/lib/survey-features/survey-design/ui";
 import { parseSurveyJson } from "@/lib/survey-js";
 import type { FormDesignReturn } from "../../form-workspace";
 import { DiscardDialog } from "../../discard-draft/ui/discard-dialog";
-import { DraftMenu } from "../../discard-draft/ui/draft-menu";
-import { discardBlockedBy } from "../../discard-draft/discard-blocked-by";
 import {
   useDiscardDraft,
   type DiscardDraft,
 } from "../../discard-draft/use-discard-draft";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
-import { DraftSaveStatus } from "../../edit-draft/draft-save-status";
+import { DesignerSaveStatus } from "./designer-save-status";
+import { DesignerPublishMenu } from "./designer-publish-menu";
 import { RecoveryNotices } from "../../edit-draft/set-aside-notice";
 import {
   useFormDraft,
   type OpenFormDraft,
 } from "../../edit-draft/use-form-draft";
 import { useLeaveDesigner } from "../../edit-draft/use-leave-designer";
-import { PublishButton } from "../../publish-form/ui/publish-button";
 import { PublishDialog } from "../../publish-form/ui/publish-dialog";
 import {
   usePublishForm,
@@ -56,7 +54,7 @@ import { CopyFormLinkButton } from "../../share-form/ui/copy-form-link-button";
 import type { FormAccessSource } from "../../ask-who-can-open/use-form-access";
 import { SaveThemeButton } from "../editor/save-theme-button";
 import { AssistantVersionDialog } from "./assistant-version-dialog";
-import { useAssistantVersion } from "./use-assistant-version";
+import { useAnswerHold, useAssistantVersion } from "./use-assistant-version";
 
 export interface FormDesignerWrapperProps {
   formId: string;
@@ -174,7 +172,6 @@ function useOpenDraft(options: OpenDraftOptions) {
   const assistant = useAssistantVersion({
     readSurvey,
     onUse: loadAnswer,
-    isDialogOpen: options.isDialogOpen,
   });
 
   return {
@@ -192,25 +189,6 @@ function useOpenDraft(options: OpenDraftOptions) {
     isUnsaved,
     assistant,
   };
-}
-
-/** A first publish needs no change: the form goes live as it is. */
-const isPublishable = (
-  { hasUnpublishedChanges }: FormDraft,
-  { isFirstPublish }: PublishForm,
-) => hasUnpublishedChanges || isFirstPublish;
-
-/** Why the author cannot publish now; `undefined` when they can. */
-function publishBlockedBy(state: {
-  canPublish: boolean;
-  hasJsonErrors: boolean;
-  hasChanges: boolean;
-}) {
-  if (!state.canPublish)
-    return "You don't have permission to publish this form.";
-  if (state.hasJsonErrors) return "Fix the errors in the JSON editor first.";
-  if (!state.hasChanges) return "The live form already matches this draft.";
-  return undefined;
 }
 
 /** Whether the author has another question to answer first. A conflict closes the dialog that is open. */
@@ -356,6 +334,10 @@ function FormDesignerContent({
   });
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);
+  const [isViewing, setIsViewing] = useState(false);
+  // Another question takes the changes' place: two dialogs would stack.
+  const isAsking = isAskingOther(publishing, discarding, draft);
+  if (isViewing && isAsking) setIsViewing(false);
   const { isStarting, isUnanswered, whenAnswered } = publishing;
   const settleAll = useCallback(async () => {
     await whenAnswered();
@@ -381,13 +363,8 @@ function FormDesignerContent({
     risk,
   });
   usePublishingRef(publishingRef, publishing);
-  const { onDialogClosed } = draft.assistant;
-  const canAnswer = !isAskingOther(publishing, discarding, draft);
-  useEffect(() => {
-    if (canAnswer) onDialogClosed();
-  }, [canAnswer, onDialogClosed]);
+  useAnswerHold(draft.assistant.onCanAnswer, !isAsking && !isViewing);
 
-  const isPublishing = publishing.view.step === "publishing";
   const shared = {
     ...editorProps,
     formId,
@@ -401,19 +378,31 @@ function FormDesignerContent({
     onThemeModificationChange: onThemeChange,
   };
 
+  const statusFacts = {
+    owner: draft.owner,
+    head: draft.head,
+    isUnsaved,
+    isNeverPublished: publishing.isFirstPublish,
+    canPublish,
+  };
+
   return (
     // Isolated, so the Creator's own layers stay below the dialogs.
     <div className="isolate flex h-full flex-col">
       <FormEditorHeader
         {...headerState}
         isPublic={shared.isPublic}
-        hasUnpublishedChanges={hasUnpublishedChanges}
         canEdit={canEdit}
         backLabel={`Back to ${back.label}`}
         onBack={() => void leave(() => router.push(back.href))}
         isLeaving={isLeaving}
         saveStatus={
-          <DraftSaveStatus draft={draft} commitText={draft.commitText} />
+          <DesignerSaveStatus
+            draft={draft}
+            commitText={draft.commitText}
+            canEdit={canEdit}
+            facts={statusFacts}
+          />
         }
         themeAction={
           canEdit &&
@@ -426,30 +415,16 @@ function FormDesignerContent({
               access={latestAccess(publishing.access)}
             />
             <PreviewButton onToggle={draft.openOrClosePreview} />
-            <PublishButton
-              blockedBy={publishBlockedBy({
-                canPublish,
-                hasJsonErrors: canEdit && hasJsonErrors,
-                hasChanges: isPublishable(draft.head, publishing) || isUnsaved,
-              })}
-              isPublishing={isPublishing}
-              onClick={publishing.open}
+            <DesignerPublishMenu
+              draft={draft}
+              publishing={publishing}
+              canPublish={canPublish}
+              hasJsonErrors={canEdit && hasJsonErrors}
+              isViewing={isViewing}
+              onViewingChange={setIsViewing}
+              trigger={draftMenu}
+              onDiscard={() => void discarding.open()}
             />
-            {controller && (
-              <DraftMenu
-                trigger={draftMenu}
-                blockedBy={() =>
-                  discardBlockedBy({
-                    head: draft.head,
-                    isNeverPublished: publishing.isFirstPublish,
-                    isOnline: navigator.onLine,
-                    isUnsaved: isUnsaved || !controller.isSaved,
-                    isPublishing: isPublishing || isStarting,
-                  })
-                }
-                onDiscard={() => void discarding.open()}
-              />
-            )}
           </>
         }
       />

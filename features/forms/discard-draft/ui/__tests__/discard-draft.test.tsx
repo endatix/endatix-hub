@@ -145,6 +145,7 @@ describe("discarding the unpublished changes", () => {
     discard.mockResolvedValue({ kind: "saved", head: reset });
     await ask();
     expect(screen.getByText(/goes back to v4, the live version/)).toBeTruthy();
+    expect(screen.getByText(/JSON text you kept for this form is deleted too/)).toBeTruthy();
 
     // Act
     await press("Discard changes");
