@@ -4,12 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { ITheme, Model } from "survey-core";
 import "survey-core/survey-core.css";
 import { Survey } from "survey-react-ui";
-import { customQuestions as registryQuestions } from "@/customizations/questions/question-registry";
 import { TelemetryLogger } from "@/features/telemetry";
-import { initializeCustomQuestions } from "@/lib/questions";
-import { registerAudioQuestion } from "@/lib/questions/audio-recorder";
-import addRandomizeGroupFeature from "@/lib/questions/features/group-randomization";
-import { questionLoaderModule } from "@/lib/questions/question-loader-module";
+import { prepareSurveyRuntime } from "@/lib/questions/prepare-survey-runtime";
 import { useAnyAnswered } from "@/lib/survey-features/any-answered";
 import { useQuestionLoops } from "@/lib/survey-features/question-loops";
 import { applyFormSurveyTheme } from "@/lib/themes/survey-theme";
@@ -21,27 +17,6 @@ type PreviewSurveyProps = {
   theme?: string;
   customQuestions: string[];
 };
-
-async function registerRuntime() {
-  registerAudioQuestion();
-  addRandomizeGroupFeature();
-  await Promise.allSettled(
-    registryQuestions.map((name) => questionLoaderModule.loadQuestion(name)),
-  );
-}
-
-/** One registration for every mount, started again only after it failed. */
-let registration: Promise<void> | null = null;
-
-/** What the shared form registers before it builds a model (`use-survey-model.hook.ts`). */
-async function prepareRuntime(customQuestions: string[]) {
-  registration ??= registerRuntime().catch((error: unknown) => {
-    registration = null;
-    throw error;
-  });
-  await registration;
-  if (customQuestions.length) initializeCustomQuestions(customQuestions);
-}
 
 function parseTheme(theme: string | undefined): ITheme | undefined {
   if (!theme) return undefined;
@@ -105,7 +80,7 @@ function mountModel(
 ) {
   const props = JSON.parse(content) as PreviewSurveyProps;
   const live: Live = { cancelled: false };
-  prepareRuntime(props.customQuestions)
+  prepareSurveyRuntime(props.customQuestions)
     .then(() => mountInto(live, { props, runtime, onMounted }))
     .catch((error: unknown) => {
       logFailure(error);
