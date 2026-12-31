@@ -2,7 +2,7 @@ import { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: "Settings",
-  description: "Manage your user account and profile settings.",
+  description: "Manage your organization and account settings.",
 };
 
 interface SettingsLayoutProps {

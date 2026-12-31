@@ -1,5 +1,23 @@
+import { Permissions } from "@/features/auth/authorization/domain/permissions";
 import { sitemap } from "@/lib/constants";
 import { INavItem, ISitemapItem } from "@/types/navigation-models";
+
+// The permission each Settings page checks for, so the menu lists only what opens.
+const SETTINGS_PAGE_PERMISSIONS: Record<string, string> = {
+  organizationGeneral: Permissions.Tenant.ManageSettings,
+  organizationOverview: Permissions.Tenant.ViewSettings,
+  users: Permissions.Tenant.ViewUsers,
+  roles: Permissions.Tenant.ViewRoles,
+  exportFormats: Permissions.Tenant.ManageSettings,
+};
+
+const settings: INavItem = {
+  ...sitemap.settings,
+  children: sitemap.settings.children?.map((child) => ({
+    ...child,
+    requiredPermission: SETTINGS_PAGE_PERMISSIONS[child.key],
+  })),
+};
 
 export class SitemapService {
   public static getSitemap(): ISitemapItem[] {
@@ -23,7 +41,7 @@ export class SitemapService {
       sitemap.folders,
       sitemap.dataLists,
       sitemap.documentation,
-      sitemap.settings,
+      settings,
       sitemap.platformAdmin,
     ];
 
@@ -31,9 +49,7 @@ export class SitemapService {
   }
 
   public static getSecondarySitemap(): INavItem[] {
-    const sitemapList: INavItem[] = [
-      sitemap.support,
-    ];
+    const sitemapList: INavItem[] = [sitemap.support];
 
     return sitemapList;
   }

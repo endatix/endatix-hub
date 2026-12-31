@@ -8,10 +8,9 @@ export type ChangedNumber = {
   column: number;
 };
 
-/** Text, comments and names are matched only so that their digits are passed over. */
+/** A quote opens text; comments and names are matched only so that their digits are passed over. */
 const PASSED_OVER = [
-  /"(?:\\[\s\S]|[^"\\\n])*"?/, // a string, closed or not
-  /'(?:\\[\s\S]|[^'\\\n])*'?/,
+  /["']/,
   /\/\/[^\n]*/,
   /\/\*[\s\S]*?(?:\*\/|$)/,
   /[A-Za-z_$][\w$]*/, // a name
@@ -22,6 +21,20 @@ const PARTS = new RegExp(
   [...PASSED_OVER, NUMBER, /\n/].map((part) => part.source).join("|"),
   "g",
 );
+
+/**
+ * Where the string opened at `from` ends: after its closing quote, or at the end of its line.
+ * Read by hand: a regular expression overflows the stack on a few million characters.
+ */
+function endOfString(text: string, from: number) {
+  const quote = text[from];
+  let at = from + 1;
+  for (; at < text.length && text[at] !== "\n"; at++) {
+    if (text[at] === quote) return at + 1;
+    if (text[at] === "\\") at++;
+  }
+  return at;
+}
 
 /** A number's digits without zeros at either end, and the power of ten they are times. */
 function valueOf(number: string) {
@@ -77,8 +90,12 @@ export function findChangedNumbers(text: string): ChangedNumber[] {
   const found: ChangedNumber[] = [];
   let row = 0;
   let rowStart = 0;
-  for (const { 0: part, 1: number, index } of text.matchAll(PARTS)) {
-    if (part === "\n") {
+  PARTS.lastIndex = 0;
+  for (let match = PARTS.exec(text); match; match = PARTS.exec(text)) {
+    const { 0: part, 1: number, index } = match;
+    if (part === '"' || part === "'") {
+      PARTS.lastIndex = endOfString(text, index);
+    } else if (part === "\n") {
       row++;
       rowStart = index + 1;
     }

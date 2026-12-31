@@ -1,7 +1,7 @@
 "use client";
 
 import { useBrand } from "@/lib/branding/client";
-import { Info, LogOut, Settings2, Shield, Sparkles } from "lucide-react";
+import { Info, LogOut, Shield, ShieldCheck, Sparkles } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { ThemeSwitcher } from "@/components/controls/theme/theme-switcher";
@@ -88,22 +88,29 @@ const NavUser = ({ currentUser, trigger, isPlatformAdmin }: NavUserProps) => {
             </div>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          {isLoggedIn && (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuItem asChild>
+                  <Link href="/settings/security">
+                    <ShieldCheck />
+                    Security
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <ThemeSwitcher source="account_menu" />
           <DropdownMenuSeparator />
           {isLoggedIn ? (
             <>
               <DropdownMenuGroup>
-                <DropdownMenuItem asChild>
-                  <Link href="/settings/security">
-                    <Settings2 />
-                    Settings
-                  </Link>
-                </DropdownMenuItem>
-                {isPlatformAdmin && <AdminAreaMenuItem />}
                 <DropdownMenuItem onSelect={() => setIsAboutOpen(true)}>
                   <Info />
                   About {brand.shortName}
                 </DropdownMenuItem>
+                {isPlatformAdmin && <AdminAreaMenuItem />}
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
               <DropdownMenuGroup>
