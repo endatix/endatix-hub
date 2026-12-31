@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createLocalizedModel } from "@/lib/localization/create-localized-model";
 import { FormPreviewSurvey } from "../ui/form-preview-survey";
 
 vi.mock("@/features/asset-storage/client", () => ({
@@ -28,6 +29,14 @@ vi.mock("@/features/public-form", async (importOriginal) => ({
 vi.mock("@/features/data-lists/designer-choices", () => ({
   designerDataListChoiceSource: {},
 }));
+
+vi.mock("@/lib/localization/create-localized-model", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@/lib/localization/create-localized-model")
+    >();
+  return { createLocalizedModel: vi.fn(actual.createLocalizedModel) };
+});
 
 const request = vi.fn();
 
@@ -95,7 +104,11 @@ describe("FormPreviewSurvey", () => {
         customQuestions={[]}
       />,
     );
-    await screen.findByRole("button", { name: "Complete" }, { timeout: 15_000 });
+    await screen.findByRole(
+      "button",
+      { name: "Complete" },
+      { timeout: 15_000 },
+    );
 
     // Act
     // SurveyJS listens for the file only once its button is used.
@@ -107,5 +120,28 @@ describe("FormPreviewSurvey", () => {
     // Assert
     expect(await screen.findAllByText("receipt.txt")).not.toHaveLength(0);
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it("says so when the form cannot be built", { timeout: 30_000 }, async () => {
+    // Arrange
+    vi.mocked(createLocalizedModel).mockRejectedValueOnce(new Error("broken"));
+
+    // Act
+    render(
+      <FormPreviewSurvey
+        formId="7"
+        definition={definition}
+        theme="not a theme"
+        customQuestions={[]}
+      />,
+    );
+
+    // Assert
+    expect(
+      await screen.findByRole("alert", {}, { timeout: 15_000 }),
+    ).toHaveProperty(
+      "textContent",
+      "The preview could not load. Close it and try again.",
+    );
   });
 });

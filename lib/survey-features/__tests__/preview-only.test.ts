@@ -58,4 +58,28 @@ describe("makePreviewOnly", () => {
     expect(question.value[0].content).toMatch(/^data:text\/plain;base64,/);
     expect(request).not.toHaveBeenCalled();
   });
+
+  it("says so when a chosen file cannot be read, and lets it be cleared", async () => {
+    // Arrange
+    const model = new Model(uploadForm);
+    makePreviewOnly(model, vi.fn());
+    const question = model.getQuestionByName("cv");
+    const read = vi
+      .spyOn(FileReader.prototype, "readAsDataURL")
+      .mockImplementation(function (this: FileReader) {
+        this.onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>);
+      });
+
+    // Act
+    question.loadFiles([new File(["hello"], "cv.txt")]);
+
+    // Assert
+    await vi.waitFor(() =>
+      expect(question.errors[0]?.text).toContain("could not be read"),
+    );
+    read.mockRestore();
+    question.value = [{ name: "cv.txt", content: "data:text/plain;base64," }];
+    question.clear();
+    await vi.waitFor(() => expect(question.value).toHaveLength(0));
+  });
 });
