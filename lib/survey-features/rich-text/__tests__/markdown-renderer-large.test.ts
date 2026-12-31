@@ -17,7 +17,8 @@ describe("registerMarkdownRenderer on a very large first paragraph", () => {
     survey.onTextMarkdown.fire(survey, options);
 
     // Assert
-    expect(options.html.startsWith("<img ")).toBe(true);
-    expect(options.html.includes(data)).toBe(true);
-  }, 60_000);
+    const html = options.html ?? "";
+    expect(html.startsWith("<img ")).toBe(true);
+    expect(html.includes(data)).toBe(true);
+  });
 });

@@ -12,7 +12,7 @@ const LINKING_ATTRIBUTES: Record<string, string[]> = {
 
 const MARKUP = /<(img|a|video|audio|source)\b/i;
 const PLAIN_LINK = /^https?:\/\/\S+$/i;
-/** An unquoted address holds no parenthesis in CSS, which also keeps this quick on very large text. */
+/** An unquoted address holds no unescaped parenthesis in CSS, which also keeps this quick on very large text. */
 const CSS_URL = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^"'()\s]+))\s*\)/gi;
 const LINK_START = /^https?:\/\//i;
 

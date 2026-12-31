@@ -207,6 +207,7 @@ describe("collectAuthoredContentSources on very large content", () => {
     ["spaces around an unquoted address", `url(  ${link}  )`, [link]],
     ["two addresses", `url(${link}), url(${link}?w=2)`, [link, `${link}?w=2`]],
     ["an unquoted address with an opening parenthesis, which CSS rejects", "url(https://store/a(1).png)", []],
+    ["an address wrapped twice, as the inner address", `url(url(${link}))`, [link]],
   ])("reads %s", (_name, style, expected) => {
     // Act & Assert
     expect([...collectAuthoredContentSources({ style })]).toEqual(expected);
