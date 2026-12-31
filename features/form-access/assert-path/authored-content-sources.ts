@@ -12,8 +12,12 @@ const LINKING_ATTRIBUTES: Record<string, string[]> = {
 
 const MARKUP = /<(img|a|video|audio|source)\b/i;
 const PLAIN_LINK = /^https?:\/\/\S+$/i;
-/** An unquoted address holds no unescaped parenthesis in CSS, which also keeps this quick on very large text. */
-const CSS_URL = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^"'()\s]+))\s*\)/gi;
+/**
+ * The last group is the parenthesis that closes an unquoted address. It is optional so that an unclosed address is
+ * still read past once, which keeps this quick on very large text.
+ */
+const CSS_URL = /url\(\s*(?:"([^"]+)"\s*\)|'([^']+)'\s*\)|([^"')\s]+)(\s*\))?)/gi;
+const TRAILING_OPENING = /url\($/i;
 const LINK_START = /^https?:\/\//i;
 
 function collectMarkup(value: string, sources: Set<string>) {
@@ -32,8 +36,13 @@ function collectMarkup(value: string, sources: Set<string>) {
 }
 
 function collectCssUrls(value: string, sources: Set<string>) {
-  for (const [, doubleQuoted, singleQuoted, bare] of value.matchAll(CSS_URL)) {
-    const link = (doubleQuoted ?? singleQuoted ?? bare).trim();
+  CSS_URL.lastIndex = 0;
+  for (let match = CSS_URL.exec(value); match; match = CSS_URL.exec(value)) {
+    const [, doubleQuoted, singleQuoted, bare, closing] = match;
+    const unclosed = bare !== undefined && closing === undefined;
+    // An unclosed address may end in the opening of the next one, which has to be read again.
+    if (unclosed && TRAILING_OPENING.test(bare)) CSS_URL.lastIndex -= "url(".length;
+    const link = unclosed ? "" : (doubleQuoted ?? singleQuoted ?? bare).trim();
     if (LINK_START.test(link)) sources.add(link);
   }
 }
