@@ -43,3 +43,8 @@ export interface LegalDocumentDetail {
   hasUnpublishedChanges: boolean;
   current: TermsVersionSummary | null;
 }
+
+/** One published version with its text (`GET admin/legal/documents/{kind}/versions/{number}`). */
+export interface LegalVersionText extends TermsVersionSummary {
+  markdown: string;
+}

@@ -111,6 +111,31 @@ describe("saveLegalDraftAction", () => {
     });
   });
 
+  it("answers a conflict with the published text when the other admin published", async () => {
+    // Arrange
+    const published = {
+      ...stored,
+      draftMarkdown: null,
+      publishedNumber: 2,
+    };
+    fetchMock
+      .mockResolvedValueOnce(json({ status: 412, title: "Changed" }, 412))
+      .mockResolvedValueOnce(json(published))
+      .mockResolvedValueOnce(json({ number: 2, markdown: "# Published" }));
+
+    // Act
+    const result = await saveLegalDraftAction("terms", "Mine", "4");
+
+    // Assert
+    expect(fetchMock.mock.calls[2][0]).toContain(
+      "/api/admin/legal/documents/terms/versions/2",
+    );
+    expect(Result.isSuccess(result) && result.value.document).toEqual({
+      ...published,
+      draftMarkdown: "# Published",
+    });
+  });
+
   it("returns the API's reason for a refused draft", async () => {
     // Arrange
     fetchMock.mockResolvedValueOnce(

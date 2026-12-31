@@ -11,6 +11,7 @@ import { saasManagementFlag } from "@/lib/feature-flags/flags";
 import { Result, type ResultType } from "@/lib/result";
 import { toResult } from "@/lib/result/map-api-result-to-result";
 import { isLegalDocumentKind } from "../shared/legal-document-kind";
+import { readLegalDraft } from "./load-draft.server";
 
 const FAILED = "Could not save the draft.";
 const LOG = {
@@ -51,7 +52,7 @@ async function toSavedDraft(
 ): Promise<ResultType<SavedDraft>> {
   const conflict = isPreconditionFailed(written);
   const result = toResult(
-    conflict ? await legal.getDocument(kind) : written,
+    conflict ? await readLegalDraft(legal, kind) : written,
     LOG,
   );
   if (Result.isError(result)) return result;

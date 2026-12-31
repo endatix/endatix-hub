@@ -45,6 +45,13 @@ function fakeServer(initial: LegalDocumentDetail) {
     save,
     writes,
     failNext: (failure: "lost" | "unsent") => failures.push(failure),
+    /** A write that leaves the draft alone, as setting Required does. */
+    versionMoves: () => {
+      stored = document(
+        String(Number(stored.version) + 1),
+        stored.draftMarkdown,
+      );
+    },
     otherAdminSaves: (markdown: string) => {
       stored = document(String(Number(stored.version) + 1), markdown);
     },
@@ -135,6 +142,20 @@ describe("DraftAutosave", () => {
 
     expect(autosave.state.status).toBe("saved");
     expect(server.stored().draftMarkdown).toBe("Offline edit");
+  });
+
+  it("is not a conflict when the version moved and the draft did not", async () => {
+    const { server, autosave } = setup();
+    server.versionMoves();
+
+    autosave.edit("Mine");
+    await settle();
+
+    expect(autosave.state.status).toBe("saved");
+    expect(server.writes).toEqual([
+      { markdown: "Mine", version: "1" },
+      { markdown: "Mine", version: "2" },
+    ]);
   });
 
   it("stops saving when another admin changed the draft, and keeps the text", async () => {

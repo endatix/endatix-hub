@@ -4,6 +4,7 @@ import type { EndatixApi } from "../endatix-api";
 import type {
   LegalDocumentDetail,
   LegalDocumentKind,
+  LegalVersionText,
   PublishedLegalDocument,
   TermsStanding,
 } from "./types";
@@ -26,6 +27,15 @@ export default class Legal {
   ): Promise<ApiResult<LegalDocumentDetail>> {
     return this.endatix.get<LegalDocumentDetail>(
       `/admin/legal/documents/${kind}`,
+    );
+  }
+
+  async getVersion(
+    kind: LegalDocumentKind,
+    number: number,
+  ): Promise<ApiResult<LegalVersionText>> {
+    return this.endatix.get<LegalVersionText>(
+      `/admin/legal/documents/${kind}/versions/${number}`,
     );
   }
 

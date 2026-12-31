@@ -137,10 +137,7 @@ export class DraftAutosave {
   private receive(outcome: SaveDraftOutcome, sent: string) {
     if (outcome.status === "failed") return this.fail(sent, outcome.message);
 
-    const stored = outcome.document.draftMarkdown ?? "";
-    const isOtherAdmins =
-      outcome.status === "conflict" && !this.unanswered.has(stored);
-    if (isOtherAdmins) {
+    if (outcome.status === "conflict" && this.isOtherText(outcome.document)) {
       this.update({ status: "conflict", document: outcome.document });
       return;
     }
@@ -150,6 +147,18 @@ export class DraftAutosave {
     this.update({ status: this.pendingStatus() });
     // A pending timer means the admin is still typing.
     if (!this.timer) void this.send();
+  }
+
+  /**
+   * Whether a refused write met text this admin has not seen. Publishing and Required move the version too,
+   * and their own save may have landed unanswered: then the text is one they know, and it is sent again.
+   */
+  private isOtherText({ draftMarkdown }: LegalDocumentDetail): boolean {
+    const stored = draftMarkdown ?? "";
+    return (
+      stored !== (this.state.document.draftMarkdown ?? "") &&
+      !this.unanswered.has(stored)
+    );
   }
 
   private fail(sent: string, message: string) {
