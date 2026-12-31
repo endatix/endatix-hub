@@ -155,6 +155,33 @@ describe("publishing from the editor", () => {
     );
   });
 
+  it.each([
+    ["a minor change to Terms", "terms", /minor/i],
+    ["a material change to Privacy", "privacy", /material/i],
+  ] as const)("asks for no date for %s", async (_case, kind, change) => {
+    // Arrange
+    await open(draft({ kind }), kind);
+
+    // Act
+    choose(change);
+
+    // Assert
+    expect(screen.queryByLabelText("Takes effect")).toBeNull();
+    expect(screen.getByText("Takes effect at once.")).toBeTruthy();
+  });
+
+  it("says a change without notice waits for a scheduled version", async () => {
+    // Arrange
+    const current = { ...draft().current!, effectiveAt: "2999-01-01T00:00:00Z" };
+    await open(draft({ current }));
+
+    // Act
+    choose(/minor/i);
+
+    // Assert
+    expect(screen.getByText("Takes effect together with v1.")).toBeTruthy();
+  });
+
   it("asks no kind of change for the first version", async () => {
     // Arrange
     await open(draft({ publishedNumber: 0, current: null }));

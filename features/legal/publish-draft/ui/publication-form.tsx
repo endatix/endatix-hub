@@ -14,17 +14,17 @@ import type { Choice, Review } from "./use-publication";
 
 const TERMS_WORD = "Terms";
 
-function dateHint(review: Review, needsNotice: boolean): string {
+function dateHint(): string {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const where = `Starts at midnight, your time (${zone}).`;
-  if (needsNotice) {
-    return `A material change to published Terms needs at least 30 days' notice. ${where}`;
-  }
+  return `A material change to published Terms needs at least 30 days' notice. Starts at midnight, your time (${zone}).`;
+}
+
+/** When a change that needs no notice starts: at once, or with the version already waiting. */
+function startsNote(review: Review): string {
   const scheduled = Date.parse(review.currentEffectiveAt ?? "") > Date.now();
-  const blank = scheduled
-    ? `Leave empty to take effect together with v${review.publishedNumber}.`
-    : "Leave empty to take effect at once.";
-  return `${blank} ${where}`;
+  return scheduled
+    ? `Takes effect together with v${review.publishedNumber}.`
+    : "Takes effect at once.";
 }
 
 function choiceOf(
@@ -50,7 +50,9 @@ function usePublicationForm(kind: LegalDocumentKind, review: Review) {
     needsNotice,
     currentEffectiveAt: review.currentEffectiveAt,
   });
-  const dayAllowed = day ? day >= days.min && day <= days.max : !needsNotice;
+  // A day typed for a material change is not sent once the change needs no notice.
+  const sentDay = needsNotice ? day : "";
+  const dayAllowed = needsNotice ? day >= days.min && day <= days.max : true;
   const confirmed = kind !== "terms" || word.trim() === TERMS_WORD;
 
   return {
@@ -63,7 +65,7 @@ function usePublicationForm(kind: LegalDocumentKind, review: Review) {
     setChange,
     setDay,
     setWord,
-    choice: dayAllowed && confirmed ? choiceOf(change, day) : undefined,
+    choice: dayAllowed && confirmed ? choiceOf(change, sentDay) : undefined,
   };
 }
 
@@ -101,11 +103,14 @@ export function PublicationForm({
           {publishAudience(kind, form.change, form.first)}
         </p>
       )}
-      {!form.first && form.change && (
+      {!form.first && form.change && !form.needsNotice && (
+        <p className="text-sm text-muted-foreground">{startsNote(review)}</p>
+      )}
+      {form.needsNotice && (
         <EffectiveDayField
           value={form.day}
           days={form.days}
-          hint={dateHint(review, form.needsNotice)}
+          hint={dateHint()}
           onChange={form.setDay}
         />
       )}
