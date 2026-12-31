@@ -23,7 +23,14 @@ function document(version: string, draftMarkdown: string): LegalDocumentDetail {
 function published(number: number, effectiveAt: string) {
   return {
     publishedNumber: number,
-    current: { number, change: "material", textHash: "a", effectiveAt },
+    current: {
+      number,
+      change: "material",
+      textHash: "a",
+      publishedAt: effectiveAt,
+      effectiveAt,
+      publishedByUserId: "7",
+    },
   } as const;
 }
 

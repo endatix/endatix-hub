@@ -81,4 +81,60 @@ describe("Legal", () => {
     expect(ApiResult.isSuccess(result)).toBe(false);
     expect(!result.success && result.error.details?.statusCode).toBe(409);
   });
+
+  it("publishes the draft over the version read", async () => {
+    mockFetch.mockResolvedValueOnce(json({ kind: "terms", version: "8" }));
+
+    await new EndatixApi("token").legal.publish("terms", {
+      change: "material",
+      effectiveAt: "2027-02-01T00:00:00.000Z",
+      version: "7",
+    });
+
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toContain("/api/admin/legal/documents/terms/versions");
+    expect(init.method).toBe("POST");
+    expect(init.headers["If-Match"]).toBe('"7"');
+    expect(JSON.parse(init.body)).toEqual({
+      change: "material",
+      effectiveAt: "2027-02-01T00:00:00.000Z",
+    });
+  });
+
+  it("sets Required over the version read", async () => {
+    mockFetch.mockResolvedValueOnce(json({ kind: "terms", required: true }));
+
+    await new EndatixApi("token").legal.setRequired("terms", true, "7");
+
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toContain("/api/admin/legal/documents/terms/required");
+    expect(init.method).toBe("PUT");
+    expect(init.headers["If-Match"]).toBe('"7"');
+    expect(JSON.parse(init.body)).toEqual({ required: true });
+  });
+
+  it("lists one page of published versions", async () => {
+    mockFetch.mockResolvedValueOnce(
+      json({
+        items: [{ number: 2, publishedByName: "Maya Brook" }],
+        page: 2,
+        pageSize: 10,
+        totalRecords: 11,
+        totalPages: 2,
+      }),
+    );
+
+    const result = await new EndatixApi("token").legal.listVersions("privacy", {
+      page: 2,
+      pageSize: 10,
+    });
+
+    expect(mockFetch.mock.calls[0][0]).toContain(
+      "/api/admin/legal/documents/privacy/versions?page=2&pageSize=10",
+    );
+    expect(ApiResult.isSuccess(result) && result.data).toMatchObject({
+      items: [{ number: 2, publishedByName: "Maya Brook" }],
+      hasNextPage: false,
+    });
+  });
 });

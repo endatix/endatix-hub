@@ -1,13 +1,28 @@
-import type { ApiResult } from "../shared/api-result";
+import { ApiResult } from "../shared/api-result";
+import {
+  normalizePagedResponse,
+  type NormalizedPagedResponse,
+} from "../shared/paged-response";
 import { ifMatch } from "../shared/precondition";
+import {
+  appendPagingQueryParams,
+  buildEndpointWithQuery,
+} from "../shared/query-params";
+import type { IPagedRequest, PagedResponse } from "../shared/types";
 import type { EndatixApi } from "../endatix-api";
 import type {
   LegalDocumentDetail,
   LegalDocumentKind,
+  LegalPublication,
+  LegalVersionEntry,
   LegalVersionText,
   PublishedLegalDocument,
   TermsStanding,
 } from "./types";
+
+export type LegalVersionsPage = NormalizedPagedResponse<LegalVersionEntry>;
+
+const DEFAULT_PAGE_SIZE = 20;
 
 /** Soft Terms: these routes read, notify and record; nothing is ever blocked on them. */
 export default class Legal {
@@ -52,6 +67,57 @@ export default class Legal {
       { markdown },
       header.data,
     );
+  }
+
+  /**
+   * Publishes the draft as the next version. 412 when `version` is no longer the document's, so a publish
+   * that already landed is never repeated.
+   */
+  async publish(
+    kind: LegalDocumentKind,
+    { change, effectiveAt, version }: LegalPublication,
+  ): Promise<ApiResult<LegalDocumentDetail>> {
+    const header = ifMatch(version);
+    if (!header.success) return header;
+    return this.endatix.post<LegalDocumentDetail>(
+      `/admin/legal/documents/${kind}/versions`,
+      { change, effectiveAt },
+      header.data,
+    );
+  }
+
+  async setRequired(
+    kind: LegalDocumentKind,
+    required: boolean,
+    version: string,
+  ): Promise<ApiResult<LegalDocumentDetail>> {
+    const header = ifMatch(version);
+    if (!header.success) return header;
+    return this.endatix.put<LegalDocumentDetail>(
+      `/admin/legal/documents/${kind}/required`,
+      { required },
+      header.data,
+    );
+  }
+
+  /** Published versions, newest first. */
+  async listVersions(
+    kind: LegalDocumentKind,
+    request: IPagedRequest = {},
+  ): Promise<ApiResult<LegalVersionsPage>> {
+    const searchParams = new URLSearchParams();
+    appendPagingQueryParams(searchParams, request, {
+      page: 1,
+      pageSize: DEFAULT_PAGE_SIZE,
+    });
+    const response = await this.endatix.get<PagedResponse<LegalVersionEntry>>(
+      buildEndpointWithQuery(
+        `/admin/legal/documents/${kind}/versions`,
+        searchParams,
+      ),
+    );
+    if (!ApiResult.isSuccess(response)) return response;
+    return ApiResult.success(normalizePagedResponse(response.data));
   }
 
   async getStanding(): Promise<ApiResult<TermsStanding>> {
