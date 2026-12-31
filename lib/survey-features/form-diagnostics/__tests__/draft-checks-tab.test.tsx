@@ -185,3 +185,31 @@ it("shows the stale note while the section is collapsed", async () => {
   expect(screen.getByRole("button", { name: /All checks and settings/ }).getAttribute("aria-expanded")).toBe("false");
   expect(screen.getByText("Publish checks reflect the last save.")).toBeTruthy();
 });
+
+it("says how many checks could not run instead of 'No action needed'", async () => {
+  // Arrange
+  const check = vi.fn<DraftChecksPort>().mockResolvedValue(Result.error("Could not check the draft."));
+
+  // Act
+  renderTab(check);
+
+  // Assert
+  expect(await screen.findByRole("heading", { name: "1 check could not run" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "No action needed" })).toBeNull();
+});
+
+it("keeps the things worth reviewing as the headline and names the checks that could not run", async () => {
+  // Arrange
+  const check = vi.fn<DraftChecksPort>().mockResolvedValue(Result.success({
+    ...report,
+    outcome: "block",
+    findings: [{ ...report.findings[0], code: "definition/unreadable", blocking: true }],
+  }));
+
+  // Act
+  renderTab(check);
+
+  // Assert
+  expect(await screen.findByRole("heading", { name: "1 thing worth reviewing" })).toBeTruthy();
+  expect(screen.getByText("3 checks could not run")).toBeTruthy();
+});

@@ -216,7 +216,7 @@ describe("Audience findings in Diagnostics", () => {
     expect(plugin.audienceFindings).toEqual([]);
     expect(plugin.audienceCheck).toBe("failed");
     render(<FormDiagnosticsView model={plugin} />);
-    expect(screen.getByRole("heading", { name: "Some checks are unavailable" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "1 check could not run" })).toBeTruthy();
     fireEvent.click(screen.getByText("All checks and settings"));
     expect(screen.getByText("Could not complete check")).toBeTruthy();
   });

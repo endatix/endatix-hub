@@ -2988,6 +2988,118 @@ describe("a draft saved elsewhere", () => {
     await conflictDialog();
   });
 
+  it("closes the changes when a publish closed out of sight fails", async () => {
+    // Arrange
+    await open({ draft: draftOf("1", "Draft", { activeNumber: 2 }) });
+    let fail = () => {};
+    start.mockReturnValueOnce(
+      new Promise((resolve) => {
+        fail = () => resolve({ kind: "failed", message: "No." });
+      }),
+    );
+    await publish();
+    await closePublish();
+    await openDraftMenu();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /View changes/ }));
+    });
+    await screen.findByRole("dialog", { name: "Changes" });
+
+    // Act
+    await act(async () => fail());
+
+    // Assert: one dialog, the publish one, with focus in it. A covered one is hidden, not gone.
+    const [dialog, ...stacked] = screen.getAllByRole("dialog", {
+      hidden: true,
+    });
+    expect(stacked).toEqual([]);
+    expect(dialog.textContent).toContain("No.");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it("holds the assistant's answer until the changes are closed", async () => {
+    // Arrange
+    assistant();
+    const view = await open({
+      draft: draftOf("1", "Draft", { activeNumber: 2 }),
+    });
+    await ask("Add a page");
+    await openDraftMenu();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /View changes/ }));
+    });
+    const changes = await screen.findByRole("dialog", { name: "Changes" });
+    assistant(survey("Answer"));
+
+    // Act
+    await act(async () => view.refresh({}));
+
+    // Assert
+    expect(creator().survey.title).toBe("Draft");
+    await act(async () => {
+      fireEvent.keyDown(changes, { key: "Escape" });
+    });
+    expect(creator().survey.title).toBe("Answer");
+  });
+
+  it("holds an answer that arrives as the changes open", async () => {
+    // Arrange
+    assistant();
+    const view = await open({
+      draft: draftOf("1", "Draft", { activeNumber: 2 }),
+    });
+    await ask("Add a page");
+    await openDraftMenu();
+    assistant(survey("Answer"));
+
+    // Act: one commit opens the changes and delivers the answer.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /View changes/ }));
+      view.refresh({});
+    });
+
+    // Assert
+    expect(creator().survey.title).toBe("Draft");
+  });
+
+  it("closes the changes it was showing", async () => {
+    // Arrange
+    await open({ draft: draftOf("1", "Draft", { activeNumber: 2 }) });
+    await openDraftMenu();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /View changes/ }));
+    });
+    await screen.findByRole("dialog", { name: "Changes" });
+
+    // Act
+    await meetConflict();
+
+    // Assert: by its text, since a covered dialog is hidden from queries by role and name.
+    expect(screen.queryByText(/would change for respondents/)).toBeNull();
+  });
+
+  it("takes what someone else saved while the changes are open", async () => {
+    // Arrange
+    await open({ draft: draftOf("1", "Draft", { activeNumber: 2 }) });
+    await openDraftMenu();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /View changes/ }));
+    });
+    await screen.findByRole("dialog", { name: "Changes" });
+    vi.mocked(readDraftAction).mockResolvedValue(
+      Result.success(draftOf("9", "Theirs", { activeNumber: 2 })),
+    );
+
+    // Act
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
+    // Assert
+    await waitFor(() => expect(creator().survey.title).toBe("Theirs"));
+    screen.getByRole("dialog", { name: "Changes" });
+  });
+
   it("asks again when the author publishes before deciding", async () => {
     // Arrange
     await open();
@@ -4615,7 +4727,7 @@ describe("the first publish of a form", () => {
 
   it("offers to discard only once there is a published version to go back to", async () => {
     // Arrange
-    const discardItem = () => screen.getByRole("menuitem");
+    const discardItem = () => screen.getByRole("menuitem", { name: /Discard/ });
     // As the API does, a save names the live version, which a new form has from the start.
     let activeNumber = 1;
     save.mockImplementation(async (_, { version, jsonData }) => ({
@@ -5424,7 +5536,7 @@ describe("discarding the unpublished changes", () => {
   async function askToDiscard() {
     await openDraftMenu();
     await act(async () => {
-      fireEvent.click(screen.getByRole("menuitem"));
+      fireEvent.click(screen.getByRole("menuitem", { name: /Discard/ }));
     });
   }
   const comeBack = () =>
@@ -5551,8 +5663,8 @@ describe("discarding the unpublished changes", () => {
 
     // Assert
     expect(
-      screen.getByText("Your latest changes are not saved yet."),
-    ).toBeTruthy();
+      screen.getByRole("menuitem", { name: /Discard/ }).textContent,
+    ).toContain("Your latest changes are not saved yet.");
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
@@ -5568,7 +5680,9 @@ describe("discarding the unpublished changes", () => {
     await openDraftMenu();
 
     // Assert
-    expect(screen.getByText("Wait until publishing has ended.")).toBeTruthy();
+    expect(
+      screen.getByRole("menuitem", { name: /Discard/ }).textContent,
+    ).toContain("Wait until publishing has ended.");
   });
 
   it("is not offered to someone who may only look", async () => {
@@ -6695,7 +6809,7 @@ describe("edits that did not reach the server", () => {
     // Act
     await openDraftMenu();
     await act(async () => {
-      fireEvent.click(screen.getByRole("menuitem"));
+      fireEvent.click(screen.getByRole("menuitem", { name: /Discard/ }));
     });
     await press("Discard changes");
 

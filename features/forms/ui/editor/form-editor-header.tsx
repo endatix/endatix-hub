@@ -5,15 +5,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ArrowLeftIcon } from "lucide-react";
 import { FormEditorHeaderState } from "./use-form-editor-header.hook";
-import { UnpublishedChangesBadge } from "../unpublished-changes-badge";
 import FormPublicStatus from "./form-public-status";
 
 interface FormEditorHeaderProps extends FormEditorHeaderState {
   isPublic?: boolean;
-  /** The saved draft differs from the live form. */
-  hasUnpublishedChanges: boolean;
   canEdit: boolean;
-  /** Whether the edits are saved. */
+  /** Whether the edits are saved, with the details of the form's state. */
   saveStatus: ReactNode;
   /** Shown only while the theme has a change that is not saved. */
   themeAction: ReactNode;
@@ -69,7 +66,6 @@ function FormName({
 
 export default function FormEditorHeader({
   isPublic,
-  hasUnpublishedChanges,
   canEdit,
   saveStatus,
   themeAction,
@@ -81,7 +77,7 @@ export default function FormEditorHeader({
 }: Readonly<FormEditorHeaderProps>) {
   return (
     <div className="sticky top-0 z-50 mt-0 flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 border-border/40 bg-background/95 px-6 pt-4 pb-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 md:flex-nowrap">
-      <div className="flex min-w-0 items-center gap-6">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2 lg:flex-nowrap">
         <Button
           variant="ghost"
           size="icon-lg"
@@ -93,12 +89,15 @@ export default function FormEditorHeader({
           <ArrowLeftIcon />
         </Button>
 
-        <FormName {...nameProps} canEdit={canEdit} />
+        {/* The name gives way, so a status with something to press is what takes the next line. */}
+        <div className="max-lg:flex-1">
+          <FormName {...nameProps} canEdit={canEdit} />
+        </div>
         <FormPublicStatus isPublic={isPublic} />
+        {saveStatus}
       </div>
       <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap">
-        {canEdit ? saveStatus : <Badge variant="outline">View only</Badge>}
-        {hasUnpublishedChanges && <UnpublishedChangesBadge />}
+        {!canEdit && <Badge variant="outline">View only</Badge>}
         {themeAction}
         {publishAction}
       </div>
