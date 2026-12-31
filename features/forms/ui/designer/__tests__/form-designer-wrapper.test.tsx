@@ -2988,6 +2988,31 @@ describe("a draft saved elsewhere", () => {
     await conflictDialog();
   });
 
+  it("holds the assistant's answer until the changes are closed", async () => {
+    // Arrange
+    assistant();
+    const view = await open({
+      draft: draftOf("1", "Draft", { activeNumber: 2 }),
+    });
+    await ask("Add a page");
+    await openDraftMenu();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /View changes/ }));
+    });
+    const changes = await screen.findByRole("dialog", { name: "Changes" });
+    assistant(survey("Answer"));
+
+    // Act
+    await act(async () => view.refresh({}));
+
+    // Assert
+    expect(creator().survey.title).toBe("Draft");
+    await act(async () => {
+      fireEvent.keyDown(changes, { key: "Escape" });
+    });
+    expect(creator().survey.title).toBe("Answer");
+  });
+
   it("closes the changes it was showing", async () => {
     // Arrange
     await open({ draft: draftOf("1", "Draft", { activeNumber: 2 }) });

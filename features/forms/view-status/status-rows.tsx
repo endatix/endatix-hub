@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useEffectEvent,
   useState,
   type ComponentProps,
   type ReactNode,
@@ -42,18 +43,16 @@ function liveText(form: Form) {
   return `${version}${publishedDetail(form)}`;
 }
 
-async function readLive(owner: Props["owner"]): Promise<string> {
-  try {
-    const response = await fetch(
-      withBasePath(`/api/hub/v0/forms/${owner.formId}/live-form`),
-      { headers: ownerHeaders(owner) },
-    );
-    if (response.ok) return liveText(await response.json());
-  } catch {
-    // A lost answer reads as a refused one.
-  }
-  return "Could not read";
-}
+// A lost answer reads as a refused one.
+const readLive = (owner: Props["owner"]): Promise<string> =>
+  fetch(withBasePath(`/api/hub/v0/forms/${owner.formId}/live-form`), {
+    headers: ownerHeaders(owner),
+  })
+    .then(async (response) => {
+      if (!response.ok) throw response;
+      return liveText(await response.json());
+    })
+    .catch(() => "Could not read");
 
 /** Read again each time the details open: a colleague may have published since. */
 function LiveLine({
@@ -97,7 +96,7 @@ function ChangesLine({
   return <ReadChanges key={draft} owner={owner} head={head} />;
 }
 
-/** One check of each saved draft, run when the details first open on it. */
+/** One check of each saved draft, run when the details first open on it; one with no answer, at each opening. */
 function useChecksLine({
   owner,
   head,
@@ -112,7 +111,13 @@ function useChecksLine({
   // A viewer has no Checks line, so nothing is checked for them.
   const isOff =
     draftLine === undefined || !canPublish || isUnsaved || asked !== draft;
-  const { check, isChecking } = useDraftCheck(owner, head, isOff);
+  const { check, isChecking, checkAgain } = useDraftCheck(owner, head, isOff);
+  const retry = useEffectEvent(() => {
+    if (check.step === "unknown") checkAgain?.();
+  });
+  useEffect(() => {
+    if (isOpen) retry();
+  }, [isOpen]);
   if (isChecking) return "Checking…";
   if (check.step !== "checked") return "Not checked";
   return check.findings.length

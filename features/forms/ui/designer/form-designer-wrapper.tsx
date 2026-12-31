@@ -172,7 +172,6 @@ function useOpenDraft(options: OpenDraftOptions) {
   const assistant = useAssistantVersion({
     readSurvey,
     onUse: loadAnswer,
-    isDialogOpen: options.isDialogOpen,
   });
 
   return {
@@ -364,11 +363,11 @@ function FormDesignerContent({
     risk,
   });
   usePublishingRef(publishingRef, publishing);
-  const { onDialogClosed } = draft.assistant;
+  const { onCanAnswer } = draft.assistant;
   const canAnswer = !isAskingOther(publishing, discarding, draft, isViewing);
   useEffect(() => {
-    if (canAnswer) onDialogClosed();
-  }, [canAnswer, onDialogClosed]);
+    onCanAnswer(canAnswer);
+  }, [canAnswer, onCanAnswer]);
 
   const shared = {
     ...editorProps,

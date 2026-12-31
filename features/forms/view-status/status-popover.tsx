@@ -58,7 +58,6 @@ function savedText(at: string | null | undefined) {
 /** Opens on hover, focus or click. It never takes focus: the details are for reading. */
 function useDetails() {
   const [isOpen, setIsOpen] = useState(false);
-  const [hasOpened, setHasOpened] = useState(false);
   const isPinned = useRef(false);
   const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const anchor = useRef<HTMLDivElement>(null);
@@ -66,8 +65,7 @@ function useDetails() {
 
   const change = (open: boolean) => {
     clearTimeout(leaving.current);
-    if (open) setHasOpened(true);
-    else isPinned.current = false;
+    if (!open) isPinned.current = false;
     setIsOpen(open);
   };
   const pin = () => {
@@ -99,7 +97,7 @@ function useDetails() {
         event.preventDefault();
     },
   };
-  return { isOpen, hasOpened, change, pin, hover, content, anchor };
+  return { isOpen, change, pin, hover, content, anchor };
 }
 
 export type SaveTone = {
@@ -146,8 +144,7 @@ export function StatusPopover({
   ...facts
 }: Readonly<StatusFacts & SaveTone & { text?: string }>) {
   const id = useId();
-  const { isOpen, hasOpened, change, pin, hover, content, anchor } =
-    useDetails();
+  const { isOpen, change, pin, hover, content, anchor } = useDetails();
   // Fetched with the header, so the details still open when the connection is lost.
   const Rows = useLazyModule(loadDetails, isOpen)?.StatusRows;
   const savedAt = useSavedAt(facts.head);
@@ -179,7 +176,7 @@ export function StatusPopover({
           </button>
         </div>
       </PopoverAnchor>
-      {Rows && hasOpened ? (
+      {Rows ? (
         <Rows
           {...facts}
           isOpen={isOpen}

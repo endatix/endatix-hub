@@ -129,6 +129,31 @@ describe("StatusPopover", () => {
     ).toHaveLength(0);
   });
 
+  it.each([
+    ["checks again a draft whose check gave no answer", "unknown", 1],
+    ["keeps an answer it has", "checked", 0],
+  ] as const)("on reopening, %s", async (_, step, times) => {
+    // Arrange
+    const checkAgain = vi.fn();
+    vi.mocked(useDraftCheck).mockReturnValue({
+      check: step === "unknown" ? { step } : { step, findings: [] },
+      isChecking: false,
+      checkAgain,
+    });
+    render(<StatusPopover text="Saved" isSaved {...facts()} />);
+    await open();
+    // The hook gives `checkAgain` only after a check ended; this mock has it at once.
+    checkAgain.mockClear();
+
+    // Act
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await open();
+
+    // Assert
+    expect(checkAgain).toHaveBeenCalledTimes(times);
+  });
+
   it.each([["Offline. Not saved yet"], ["Changed elsewhere. Editing paused"]])(
     "repeats why the draft is not saved: %s",
     async (text) => {

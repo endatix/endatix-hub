@@ -12,37 +12,18 @@ import { ReasonedMenuItem } from "../../ui/reasoned-menu-item";
 
 type DraftMenuProps = {
   trigger: RefObject<HTMLButtonElement | null>;
-  /** Asked when the menu opens: being offline does not render the designer again. */
   blockedBy: () => string | undefined;
   onDiscard: () => void;
-  /** Items above Discard, built when the menu opens, as its own reason is. */
-  children?: () => ReactNode;
+  /** Items above Discard. */
+  children?: ReactNode;
 };
-
-function OtherItems({ render }: Readonly<{ render: () => ReactNode }>) {
-  return render();
-}
-
-function DiscardItem({
-  blockedBy,
-  onDiscard,
-}: Readonly<Pick<DraftMenuProps, "blockedBy" | "onDiscard">>) {
-  return (
-    <ReasonedMenuItem
-      variant="destructive"
-      reason={blockedBy()}
-      onSelect={onDiscard}
-    >
-      Discard changes…
-    </ReasonedMenuItem>
-  );
-}
 
 /** What an author can do with the draft besides publishing it. */
 export function DraftMenu({
   trigger,
+  blockedBy,
+  onDiscard,
   children,
-  ...item
 }: Readonly<DraftMenuProps>) {
   return (
     <DropdownMenu>
@@ -57,8 +38,14 @@ export function DraftMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {children && <OtherItems render={children} />}
-        <DiscardItem {...item} />
+        {children}
+        <ReasonedMenuItem
+          variant="destructive"
+          reason={blockedBy}
+          onSelect={onDiscard}
+        >
+          Discard changes…
+        </ReasonedMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

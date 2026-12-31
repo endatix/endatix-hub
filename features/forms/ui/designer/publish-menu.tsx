@@ -51,14 +51,12 @@ export function PublishMenu({
         blockedBy={() => blockedBy(isPublishing)}
         onDiscard={onDiscard}
       >
-        {() => (
-          <ReasonedMenuItem
-            reason={blockedBy(false)}
-            onSelect={() => onViewingChange(true)}
-          >
-            View changes
-          </ReasonedMenuItem>
-        )}
+        <ReasonedMenuItem
+          reason={() => blockedBy(false)}
+          onSelect={() => onViewingChange(true)}
+        >
+          View changes
+        </ReasonedMenuItem>
       </DraftMenu>
       {isViewing && Dialog && (
         <Dialog
