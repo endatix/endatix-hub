@@ -27,6 +27,14 @@ function dateHint(review: Review, needsNotice: boolean): string {
   return `${blank} ${where}`;
 }
 
+function choiceOf(
+  change: LegalChange | undefined,
+  day: string,
+): Choice | undefined {
+  if (!change) return undefined;
+  return { change, effectiveAt: day ? dayStart(day).toISOString() : undefined };
+}
+
 function usePublicationForm(kind: LegalDocumentKind, review: Review) {
   const first = review.publishedNumber === 0;
   // A first version is new to everyone, so there is nothing to ask.
@@ -55,13 +63,7 @@ function usePublicationForm(kind: LegalDocumentKind, review: Review) {
     setChange,
     setDay,
     setWord,
-    choice:
-      change && dayAllowed && confirmed
-        ? {
-            change,
-            effectiveAt: day ? dayStart(day).toISOString() : undefined,
-          }
-        : undefined,
+    choice: dayAllowed && confirmed ? choiceOf(change, day) : undefined,
   };
 }
 

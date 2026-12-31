@@ -105,6 +105,51 @@ function useRestore(
   };
 }
 
+function VersionList({
+  kind,
+  restoreError,
+  disabled,
+  onRestore,
+}: Readonly<{
+  kind: LegalDocumentKind;
+  restoreError: string | undefined;
+  disabled: boolean;
+  onRestore: (number: number) => void;
+}>) {
+  const versions = useVersions(kind);
+  const error = versions.error ?? restoreError;
+  const empty = !versions.loading && !error && versions.items.length === 0;
+  const older = !versions.loading && versions.page < versions.totalPages;
+  return (
+    <>
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+      {empty && <p className="text-sm">Nothing is published yet.</p>}
+      <ul className="divide-y">
+        {versions.items.map((version) => (
+          <VersionRow
+            key={version.number}
+            version={version}
+            disabled={disabled}
+            onRestore={() => onRestore(version.number)}
+          />
+        ))}
+      </ul>
+      {versions.loading && (
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      )}
+      {older && (
+        <Button type="button" variant="ghost" onClick={versions.loadOlder}>
+          Show older versions
+        </Button>
+      )}
+    </>
+  );
+}
+
 export function HistoryDialog({
   kind,
   draft,
@@ -118,10 +163,7 @@ export function HistoryDialog({
   disabled: boolean;
   onClose: () => void;
 }>) {
-  const versions = useVersions(kind);
   const restore = useRestore(kind, draft, document, onClose);
-  const error = versions.error ?? restore.error;
-  const empty = !versions.loading && !error && versions.items.length === 0;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
@@ -131,30 +173,12 @@ export function HistoryDialog({
             Published versions never change.
           </DialogDescription>
         </DialogHeader>
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        {empty && <p className="text-sm">Nothing is published yet.</p>}
-        <ul className="divide-y">
-          {versions.items.map((version) => (
-            <VersionRow
-              key={version.number}
-              version={version}
-              disabled={disabled || restore.busy}
-              onRestore={() => restore.ask(version.number)}
-            />
-          ))}
-        </ul>
-        {versions.loading && (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        )}
-        {versions.page < versions.totalPages && !versions.loading && (
-          <Button type="button" variant="ghost" onClick={versions.loadOlder}>
-            Show older versions
-          </Button>
-        )}
+        <VersionList
+          kind={kind}
+          restoreError={restore.error}
+          disabled={disabled || restore.busy}
+          onRestore={restore.ask}
+        />
         {restore.asked !== undefined && (
           <ReplaceDraftDialog
             number={restore.asked}
