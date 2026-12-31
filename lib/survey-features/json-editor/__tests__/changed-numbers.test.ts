@@ -82,12 +82,31 @@ describe("findChangedNumbers", () => {
 
 describe("findChangedNumbers on a very long string", () => {
   // An image kept inside the survey as a data URL is one string this long.
-  const longString = `"${"x".repeat(9_000_000)}"`;
-
-  it("reads past it and still names the number after it", () => {
+  it.each([
+    ["plain text", `"${"x".repeat(20_000_000)}"`],
+    ["escaped quotes", `"${'\\"'.repeat(10_000_000)}"`],
+    ["escaped backslashes", `'${"\\\\".repeat(10_000_000)}'`],
+    ["escapes between text", `"${"ab\\n".repeat(5_000_000)}"`],
+  ])("reads past 20 million characters of %s", (_, long) => {
     // Act & Assert
-    expect(changed(`{"a": ${longString}, "b": 9007199254740993}`)).toEqual([
+    expect(changed(`{"a": ${long}, "b": 9007199254740993}`)).toEqual([
       ["9007199254740993", "9007199254740992"],
     ]);
+  });
+
+  it.each([
+    '"never closed 9007199254740993',
+    "'never closed \\' 9007199254740993",
+  ])("ends an unfinished string at its line: %s", (unfinished) => {
+    // Act
+    const found = findChangedNumbers(`[${unfinished}\n9007199254740993]`);
+
+    // Assert
+    expect(found).toMatchObject([{ row: 1, column: 0 }]);
+  });
+
+  it("carries a string over a line that ends in a backslash", () => {
+    // Act & Assert
+    expect(changed('["a\\\n9007199254740993", 1]')).toEqual([]);
   });
 });
