@@ -19,6 +19,6 @@ describe("registerMarkdownRenderer on a very large first paragraph", () => {
     // Assert
     const html = options.html ?? "";
     expect(html.startsWith("<img ")).toBe(true);
-    expect(html.includes(data)).toBe(true);
+    expect(html).toContain(data);
   });
 });

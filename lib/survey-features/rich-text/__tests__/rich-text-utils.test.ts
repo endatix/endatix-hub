@@ -105,7 +105,7 @@ describe("unwrapSingleParagraph on very large content", () => {
     const value = `<p>${long}</p><p>b</p>`;
 
     // Act & Assert
-    expect(unwrapSingleParagraph(value) === value).toBe(true);
+    expect(unwrapSingleParagraph(value)).toBe(value);
   });
 
   it.each([
