@@ -83,4 +83,29 @@ describe("FormPreviewSurvey", () => {
       );
     },
   );
+
+  it("keeps a chosen file in the browser", { timeout: 30_000 }, async () => {
+    // Arrange
+    render(
+      <FormPreviewSurvey
+        formId="7"
+        definition={{
+          elements: [{ type: "file", name: "receipt", storeDataAsText: false }],
+        }}
+        customQuestions={[]}
+      />,
+    );
+    await screen.findByRole("button", { name: "Complete" }, { timeout: 15_000 });
+
+    // Act
+    // SurveyJS listens for the file only once its button is used.
+    fireEvent.click(document.querySelector(".sd-file__choose-btn")!);
+    fireEvent.change(document.querySelector('input[type="file"]')!, {
+      target: { files: [new File(["paid"], "receipt.txt")] },
+    });
+
+    // Assert
+    expect(await screen.findAllByText("receipt.txt")).not.toHaveLength(0);
+    expect(request).not.toHaveBeenCalled();
+  });
 });
