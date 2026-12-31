@@ -39,7 +39,7 @@ export function PublishMenu({
   const Dialog = useLazyModule(loadDetails, isViewing, () => {
     if (!isViewing) return;
     onViewingChange(false);
-    toast.error("Could not open the changes. Reload the page and try again.");
+    toast.error("Could not open changes. Reload.");
   })?.ViewChangesDialog;
 
   if (!canAct) return publishButton;

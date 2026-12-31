@@ -106,11 +106,12 @@ function useChecksLine({
   draftLine,
 }: Props) {
   const draft = `${head.version}:${head.baselineToken ?? ""}`;
-  const [asked, setAsked] = useState<string>();
-  if (isOpen && asked !== draft) setAsked(draft);
+  const [asked, setAsked] = useState<string | false>();
+  // An unsaved edit forgets it: nothing is checked again until the details are opened.
+  const due = !isUnsaved && (isOpen ? draft : asked);
+  if (due !== asked) setAsked(due);
   // A viewer has no Checks line, so nothing is checked for them.
-  const isOff =
-    draftLine === undefined || !canPublish || isUnsaved || asked !== draft;
+  const isOff = draftLine === undefined || !canPublish || asked !== draft;
   const { check, isChecking, checkAgain } = useDraftCheck(owner, head, isOff);
   const retry = useEffectEvent(() => {
     if (check.step === "unknown") checkAgain?.();

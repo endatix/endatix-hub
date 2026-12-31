@@ -2988,6 +2988,35 @@ describe("a draft saved elsewhere", () => {
     await conflictDialog();
   });
 
+  it("closes the changes when a publish closed out of sight fails", async () => {
+    // Arrange
+    await open({ draft: draftOf("1", "Draft", { activeNumber: 2 }) });
+    let fail = () => {};
+    start.mockReturnValueOnce(
+      new Promise((resolve) => {
+        fail = () => resolve({ kind: "failed", message: "No." });
+      }),
+    );
+    await publish();
+    await closePublish();
+    await openDraftMenu();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /View changes/ }));
+    });
+    await screen.findByRole("dialog", { name: "Changes" });
+
+    // Act
+    await act(async () => fail());
+
+    // Assert: one dialog, the publish one, with focus in it. A covered one is hidden, not gone.
+    const [dialog, ...stacked] = screen.getAllByRole("dialog", {
+      hidden: true,
+    });
+    expect(stacked).toEqual([]);
+    expect(dialog.textContent).toContain("No.");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
   it("holds the assistant's answer until the changes are closed", async () => {
     // Arrange
     assistant();

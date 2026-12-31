@@ -292,6 +292,25 @@ describe("StatusPopover", () => {
     expect(vi.mocked(useDraftCheck).mock.lastCall?.[2]).toBe(true);
   });
 
+  it("checks nothing while closed after an edit is undone, and checks again on reopening", async () => {
+    // Arrange
+    const { rerender } = render(
+      <StatusPopover text="Saved" isSaved {...facts()} />,
+    );
+    await open();
+    fireEvent.keyDown(trigger(), { key: "Escape" });
+    const isOff = () => vi.mocked(useDraftCheck).mock.lastCall?.[2];
+
+    // Act
+    rerender(<StatusPopover text="Saving…" {...facts({ isUnsaved: true })} />);
+    rerender(<StatusPopover text="Saved" isSaved {...facts()} />);
+
+    // Assert
+    expect(isOff()).toBe(true);
+    await open();
+    expect(isOff()).toBe(false);
+  });
+
   it("opens from the keyboard without taking focus, and closes on Escape", async () => {
     // Arrange
     render(<StatusPopover text="Saved" isSaved {...facts()} />);

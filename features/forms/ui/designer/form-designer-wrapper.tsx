@@ -196,8 +196,7 @@ const isAskingOther = (
   { isOpen }: PublishForm,
   { view }: DiscardDraft,
   { isPaused }: OpenFormDraft,
-  isViewing: boolean,
-) => isOpen || isViewing || view.step !== "closed" || isPaused;
+) => isOpen || view.step !== "closed" || isPaused;
 
 /** The page Back returns to. */
 function backTo(designReturn: FormDesignReturn | undefined, formId: string) {
@@ -336,8 +335,9 @@ function FormDesignerContent({
   const discarding = useDiscardDraft({ ...draft, isShown: isDiscardOpen });
   const draftMenu = useRef<HTMLButtonElement>(null);
   const [isViewing, setIsViewing] = useState(false);
-  // A draft that changed elsewhere has its own dialog, and these changes are no longer the draft's.
-  if (isViewing && draft.isPaused) setIsViewing(false);
+  // Another question takes the changes' place: two dialogs would stack.
+  const isAsking = isAskingOther(publishing, discarding, draft);
+  if (isViewing && isAsking) setIsViewing(false);
   const { isStarting, isUnanswered, whenAnswered } = publishing;
   const settleAll = useCallback(async () => {
     await whenAnswered();
@@ -364,7 +364,7 @@ function FormDesignerContent({
   });
   usePublishingRef(publishingRef, publishing);
   const { onCanAnswer } = draft.assistant;
-  const canAnswer = !isAskingOther(publishing, discarding, draft, isViewing);
+  const canAnswer = !isAsking && !isViewing;
   useEffect(() => {
     onCanAnswer(canAnswer);
   }, [canAnswer, onCanAnswer]);
