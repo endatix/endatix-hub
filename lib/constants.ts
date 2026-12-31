@@ -17,7 +17,6 @@ import {
   Users,
   Wrench,
 } from "lucide-react";
-import { Permissions } from "@/features/auth/authorization/domain/permissions";
 import { SystemRoles } from "@/features/auth/authorization/domain/system-roles";
 
 export const HOME_ROUTE_PATH = "/";
@@ -118,35 +117,30 @@ const sitemapArray: INavItem[] = [
         title: "General",
         url: "/settings/organization/forms",
         icon: Wrench,
-        requiredPermission: Permissions.Tenant.ManageSettings,
       },
       {
         key: "organizationOverview",
         title: "Overview",
         url: "/settings/organization/overview",
         icon: LineChart,
-        requiredPermission: Permissions.Tenant.ViewSettings,
       },
       {
         key: "users",
         title: "Users",
         url: "/settings/organization/users",
         icon: Users,
-        requiredPermission: Permissions.Tenant.ViewUsers,
       },
       {
         key: "roles",
         title: "Roles",
         url: "/settings/organization/roles",
         icon: UserCog,
-        requiredPermission: Permissions.Tenant.ViewRoles,
       },
       {
         key: "exportFormats",
         title: "Export formats",
         url: "/settings/organization/export-formats",
         icon: FileDown,
-        requiredPermission: Permissions.Tenant.ManageSettings,
       },
     ],
   },
