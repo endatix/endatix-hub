@@ -142,7 +142,8 @@ function StatusIcon({
   isProblem,
 }: Readonly<SaveTone & { text?: string }>) {
   const isPending = text !== undefined && !isSaved && !isProblem;
-  const icon = isProblem ? "cloud-off" : isPending ? "spinner" : "cloud";
+  const cloud = isProblem ? "cloud-off" : "cloud";
+  const icon = isPending ? "spinner" : cloud;
   const Icon = isProblem ? CloudOffIcon : CloudIcon;
   return (
     <span data-status-icon={icon} aria-hidden="true" className="shrink-0">
