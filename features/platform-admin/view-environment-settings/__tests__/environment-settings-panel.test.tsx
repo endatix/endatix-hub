@@ -16,6 +16,7 @@ function buildSummary(
     posthogConfigured: boolean;
     recaptchaConfigured: boolean;
     licenseConfigured: boolean;
+    browserApiUrl: string | null;
   }> = {},
 ): EnvironmentAdminSummary {
   const {
@@ -23,6 +24,7 @@ function buildSummary(
     posthogConfigured = true,
     recaptchaConfigured = true,
     licenseConfigured = true,
+    browserApiUrl = null,
   } = overrides;
 
   return Object.freeze({
@@ -31,6 +33,7 @@ function buildSummary(
       apiConfigured,
       baseUrl: apiConfigured ? "https://api.example.com" : null,
       prefix: apiConfigured ? "/api" : null,
+      browserApiUrl,
     }),
     experimental: Object.freeze({ extensionsEnabled: false }),
     debug: Object.freeze({ isDebugMode: false, nodeEnv: "test" }),
@@ -65,6 +68,36 @@ describe("EnvironmentSettingsPanel", () => {
     // Secret: the licence is server-only, so only its presence may be rendered.
     expect(screen.queryByText(SECRET_SURVEY_LICENSE)).toBeNull();
     expect(screen.getAllByText("Set")).toHaveLength(1);
+  });
+
+  it("shows the browser API address only when it is set", () => {
+    const { rerender } = render(
+      <EnvironmentSettingsPanel summary={buildSummary()} />,
+    );
+    expect(screen.queryByText("ENDATIX_BROWSER_API_URL")).toBeNull();
+
+    rerender(
+      <EnvironmentSettingsPanel
+        summary={buildSummary({
+          browserApiUrl: "https://public.example.com/api",
+        })}
+      />,
+    );
+
+    expect(screen.getByText("ENDATIX_BROWSER_API_URL")).toBeDefined();
+    expect(screen.getByText("https://public.example.com/api")).toBeDefined();
+  });
+
+  it("flags an invalid browser API address", () => {
+    const { container } = render(
+      <EnvironmentSettingsPanel
+        summary={buildSummary({ browserApiUrl: "" })}
+      />,
+    );
+
+    expect(screen.getByText("ENDATIX_BROWSER_API_URL")).toBeDefined();
+    expect(screen.getByText("Invalid")).toBeDefined();
+    expect(container.querySelector('[data-tone="attention"]')).not.toBeNull();
   });
 
   it("summarises configured settings and lists what is missing", () => {

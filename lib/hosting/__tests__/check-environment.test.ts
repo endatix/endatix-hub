@@ -16,6 +16,7 @@ describe("check-environment", () => {
     delete process.env.ENDATIX_BASE_URL;
     delete process.env.ENDATIX_API_URL;
     delete process.env.ENDATIX_API_PREFIX;
+    delete process.env.ENDATIX_BROWSER_API_URL;
     delete process.env.ENDATIX_ENABLE_EXTENSIONS;
     delete process.env.__ENDATIX_LOGGED;
     process.env.AUTH_SECRET = STRONG_AUTH_SECRET;
@@ -44,6 +45,25 @@ describe("check-environment", () => {
       process.env.ENDATIX_BASE_URL = "https://api.example.com";
       expect(validateEnv().valid).toBe(true);
       expect(process.env.ENDATIX_API_URL).toBe("https://api.example.com/api");
+    });
+
+    it("accepts a valid ENDATIX_BROWSER_API_URL", () => {
+      process.env.ENDATIX_API_URL = "http://api.internal:8080/api";
+      process.env.ENDATIX_BROWSER_API_URL = "https://api.example.com/api";
+
+      expect(validateEnv().valid).toBe(true);
+    });
+
+    it("reports an invalid ENDATIX_BROWSER_API_URL without failing fatally", () => {
+      process.env.ENDATIX_API_URL = "http://api.internal:8080/api";
+      process.env.ENDATIX_BROWSER_API_URL = "api.example.com";
+
+      const { valid, errors, fatalErrors } = validateEnv();
+
+      expect(valid).toBe(false);
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain("ENDATIX_BROWSER_API_URL");
+      expect(fatalErrors).toHaveLength(0);
     });
 
     it("no longer requires SESSION_SECRET", () => {
@@ -91,7 +111,9 @@ describe("check-environment", () => {
         if (value === undefined) delete process.env.AUTH_SECRET;
         else process.env.AUTH_SECRET = value;
         const exit = exitSpy();
-        const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        const errorSpy = vi
+          .spyOn(console, "error")
+          .mockImplementation(() => {});
         vi.spyOn(console, "log").mockImplementation(() => {});
 
         // Act

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getApiConfig } from "@/features/config/api-config";
+import { getApiConfig, getBrowserApiUrl } from "@/features/config/api-config";
 import {
   getClientEndatixConfig,
   getSurveyLicenseKey,
@@ -36,15 +36,15 @@ export async function getEnvironmentSettings(
 ): Promise<EnvironmentAdminSummary> {
   const client = await getClientEndatixConfig();
   const apiConfig = getApiConfig();
-  const apiUrl = client.apiBaseUrl.trim();
-  const apiConfigured = apiUrl.length > 0 && apiConfig !== null;
+  const apiConfigured = apiConfig !== null;
 
   return Object.freeze({
     api: Object.freeze({
-      apiUrl: apiConfigured ? apiUrl : "",
+      apiUrl: apiConfig?.apiUrl ?? "",
       apiConfigured,
-      baseUrl: apiConfigured ? (apiConfig.baseUrl ?? null) : null,
-      prefix: apiConfigured ? (apiConfig.prefix ?? null) : null,
+      baseUrl: apiConfig?.baseUrl ?? null,
+      prefix: apiConfig?.prefix ?? null,
+      browserApiUrl: getBrowserApiUrl(),
     }),
     experimental: Object.freeze({
       extensionsEnabled: client.extensionsEnabled,

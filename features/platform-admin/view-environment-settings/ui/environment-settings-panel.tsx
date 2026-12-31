@@ -117,6 +117,22 @@ export function EnvironmentSettingsPanel({
               }
             />
           )}
+          {api.browserApiUrl !== null && (
+            <ConfigRow
+              label="Browser API URL"
+              envVar="ENDATIX_BROWSER_API_URL"
+              value={
+                api.browserApiUrl ? (
+                  <ConfigValue
+                    value={api.browserApiUrl}
+                    copyLabel="Copy browser API URL"
+                  />
+                ) : (
+                  <StatusBadge tone="attention" label="Invalid" />
+                )
+              }
+            />
+          )}
         </ConfigSection>
 
         <ConfigSection

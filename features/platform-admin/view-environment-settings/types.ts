@@ -20,6 +20,8 @@ export type EnvironmentAdminSummary = {
     readonly apiConfigured: boolean;
     readonly baseUrl: string | null;
     readonly prefix: string | null;
+    /** `null` when the browser uses `apiUrl`, `""` when its own address is invalid. */
+    readonly browserApiUrl: string | null;
   };
   readonly experimental: {
     readonly extensionsEnabled: boolean;

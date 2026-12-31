@@ -8,6 +8,7 @@ import { getAuthConfig, type EndatixAuthConfig } from "./auth-config";
 import {
   constructApiUrl,
   getApiConfig,
+  getBrowserApiUrl,
   normalizeApiPrefix,
   resetApiConfigCacheForTests,
   type ApiConfig,
@@ -149,7 +150,7 @@ function buildClientConfig(
   mergedExperimentalConfig: ExperimentalConfig,
 ): ClientEndatixConfig {
   return toClientEndatixConfig({
-    apiBaseUrl: mergedApiConfig?.apiUrl ?? "",
+    apiBaseUrl: getBrowserApiUrl() ?? mergedApiConfig?.apiUrl ?? "",
     extensionsEnabled: mergedExperimentalConfig.extensions,
     // Deprecated NEXT_PUBLIC_-prefixed names were folded into ENDATIX_* at server startup
     // by applyLegacyPublicEnv(), so there is exactly one source to read here.

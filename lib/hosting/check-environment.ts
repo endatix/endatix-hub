@@ -13,6 +13,7 @@ import { validateStorageProfile } from "@/features/asset-storage/infrastructure/
 import {
   API_ORIGIN_ENV_TIP,
   ensureResolvedApiUrl,
+  getBrowserApiUrl,
 } from "@/features/config/api-config";
 import {
   getExperimentalConfig,
@@ -63,6 +64,16 @@ function collectApiOriginErrors(): string[] {
 
   return [
     `${styles.bold("ENDATIX_BASE_URL")} or ${styles.bold("ENDATIX_API_URL")} is required but neither resolves to a valid API origin. (${styles.tip(API_ORIGIN_ENV_TIP)})`,
+  ];
+}
+
+function collectBrowserApiUrlErrors(): string[] {
+  if (getBrowserApiUrl() !== "") {
+    return [];
+  }
+
+  return [
+    `${styles.bold("ENDATIX_BROWSER_API_URL")} is not an http(s) URL. Browsers get no API address until you fix or unset it. (${styles.tip("Example: https://api.example.com/api")})`,
   ];
 }
 
@@ -185,6 +196,7 @@ export function validateEnv(): {
   const fatalErrors = collectFatalErrors();
   const errors = [
     ...collectApiOriginErrors(),
+    ...collectBrowserApiUrlErrors(),
     ...collectEnvVarErrors(envVars),
     ...collectStorageErrors(),
   ];
