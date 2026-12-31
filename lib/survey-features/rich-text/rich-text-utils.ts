@@ -1,4 +1,6 @@
-const SINGLE_PARAGRAPH_REGEX = /^<p>(((?!<\/?p>).)*)<\/p>$/i;
+// Two expressions: one that checks for an inner tag at every character overflows the stack on very large text.
+const WRAPPED_IN_PARAGRAPH_REGEX = /^<p>(.*)<\/p>$/i;
+const PARAGRAPH_TAG_REGEX = /<\/?p>/i;
 const ASCII_WHITESPACE = new Set([" ", "\t", "\n", "\r", "\f"]);
 
 /**
@@ -22,10 +24,8 @@ export function trimAsciiWhitespace(text: string): string {
 export function unwrapSingleParagraph(htmlText: string): string {
   if (!htmlText || typeof htmlText !== "string") return "";
 
-  const match = SINGLE_PARAGRAPH_REGEX.exec(htmlText);
-  if (match && match.length > 1) {
-    return trimAsciiWhitespace(match[1]);
-  }
+  const inner = WRAPPED_IN_PARAGRAPH_REGEX.exec(htmlText)?.[1];
+  if (inner === undefined || PARAGRAPH_TAG_REGEX.test(inner)) return htmlText;
 
-  return htmlText;
+  return trimAsciiWhitespace(inner);
 }

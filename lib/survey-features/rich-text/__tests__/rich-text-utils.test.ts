@@ -86,3 +86,38 @@ describe("unwrapSingleParagraph", () => {
     expect(result).toBe("trimmed content");
   });
 });
+
+describe("unwrapSingleParagraph on very large content", () => {
+  /** The most one save may send, in characters. */
+  const SIZE_LIMIT = 20_000_000;
+  const long = "a".repeat(SIZE_LIMIT);
+
+  it("unwraps a very large paragraph", () => {
+    // Act
+    const result = unwrapSingleParagraph(`<p>${long}</p>`);
+
+    // Assert
+    expect(result).toHaveLength(SIZE_LIMIT);
+  });
+
+  it("keeps very large content of two paragraphs", () => {
+    // Arrange
+    const value = `<p>${long}</p><p>b</p>`;
+
+    // Act & Assert
+    expect(unwrapSingleParagraph(value)).toBe(value);
+  });
+
+  it.each([
+    ["an empty paragraph", "<p></p>", ""],
+    ["a line break in the source", "<p>one\ntwo</p>", "<p>one\ntwo</p>"],
+    ["a line separator", "<p>one\u2028two</p>", "<p>one\u2028two</p>"],
+    ["a line break after the paragraph", "<p>one</p>\n", "<p>one</p>\n"],
+    ["an inner tag with attributes", '<p>a<p class="x">b</p>', 'a<p class="x">b'],
+    ["a paragraph with attributes", '<p class="x">a</p>', '<p class="x">a</p>'],
+    ["an inner paragraph in capitals", "<p>a</P>b</p>", "<p>a</P>b</p>"],
+  ])("handles %s", (_name, value, expected) => {
+    // Act & Assert
+    expect(unwrapSingleParagraph(value)).toBe(expected);
+  });
+});

@@ -181,3 +181,37 @@ describe("collectAuthoredContentSources", () => {
     expect(sources).toEqual([name === "an escaped query string" ? `${link}?v=2&w=80` : link]);
   });
 });
+
+describe("collectAuthoredContentSources on very large content", () => {
+  /** The most one save may send, in characters. */
+  const SIZE_LIMIT = 20_000_000;
+  const link = "https://store/content/f/1/file.png";
+
+  it("reads repeated address openings quickly", () => {
+    // Arrange
+    const opening = "url(";
+    const text = `${opening.repeat(SIZE_LIMIT / opening.length)} no-repeat url(${link})`;
+    const started = performance.now();
+
+    // Act
+    const sources = [...collectAuthoredContentSources({ title: text })];
+
+    // Assert
+    expect(sources).toEqual([link]);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  it.each([
+    ["a double-quoted address with parentheses", `url("${link}?v=(1)")`, [`${link}?v=(1)`]],
+    ["a single-quoted address with parentheses", `url('https://store/a(1).png')`, ["https://store/a(1).png"]],
+    ["spaces around an unquoted address", `url(  ${link}  )`, [link]],
+    ["two addresses", `url(${link}), url(${link}?w=2)`, [link, `${link}?w=2`]],
+    ["an unquoted address up to its first closing parenthesis", "url(https://store/a(1).png)", ["https://store/a(1"]],
+    ["nothing from an address wrapped twice", `url(url(${link}))`, []],
+    ["nothing from an unquoted address with no closing parenthesis", `url(${link} no-repeat`, []],
+    ["an address inside quotes that do not close the url", `url("url(${link})" 2x)`, [link]],
+  ])("reads %s", (_name, style, expected) => {
+    // Act & Assert
+    expect([...collectAuthoredContentSources({ style })]).toEqual(expected);
+  });
+});
