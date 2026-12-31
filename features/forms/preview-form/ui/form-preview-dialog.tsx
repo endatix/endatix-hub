@@ -202,7 +202,6 @@ function Offline() {
 function PreviewIframe({ formId, shown, device }: Readonly<FrameProps>) {
   return (
     <iframe
-      key={shown}
       src={previewSrc(formId, shown)}
       title={`${shown} form`}
       className="ph-no-capture h-full max-w-full border-0 bg-background"
@@ -214,6 +213,9 @@ function PreviewIframe({ formId, shown, device }: Readonly<FrameProps>) {
 /** Stays mounted while offline, hidden, so what was typed survives a lost connection. */
 function PreviewFrame(props: Readonly<FrameProps>) {
   const online = useIsOnline();
+  // A frame that starts loading with no connection stays blank, so it waits for one.
+  const [connected, setConnected] = useState(online);
+  if (online && !connected) setConnected(true);
   return (
     <>
       {online ? null : <Offline />}
@@ -224,7 +226,7 @@ function PreviewFrame(props: Readonly<FrameProps>) {
           online && "flex",
         )}
       >
-        <PreviewIframe {...props} />
+        {connected ? <PreviewIframe {...props} /> : null}
       </div>
     </>
   );
@@ -281,7 +283,7 @@ function PreviewBody({
         <HeaderActions device={device} onPick={setDevice} />
       </header>
       <Notice summary={summary} shown={shown} />
-      <PreviewFrame formId={formId} shown={shown} device={device} />
+      <PreviewFrame key={shown} formId={formId} shown={shown} device={device} />
     </>
   );
 }

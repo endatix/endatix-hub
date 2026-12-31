@@ -37,10 +37,16 @@ function refuseCompletion(model: Model, onTried: () => void): void {
   });
 }
 
+/**
+ * A form that may be answered once still opens for a person who has answered it. SurveyJS reads the
+ * cookie while it builds the model, so the name has to go before that.
+ */
+export function asPreviewDefinition(definition: object): object {
+  return { ...definition, cookieName: "" };
+}
+
 /** Nothing a person does in the form leaves it: no response and no upload. */
 export function makePreviewOnly(model: Model, onTried: () => void): void {
-  // A respondent who may answer once must not stop the person previewing.
-  model.cookieName = "";
   refuseCompletion(model, onTried);
   keepFilesLocal(model);
 }

@@ -114,6 +114,20 @@ describe("FormPreviewDialog", () => {
     expect(frame?.closest("[hidden]")).toBeNull();
   });
 
+  it("loads a form opened while offline only once there is a connection", () => {
+    // Arrange
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    open(published);
+    expect(document.querySelector("iframe")).toBeNull();
+
+    // Act
+    online.mockReturnValue(true);
+    act(() => void window.dispatchEvent(new Event("online")));
+
+    // Assert
+    expect(frameSrc()).toBe("/share/7/preview?version=live");
+  });
+
   it("keeps the frame out of session recordings", () => {
     // Act
     open(published);

@@ -16,7 +16,10 @@ import { prepareSurveyRuntime } from "@/lib/questions/prepare-survey-runtime";
 import { useSurveyExtensions } from "@/lib/survey-extensions/ui/use-survey-extensions";
 import { useAnyAnswered } from "@/lib/survey-features/any-answered";
 import { registerLocalDateTime } from "@/lib/survey-features/local-date-time";
-import { makePreviewOnly } from "@/lib/survey-features/preview-only";
+import {
+  asPreviewDefinition,
+  makePreviewOnly,
+} from "@/lib/survey-features/preview-only";
 import { useQuestionLoops } from "@/lib/survey-features/question-loops";
 import { applyFormSurveyTheme } from "@/lib/themes/survey-theme";
 
@@ -81,7 +84,7 @@ async function prepareModel(
   { onModelCreated, initGlobals, onTried }: ModelSetup,
 ) {
   initGlobals();
-  const model = await createLocalizedModel(definition);
+  const model = await createLocalizedModel(asPreviewDefinition(definition));
   makePreviewOnly(model, onTried);
   // survey-core measures only after the first paint, which shows a phone the desktop layout.
   model.setIsMobile(window.innerWidth < SURVEY_MOBILE_WIDTH);

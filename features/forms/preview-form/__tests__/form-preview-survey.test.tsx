@@ -18,6 +18,13 @@ vi.mock("@/lib/survey-extensions/ui/use-survey-extensions", () => {
   return { useSurveyExtensions: () => extensions };
 });
 
+const languageSelector = vi.fn((_: { remember?: boolean }) => null);
+
+vi.mock("@/features/public-form", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/public-form")>()),
+  LanguageSelector: (props: { remember?: boolean }) => languageSelector(props),
+}));
+
 vi.mock("@/features/data-lists/designer-choices", () => ({
   designerDataListChoiceSource: {},
 }));
@@ -70,6 +77,10 @@ describe("FormPreviewSurvey", () => {
       );
       expect(screen.getByDisplayValue("done")).toBeTruthy();
       expect(request).not.toHaveBeenCalled();
+      // A language picked here is not kept for the next real visit.
+      expect(languageSelector).toHaveBeenLastCalledWith(
+        expect.objectContaining({ remember: false }),
+      );
     },
   );
 });

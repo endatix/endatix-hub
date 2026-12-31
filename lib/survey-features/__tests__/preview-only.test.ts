@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Model } from "survey-core";
 import { describe, expect, it, vi } from "vitest";
-import { makePreviewOnly } from "../preview-only";
+import { asPreviewDefinition, makePreviewOnly } from "../preview-only";
 
 const uploadForm = {
   elements: [{ type: "file", name: "cv", storeDataAsText: false }],
@@ -31,14 +31,16 @@ describe("makePreviewOnly", () => {
   });
 
   it("opens a form that respondents may answer only once", () => {
-    // Arrange
-    const model = new Model({ ...uploadForm, cookieName: "answered" });
+    // Arrange: the person has answered this form in this browser
+    document.cookie = "answered=true";
 
     // Act
-    makePreviewOnly(model, vi.fn());
+    const model = new Model(
+      asPreviewDefinition({ ...uploadForm, cookieName: "answered" }),
+    );
 
     // Assert
-    expect(model.cookieName).toBe("");
+    expect(model.state).toBe("running");
   });
 
   it("keeps a chosen file in the browser", async () => {
