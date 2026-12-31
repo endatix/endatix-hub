@@ -6,7 +6,7 @@ import { PlatformAdminShell } from "@/features/platform-admin/ui/platform-admin-
 import { EnvironmentSettingsPanel } from "@/features/platform-admin/view-environment-settings/ui/environment-settings-panel";
 
 export const metadata = {
-  title: "Environment | Admin",
+  title: "Admin · Environment",
   description: "View Hub runtime environment configuration.",
 };
 

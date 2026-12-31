@@ -23,6 +23,53 @@ interface SidebarNavItemProps extends React.ComponentProps<
   isCollapsed?: boolean;
 }
 
+/** A parent is current on its own page and on any of its children's. */
+function isCurrent(item: INavItem, pathname: string): boolean {
+  return (
+    pathname === item.url ||
+    (item.children?.some(
+      (child) => !child.isSectionHeader && pathname === child.url,
+    ) ??
+      false)
+  );
+}
+
+/** A function, not a component: `asChild` hands its props to the `Link` itself. */
+function renderLink(item: INavItem, iconClassName: string) {
+  return (
+    <Link
+      href={item.url as Route}
+      target={item.external ? "_blank" : undefined}
+    >
+      {item.icon && <item.icon className={iconClassName} />}
+      <span>{item.title}</span>
+    </Link>
+  );
+}
+
+function SidebarNavSubItem({
+  item,
+  pathname,
+}: Readonly<{ item: INavItem; pathname: string }>) {
+  if (item.isSectionHeader) {
+    return (
+      <SidebarMenuSubItem>
+        <div className="px-2 py-2 text-[0.68rem] font-semibold tracking-wider text-muted-foreground uppercase">
+          {item.title}
+        </div>
+      </SidebarMenuSubItem>
+    );
+  }
+
+  return (
+    <SidebarMenuSubItem>
+      <SidebarMenuSubButton asChild isActive={pathname === item.url}>
+        {renderLink(item, "h-4 w-4")}
+      </SidebarMenuSubButton>
+    </SidebarMenuSubItem>
+  );
+}
+
 export function SidebarNavItem({
   item,
   isCollapsed = false,
@@ -30,24 +77,13 @@ export function SidebarNavItem({
 }: Readonly<SidebarNavItemProps>) {
   const pathname = usePathname();
   const hasChildren = (item.children?.length ?? 0) > 0;
-  const isActive =
-    pathname === item.url ||
-    (item.children?.some(
-      (child) => !child.isSectionHeader && pathname === child.url,
-    ) ??
-      false);
+  const isActive = isCurrent(item, pathname);
 
   if (hasChildren && isCollapsed && item.url) {
     return (
       <SidebarMenuItem>
         <SidebarMenuButton asChild tooltip={item.title} {...props}>
-          <Link
-            href={item.url as Route}
-            target={item.external ? "_blank" : undefined}
-          >
-            {item.icon && <item.icon className="h-5 w-5" />}
-            <span>{item.title}</span>
-          </Link>
+          {renderLink(item, "h-5 w-5")}
         </SidebarMenuButton>
       </SidebarMenuItem>
     );
@@ -65,13 +101,7 @@ export function SidebarNavItem({
               className="flex-1"
               {...props}
             >
-              <Link
-                href={item.url as Route}
-                target={item.external ? "_blank" : undefined}
-              >
-                {item.icon && <item.icon className="h-5 w-5" />}
-                <span>{item.title}</span>
-              </Link>
+              {renderLink(item, "h-5 w-5")}
             </SidebarMenuButton>
             <CollapsibleTrigger asChild>
               <SidebarMenuButton
@@ -85,34 +115,13 @@ export function SidebarNavItem({
           </div>
           <CollapsibleContent>
             <SidebarMenuSub>
-              {item.children?.map((subItem) => {
-                if (subItem.isSectionHeader) {
-                  return (
-                    <SidebarMenuSubItem key={subItem.title}>
-                      <div className="px-2 py-2 text-[0.68rem] font-semibold tracking-wider text-muted-foreground uppercase">
-                        {subItem.title}
-                      </div>
-                    </SidebarMenuSubItem>
-                  );
-                }
-
-                return (
-                  <SidebarMenuSubItem key={subItem.title}>
-                    <SidebarMenuSubButton
-                      asChild
-                      isActive={pathname === subItem.url}
-                    >
-                      <Link
-                        href={subItem.url as Route}
-                        target={subItem.external ? "_blank" : undefined}
-                      >
-                        {subItem.icon && <subItem.icon className="h-4 w-4" />}
-                        <span>{subItem.title}</span>
-                      </Link>
-                    </SidebarMenuSubButton>
-                  </SidebarMenuSubItem>
-                );
-              })}
+              {item.children?.map((subItem) => (
+                <SidebarNavSubItem
+                  key={subItem.title}
+                  item={subItem}
+                  pathname={pathname}
+                />
+              ))}
             </SidebarMenuSub>
           </CollapsibleContent>
         </SidebarMenuItem>
@@ -122,14 +131,13 @@ export function SidebarNavItem({
 
   return (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild tooltip={item.title} {...props}>
-        <Link
-          href={item.url as Route}
-          target={item.external ? "_blank" : undefined}
-        >
-          {item.icon && <item.icon className="h-5 w-5" />}
-          <span>{item.title}</span>
-        </Link>
+      <SidebarMenuButton
+        asChild
+        isActive={isActive}
+        tooltip={item.title}
+        {...props}
+      >
+        {renderLink(item, "h-5 w-5")}
       </SidebarMenuButton>
     </SidebarMenuItem>
   );

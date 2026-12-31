@@ -16,6 +16,8 @@ import type {
 import { parsePlatformAdminListParams } from "@/features/platform-admin/utils";
 import { listQueryKey } from "@/lib/list-page/list-query-key";
 
+export const metadata = { title: "Admin · Platform admins" };
+
 interface PlatformAdminsPageProps {
   searchParams?: Promise<PlatformAdminSearchParams>;
 }
@@ -41,7 +43,7 @@ export default async function PlatformAdminsPage({
 
   return (
     <PlatformAdminShell
-      title="Platform Admins"
+      title="Platform admins"
       description="Grant or revoke local PlatformAdmin approval. External IdP roles alone do not grant platform access."
     >
       <PlatformAdminsList

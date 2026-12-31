@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { SupportAccessBannerSlot } from "../ui/support-access-banner-slot";
 
+vi.mock("next/navigation", () => ({ usePathname: () => "/forms" }));
 vi.mock("../assume-tenant.action", () => ({
   exitAssumeAction: vi.fn(),
 }));

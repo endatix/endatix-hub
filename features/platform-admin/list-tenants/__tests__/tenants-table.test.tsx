@@ -6,7 +6,7 @@ import { TenantsTable } from "../ui/tenants-table";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
-  usePathname: () => "/admin/tenants",
+  usePathname: () => "/platform/tenants",
   useSearchParams: () => new URLSearchParams(),
 }));
 
