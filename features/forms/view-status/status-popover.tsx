@@ -1,6 +1,6 @@
 "use client";
 
-import { InfoIcon, TriangleAlertIcon } from "lucide-react";
+import { CloudIcon, CloudOffIcon } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -9,6 +9,7 @@ import {
   type ComponentProps,
   type PointerEvent,
 } from "react";
+import { Spinner } from "@/components/loaders/spinner";
 import {
   Popover,
   PopoverAnchor,
@@ -103,7 +104,7 @@ function useDetails() {
 export type SaveTone = {
   /** Nothing waits to be saved and nothing is wrong. */
   isSaved?: boolean;
-  /** The edits are not being saved; a phone, which shows only an icon, says so with it. */
+  /** The edits are not being saved; the icon says so where it stands alone. */
   isProblem?: boolean;
 };
 
@@ -123,13 +124,30 @@ function StatusText({
   return (
     <>
       <span>{text}</span>
+      {/* Seen as the mark on Publish; said here. */}
       {isSaved && unpublished && (
-        <>
+        <span className="sr-only">
           {" · "}
           <span>Unpublished changes</span>
-        </>
+        </span>
       )}
     </>
+  );
+}
+
+/** A viewer has no `text`, and nothing of theirs waits to be saved. */
+function StatusIcon({
+  text,
+  isSaved,
+  isProblem,
+}: Readonly<SaveTone & { text?: string }>) {
+  const isPending = text !== undefined && !isSaved && !isProblem;
+  const icon = isProblem ? "cloud-off" : isPending ? "spinner" : "cloud";
+  const Icon = isProblem ? CloudOffIcon : CloudIcon;
+  return (
+    <span data-status-icon={icon} aria-hidden="true" className="shrink-0">
+      {isPending ? <Spinner size={16} /> : <Icon className="size-4" />}
+    </span>
   );
 }
 
@@ -148,17 +166,17 @@ export function StatusPopover({
   // Fetched with the header, so the details still open when the connection is lost.
   const Rows = useLazyModule(loadDetails, isOpen)?.StatusRows;
   const savedAt = useSavedAt(facts.head);
-  const Icon = isProblem ? TriangleAlertIcon : InfoIcon;
   const draftLine = isSaved ? savedText(savedAt) : text;
   return (
     <Popover open={isOpen} onOpenChange={change}>
       <PopoverAnchor asChild>
         <div
           ref={anchor}
-          className="relative flex min-w-0 items-center"
+          className={`relative flex min-w-0 items-center gap-1.5 max-lg:size-9 max-lg:justify-center ${isProblem ? "text-warning" : ""}`}
           {...hover}
         >
-          <output id={id} className="min-w-0 max-md:sr-only">
+          <StatusIcon text={text} isSaved={isSaved} isProblem={isProblem} />
+          <output id={id} className="min-w-0 max-lg:sr-only">
             <StatusText text={text} isSaved={isSaved} {...facts} />
           </output>
           {/* Over the text rather than around it, so the status is still announced. */}
@@ -168,12 +186,10 @@ export function StatusPopover({
             aria-describedby={id}
             aria-expanded={isOpen}
             aria-haspopup="dialog"
-            className="absolute inset-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring max-md:static max-md:flex max-md:size-9 max-md:items-center max-md:justify-center"
+            className="absolute inset-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
             onClick={pin}
             onFocus={pin}
-          >
-            <Icon className="size-4 md:hidden" aria-hidden="true" />
-          </button>
+          />
         </div>
       </PopoverAnchor>
       {Rows ? (

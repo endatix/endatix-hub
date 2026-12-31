@@ -62,6 +62,10 @@ export function DesignerPublishMenu({
             hasChanges: isPublishable(head, publishing) || isUnsaved,
           })}
           isPublishing={isPublishing}
+          isUnpublished={
+            !publishing.isFirstPublish &&
+            (head.hasUnpublishedChanges || isUnsaved)
+          }
           onClick={publishing.open}
         />
       }
