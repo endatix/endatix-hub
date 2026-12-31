@@ -9,8 +9,11 @@ export interface DraftWriter {
     text: string;
     document: LegalDocumentDetail;
   }>;
-  /** Runs one write with no save beside it and takes the document it answers with. */
+  /**
+   * Runs one write with no save beside it and takes the document it answers with. `latest` is the copy no
+   * save can move while the write runs.
+   */
   write<T extends { document?: LegalDocumentDetail }>(
-    run: () => Promise<T>,
+    run: (latest: LegalDocumentDetail) => Promise<T>,
   ): Promise<T>;
 }

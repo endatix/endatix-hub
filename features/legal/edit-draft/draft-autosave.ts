@@ -104,14 +104,14 @@ export class DraftAutosave {
    * answers with.
    */
   async write<T extends { document?: LegalDocumentDetail }>(
-    run: () => Promise<T>,
+    run: (latest: LegalDocumentDetail) => Promise<T>,
   ): Promise<T> {
     await this.idle();
     const { promise, resolve } = Promise.withResolvers<void>();
     this.inFlight = promise;
     let document: LegalDocumentDetail | undefined;
     try {
-      const outcome = await run();
+      const outcome = await run(this.state.document);
       document = outcome.document;
       return outcome;
     } finally {
