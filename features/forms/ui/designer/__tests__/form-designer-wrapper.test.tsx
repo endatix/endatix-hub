@@ -3042,6 +3042,26 @@ describe("a draft saved elsewhere", () => {
     expect(creator().survey.title).toBe("Answer");
   });
 
+  it("holds an answer that arrives as the changes open", async () => {
+    // Arrange
+    assistant();
+    const view = await open({
+      draft: draftOf("1", "Draft", { activeNumber: 2 }),
+    });
+    await ask("Add a page");
+    await openDraftMenu();
+    assistant(survey("Answer"));
+
+    // Act: one commit opens the changes and delivers the answer.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /View changes/ }));
+      view.refresh({});
+    });
+
+    // Assert
+    expect(creator().survey.title).toBe("Draft");
+  });
+
   it("closes the changes it was showing", async () => {
     // Arrange
     await open({ draft: draftOf("1", "Draft", { activeNumber: 2 }) });
@@ -3054,8 +3074,8 @@ describe("a draft saved elsewhere", () => {
     // Act
     await meetConflict();
 
-    // Assert
-    expect(screen.queryByRole("dialog", { name: "Changes" })).toBeNull();
+    // Assert: by its text, since a covered dialog is hidden from queries by role and name.
+    expect(screen.queryByText(/would change for respondents/)).toBeNull();
   });
 
   it("takes what someone else saved while the changes are open", async () => {

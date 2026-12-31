@@ -54,7 +54,7 @@ import { CopyFormLinkButton } from "../../share-form/ui/copy-form-link-button";
 import type { FormAccessSource } from "../../ask-who-can-open/use-form-access";
 import { SaveThemeButton } from "../editor/save-theme-button";
 import { AssistantVersionDialog } from "./assistant-version-dialog";
-import { useAssistantVersion } from "./use-assistant-version";
+import { useAnswerHold, useAssistantVersion } from "./use-assistant-version";
 
 export interface FormDesignerWrapperProps {
   formId: string;
@@ -363,11 +363,7 @@ function FormDesignerContent({
     risk,
   });
   usePublishingRef(publishingRef, publishing);
-  const { onCanAnswer } = draft.assistant;
-  const canAnswer = !isAsking && !isViewing;
-  useEffect(() => {
-    onCanAnswer(canAnswer);
-  }, [canAnswer, onCanAnswer]);
+  useAnswerHold(draft.assistant.onCanAnswer, !isAsking && !isViewing);
 
   const shared = {
     ...editorProps,

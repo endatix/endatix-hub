@@ -68,6 +68,7 @@ export function DesignerPublishMenu({
       canAct={!!controller}
       owner={owner}
       head={head}
+      isUnsaved={isUnsaved}
       isPublishing={isPublishing || publishing.isStarting}
       blockedBy={(isBusy) =>
         discardBlockedBy({

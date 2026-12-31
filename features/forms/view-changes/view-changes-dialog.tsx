@@ -15,18 +15,24 @@ import { useDisclosure, WhatChanged } from "../publish-form/ui/what-changed";
 type Props = {
   owner: DesignerOwner;
   head: FormDraft;
+  /** Edits the saved draft lacks. */
+  isUnsaved: boolean;
   /** Where the dialog was asked from, and returns to. */
   trigger: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 };
 
-function Changes({ owner, head }: Readonly<Pick<Props, "owner" | "head">>) {
+function Changes({
+  owner,
+  head,
+  isUnsaved,
+}: Readonly<Pick<Props, "owner" | "head" | "isUnsaved">>) {
   const disclosure = useDisclosure(true);
   return (
     <WhatChanged
       owner={owner}
       draft={head}
-      hasUnsavedChanges={false}
+      hasUnsavedChanges={isUnsaved}
       disclosure={disclosure}
     />
   );
@@ -35,6 +41,7 @@ function Changes({ owner, head }: Readonly<Pick<Props, "owner" | "head">>) {
 export default function ViewChangesDialog({
   owner,
   head,
+  isUnsaved,
   trigger,
   onClose,
 }: Readonly<Props>) {
@@ -56,6 +63,7 @@ export default function ViewChangesDialog({
           key={`${head.version}:${head.baselineToken ?? ""}`}
           owner={owner}
           head={head}
+          isUnsaved={isUnsaved}
         />
       </DialogContent>
     </Dialog>

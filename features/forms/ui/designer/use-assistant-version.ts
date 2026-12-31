@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Result } from "@/lib/result";
 import { sameSurvey } from "@/lib/survey-features/draft-autosave/same-survey";
 
@@ -76,4 +82,20 @@ export function useAssistantVersion({
       onReplaceEdits: replaceEdits,
     },
   };
+}
+
+/**
+ * Holds the assistant's answer while `canAnswer` is false. A child delivers one in an effect, which
+ * runs before its parent's: the hold is set as a layout effect, or an answer in that commit slips by.
+ */
+export function useAnswerHold(
+  onCanAnswer: (canAnswer: boolean) => void,
+  canAnswer: boolean,
+) {
+  useLayoutEffect(() => {
+    if (!canAnswer) onCanAnswer(false);
+  }, [canAnswer, onCanAnswer]);
+  useEffect(() => {
+    if (canAnswer) onCanAnswer(true);
+  }, [canAnswer, onCanAnswer]);
 }

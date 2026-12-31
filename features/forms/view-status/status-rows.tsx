@@ -96,7 +96,23 @@ function ChangesLine({
   return <ReadChanges key={draft} owner={owner} head={head} />;
 }
 
-/** One check of each saved draft, run when the details first open on it; one with no answer, at each opening. */
+function useRetryAtOpening(
+  isOpen: boolean,
+  isUnanswered: boolean,
+  checkAgain: (() => void) | undefined,
+) {
+  const retry = useEffectEvent(() => {
+    if (isUnanswered) checkAgain?.();
+  });
+  useEffect(() => {
+    if (isOpen) retry();
+  }, [isOpen]);
+}
+
+/**
+ * One check of each saved draft, run while the details are open on it: closing them stops one still
+ * running, and one with no answer runs again at the next opening.
+ */
 function useChecksLine({
   owner,
   head,
@@ -113,12 +129,13 @@ function useChecksLine({
   // A viewer has no Checks line, so nothing is checked for them.
   const isOff = draftLine === undefined || !canPublish || asked !== draft;
   const { check, isChecking, checkAgain } = useDraftCheck(owner, head, isOff);
-  const retry = useEffectEvent(() => {
-    if (check.step === "unknown") checkAgain?.();
-  });
-  useEffect(() => {
-    if (isOpen) retry();
-  }, [isOpen]);
+  if (!isOpen && isChecking) setAsked(false);
+  // A check that closing stopped starts again by itself.
+  useRetryAtOpening(
+    isOpen,
+    check.step === "unknown" && !isChecking,
+    checkAgain,
+  );
   return checksText(check, isChecking);
 }
 

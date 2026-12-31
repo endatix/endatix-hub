@@ -16,6 +16,8 @@ type Props = Pick<ComponentProps<typeof DraftMenu>, "trigger" | "onDiscard"> & {
   owner: DesignerOwner;
   head: FormDraft;
   isPublishing: boolean;
+  /** Edits the saved draft lacks: the changes are read before the dialog has loaded. */
+  isUnsaved: boolean;
   /** The changes are open; the designer holds its own dialogs back meanwhile. */
   isViewing: boolean;
   onViewingChange: (isViewing: boolean) => void;
@@ -30,6 +32,7 @@ export function PublishMenu({
   owner,
   head,
   isPublishing,
+  isUnsaved,
   isViewing,
   onViewingChange,
   blockedBy,
@@ -62,6 +65,7 @@ export function PublishMenu({
         <Dialog
           owner={owner}
           head={head}
+          isUnsaved={isUnsaved}
           trigger={trigger}
           onClose={() => onViewingChange(false)}
         />

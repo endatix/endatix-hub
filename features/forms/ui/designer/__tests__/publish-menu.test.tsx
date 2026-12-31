@@ -34,6 +34,7 @@ function renderMenu(
       owner={{ formId: "1" } as never}
       head={{ version: "3", hasUnpublishedChanges: true } as never}
       isPublishing
+      isUnsaved={false}
       blockedBy={blockedBy}
       trigger={{ current: null }}
       onDiscard={onDiscard}
@@ -117,6 +118,7 @@ describe("PublishMenu", () => {
         owner={{ formId: "1" } as never}
         head={{ version: "3" } as never}
         isPublishing={false}
+        isUnsaved={false}
         blockedBy={() => undefined}
         trigger={{ current: null }}
         onDiscard={onDiscard}
