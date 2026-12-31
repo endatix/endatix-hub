@@ -8,7 +8,7 @@ import { Result, type ResultType } from "@/lib/result";
 import { listLegalVersionsAction } from "../list-versions.action";
 
 interface Versions {
-  items: LegalVersionEntry[];
+  items: readonly LegalVersionEntry[];
   page: number;
   totalPages: number;
   loading: boolean;
@@ -31,18 +31,19 @@ export function useVersions(kind: LegalDocumentKind) {
       const result = await listLegalVersionsAction(kind, page).catch(
         (): ResultType<LegalVersionsPage> => Result.error(FAILED),
       );
-      setVersions((shown) =>
-        Result.isError(result)
-          ? { ...shown, loading: false, error: result.message }
-          : {
-              items:
-                page === 1
-                  ? result.value.items
-                  : [...shown.items, ...result.value.items],
-              page,
-              totalPages: result.value.totalPages,
-              loading: false,
-            },
+      setVersions(
+        (shown): Versions =>
+          Result.isError(result)
+            ? { ...shown, loading: false, error: result.message }
+            : {
+                items:
+                  page === 1
+                    ? result.value.items
+                    : [...shown.items, ...result.value.items],
+                page,
+                totalPages: result.value.totalPages,
+                loading: false,
+              },
       );
     },
     [kind],
