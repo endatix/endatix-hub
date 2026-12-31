@@ -10,14 +10,16 @@ const PUBLIC_RECAPTCHA_KEY = "6Le_public_site_key";
 /** The one genuine secret: server-only, must never reach the DOM. */
 const SECRET_SURVEY_LICENSE = "slk_must_not_leak";
 
+type SummaryOptions = {
+  apiConfigured: boolean;
+  posthogConfigured: boolean;
+  recaptchaConfigured: boolean;
+  licenseConfigured: boolean;
+  browserApiUrl: string | null;
+};
+
 function buildSummary(
-  overrides: Partial<{
-    apiConfigured: boolean;
-    posthogConfigured: boolean;
-    recaptchaConfigured: boolean;
-    licenseConfigured: boolean;
-    browserApiUrl: string | null;
-  }> = {},
+  overrides: Partial<SummaryOptions> = {},
 ): EnvironmentAdminSummary {
   const {
     apiConfigured = true,
