@@ -135,7 +135,9 @@ export class PublicDataListsClient {
     bearerToken: string,
   ): Promise<ApiResult<T>> {
     if (!this.baseUrl) {
-      return ApiResult.validationError("ENDATIX_API_URL is not configured.");
+      return ApiResult.validationError(
+        "The Endatix API address is not configured.",
+      );
     }
 
     const url = `${this.baseUrl}${endpoint}`;

@@ -49,17 +49,25 @@ describe("check-environment", () => {
 
     it("accepts a valid ENDATIX_BROWSER_API_URL", () => {
       process.env.ENDATIX_API_URL = "http://api.internal:8080/api";
+      // Arrange
       process.env.ENDATIX_BROWSER_API_URL = "https://api.example.com/api";
 
-      expect(validateEnv().valid).toBe(true);
+      // Act
+      const { valid } = validateEnv();
+
+      // Assert
+      expect(valid).toBe(true);
     });
 
     it("reports an invalid ENDATIX_BROWSER_API_URL without failing fatally", () => {
+      // Arrange
       process.env.ENDATIX_API_URL = "http://api.internal:8080/api";
       process.env.ENDATIX_BROWSER_API_URL = "api.example.com";
 
+      // Act
       const { valid, errors, fatalErrors } = validateEnv();
 
+      // Assert
       expect(valid).toBe(false);
       expect(errors).toHaveLength(1);
       expect(errors[0]).toContain("ENDATIX_BROWSER_API_URL");

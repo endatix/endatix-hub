@@ -29,6 +29,19 @@ interface EnvironmentSettingsPanelProps {
   summary: EnvironmentAdminSummary;
 }
 
+/** Present only when the setting is set; `""` is a value the Hub refused. */
+function browserApiUrlChecks(url: string | null): EnvironmentCheck[] {
+  if (url === null) return [];
+  return [
+    {
+      label: "Browser API URL",
+      configured: url !== "",
+      required: true,
+      invalid: url === "",
+    },
+  ];
+}
+
 /**
  * Read-only view of the resolved Hub runtime configuration: an overview strip answering
  * "is anything missing?", then one card per configuration group. Secrets render as
@@ -54,6 +67,7 @@ export function EnvironmentSettingsPanel({
 
   const checks: readonly EnvironmentCheck[] = [
     { label: apiUrlLabel, configured: api.apiConfigured, required: true },
+    ...browserApiUrlChecks(api.browserApiUrl),
     {
       label: "PostHog project token",
       configured: Boolean(analytics.posthogProjectToken),

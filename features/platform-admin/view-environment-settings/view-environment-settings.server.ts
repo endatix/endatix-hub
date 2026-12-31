@@ -21,8 +21,9 @@ function secretPresence(value: string | undefined): SecretPresence {
 
 /**
  * Resolves Hub environment settings for the admin Environment page.
- * Uses the same runtime projection as layouts (`getClientEndatixConfig`) plus
- * optional base/prefix when the origin was built from `ENDATIX_BASE_URL`.
+ * Uses the same runtime projection as layouts (`getClientEndatixConfig`), except the
+ * API address, which is the server's (`getApiConfig`): the client projection holds
+ * the browser's. Base/prefix come with it when built from `ENDATIX_BASE_URL`.
  *
  * What is included is decided by where the value already goes, not by how secret it
  * sounds. The PostHog project token and the reCAPTCHA site key are members of

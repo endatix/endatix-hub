@@ -91,15 +91,37 @@ describe("EnvironmentSettingsPanel", () => {
   });
 
   it("flags an invalid browser API address", () => {
+    // Arrange
+    const summary = buildSummary({ browserApiUrl: "" });
+
+    // Act
     const { container } = render(
-      <EnvironmentSettingsPanel
-        summary={buildSummary({ browserApiUrl: "" })}
-      />,
+      <EnvironmentSettingsPanel summary={summary} />,
     );
+
+    // Assert
+    expect(screen.getByText("4 of 5 configured")).toBeDefined();
+    expect(screen.getByText("Invalid: Browser API URL")).toBeDefined();
+    expect(screen.queryByText(/Not set:/)).toBeNull();
 
     expect(screen.getByText("ENDATIX_BROWSER_API_URL")).toBeDefined();
     expect(screen.getByText("Invalid")).toBeDefined();
-    expect(container.querySelector('[data-tone="attention"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-tone="attention"]')).toHaveLength(
+      2,
+    );
+  });
+
+  it("counts a set browser API address as configured", () => {
+    // Arrange
+    const summary = buildSummary({
+      browserApiUrl: "https://public.example.com/api",
+    });
+
+    // Act
+    render(<EnvironmentSettingsPanel summary={summary} />);
+
+    // Assert
+    expect(screen.getByText("5 of 5 configured")).toBeDefined();
   });
 
   it("summarises configured settings and lists what is missing", () => {
