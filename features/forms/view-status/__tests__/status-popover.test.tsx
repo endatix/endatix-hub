@@ -104,6 +104,35 @@ describe("StatusPopover", () => {
     expect(liveRead).not.toHaveBeenCalled();
   });
 
+  it("leaves the unpublished changes to the mark on Publish, and still says them", () => {
+    // Act
+    render(<StatusPopover text="Saved" isSaved {...facts()} />);
+
+    // Assert
+    expect(
+      screen
+        .getByText("Unpublished changes", { exact: false })
+        .closest(".sr-only"),
+    ).not.toBeNull();
+    expect(screen.getByText("Saved").closest(".sr-only")).toBeNull();
+  });
+
+  it.each([
+    ["saved", { text: "Saved", isSaved: true }, "cloud"],
+    ["being saved", { text: "Saving…" }, "spinner"],
+    ["not saved", { text: "Offline", isProblem: true }, "cloud-off"],
+  ])("shows an icon that says the draft is %s", (_name, status, icon) => {
+    // Act
+    render(<StatusPopover {...status} {...facts()} />);
+
+    // Assert
+    expect(
+      document
+        .querySelector("[data-status-icon]")
+        ?.getAttribute("data-status-icon"),
+    ).toBe(icon);
+  });
+
   it("says nothing of publishing while the edits are not saved", () => {
     // Act
     render(<StatusPopover text="Saving…" {...facts()} />);
