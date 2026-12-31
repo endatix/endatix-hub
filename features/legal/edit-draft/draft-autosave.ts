@@ -69,13 +69,14 @@ export class DraftAutosave {
   /** Whether leaving the page now could lose text. */
   get hasUnsavedText(): boolean {
     return (
+      this.saving ||
       this.unanswered.size > 0 ||
       this.state.text !== (this.state.document.draftMarkdown ?? "")
     );
   }
 
   edit(text: string) {
-    this.update({ text });
+    this.update({ text, replacedText: undefined });
     if (this.state.status === "conflict") return;
     this.update({ status: this.pendingStatus() });
     this.cancelTimer();
@@ -94,7 +95,7 @@ export class DraftAutosave {
 
   /** The admin's text replaces the draft they were shown. */
   keepMine() {
-    this.update({ status: "unsaved" });
+    this.update({ status: this.pendingStatus() });
     this.flush();
   }
 
@@ -112,7 +113,10 @@ export class DraftAutosave {
   observe(document: LegalDocumentDetail) {
     const isNewer =
       BigInt(document.version) > BigInt(this.state.document.version);
-    if (!isNewer || this.saving || this.hasUnsavedText) return;
+    if (!isNewer) return;
+    // In a conflict the copy shown is theirs, so a later one of theirs replaces it.
+    if (this.state.status === "conflict") return this.update({ document });
+    if (this.hasUnsavedText) return;
     this.update({
       status: "saved",
       document,
@@ -185,6 +189,14 @@ export class DraftAutosave {
 
 const drafts = new Map<string, DraftAutosave>();
 
+// Unsaved text outlives its editor, so the leave warning and the retry follow the drafts, not the page.
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  const unsaved = [...drafts.values()].some((draft) => draft.hasUnsavedText);
+  if (unsaved) event.preventDefault();
+}
+
+const retryDrafts = () => drafts.forEach((draft) => draft.retry());
+
 /**
  * The browser keeps one owner per document, so text survives leaving the page and coming back, and a page
  * shown from the router cache cannot bring older text back. The server never shares one between requests.
@@ -196,6 +208,8 @@ export function draftFor(
   if (typeof window === "undefined") return new DraftAutosave(document, save);
   const draft = drafts.get(document.kind) ?? new DraftAutosave(document, save);
   drafts.set(document.kind, draft);
+  window.addEventListener("beforeunload", warnBeforeUnload);
+  window.addEventListener("online", retryDrafts);
   return draft;
 }
 

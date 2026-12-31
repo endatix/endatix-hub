@@ -145,4 +145,24 @@ describe("DraftEditor", () => {
     expect(save).toHaveBeenCalledWith("terms", "Left early", "1");
     expect(textbox().value).toBe("Left early");
   });
+
+  it("still warns and retries after the admin left with text the server does not have", async () => {
+    // Arrange
+    save.mockRejectedValue(new TypeError("Failed to fetch"));
+    const page = open();
+    type("Kept here");
+    await act(async () => page.unmount());
+
+    // Act
+    const closing = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(closing);
+    save.mockClear();
+    await act(async () => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    // Assert
+    expect(closing.defaultPrevented).toBe(true);
+    expect(save).toHaveBeenCalledWith("terms", "Kept here", "1");
+  });
 });

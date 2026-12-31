@@ -248,4 +248,58 @@ describe("DraftAutosave", () => {
 
     expect(autosave.state.document.version).toBe("3");
   });
+
+  it("stops offering the replaced text once the admin types again", async () => {
+    const { server, autosave } = setup();
+    server.otherAdminSaves("Theirs");
+    autosave.edit("Mine");
+    await settle();
+    autosave.takeTheirs();
+
+    autosave.edit("Theirs, and more");
+
+    expect(autosave.state.replacedText).toBeUndefined();
+  });
+
+  it("counts a save in flight as unsaved, even when the text was undone", async () => {
+    const { server, autosave } = setup();
+
+    autosave.edit("X");
+    autosave.flush();
+    autosave.edit("Old");
+
+    expect(autosave.hasUnsavedText).toBe(true);
+    expect(autosave.state.status).toBe("saving");
+    await settle();
+    expect(server.stored().draftMarkdown).toBe("Old");
+    expect(autosave.state.status).toBe("saved");
+  });
+
+  it.each([
+    ["  ", "blank"],
+    ["Theirs", "saved"],
+  ])("leaves no stuck status on Keep mine with %j", async (text, status) => {
+    const { server, autosave } = setup();
+    server.otherAdminSaves("Theirs");
+    autosave.edit("Mine");
+    await settle();
+    autosave.edit(text);
+
+    autosave.keepMine();
+    await settle();
+
+    expect(autosave.state.status).toBe(status);
+  });
+
+  it("offers their latest text when it changes again during a conflict", async () => {
+    const { server, autosave } = setup();
+    server.otherAdminSaves("Theirs");
+    autosave.edit("Mine");
+    await settle();
+
+    autosave.observe(document("9", "Theirs, later"));
+    autosave.takeTheirs();
+
+    expect(autosave.state.text).toBe("Theirs, later");
+  });
 });

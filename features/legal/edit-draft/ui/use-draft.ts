@@ -6,7 +6,6 @@ import type {
 import { Result } from "@/lib/result";
 import {
   draftFor,
-  type DraftAutosave,
   type SaveDraft,
 } from "../draft-autosave";
 import { saveLegalDraftAction } from "../save-draft.action";
@@ -20,7 +19,7 @@ const saveThroughAction =
       : result.value;
   };
 
-/** The document's draft owner, bound to this page's life: retry when back online, save on leaving. */
+/** The document's draft owner, for this page. */
 export function useDraft(document: LegalDocumentDetail) {
   const [draft] = useState(() =>
     draftFor(document, saveThroughAction(document.kind)),
@@ -35,23 +34,8 @@ export function useDraft(document: LegalDocumentDetail) {
     draft.observe(document);
   }, [draft, document]);
 
-  useDraftLifetime(draft);
+  // Leaving the page saves what waits.
+  useEffect(() => () => draft.flush(), [draft]);
 
   return { draft, state };
-}
-
-function useDraftLifetime(draft: DraftAutosave) {
-  useEffect(() => {
-    const retry = () => draft.retry();
-    const warn = (event: BeforeUnloadEvent) => {
-      if (draft.hasUnsavedText) event.preventDefault();
-    };
-    window.addEventListener("online", retry);
-    window.addEventListener("beforeunload", warn);
-    return () => {
-      window.removeEventListener("online", retry);
-      window.removeEventListener("beforeunload", warn);
-      draft.flush();
-    };
-  }, [draft]);
 }
