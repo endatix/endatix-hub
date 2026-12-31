@@ -172,7 +172,10 @@ describe("publishing from the editor", () => {
 
   it("says a change without notice waits for a scheduled version", async () => {
     // Arrange
-    const current = { ...draft().current!, effectiveAt: "2999-01-01T00:00:00Z" };
+    const current = {
+      ...draft().current!,
+      effectiveAt: "2999-01-01T00:00:00Z",
+    };
     await open(draft({ current }));
 
     // Act

@@ -87,16 +87,16 @@ export function PublicationForm({
   return (
     <div className="space-y-4">
       {!form.first && (
-        <TextDiff
-          before={review.before}
-          after={review.markdown}
-          beforeLabel={`v${review.publishedNumber}`}
-          afterLabel={`v${next}`}
-          aria-label={`What changed since v${review.publishedNumber}`}
-        />
-      )}
-      {!form.first && (
-        <ChangeKindField value={form.change} onChange={form.setChange} />
+        <>
+          <TextDiff
+            before={review.before}
+            after={review.markdown}
+            beforeLabel={`v${review.publishedNumber}`}
+            afterLabel={`v${next}`}
+            aria-label={`What changed since v${review.publishedNumber}`}
+          />
+          <ChangeKindField value={form.change} onChange={form.setChange} />
+        </>
       )}
       {form.change && (
         <p className="text-sm">
