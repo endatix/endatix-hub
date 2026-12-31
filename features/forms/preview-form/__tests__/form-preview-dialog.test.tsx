@@ -35,7 +35,7 @@ describe("FormPreviewDialog", () => {
     open({ neverPublished: true, waitingEdits: false, isEnabled: true });
 
     // Assert
-    expect(frameSrc()).toBe("/forms/7/preview?version=draft");
+    expect(frameSrc()).toBe("/share/7/preview?version=draft");
     expect(versions()).toBeNull();
     expect(screen.getByText(/Nobody can open this form until/)).toBeTruthy();
   });
@@ -45,7 +45,7 @@ describe("FormPreviewDialog", () => {
     open(published);
 
     // Assert
-    expect(frameSrc()).toBe("/forms/7/preview?version=live");
+    expect(frameSrc()).toBe("/share/7/preview?version=live");
     expect(versions()).toBeNull();
     expect(screen.getByText(/This is what respondents see: v2/)).toBeTruthy();
   });
@@ -53,14 +53,14 @@ describe("FormPreviewDialog", () => {
   it("opens on the draft and switches to the live version when they differ", () => {
     // Arrange
     open({ ...published, waitingEdits: true });
-    expect(frameSrc()).toBe("/forms/7/preview?version=draft");
+    expect(frameSrc()).toBe("/share/7/preview?version=draft");
     expect(screen.getByText(/Respondents still get v2/)).toBeTruthy();
 
     // Act
     press("Live v2");
 
     // Assert
-    expect(frameSrc()).toBe("/forms/7/preview?version=live");
+    expect(frameSrc()).toBe("/share/7/preview?version=live");
     expect(screen.getByText(/This is what respondents see: v2/)).toBeTruthy();
   });
 
@@ -100,6 +100,6 @@ describe("FormPreviewDialog", () => {
     act(() => void window.dispatchEvent(new Event("online")));
 
     // Assert
-    expect(frameSrc()).toBe("/forms/7/preview?version=live");
+    expect(frameSrc()).toBe("/share/7/preview?version=live");
   });
 });

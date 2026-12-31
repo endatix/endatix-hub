@@ -49,7 +49,7 @@ describe("FormRecordActions", () => {
     // Assert
     const dialog = await screen.findByRole("dialog", { name: "Preview" });
     expect(dialog.querySelector("iframe")?.getAttribute("src")).toBe(
-      "/forms/7/preview?version=draft",
+      "/share/7/preview?version=draft",
     );
   });
 

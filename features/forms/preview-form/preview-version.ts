@@ -29,4 +29,4 @@ export const previewSummaryOf = (form: Form): PreviewSummary => ({
 
 /** The page the dialog frames. */
 export const previewSrc = (formId: string, version: PreviewVersion): string =>
-  withBasePath(`/forms/${formId}/preview?version=${version}`);
+  withBasePath(`/share/${formId}/preview?version=${version}`);

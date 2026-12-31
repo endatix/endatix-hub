@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { formatRelativeOrCompactDateTime } from "@/lib/date-utils";
 import { cn } from "@/lib/utils";
-import { useReturnFocus } from "@/lib/utils/hooks/use-return-focus.hook";
+import { useReturnFocus } from "./use-return-focus.hook";
 import {
   previewSrc,
   type PreviewSummary,

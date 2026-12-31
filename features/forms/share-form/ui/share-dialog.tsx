@@ -10,7 +10,6 @@ import {
 } from "@/components/ui/responsive-panel";
 import type { FormShare } from "../form-access";
 import { SharePanel } from "./share-panel";
-import { useReturnFocus } from "@/lib/utils/hooks/use-return-focus.hook";
 
 interface ShareDialogProps {
   formId: string;
@@ -26,12 +25,18 @@ function useShareDialogFocus(
   menuButtonRef?: RefObject<HTMLButtonElement | null>,
 ) {
   const copyButtonRef = useRef<HTMLButtonElement>(null);
-  const { rememberOpener, onCloseAutoFocus } = useReturnFocus(menuButtonRef);
+  const openerRef = useRef<Element | null>(null);
 
   const onOpenAutoFocus = (event: Event) => {
     event.preventDefault();
-    rememberOpener();
+    openerRef.current = document.activeElement;
     copyButtonRef.current?.focus();
+  };
+  const onCloseAutoFocus = (event: Event) => {
+    event.preventDefault();
+    const opener = openerRef.current;
+    const target = opener?.isConnected ? opener : menuButtonRef?.current;
+    if (target instanceof HTMLElement) target.focus();
   };
   return { copyButtonRef, onOpenAutoFocus, onCloseAutoFocus };
 }

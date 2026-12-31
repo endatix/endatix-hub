@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { AssetStorageProvider } from "@/features/asset-storage/server";
 import { authorization } from "@/features/auth/authorization";
 import {
   loadFormPreview,
@@ -13,6 +14,10 @@ type Props = {
   searchParams: Promise<{ version?: SearchParamValue }>;
 };
 
+/**
+ * The page the Preview dialog frames. It lives under `/share` for the respondent's look, but it is
+ * for signed-in staff only. It adds no root layout, which would split the designer's chunks.
+ */
 export default async function FormPreviewPage({
   params,
   searchParams,
@@ -39,11 +44,13 @@ export default async function FormPreviewPage({
     );
 
   return (
-    <FormPreviewSurvey
-      formId={formId}
-      definition={preview.definition}
-      theme={preview.theme}
-      customQuestions={preview.customQuestions}
-    />
+    <AssetStorageProvider>
+      <FormPreviewSurvey
+        formId={formId}
+        definition={preview.definition}
+        theme={preview.theme}
+        customQuestions={preview.customQuestions}
+      />
+    </AssetStorageProvider>
   );
 }
