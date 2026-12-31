@@ -118,6 +118,13 @@ function useChecksLine({
   useEffect(() => {
     if (isOpen) retry();
   }, [isOpen]);
+  return checksText(check, isChecking);
+}
+
+function checksText(
+  check: ReturnType<typeof useDraftCheck>["check"],
+  isChecking: boolean,
+) {
   if (isChecking) return "Checking…";
   if (check.step !== "checked") return "Not checked";
   return check.findings.length
