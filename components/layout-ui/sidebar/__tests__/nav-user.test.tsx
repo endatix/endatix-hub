@@ -5,7 +5,7 @@ import { BuiltInBrand } from "@/test/render-with-brand";
 import NavUser from "../nav-user";
 
 vi.mock("@/components/controls/theme/theme-switcher", () => ({
-  ThemeSwitcher: () => null,
+  ThemeSwitcher: () => <div role="menuitem">Theme</div>,
 }));
 
 vi.mock("@/features/about", () => ({ AboutEndatixDialog: () => null }));
@@ -36,6 +36,32 @@ describe("account menu", () => {
     // Assert
     const entry = screen.getByRole("menuitem", { name: "Endatix Admin" });
     expect(entry.getAttribute("href")).toBe("/platform");
+  });
+
+  it("lists Security, theme, About, the Admin area and Sign out", async () => {
+    // Act
+    await openAccountMenu(true);
+
+    // Assert
+    const entries = screen
+      .getAllByRole("menuitem")
+      .map((entry) => entry.textContent);
+    expect(entries).toEqual([
+      "Security",
+      "Theme",
+      "About Endatix",
+      "Endatix Admin",
+      "Sign out",
+    ]);
+  });
+
+  it("opens the Security page", async () => {
+    // Act
+    await openAccountMenu(false);
+
+    // Assert
+    const entry = screen.getByRole("menuitem", { name: "Security" });
+    expect(entry.getAttribute("href")).toBe("/settings/security");
   });
 
   it("has no Admin entry for anyone else", async () => {

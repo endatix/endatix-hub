@@ -8,6 +8,8 @@ interface ISitemapItem {
   isSectionHeader?: boolean;
   requiredRole?: string;
   requiredPermission?: string;
+  /** Leaves the item out when none of its pages is left to show. */
+  hideWhenEmpty?: boolean;
 }
 interface INavItem extends ISitemapItem {
   icon?: LucideIcon;

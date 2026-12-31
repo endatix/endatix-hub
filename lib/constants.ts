@@ -12,7 +12,6 @@ import {
   LineChart,
   Plug,
   Repeat,
-  ShieldCheck,
   Settings2,
   UserCog,
   Users,
@@ -105,6 +104,7 @@ const sitemapArray: INavItem[] = [
     title: "Settings",
     url: "/settings",
     icon: Settings2,
+    hideWhenEmpty: true,
     children: [
       {
         key: "organizationSection",
@@ -141,18 +141,6 @@ const sitemapArray: INavItem[] = [
         title: "Export formats",
         url: "/settings/organization/export-formats",
         icon: FileDown,
-      },
-      {
-        key: "myAccountSection",
-        title: "My Account",
-        url: "",
-        isSectionHeader: true,
-      },
-      {
-        key: "security",
-        title: "Security",
-        url: "/settings/security",
-        icon: ShieldCheck,
       },
     ],
   },

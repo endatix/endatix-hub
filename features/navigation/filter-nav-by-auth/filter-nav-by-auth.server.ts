@@ -4,14 +4,45 @@ import { auth } from "@/auth";
 import { authorization } from "@/features/auth/authorization";
 import { SitemapService } from "@/services/sitemap-service";
 import type { INavItem } from "@/types/navigation-models";
-import { reportingExportFlag } from "@/lib/feature-flags/flags";
+import {
+  reportingExportFlag,
+  storageStatsFlag,
+} from "@/lib/feature-flags/flags";
 import {
   filterNavByAuth,
   getNavItemKeys,
   type NavigationAuthData,
 } from "./filter-nav-by-auth";
 
-const REPORTING_EXPORT_NAV_KEYS = new Set(["exportFormats"]);
+/** The keys of the pages this installation has switched off. */
+async function switchedOffNavKeys(): Promise<Set<string>> {
+  const [reportingExport, storageStats] = await Promise.all([
+    reportingExportFlag(),
+    storageStatsFlag(),
+  ]);
+
+  const keys = new Set<string>();
+  if (!reportingExport) {
+    keys.add("exportFormats");
+  }
+  if (!storageStats) {
+    keys.add("organizationOverview");
+  }
+  return keys;
+}
+
+function withoutKeys(
+  items: readonly INavItem[],
+  keys: ReadonlySet<string>,
+): INavItem[] {
+  return items
+    .filter((item) => !keys.has(item.key))
+    .map((item) =>
+      item.children
+        ? { ...item, children: withoutKeys(item.children, keys) }
+        : item,
+    );
+}
 
 function hasUsableSession(session: Session | null): session is Session {
   return (
@@ -53,15 +84,11 @@ export async function filterNavByCurrentUser(
  */
 export const getAuthorizedNavItemKeys = cache(async (): Promise<string[]> => {
   const session = await auth();
-  const navItems = await filterNavByCurrentUser(
+  // Switched-off pages go first, so a group they leave empty is hidden too.
+  const installed = withoutKeys(
     SitemapService.getTopLevelSitemap(),
-    session,
+    await switchedOffNavKeys(),
   );
 
-  const keys = getNavItemKeys(navItems);
-  const reportingExportEnabled = await reportingExportFlag();
-
-  return keys.filter(
-    (key) => reportingExportEnabled || !REPORTING_EXPORT_NAV_KEYS.has(key),
-  );
+  return getNavItemKeys(await filterNavByCurrentUser(installed, session));
 });
