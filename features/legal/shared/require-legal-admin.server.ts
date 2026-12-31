@@ -1,5 +1,7 @@
 import "server-only";
 
+import { authorization } from "@/features/auth/authorization";
+import { AuthorizationResult } from "@/features/auth/authorization/domain/authorization-result";
 import { requirePlatformAdmin } from "@/features/platform-admin/server";
 import { EndatixApi } from "@/lib/endatix-api";
 import type { LegalDocumentKind } from "@/lib/endatix-api/legal/types";
@@ -24,8 +26,12 @@ export async function requireLegalAdmin(
   if (!isLegalDocumentKind(kind) || !(await saasManagementFlag()))
     return Result.error(failureMessage);
 
+  // The API names a publisher by its Endatix id. With Google or Keycloak the session holds theirs.
+  const { getAuthorizationData } = await authorization(session);
+  const actor = await getAuthorizationData();
+
   return Result.success({
     legal: new EndatixApi(session.accessToken).legal,
-    userId: session.user?.id ?? "",
+    userId: (AuthorizationResult.isSuccess(actor) && actor.data.userId) || "",
   });
 }

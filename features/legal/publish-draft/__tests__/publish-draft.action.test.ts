@@ -148,6 +148,25 @@ describe("publishing a draft", () => {
     expect(published).toMatchObject({ status: "published" });
   });
 
+  it("knows its own publish when the sign-in provider names the admin differently", async () => {
+    // Arrange
+    vi.mocked(auth).mockResolvedValue({
+      user: { id: "google-subject" },
+      accessToken: "token",
+    } as Session as never);
+    fetchMock
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(json(after))
+      .mockResolvedValueOnce(json(version2))
+      .mockResolvedValueOnce(json(version2));
+
+    // Act
+    const published = await outcome(publishLegalDraftAction("terms", attempt));
+
+    // Assert
+    expect(published).toMatchObject({ status: "published" });
+  });
+
   it("says nothing was published when a lost publish did not land", async () => {
     // Arrange
     fetchMock
