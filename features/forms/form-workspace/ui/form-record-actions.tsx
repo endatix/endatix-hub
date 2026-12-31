@@ -146,6 +146,25 @@ type FormDialogsProps = {
   menuButtonRef: RefObject<HTMLButtonElement | null>;
 };
 
+/** The dialogs the menu opens. */
+function MenuDialogs({ form, dialog, onClose }: Readonly<FormDialogsProps>) {
+  return (
+    <>
+      <SaveAsTemplateDialog
+        formId={form.id}
+        formName={form.name}
+        open={dialog === "template"}
+        onOpenChange={(open) => !open && onClose()}
+      />
+      <DeleteFormConfirm
+        form={form}
+        open={dialog === "delete"}
+        onClose={onClose}
+      />
+    </>
+  );
+}
+
 /** The dialogs that need the form itself. */
 function FormDialogs(props: Readonly<FormDialogsProps>) {
   const { form, dialog, onClose, menuButtonRef } = props;
@@ -158,17 +177,7 @@ function FormDialogs(props: Readonly<FormDialogsProps>) {
         open={dialog === "preview"}
         onOpenChange={(open) => !open && onClose()}
       />
-      <SaveAsTemplateDialog
-        formId={form.id}
-        formName={form.name}
-        open={dialog === "template"}
-        onOpenChange={(open) => !open && onClose()}
-      />
-      <DeleteFormConfirm
-        form={form}
-        open={dialog === "delete"}
-        onClose={onClose}
-      />
+      <MenuDialogs {...props} />
     </>
   );
 }

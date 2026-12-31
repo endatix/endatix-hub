@@ -95,15 +95,15 @@ type SegmentedProps<T extends string> = {
   className?: string;
 };
 
-function Segment<T extends string>({
-  option: { id, label, Icon },
-  selected,
-  onPick,
-}: Readonly<{
+type SegmentProps<T extends string> = {
   option: Option<T>;
   selected: boolean;
   onPick: (id: T) => void;
-}>) {
+};
+
+function Segment<T extends string>(props: Readonly<SegmentProps<T>>) {
+  const { option, selected, onPick } = props;
+  const { id, label, Icon } = option;
   return (
     <Button
       size={Icon ? "icon" : "sm"}
@@ -148,6 +148,12 @@ type VersionSwitchProps = {
 const liveName = ({ activeNumber }: PreviewSummary) =>
   activeNumber ? `Live v${activeNumber}` : "Live";
 
+const versionOptions = (summary: PreviewSummary) =>
+  [
+    { id: "draft", label: "Draft" },
+    { id: "live", label: liveName(summary) },
+  ] as const;
+
 /** A switch when the draft and the live version differ, else the name of the one shown. */
 function VersionSwitch(props: Readonly<VersionSwitchProps>) {
   const { summary, shown, onPick } = props;
@@ -157,14 +163,10 @@ function VersionSwitch(props: Readonly<VersionSwitchProps>) {
         {shown === "draft" ? "Draft" : liveName(summary)}
       </span>
     );
-  const options = [
-    { id: "draft", label: "Draft" },
-    { id: "live", label: liveName(summary) },
-  ] as const;
   return (
     <Segmented
       label="Version"
-      options={options}
+      options={versionOptions(summary)}
       value={shown}
       onPick={onPick}
     />
@@ -197,8 +199,20 @@ function Offline() {
   );
 }
 
+function PreviewIframe({ formId, shown, device }: Readonly<FrameProps>) {
+  return (
+    <iframe
+      key={shown}
+      src={previewSrc(formId, shown)}
+      title={`${shown} form`}
+      className="ph-no-capture h-full max-w-full border-0 bg-background"
+      style={{ width: DEVICES.find(({ id }) => id === device)?.width }}
+    />
+  );
+}
+
 /** Stays mounted while offline, hidden, so what was typed survives a lost connection. */
-function PreviewFrame({ formId, shown, device }: Readonly<FrameProps>) {
+function PreviewFrame(props: Readonly<FrameProps>) {
   const online = useIsOnline();
   return (
     <>
@@ -210,13 +224,7 @@ function PreviewFrame({ formId, shown, device }: Readonly<FrameProps>) {
           online && "flex",
         )}
       >
-        <iframe
-          key={shown}
-          src={previewSrc(formId, shown)}
-          title={`${shown} form`}
-          className="ph-no-capture h-full max-w-full border-0 bg-background"
-          style={{ width: DEVICES.find(({ id }) => id === device)?.width }}
-        />
+        <PreviewIframe {...props} />
       </div>
     </>
   );
@@ -288,13 +296,8 @@ type FormPreviewDialogProps = {
 };
 
 /** The form as respondents see it, over the page: the draft, or the live version beside it. */
-export function FormPreviewDialog({
-  formId,
-  summary,
-  open,
-  onOpenChange,
-  menuButtonRef,
-}: Readonly<FormPreviewDialogProps>) {
+export function FormPreviewDialog(props: Readonly<FormPreviewDialogProps>) {
+  const { formId, summary, open, onOpenChange, menuButtonRef } = props;
   const { rememberOpener, onCloseAutoFocus } = useReturnFocus(menuButtonRef);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

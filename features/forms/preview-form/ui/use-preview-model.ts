@@ -153,6 +153,15 @@ function mountModel({ build, bind, onMounted }: Mount) {
   };
 }
 
+/** The latest value, read by an effect that must not run again for it. */
+function useLatest<T>(value: T) {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  }, [value]);
+  return ref;
+}
+
 /** The model once the extensions and questions are registered; answers go nowhere. */
 export function usePreviewModel(
   content: PreviewContent,
@@ -162,11 +171,7 @@ export function usePreviewModel(
   const features = useHubFeatures();
   const { isReady, bindToSurvey } = features;
   // The latest `build`, so a page refresh never starts the answers again.
-  const build = useBuildModel(content, features, onTried);
-  const buildRef = useRef(build);
-  useEffect(() => {
-    buildRef.current = build;
-  }, [build]);
+  const buildRef = useLatest(useBuildModel(content, features, onTried));
   useEffect(() => {
     if (!isReady) return;
     return mountModel({
@@ -174,6 +179,6 @@ export function usePreviewModel(
       bind: bindToSurvey,
       onMounted: setMounted,
     });
-  }, [isReady, bindToSurvey]);
+  }, [isReady, bindToSurvey, buildRef]);
   return mounted;
 }

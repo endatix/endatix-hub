@@ -41,13 +41,19 @@ function NothingSubmitted() {
   );
 }
 
-function PreviewSurvey(props: Readonly<PreviewContent>) {
+/** The model, set up as drawn, and whether the person has tried to complete it. */
+function useTriedModel(content: PreviewContent) {
   const [tried, setTried] = useState(false);
   const onTried = useCallback(() => setTried(true), []);
-  const mounted = usePreviewModel(props, onTried);
+  const mounted = usePreviewModel(content, onTried);
   const model = mounted && "model" in mounted ? mounted.model : null;
   useRichText(model, { renderImage: useRespondentImagePass() });
   useLoopAwareSummaryTable(model);
+  return { mounted, model, tried };
+}
+
+function PreviewSurvey(props: Readonly<PreviewContent>) {
+  const { mounted, model, tried } = useTriedModel(props);
   const locales = useMemo(() => model?.getUsedLocales() ?? [], [model]);
 
   if (!model) return <Pending failed={mounted !== null} />;
