@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import "survey-core/survey-core.css";
 import { Survey } from "survey-react-ui";
 import {
@@ -21,8 +21,30 @@ function Pending({ failed }: Readonly<{ failed: boolean }>) {
   return <p role="status">Loading the form…</p>;
 }
 
+/** What the person is told when they press Complete, or a trigger ends the form. */
+function NothingSubmitted() {
+  return (
+    <p
+      role="status"
+      style={{
+        position: "sticky",
+        top: 0,
+        zIndex: 100,
+        margin: 0,
+        padding: "0.75rem 1rem",
+        background: "#fff4d6",
+        color: "#3d2c00",
+      }}
+    >
+      This is a preview. Nothing was submitted.
+    </p>
+  );
+}
+
 function PreviewSurvey(props: Readonly<PreviewContent>) {
-  const mounted = usePreviewModel(props);
+  const [tried, setTried] = useState(false);
+  const onTried = useCallback(() => setTried(true), []);
+  const mounted = usePreviewModel(props, onTried);
   const model = mounted && "model" in mounted ? mounted.model : null;
   useRichText(model, { renderImage: useRespondentImagePass() });
   useLoopAwareSummaryTable(model);
@@ -31,7 +53,12 @@ function PreviewSurvey(props: Readonly<PreviewContent>) {
   if (!model) return <Pending failed={mounted !== null} />;
   return (
     <>
-      <LanguageSelector availableLocales={locales} surveyModel={model} />
+      {tried ? <NothingSubmitted /> : null}
+      <LanguageSelector
+        availableLocales={locales}
+        surveyModel={model}
+        remember={false}
+      />
       <RichTextImageDisplay preloadFrom={model}>
         <Survey model={model} />
       </RichTextImageDisplay>

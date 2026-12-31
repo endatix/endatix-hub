@@ -14,6 +14,24 @@ type Props = {
   searchParams: Promise<{ version?: SearchParamValue }>;
 };
 
+function Unavailable({ message }: Readonly<{ message: string }>) {
+  return (
+    <p
+      role="alert"
+      style={{
+        margin: "4rem auto",
+        maxWidth: "28rem",
+        padding: "0 1rem",
+        textAlign: "center",
+        fontFamily: "system-ui, sans-serif",
+        lineHeight: 1.6,
+      }}
+    >
+      {message}
+    </p>
+  );
+}
+
 /**
  * The page the Preview dialog frames. It lives under `/share` for the respondent's look, but it is
  * for signed-in staff only. It adds no root layout, which would split the designer's chunks.
@@ -34,14 +52,7 @@ export default async function FormPreviewPage({
   );
 
   if (preview.status === "unavailable")
-    return (
-      <p
-        role="alert"
-        style={{ margin: "3rem auto", maxWidth: "32rem", padding: "0 1rem" }}
-      >
-        {preview.message}
-      </p>
-    );
+    return <Unavailable message={preview.message} />;
 
   return (
     <AssetStorageProvider>

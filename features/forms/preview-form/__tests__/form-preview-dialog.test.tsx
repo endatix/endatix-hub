@@ -37,6 +37,7 @@ describe("FormPreviewDialog", () => {
     // Assert
     expect(frameSrc()).toBe("/share/7/preview?version=draft");
     expect(versions()).toBeNull();
+    expect(screen.getByText("Draft")).toBeTruthy();
     expect(screen.getByText(/Nobody can open this form until/)).toBeTruthy();
   });
 
@@ -47,6 +48,7 @@ describe("FormPreviewDialog", () => {
     // Assert
     expect(frameSrc()).toBe("/share/7/preview?version=live");
     expect(versions()).toBeNull();
+    expect(screen.getByText("Live v2")).toBeTruthy();
     expect(screen.getByText(/This is what respondents see: v2/)).toBeTruthy();
   });
 
@@ -88,18 +90,37 @@ describe("FormPreviewDialog", () => {
     expect(document.querySelector("iframe")?.style.width).toBe("100%");
   });
 
-  it("says that it needs a connection while offline, and recovers", () => {
+  it("says that it needs a connection while offline, keeping the form", () => {
     // Arrange
-    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
     open(published);
+    const frame = document.querySelector("iframe");
+
+    // Act
+    online.mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event("offline")));
+
+    // Assert: the frame, with what was typed in it, is only hidden
     expect(screen.getByText("Preview needs a connection")).toBeTruthy();
-    expect(frameSrc()).toBeUndefined();
+    expect(document.querySelector("iframe")).toBe(frame);
+    expect(frame?.closest("[hidden]")).not.toBeNull();
 
     // Act
     online.mockReturnValue(true);
     act(() => void window.dispatchEvent(new Event("online")));
 
     // Assert
-    expect(frameSrc()).toBe("/share/7/preview?version=live");
+    expect(document.querySelector("iframe")).toBe(frame);
+    expect(frame?.closest("[hidden]")).toBeNull();
+  });
+
+  it("keeps the frame out of session recordings", () => {
+    // Act
+    open(published);
+
+    // Assert
+    expect(document.querySelector("iframe")?.className).toContain(
+      "ph-no-capture",
+    );
   });
 });

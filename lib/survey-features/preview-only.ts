@@ -29,11 +29,18 @@ function keepFilesLocal(model: Model): void {
   model.onClearFiles.add((_, options) => options.callback("success"));
 }
 
+/** Complete stays, so its checks can be tried, but the answers are never taken. */
+function refuseCompletion(model: Model, onTried: () => void): void {
+  model.onCompleting.add((_, options) => {
+    options.allow = false;
+    onTried();
+  });
+}
+
 /** Nothing a person does in the form leaves it: no response and no upload. */
-export function makePreviewOnly(model: Model): void {
-  // A definition may name SurveyJS's own service, which SurveyJS would send files to by itself.
-  model.surveyPostId = "";
-  model.surveyId = "";
-  blockCompletion(model);
+export function makePreviewOnly(model: Model, onTried: () => void): void {
+  // A respondent who may answer once must not stop the person previewing.
+  model.cookieName = "";
+  refuseCompletion(model, onTried);
   keepFilesLocal(model);
 }

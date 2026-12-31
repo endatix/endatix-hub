@@ -39,7 +39,6 @@ beforeEach(() => {
 
 const definition = {
   elements: [{ type: "text", name: "name", title: "Your name" }],
-  triggers: [{ type: "complete", expression: "{name} = 'done'" }],
 };
 
 describe("FormPreviewSurvey", () => {
@@ -63,13 +62,13 @@ describe("FormPreviewSurvey", () => {
 
       // Act
       fireEvent.change(name, { target: { value: "done" } });
-      fireEvent.keyDown(name, { key: "Enter" });
+      fireEvent.click(screen.getByRole("button", { name: "Complete" }));
 
       // Assert
       await waitFor(() =>
-        expect(screen.getByDisplayValue("done")).toBeTruthy(),
+        expect(screen.getByText(/Nothing was submitted/)).toBeTruthy(),
       );
-      expect(screen.queryByRole("button", { name: "Complete" })).toBeNull();
+      expect(screen.getByDisplayValue("done")).toBeTruthy();
       expect(request).not.toHaveBeenCalled();
     },
   );

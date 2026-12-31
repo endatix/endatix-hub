@@ -68,16 +68,23 @@ function useHubFeatures() {
 }
 
 type Features = ReturnType<typeof useHubFeatures>;
-type ModelSetup = Pick<Features, "onModelCreated" | "initGlobals">;
+type ModelSetup = Pick<Features, "onModelCreated" | "initGlobals"> & {
+  onTried: () => void;
+};
+
+/** survey-core's default `--sd-mobile-width`. */
+const SURVEY_MOBILE_WIDTH = 600;
 
 /** Everything the shared form does to a model before it is drawn, short of saving. */
 async function prepareModel(
   { definition, theme }: PreviewContent,
-  { onModelCreated, initGlobals }: ModelSetup,
+  { onModelCreated, initGlobals, onTried }: ModelSetup,
 ) {
   initGlobals();
   const model = await createLocalizedModel(definition);
-  makePreviewOnly(model);
+  makePreviewOnly(model, onTried);
+  // survey-core measures only after the first paint, which shows a phone the desktop layout.
+  model.setIsMobile(window.innerWidth < SURVEY_MOBILE_WIDTH);
   initializeRespondentLanguage(model);
   onModelCreated(model);
   applyPersonalizationToModel(model, undefined);
@@ -85,27 +92,20 @@ async function prepareModel(
   return model;
 }
 
-function useBuildModel(content: PreviewContent, features: Features) {
-  const { formId, definition, theme, customQuestions } = content;
+function useBuildModel(
+  content: PreviewContent,
+  features: Features,
+  onTried: () => void,
+) {
   const { onModelCreated, initGlobals } = features;
-  const showFiles = useStaffFiles(formId);
+  const showFiles = useStaffFiles(content.formId);
   return useCallback(async () => {
-    await prepareSurveyRuntime(customQuestions);
-    const model = await prepareModel(
-      { formId, definition, theme, customQuestions },
-      { onModelCreated, initGlobals },
-    );
+    await prepareSurveyRuntime(content.customQuestions);
+    const setup = { onModelCreated, initGlobals, onTried };
+    const model = await prepareModel(content, setup);
     showFiles(model);
     return model;
-  }, [
-    formId,
-    definition,
-    theme,
-    customQuestions,
-    onModelCreated,
-    initGlobals,
-    showFiles,
-  ]);
+  }, [content, onModelCreated, initGlobals, onTried, showFiles]);
 }
 
 function logFailure(error: unknown) {
@@ -154,12 +154,15 @@ function mountModel({ build, bind, onMounted }: Mount) {
 }
 
 /** The model once the extensions and questions are registered; answers go nowhere. */
-export function usePreviewModel(content: PreviewContent): Mounted {
+export function usePreviewModel(
+  content: PreviewContent,
+  onTried: () => void,
+): Mounted {
   const [mounted, setMounted] = useState<Mounted>(null);
   const features = useHubFeatures();
   const { isReady, bindToSurvey } = features;
   // The latest `build`, so a page refresh never starts the answers again.
-  const build = useBuildModel(content, features);
+  const build = useBuildModel(content, features, onTried);
   const buildRef = useRef(build);
   useEffect(() => {
     buildRef.current = build;

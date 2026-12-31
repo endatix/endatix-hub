@@ -32,6 +32,8 @@ interface UseLanguageSelectionProps {
   availableLocales: string[];
   surveyModel: SurveyModel | null;
   preselectedLocale?: string;
+  /** False where a pick must not follow the browser to the shared form, as in a preview. */
+  remember?: boolean;
 }
 
 /**
@@ -54,6 +56,7 @@ export function useLanguageSelection({
   availableLocales,
   surveyModel,
   preselectedLocale,
+  remember = true,
 }: UseLanguageSelectionProps) {
   const catalogLocales = useMemo(
     () => toCatalogLocales(availableLocales),
@@ -80,9 +83,9 @@ export function useLanguageSelection({
         surveyDefaultLocale(surveyModel.locale, catalogLocales),
         availableLocales,
       );
-      savePreference(catalogLocale);
+      if (remember) savePreference(catalogLocale);
     },
-    [surveyModel, catalogLocales, availableLocales],
+    [surveyModel, catalogLocales, availableLocales, remember],
   );
 
   useEffect(() => {

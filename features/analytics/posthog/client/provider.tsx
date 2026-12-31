@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode, Suspense, useEffect, useMemo } from "react";
+import { usePathname } from "next/navigation";
 import posthog from "posthog-js";
 import { PostHogProvider as PHProvider } from "posthog-js/react";
 import {
@@ -18,13 +19,17 @@ interface PostHogProviderProps {
   session?: Session | null;
 }
 
+/** A signed-in person trying a form is not a respondent, and what they type is not ours to record. */
+const STAFF_PREVIEW = /^\/share\/[^/]+\/preview$/;
+
 /**
  * PostHog analytics provider component
  * Handles initialization and user identification
  */
 export function PostHogProvider({ children, session }: PostHogProviderProps) {
   const config = useMemo(() => createPostHogConfig(), []);
-  const analyticsEnabled = isPostHogEnabled(config);
+  const staffPreview = STAFF_PREVIEW.test(usePathname() ?? "");
+  const analyticsEnabled = isPostHogEnabled(config) && !staffPreview;
   const debugMode = isDebugMode();
 
   useEffect(() => {

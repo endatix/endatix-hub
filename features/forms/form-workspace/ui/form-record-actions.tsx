@@ -92,40 +92,50 @@ function MoreMenu({ buttonRef, hasForm, onPick }: Readonly<MoreMenuProps>) {
           <span className="sr-only">More options</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem
-          className="md:hidden"
-          disabled={!hasForm}
-          onSelect={() => onPick("preview")}
-        >
-          <Eye />
-          Preview
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          className="md:hidden"
-          onSelect={() => onPick("share")}
-        >
-          <Share2 />
-          Share
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          disabled={!hasForm}
-          onSelect={() => onPick("template")}
-        >
-          <Save />
-          Save as Template
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          variant="destructive"
-          disabled={!hasForm}
-          onSelect={() => onPick("delete")}
-        >
-          <Trash2 />
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
+      <MoreItems hasForm={hasForm} onPick={onPick} />
     </DropdownMenu>
+  );
+}
+
+function PhoneItems({ hasForm, onPick }: Readonly<MoreItemsProps>) {
+  return (
+    <>
+      <DropdownMenuItem
+        className="md:hidden"
+        disabled={!hasForm}
+        onSelect={() => onPick("preview")}
+      >
+        <Eye />
+        Preview
+      </DropdownMenuItem>
+      <DropdownMenuItem className="md:hidden" onSelect={() => onPick("share")}>
+        <Share2 />
+        Share
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+type MoreItemsProps = Pick<MoreMenuProps, "hasForm" | "onPick">;
+
+function MoreItems({ hasForm, onPick }: Readonly<MoreItemsProps>) {
+  return (
+    <DropdownMenuContent align="end">
+      <PhoneItems hasForm={hasForm} onPick={onPick} />
+      <DropdownMenuItem disabled={!hasForm} onSelect={() => onPick("template")}>
+        <Save />
+        Save as Template
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        variant="destructive"
+        disabled={!hasForm}
+        onSelect={() => onPick("delete")}
+      >
+        <Trash2 />
+        Delete
+      </DropdownMenuItem>
+    </DropdownMenuContent>
   );
 }
 
@@ -137,12 +147,8 @@ type FormDialogsProps = {
 };
 
 /** The dialogs that need the form itself. */
-function FormDialogs({
-  form,
-  dialog,
-  onClose,
-  menuButtonRef,
-}: Readonly<FormDialogsProps>) {
+function FormDialogs(props: Readonly<FormDialogsProps>) {
+  const { form, dialog, onClose, menuButtonRef } = props;
   return (
     <>
       <FormPreviewDialog

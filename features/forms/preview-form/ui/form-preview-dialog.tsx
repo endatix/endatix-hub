@@ -1,7 +1,14 @@
 "use client";
 
 import { useState, useSyncExternalStore, type RefObject } from "react";
-import { Monitor, Smartphone, Tablet, WifiOff, X } from "lucide-react";
+import {
+  CloudOff,
+  Monitor,
+  Smartphone,
+  Tablet,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -74,38 +81,93 @@ function useShownVersion({ neverPublished, waitingEdits }: PreviewSummary) {
   return { shown: picked, setPicked };
 }
 
+type Option<T extends string> = {
+  id: T;
+  label: string;
+  Icon?: LucideIcon;
+};
+
+type SegmentedProps<T extends string> = {
+  label: string;
+  options: readonly Option<T>[];
+  value: T;
+  onPick: (id: T) => void;
+  className?: string;
+};
+
+function Segment<T extends string>({
+  option: { id, label, Icon },
+  selected,
+  onPick,
+}: Readonly<{
+  option: Option<T>;
+  selected: boolean;
+  onPick: (id: T) => void;
+}>) {
+  return (
+    <Button
+      size={Icon ? "icon" : "sm"}
+      variant="ghost"
+      className={cn("h-8", selected && "bg-background shadow-sm")}
+      aria-label={Icon ? label : undefined}
+      aria-pressed={selected}
+      title={Icon ? label : undefined}
+      onClick={() => onPick(id)}
+    >
+      {Icon ? <Icon /> : label}
+    </Button>
+  );
+}
+
+function Segmented<T extends string>(props: Readonly<SegmentedProps<T>>) {
+  const { label, options, value, onPick, className } = props;
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={cn("flex gap-1 rounded-lg bg-muted p-1", className)}
+    >
+      {options.map((option) => (
+        <Segment
+          key={option.id}
+          option={option}
+          selected={value === option.id}
+          onPick={onPick}
+        />
+      ))}
+    </div>
+  );
+}
+
 type VersionSwitchProps = {
   summary: PreviewSummary;
   shown: PreviewVersion;
   onPick: (version: PreviewVersion) => void;
 };
 
-const versionOptions = ({ activeNumber }: PreviewSummary) =>
-  [
-    { id: "draft", label: "Draft" },
-    { id: "live", label: activeNumber ? `Live v${activeNumber}` : "Live" },
-  ] as const;
+const liveName = ({ activeNumber }: PreviewSummary) =>
+  activeNumber ? `Live v${activeNumber}` : "Live";
 
-function VersionSwitch({
-  summary,
-  shown,
-  onPick,
-}: Readonly<VersionSwitchProps>) {
-  if (!summary.waitingEdits) return null;
+/** A switch when the draft and the live version differ, else the name of the one shown. */
+function VersionSwitch(props: Readonly<VersionSwitchProps>) {
+  const { summary, shown, onPick } = props;
+  if (!summary.waitingEdits)
+    return (
+      <span className="rounded-md border px-2 py-0.5 text-xs font-medium">
+        {shown === "draft" ? "Draft" : liveName(summary)}
+      </span>
+    );
+  const options = [
+    { id: "draft", label: "Draft" },
+    { id: "live", label: liveName(summary) },
+  ] as const;
   return (
-    <div role="group" aria-label="Version" className="flex gap-1">
-      {versionOptions(summary).map(({ id, label }) => (
-        <Button
-          key={id}
-          size="sm"
-          variant={shown === id ? "secondary" : "ghost"}
-          aria-pressed={shown === id}
-          onClick={() => onPick(id)}
-        >
-          {label}
-        </Button>
-      ))}
-    </div>
+    <Segmented
+      label="Version"
+      options={options}
+      value={shown}
+      onPick={onPick}
+    />
   );
 }
 
@@ -113,27 +175,6 @@ type DeviceSwitchProps = {
   device: DeviceId;
   onPick: (device: DeviceId) => void;
 };
-
-/** Hidden on phones, where the dialog is already a phone's width. */
-function DeviceSwitch({ device, onPick }: Readonly<DeviceSwitchProps>) {
-  return (
-    <div role="group" aria-label="Width" className="hidden gap-1 md:flex">
-      {DEVICES.map(({ id, label, Icon }) => (
-        <Button
-          key={id}
-          size="icon"
-          variant={device === id ? "secondary" : "ghost"}
-          aria-label={label}
-          aria-pressed={device === id}
-          title={label}
-          onClick={() => onPick(id)}
-        >
-          <Icon />
-        </Button>
-      ))}
-    </div>
-  );
-}
 
 type FrameProps = {
   formId: string;
@@ -145,26 +186,39 @@ function Offline() {
   return (
     <div
       role="status"
-      className="flex flex-1 flex-col items-center justify-center gap-2 text-muted-foreground"
+      className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center"
     >
-      <WifiOff />
-      Preview needs a connection
+      <CloudOff className="text-muted-foreground" />
+      <p className="font-medium">Preview needs a connection</p>
+      <p className="text-sm text-muted-foreground">
+        The form comes back, with what you typed, when you are online again.
+      </p>
     </div>
   );
 }
 
+/** Stays mounted while offline, hidden, so what was typed survives a lost connection. */
 function PreviewFrame({ formId, shown, device }: Readonly<FrameProps>) {
-  if (!useIsOnline()) return <Offline />;
+  const online = useIsOnline();
   return (
-    <div className="flex min-h-0 flex-1 justify-center bg-muted">
-      <iframe
-        key={shown}
-        src={previewSrc(formId, shown)}
-        title={`${shown} form`}
-        className="h-full max-w-full border-0 bg-background"
-        style={{ width: DEVICES.find(({ id }) => id === device)?.width }}
-      />
-    </div>
+    <>
+      {online ? null : <Offline />}
+      <div
+        hidden={!online}
+        className={cn(
+          "min-h-0 flex-1 justify-center bg-muted",
+          online && "flex",
+        )}
+      >
+        <iframe
+          key={shown}
+          src={previewSrc(formId, shown)}
+          title={`${shown} form`}
+          className="ph-no-capture h-full max-w-full border-0 bg-background"
+          style={{ width: DEVICES.find(({ id }) => id === device)?.width }}
+        />
+      </div>
+    </>
   );
 }
 
@@ -185,12 +239,19 @@ function Notice({
   );
 }
 
-function HeaderActions(props: Readonly<DeviceSwitchProps>) {
+function HeaderActions({ device, onPick }: Readonly<DeviceSwitchProps>) {
   return (
     <div className="ml-auto flex items-center gap-2">
-      <DeviceSwitch {...props} />
+      {/* Hidden on phones, where the dialog is already a phone's width. */}
+      <Segmented
+        label="Width"
+        options={DEVICES}
+        value={device}
+        onPick={onPick}
+        className="hidden md:flex"
+      />
       <DialogClose asChild>
-        <Button size="icon" variant="ghost" aria-label="Close">
+        <Button size="icon" variant="outline" aria-label="Close">
           <X />
         </Button>
       </DialogClose>

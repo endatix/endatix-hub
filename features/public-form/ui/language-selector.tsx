@@ -9,12 +9,14 @@ interface LanguageSelectorProps {
   availableLocales: string[];
   surveyModel: SurveyModel | null;
   initialLocale?: string;
+  remember?: boolean;
 }
 
 export function LanguageSelector({
   availableLocales,
   surveyModel,
   initialLocale,
+  remember,
 }: LanguageSelectorProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -29,6 +31,7 @@ export function LanguageSelector({
     availableLocales,
     surveyModel,
     preselectedLocale: initialLocale,
+    remember,
   });
 
   const handleLocaleChange = useCallback(

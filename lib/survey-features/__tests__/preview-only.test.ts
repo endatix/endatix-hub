@@ -16,7 +16,8 @@ describe("makePreviewOnly", () => {
     });
     const completed = vi.fn();
     model.onComplete.add(completed);
-    makePreviewOnly(model);
+    const tried = vi.fn();
+    makePreviewOnly(model, tried);
 
     // Act
     model.setValue("stop", "now");
@@ -25,14 +26,26 @@ describe("makePreviewOnly", () => {
     // Assert
     expect(completed).not.toHaveBeenCalled();
     expect(model.state).toBe("running");
-    expect(model.showCompleteButton).toBe(false);
+    expect(model.showCompleteButton).toBe(true);
+    expect(tried).toHaveBeenCalled();
+  });
+
+  it("opens a form that respondents may answer only once", () => {
+    // Arrange
+    const model = new Model({ ...uploadForm, cookieName: "answered" });
+
+    // Act
+    makePreviewOnly(model, vi.fn());
+
+    // Assert
+    expect(model.cookieName).toBe("");
   });
 
   it("keeps a chosen file in the browser", async () => {
     // Arrange
     const model = new Model(uploadForm);
     const request = vi.spyOn(globalThis, "fetch");
-    makePreviewOnly(model);
+    makePreviewOnly(model, vi.fn());
     const question = model.getQuestionByName("cv");
 
     // Act
