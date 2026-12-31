@@ -22,6 +22,6 @@ export type PublicationOutcome =
   | { status: "changed"; document: LegalDocumentDetail }
   /** Nothing was published and nothing moved, so the same attempt is safe to send again. */
   | { status: "unconfirmed"; document: LegalDocumentDetail }
-  | { status: "refused"; message: string }
+  | { status: "refused"; message: string; document?: undefined }
   /** The document could not be read back; nothing is known. */
-  | { status: "unknown" };
+  | { status: "unknown"; document?: undefined };

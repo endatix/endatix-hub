@@ -103,7 +103,7 @@ export function usePublication(
     attempt: PublicationAttempt,
     send: typeof publishLegalDraftAction,
   ) {
-    const outcome = await draft
+    const outcome: PublicationOutcome = await draft
       .write(async () => answered(await send(kind, attempt)))
       .catch((): PublicationOutcome => ({ status: "unknown" }));
 
