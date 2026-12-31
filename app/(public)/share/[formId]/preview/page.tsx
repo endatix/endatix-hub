@@ -58,6 +58,8 @@ export default async function FormPreviewPage(props: Readonly<Props>) {
 
   return (
     <AssetStorageProvider>
+      {/* The theme's background runs to the edge of the frame, as on the shared form. */}
+      <style>{"body { margin: 0; }"}</style>
       <FormPreviewSurvey
         formId={formId}
         definition={preview.definition}
