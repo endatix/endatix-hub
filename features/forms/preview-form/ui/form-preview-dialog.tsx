@@ -122,8 +122,7 @@ function Segment<T extends string>(props: Readonly<SegmentProps<T>>) {
 function Segmented<T extends string>(props: Readonly<SegmentedProps<T>>) {
   const { label, options, value, onPick, className } = props;
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label={label}
       className={cn("flex gap-1 rounded-lg bg-muted p-1", className)}
     >
@@ -135,7 +134,7 @@ function Segmented<T extends string>(props: Readonly<SegmentedProps<T>>) {
           onPick={onPick}
         />
       ))}
-    </div>
+    </fieldset>
   );
 }
 
@@ -186,16 +185,13 @@ type FrameProps = {
 
 function Offline() {
   return (
-    <div
-      role="status"
-      className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center"
-    >
+    <output className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
       <CloudOff className="text-muted-foreground" />
-      <p className="font-medium">Preview needs a connection</p>
-      <p className="text-sm text-muted-foreground">
+      <span className="font-medium">Preview needs a connection</span>
+      <span className="text-sm text-muted-foreground">
         The form comes back, with what you typed, when you are online again.
-      </p>
-    </div>
+      </span>
+    </output>
   );
 }
 

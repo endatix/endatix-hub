@@ -3,8 +3,10 @@ import type { Model } from "survey-core";
 function readAsDataUrl(file: File): Promise<{ file: File; content: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve({ file, content: String(reader.result) });
-    reader.onerror = () => reject(reader.error);
+    // `readAsDataURL` always gives a string.
+    reader.onload = () => resolve({ file, content: reader.result as string });
+    reader.onerror = () =>
+      reject(new Error("The file could not be read.", { cause: reader.error }));
     reader.readAsDataURL(file);
   });
 }

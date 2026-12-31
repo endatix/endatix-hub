@@ -18,15 +18,15 @@ function Pending({ failed }: Readonly<{ failed: boolean }>) {
     return (
       <p role="alert">The preview could not load. Close it and try again.</p>
     );
-  return <p role="status">Loading the form…</p>;
+  return <output style={{ display: "block" }}>Loading the form…</output>;
 }
 
 /** What the person is told when they press Complete, or a trigger ends the form. */
 function NothingSubmitted() {
   return (
-    <p
-      role="status"
+    <output
       style={{
+        display: "block",
         position: "sticky",
         top: 0,
         zIndex: 100,
@@ -37,7 +37,7 @@ function NothingSubmitted() {
       }}
     >
       This is a preview. Nothing was submitted.
-    </p>
+    </output>
   );
 }
 
