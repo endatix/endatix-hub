@@ -5,11 +5,15 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import { useDraftChanges } from "../../publish-form/use-draft-changes";
 import { useDraftCheck } from "../../publish-form/use-draft-check";
-import { StatusPopover, type StatusFacts } from "../status-popover";
+import {
+  loadDetails,
+  StatusPopover,
+  type StatusFacts,
+} from "../status-popover";
 
 vi.mock("../../publish-form/use-draft-changes", () => ({
   useDraftChanges: vi.fn(),
@@ -84,6 +88,11 @@ beforeEach(() => {
 });
 
 describe("StatusPopover", () => {
+  // A first import can outlast a wait on a loaded runner.
+  beforeAll(async () => {
+    await loadDetails();
+  });
+
   it("shows the status with the unpublished changes, and reads nothing until it opens", () => {
     // Act
     render(<StatusPopover text="Saved" isSaved {...facts()} />);
