@@ -97,6 +97,11 @@ function filterNavItem(
       .filter((child): child is INavItem => child !== null),
   );
 
+  // Section headers never outlive their pages, so no children means no pages.
+  if (item.hideWhenEmpty && children.length === 0) {
+    return null;
+  }
+
   return {
     ...item,
     children,

@@ -1,13 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import type { Route } from "next";
-import {
-  LineChart,
-  ShieldCheck,
-  UserCog,
-  Users,
-  Wrench,
-  FileDown,
-} from "lucide-react";
+import { LineChart, UserCog, Users, Wrench, FileDown } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -17,115 +11,88 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { reportingExportFlag } from "@/lib/feature-flags/flags";
+import { auth } from "@/auth";
+import { authorization } from "@/features/auth/authorization";
+import { getAuthorizedNavItemKeys } from "@/features/navigation/filter-nav-by-auth/server";
 
-const SETTINGS_GROUPS = [
+// `navKey` ties a card to its entry in the left menu, which decides who sees it.
+const SETTINGS_ITEMS = [
   {
-    title: "Organization",
+    navKey: "organizationGeneral",
+    title: "General",
     description:
-      "Tenant-level settings shared by everyone in this organization.",
-    items: [
-      {
-        title: "General",
-        description:
-          "Rename the organization and manage its form behavior, including folder assignment policies.",
-        href: "/settings/organization/forms",
-        icon: Wrench,
-      },
-      {
-        title: "Overview",
-        description:
-          "Review organization usage across top forms, submissions, and storage.",
-        href: "/settings/organization/overview",
-        icon: LineChart,
-      },
-      {
-        title: "Users",
-        description: "Invite, review, lock, and manage tenant user access.",
-        href: "/settings/organization/users",
-        icon: Users,
-      },
-      {
-        title: "Roles",
-        description:
-          "Define organization roles and review permission coverage.",
-        href: "/settings/organization/roles",
-        icon: UserCog,
-      },
-      {
-        title: "Export formats",
-        description:
-          "Configure CSV, JSON, and codebook export formats for your organization.",
-        href: "/settings/organization/export-formats",
-        icon: FileDown,
-        requiresReportingExport: true,
-      },
-    ],
+      "Rename the organization and manage its form behavior, including folder assignment policies.",
+    href: "/settings/organization/forms",
+    icon: Wrench,
   },
   {
-    title: "My Account",
-    description: "Personal account settings for the signed-in user.",
-    items: [
-      {
-        title: "Security",
-        description: "Update your password and account security preferences.",
-        href: "/settings/security",
-        icon: ShieldCheck,
-      },
-    ],
+    navKey: "organizationOverview",
+    title: "Overview",
+    description:
+      "Review organization usage across top forms, submissions, and storage.",
+    href: "/settings/organization/overview",
+    icon: LineChart,
+  },
+  {
+    navKey: "users",
+    title: "Users",
+    description: "Invite, review, lock, and manage tenant user access.",
+    href: "/settings/organization/users",
+    icon: Users,
+  },
+  {
+    navKey: "roles",
+    title: "Roles",
+    description: "Define organization roles and review permission coverage.",
+    href: "/settings/organization/roles",
+    icon: UserCog,
+  },
+  {
+    navKey: "exportFormats",
+    title: "Export formats",
+    description:
+      "Configure CSV, JSON, and codebook export formats for your organization.",
+    href: "/settings/organization/export-formats",
+    icon: FileDown,
   },
 ] as const;
 
-type SettingsItem = (typeof SETTINGS_GROUPS)[number]["items"][number];
+type SettingsItem = (typeof SETTINGS_ITEMS)[number];
 
 export default async function SettingsPage() {
-  const reportingExportEnabled = await reportingExportFlag();
+  const session = await auth();
+  const { requireHubAccess } = await authorization(session);
+  await requireHubAccess();
 
-  const groups = SETTINGS_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) => {
-      if (
-        "requiresReportingExport" in item &&
-        item.requiresReportingExport &&
-        !reportingExportEnabled
-      ) {
-        return false;
-      }
-
-      return true;
-    }),
-  }));
+  const keys = new Set(await getAuthorizedNavItemKeys());
+  const items = SETTINGS_ITEMS.filter((item) => keys.has(item.navKey));
+  if (items.length === 0) {
+    redirect("/settings/security");
+  }
 
   return (
     <div className="space-y-8">
       <div className="space-y-2">
         <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
         <p className="max-w-3xl text-muted-foreground">
-          Choose a settings area. These groups match the sidebar sections so the
-          child pages stay discoverable when the sidebar is collapsed.
+          Choose a settings area.
         </p>
       </div>
 
-      <div className="space-y-10">
-        {groups.map((group) => (
-          <section key={group.title} className="space-y-4">
-            <div className="space-y-1">
-              <h2 className="text-xl font-semibold tracking-tight">
-                {group.title}
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                {group.description}
-              </p>
-            </div>
-            <Separator />
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              {group.items.map((item) => (
-                <SettingsCard key={item.href} item={item} />
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
+      <section className="space-y-4">
+        <div className="space-y-1">
+          <h2 className="text-xl font-semibold tracking-tight">Organization</h2>
+          <p className="text-sm text-muted-foreground">
+            Tenant-level settings shared by everyone in this organization.
+          </p>
+        </div>
+        <Separator />
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {items.map((item) => (
+            <SettingsCard key={item.href} item={item} />
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
