@@ -4,6 +4,7 @@ import FormsBreadcrumbNav from "@/components/layout-ui/navigation/forms-breadcru
 import { Skeleton } from "@/components/ui/skeleton";
 import { NavSwitcher } from "@/components/layout-ui/navigation/nav-switcher";
 import { Separator } from "@/components/ui/separator";
+import { previewSummaryOf } from "@/features/forms/preview-form";
 import { loadFormShare } from "../load-form-share.server";
 import { getWorkspaceForm } from "../load-workspace-form.server";
 import { loadFormPageNav } from "../form-workspace.server";
@@ -34,8 +35,9 @@ async function FormPageNav({ formId, active }: Readonly<Props>) {
 }
 
 /** Only what the actions need, so the rest of the form is not sent to the browser. */
-function toFormRecord({ id, name, submissionsCount }: Form) {
-  return { id, name, submissionsCount };
+function toFormRecord(form: Form) {
+  const { id, name, submissionsCount } = form;
+  return { id, name, submissionsCount, preview: previewSummaryOf(form) };
 }
 
 async function FormRecordActionsSlot({ formId, active }: Readonly<Props>) {

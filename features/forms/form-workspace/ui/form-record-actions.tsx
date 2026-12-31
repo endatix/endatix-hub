@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { MoreHorizontal, Save, Share2, Trash2 } from "lucide-react";
+import { useRef, useState, type RefObject } from "react";
+import { Eye, MoreHorizontal, Save, Share2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -17,17 +17,23 @@ import {
   ShareDialog,
   type FormShare,
 } from "@/features/forms/share-form";
+import {
+  FormPreviewDialog,
+  type PreviewSummary,
+} from "@/features/forms/preview-form";
 import type { Form } from "@/types";
 import { FormDesignButton } from "./form-design-button";
 import type { FormWorkspaceSectionId } from "../form-workspace-sections";
 
-type FormRecord = Pick<Form, "id" | "name" | "submissionsCount">;
+type FormRecord = Pick<Form, "id" | "name" | "submissionsCount"> & {
+  preview: PreviewSummary;
+};
 
 type RecordActionsProps = {
   formId: string;
   from?: FormWorkspaceSectionId;
   share: FormShare;
-  /** Absent when the form failed to load; Design and Share still work. */
+  /** Absent when the form failed to load; Design and Share still work, Preview does not. */
   form?: FormRecord | null;
 };
 
@@ -36,6 +42,21 @@ type ShareActionsProps = {
   share: FormShare;
   onShare: () => void;
 };
+
+/** Absent `onPreview`: there is no form to preview. */
+function PreviewButton({ onPreview }: Readonly<{ onPreview?: () => void }>) {
+  return (
+    <Button
+      variant="outline"
+      className="hidden md:inline-flex"
+      disabled={!onPreview}
+      onClick={onPreview}
+    >
+      <Eye />
+      Preview
+    </Button>
+  );
+}
 
 function ShareActions({ formId, share, onShare }: Readonly<ShareActionsProps>) {
   return (
@@ -53,11 +74,103 @@ function ShareActions({ formId, share, onShare }: Readonly<ShareActionsProps>) {
   );
 }
 
-type Dialog = "share" | "template" | "delete" | null;
+type Dialog = "preview" | "share" | "template" | "delete" | null;
+
+type MoreMenuProps = {
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  hasForm: boolean;
+  onPick: (dialog: Dialog) => void;
+};
+
+/** Preview and Share are here only below `md`, where their buttons are hidden. */
+function MoreMenu({ buttonRef, hasForm, onPick }: Readonly<MoreMenuProps>) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild ref={buttonRef}>
+        <Button variant="outline" size="icon">
+          <MoreHorizontal />
+          <span className="sr-only">More options</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem
+          className="md:hidden"
+          disabled={!hasForm}
+          onSelect={() => onPick("preview")}
+        >
+          <Eye />
+          Preview
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="md:hidden"
+          onSelect={() => onPick("share")}
+        >
+          <Share2 />
+          Share
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          disabled={!hasForm}
+          onSelect={() => onPick("template")}
+        >
+          <Save />
+          Save as Template
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          disabled={!hasForm}
+          onSelect={() => onPick("delete")}
+        >
+          <Trash2 />
+          Delete
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+type FormDialogsProps = {
+  form: FormRecord;
+  dialog: Dialog;
+  onClose: () => void;
+  menuButtonRef: RefObject<HTMLButtonElement | null>;
+};
+
+/** The dialogs that need the form itself. */
+function FormDialogs({
+  form,
+  dialog,
+  onClose,
+  menuButtonRef,
+}: Readonly<FormDialogsProps>) {
+  return (
+    <>
+      <FormPreviewDialog
+        formId={form.id}
+        summary={form.preview}
+        menuButtonRef={menuButtonRef}
+        open={dialog === "preview"}
+        onOpenChange={(open) => !open && onClose()}
+      />
+      <SaveAsTemplateDialog
+        formId={form.id}
+        formName={form.name}
+        open={dialog === "template"}
+        onOpenChange={(open) => !open && onClose()}
+      />
+      <DeleteFormConfirm
+        form={form}
+        open={dialog === "delete"}
+        onClose={onClose}
+      />
+    </>
+  );
+}
 
 /**
- * Record actions for every form page: Design is the one primary. Share is beside it from
- * `md` up and in the menu below that, with Save as template and Delete. Copy link is always shown.
+ * Record actions for every form page: Design is the one primary. Preview and Share are beside it
+ * from `md` up and in the menu below that, with Save as template and Delete. Copy link is always
+ * shown.
  */
 export function FormRecordActions({
   formId,
@@ -70,45 +183,20 @@ export function FormRecordActions({
   const close = () => setDialog(null);
   return (
     <div className="flex items-center gap-2">
+      <PreviewButton
+        onPreview={form ? () => setDialog("preview") : undefined}
+      />
       <ShareActions
         formId={formId}
         share={share}
         onShare={() => setDialog("share")}
       />
       <FormDesignButton formId={formId} from={from} variant="default" />
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild ref={moreButtonRef}>
-          <Button variant="outline" size="icon">
-            <MoreHorizontal />
-            <span className="sr-only">More options</span>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            className="md:hidden"
-            onSelect={() => setDialog("share")}
-          >
-            <Share2 />
-            Share
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!form}
-            onSelect={() => setDialog("template")}
-          >
-            <Save />
-            Save as Template
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={!form}
-            onSelect={() => setDialog("delete")}
-          >
-            <Trash2 />
-            Delete
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <MoreMenu
+        buttonRef={moreButtonRef}
+        hasForm={Boolean(form)}
+        onPick={setDialog}
+      />
       <ShareDialog
         formId={formId}
         share={share}
@@ -117,19 +205,12 @@ export function FormRecordActions({
         onOpenChange={(open) => !open && close()}
       />
       {form ? (
-        <>
-          <SaveAsTemplateDialog
-            formId={form.id}
-            formName={form.name}
-            open={dialog === "template"}
-            onOpenChange={(open) => !open && close()}
-          />
-          <DeleteFormConfirm
-            form={form}
-            open={dialog === "delete"}
-            onClose={close}
-          />
-        </>
+        <FormDialogs
+          form={form}
+          dialog={dialog}
+          onClose={close}
+          menuButtonRef={moreButtonRef}
+        />
       ) : null}
     </div>
   );
