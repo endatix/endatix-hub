@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Permissions } from "@/features/auth/authorization/domain/permissions";
 import { SitemapService } from "@/services/sitemap-service";
-import { filterNavByKeys } from "../filter-nav-by-auth";
+import { filterNavByAuth, filterNavByKeys } from "../filter-nav-by-auth";
 import { getAuthorizedNavItemKeys } from "../filter-nav-by-auth.server";
 
 const mocks = vi.hoisted(() => ({
@@ -82,6 +82,36 @@ describe("Settings in the left menu", () => {
 
     // Assert
     expect(pages).toEqual(expected);
+  });
+
+  it("asks a permission for every page", () => {
+    // Act
+    const settings = SitemapService.getTopLevelSitemap().find(
+      (item) => item.key === "settings",
+    );
+
+    // Assert
+    const open = settings?.children?.filter(
+      (child) => !child.isSectionHeader && !child.requiredPermission,
+    );
+    expect(open).toEqual([]);
+  });
+
+  it("hides a group that has no page at all", () => {
+    // Arrange
+    const group = {
+      key: "group",
+      title: "Group",
+      url: "/group",
+      hideWhenEmpty: true,
+      children: [],
+    };
+
+    // Act
+    const items = filterNavByAuth([group], null);
+
+    // Assert
+    expect(items).toEqual([]);
   });
 
   it("is absent for someone who can open none of its pages", async () => {

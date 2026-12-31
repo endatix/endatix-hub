@@ -87,25 +87,18 @@ function filterNavItem(
     return null;
   }
 
-  if (!item.children?.length) {
-    return item;
-  }
-
   const children = filterSectionHeaders(
-    item.children
+    (item.children ?? [])
       .map((child) => filterNavItem(child, authData))
       .filter((child): child is INavItem => child !== null),
   );
 
-  // Section headers never outlive their pages, so no children means no pages.
+  // No page left to open. A header without pages is already gone.
   if (item.hideWhenEmpty && children.length === 0) {
     return null;
   }
 
-  return {
-    ...item,
-    children,
-  };
+  return item.children?.length ? { ...item, children } : item;
 }
 
 function canAccessItem(

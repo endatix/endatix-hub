@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SettingsPage from "@/app/(main)/settings/page";
+import { SitemapService } from "@/services/sitemap-service";
 
 const mocks = vi.hoisted(() => ({
   keys: vi.fn(),
@@ -41,6 +42,23 @@ describe("Settings start page", () => {
     expect(links).toEqual(["/settings/organization/users"]);
   });
 
+  it("has a card for every page in the Settings menu", async () => {
+    // Arrange
+    const pages = SitemapService.getTopLevelSitemap()
+      .find((item) => item.key === "settings")!
+      .children!.filter((child) => !child.isSectionHeader);
+    mocks.keys.mockResolvedValue(pages.map((child) => child.key));
+
+    // Act
+    render(await SettingsPage());
+
+    // Assert
+    const links = screen
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href"));
+    expect(links).toEqual(pages.map((child) => child.url));
+  });
+
   it("sends someone who can open none of them to Security", async () => {
     // Arrange
     mocks.keys.mockResolvedValue(["forms"]);
@@ -61,6 +79,6 @@ describe("Settings start page", () => {
 
     // Assert
     await expect(page).rejects.toThrow("no access");
-    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(mocks.keys).not.toHaveBeenCalled();
   });
 });
