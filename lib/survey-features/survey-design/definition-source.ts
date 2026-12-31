@@ -15,12 +15,26 @@ const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((listener) => listener());
 const richTextProperties = new Set(["title", "description", "text"]);
 
-const IMAGE_TAG = /<img\b[^>]*>/gi;
+const IMAGE_TAG_START = /<img\b/gi;
+
+/** Each `<img ...>` up to its first `>`. Read by hand: one regular expression is slow on very large text. */
+function imageTags(text: string) {
+  const tags: string[] = [];
+  let end = 0;
+  for (const { index } of text.matchAll(IMAGE_TAG_START)) {
+    if (index < end) continue;
+    const close = text.indexOf(">", index);
+    if (close < 0) break;
+    end = close + 1;
+    tags.push(text.slice(index, end));
+  }
+  return tags;
+}
 
 function inlineImages(value: unknown) {
   const texts: [string, unknown][] = value && typeof value === "object" ? Object.entries(value) : [["default", value]];
   const tags = texts
-    .map(([locale, text]) => [locale, typeof text === "string" ? text.match(IMAGE_TAG) ?? [] : []] as const)
+    .map(([locale, text]) => [locale, typeof text === "string" ? imageTags(text) : []] as const)
     .filter(([, images]) => images.length > 0)
     .sort(([a], [b]) => a.localeCompare(b));
   return JSON.stringify(tags);
