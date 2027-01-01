@@ -16,13 +16,13 @@ interface DraftEditorProps {
   kind: LegalDocumentKind;
   document: LegalDocumentDetail;
   /** What else can be done with this draft; the page composes it from the other slices. */
-  actions?: (draft: DraftAutosave, state: DraftState) => ReactNode;
+  renderActions?: (draft: DraftAutosave, state: DraftState) => ReactNode;
 }
 
 export function DraftEditor({
   kind,
   document,
-  actions,
+  renderActions,
 }: Readonly<DraftEditorProps>) {
   const { draft, state } = useDraft(document);
   const name = LEGAL_DOCUMENT_NAMES[kind];
@@ -40,9 +40,9 @@ export function DraftEditor({
         />
       )}
       <DraftToolbar draft={draft} state={state} />
-      {actions && (
+      {renderActions && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {actions(draft, state)}
+          {renderActions(draft, state)}
         </div>
       )}
       <div className="grid gap-4 lg:grid-cols-2">

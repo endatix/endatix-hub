@@ -28,7 +28,7 @@ export function LegalDraftWorkspace({
     <DraftEditor
       kind={kind}
       document={document}
-      actions={(draft, state: DraftState) => (
+      renderActions={(draft, state: DraftState) => (
         <>
           {kind === "terms" && (
             <RequiredSwitch
