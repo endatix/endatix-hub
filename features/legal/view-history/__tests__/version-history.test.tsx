@@ -10,6 +10,8 @@ import { Result } from "@/lib/result";
 import { readLegalVersionAction } from "../../shared/read-legal-version.action";
 import { listLegalVersionsAction } from "../list-versions.action";
 import { VersionHistory } from "../ui/version-history";
+// Loaded up front: on a busy runner the dialog's first lazy load outlasts the wait for it.
+import "../ui/history-dialog";
 
 vi.mock("../list-versions.action", () => ({
   listLegalVersionsAction: vi.fn(),

@@ -13,6 +13,8 @@ import {
   publishLegalDraftAction,
 } from "../publish-draft.action";
 import { PublishButton } from "../ui/publish-button";
+// Loaded up front: on a busy runner the dialog's first lazy load outlasts the wait for it.
+import "../ui/publish-dialog";
 
 vi.mock("../../shared/read-legal-version.action", () => ({
   readLegalVersionAction: vi.fn(),
