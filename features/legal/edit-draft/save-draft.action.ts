@@ -7,7 +7,7 @@ import type {
   LegalDocumentDetail,
   LegalDocumentKind,
 } from "@/lib/endatix-api/legal/types";
-import { saasManagementFlag } from "@/lib/feature-flags/flags";
+import { termsAcceptanceEnabled } from "@/lib/feature-flags/flags";
 import { Result, type ResultType } from "@/lib/result";
 import { toResult } from "@/lib/result/map-api-result-to-result";
 import { isLegalDocumentKind } from "../shared/legal-document-kind";
@@ -33,7 +33,7 @@ export async function saveLegalDraftAction(
   version: string,
 ): Promise<ResultType<SavedDraft>> {
   const session = await requirePlatformAdmin();
-  if (!isLegalDocumentKind(kind) || !(await saasManagementFlag()))
+  if (!isLegalDocumentKind(kind) || !(await termsAcceptanceEnabled()))
     return Result.error(FAILED);
 
   const { legal } = new EndatixApi(session.accessToken);

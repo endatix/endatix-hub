@@ -115,6 +115,55 @@ describe("DraftAutosave", () => {
     expect(autosave.state.status).toBe("saved");
   });
 
+  it("counts the sent text as saved when the server stores it differently", async () => {
+    // Arrange
+    const { server, autosave } = setup();
+    server.save.mockImplementation(async (markdown, version) =>
+      // Bounded so that a resend loop fails the test instead of hanging it.
+      Number(version) < 20
+        ? {
+            status: "saved",
+            document: document(
+              String(Number(version) + 1),
+              markdown.replace("\r\n", "\n"),
+            ),
+          }
+        : { status: "failed", message: "gave up" },
+    );
+
+    // Act
+    autosave.edit("A\r\nB");
+    await settle();
+    await settle();
+
+    // Assert
+    expect(server.save).toHaveBeenCalledTimes(1);
+    expect(autosave.state.status).toBe("saved");
+    expect(autosave.hasUnsavedText).toBe(false);
+  });
+
+  it("stops resending a save the server keeps refusing", async () => {
+    // Arrange
+    const { server, autosave } = setup();
+    let version = 1;
+    server.save.mockImplementation(async () =>
+      // Bounded so that a broken cap fails the test instead of hanging it.
+      version < 20
+        ? { status: "conflict", document: document(String(++version), "Old") }
+        : { status: "failed", message: "gave up" },
+    );
+
+    // Act
+    autosave.edit("A");
+    await settle();
+
+    // Assert
+    expect(server.save).toHaveBeenCalledTimes(3);
+    expect(autosave.state.status).toBe("failed");
+    expect(autosave.state.text).toBe("A");
+    expect(autosave.hasUnsavedText).toBe(true);
+  });
+
   it("is not a conflict when its own save landed but the answer was lost", async () => {
     const { server, autosave } = setup();
     server.failNext("lost");

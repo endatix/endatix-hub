@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { auth } from "@/auth";
 import { getAuthDataForCurrentUser } from "@/features/auth/authorization/application/authorization-data.provider";
 import { AuthorizationResult } from "@/features/auth/authorization/domain/authorization-result";
-import { saasManagementFlag } from "@/lib/feature-flags/flags";
+import { termsAcceptanceEnabled } from "@/lib/feature-flags/flags";
 import { Result } from "@/lib/result";
 import { saveLegalDraftAction } from "../save-draft.action";
 
@@ -23,7 +23,7 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/lib/feature-flags/flags", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/feature-flags/flags")>()),
-  saasManagementFlag: vi.fn(),
+  termsAcceptanceEnabled: vi.fn(),
 }));
 
 const fetchMock = vi.fn();
@@ -67,7 +67,7 @@ describe("saveLegalDraftAction", () => {
     vi.stubGlobal("fetch", fetchMock);
     vi.stubEnv("ENDATIX_API_URL", "https://ci.api.endatix.com/api");
     fetchMock.mockReset();
-    vi.mocked(saasManagementFlag).mockResolvedValue(true);
+    vi.mocked(termsAcceptanceEnabled).mockResolvedValue(true);
     signedIn(true);
   });
 
@@ -166,9 +166,9 @@ describe("saveLegalDraftAction", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("writes nothing with SaaS management off or an unknown document", async () => {
+  it("writes nothing with terms acceptance off or an unknown document", async () => {
     // Arrange
-    vi.mocked(saasManagementFlag).mockResolvedValueOnce(false);
+    vi.mocked(termsAcceptanceEnabled).mockResolvedValueOnce(false);
 
     // Act
     const off = await saveLegalDraftAction("terms", "Mine", "4");

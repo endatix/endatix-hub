@@ -97,8 +97,10 @@ const CONFIGURATION: INavItem[] = [
 ];
 
 interface PlatformSidebarProps {
-  /** Sign-up requests and Legal come with the SaaS add-on. */
+  /** Sign-up requests come with the SaaS add-on. */
   showSaasPages: boolean;
+  /** Legal also needs terms acceptance. */
+  showLegalPages: boolean;
   /** Absent during a support session: the way back would lead to the customer. */
   backLabel?: string;
 }
@@ -136,6 +138,7 @@ function PlatformSidebarHeader({
 /** The Admin area's own menu, which takes the place of the organization's. */
 export function PlatformSidebar({
   showSaasPages,
+  showLegalPages,
   backLabel,
 }: Readonly<PlatformSidebarProps>) {
   const isCollapsed = useSidebar().state === "collapsed";
@@ -144,7 +147,7 @@ export function PlatformSidebar({
     : ACCESS.filter((item) => item.key !== "signupRequests");
   const groups = [
     { label: "Tenants and access", items: access },
-    ...(showSaasPages ? [{ label: "Legal", items: LEGAL }] : []),
+    ...(showLegalPages ? [{ label: "Legal", items: LEGAL }] : []),
     { label: "Configuration", items: CONFIGURATION },
   ];
 

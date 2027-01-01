@@ -3,7 +3,7 @@ import { HubPageLoadError } from "@/components/error-handling/error-page";
 import { requirePlatformAdmin } from "@/features/platform-admin/server";
 import { PlatformAdminShell } from "@/features/platform-admin/ui/platform-admin-shell";
 import type { LegalDocumentKind } from "@/lib/endatix-api/legal/types";
-import { saasManagementFlag } from "@/lib/feature-flags/flags";
+import { termsAcceptanceEnabled } from "@/lib/feature-flags/flags";
 import { Result } from "@/lib/result";
 import { LEGAL_DOCUMENT_NAMES } from "@/features/legal/shared/legal-document-kind";
 import { loadLegalDraft } from "@/features/legal/edit-draft/load-draft.server";
@@ -18,7 +18,7 @@ const DESCRIPTIONS: Record<LegalDocumentKind, string> = {
 /** One legal document's page in the Admin area. */
 export async function renderLegalDraftPage(kind: LegalDocumentKind) {
   const session = await requirePlatformAdmin();
-  if (!(await saasManagementFlag())) notFound();
+  if (!(await termsAcceptanceEnabled())) notFound();
   const document = await loadLegalDraft(session, kind);
   if (Result.isError(document)) return <HubPageLoadError result={document} />;
   const supportSession = readAssumeSession(session.accessToken) !== null;
