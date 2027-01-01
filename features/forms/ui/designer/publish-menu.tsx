@@ -23,6 +23,8 @@ type Props = Pick<ComponentProps<typeof DraftMenu>, "trigger" | "onDiscard"> & {
   onViewingChange: (isViewing: boolean) => void;
   /** Why the draft cannot be compared or discarded now; publishing only stops discarding. */
   blockedBy: (isPublishing: boolean) => string | undefined;
+  /** What a phone's header has no room for; absent wider. */
+  phone?: { items: ReactNode; hasAlert: boolean; onOpenChange: () => void };
 };
 
 /** Publish, split: the button itself, and what else can be done with the draft. */
@@ -38,6 +40,7 @@ export function PublishMenu({
   blockedBy,
   trigger,
   onDiscard,
+  phone,
 }: Readonly<Props>) {
   const Dialog = useLazyModule(loadDetails, isViewing, () => {
     if (!isViewing) return;
@@ -45,21 +48,27 @@ export function PublishMenu({
     toast.error("Could not open the changes. Reload the page and try again.");
   })?.ViewChangesDialog;
 
-  if (!canAct) return publishButton;
+  // A phone's menu also holds what anyone may do, such as Copy link.
+  if (!canAct && !phone) return publishButton;
   return (
-    <div className="flex items-center [&>:first-child]:rounded-r-none [&>:first-child>button]:rounded-r-none">
+    <div className="flex items-center max-md:gap-1 md:[&>:first-child]:rounded-r-none md:[&>:first-child>button]:rounded-r-none">
       {publishButton}
       <DraftMenu
         trigger={trigger}
         blockedBy={() => blockedBy(isPublishing)}
-        onDiscard={onDiscard}
+        onDiscard={canAct ? onDiscard : undefined}
+        hasAlert={phone?.hasAlert}
+        onOpenChange={phone?.onOpenChange}
       >
-        <ReasonedMenuItem
-          reason={() => blockedBy(false)}
-          onSelect={() => onViewingChange(true)}
-        >
-          View changes
-        </ReasonedMenuItem>
+        {phone?.items}
+        {canAct && (
+          <ReasonedMenuItem
+            reason={() => blockedBy(false)}
+            onSelect={() => onViewingChange(true)}
+          >
+            View changes
+          </ReasonedMenuItem>
+        )}
       </DraftMenu>
       {isViewing && Dialog && (
         <Dialog

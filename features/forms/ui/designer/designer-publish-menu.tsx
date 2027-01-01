@@ -10,7 +10,7 @@ import { PublishMenu } from "./publish-menu";
 
 type Props = Pick<
   ComponentProps<typeof PublishMenu>,
-  "isViewing" | "onViewingChange" | "trigger" | "onDiscard"
+  "isViewing" | "onViewingChange" | "trigger" | "onDiscard" | "phone"
 > & {
   draft: Pick<
     ReturnType<typeof useFormDraft>,

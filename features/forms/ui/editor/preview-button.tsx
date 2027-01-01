@@ -23,7 +23,7 @@ export function PreviewButton({
       id={`tab-${SURVEY_CREATOR_BUILT_IN_TAB.preview}`}
       variant="outline"
       aria-pressed={isShown}
-      className="aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-primary max-lg:w-9 max-lg:has-[>svg]:px-0 dark:aria-pressed:border-primary dark:aria-pressed:bg-accent"
+      className="aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:text-primary max-lg:w-9 max-lg:has-[>svg]:px-0 max-md:size-11 dark:aria-pressed:border-primary dark:aria-pressed:bg-accent"
       onClick={onToggle}
     >
       <Eye />
