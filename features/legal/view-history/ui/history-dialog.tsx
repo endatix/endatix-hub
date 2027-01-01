@@ -26,6 +26,8 @@ import { useVersions } from "./use-versions";
 import type { RestorableDraft } from "./version-history";
 
 const FAILED = "Could not load that version.";
+const CONFLICTED =
+  "Someone else changed the draft while this version loaded, so your text was not replaced. Close this and settle the conflict first.";
 
 function VersionRow({
   version,
@@ -84,6 +86,7 @@ function useRestore(
     );
     setBusy(false);
     if (Result.isError(result)) return setError(result.message);
+    if (draft.snapshot().status === "conflict") return setError(CONFLICTED);
 
     draft.edit(result.value.markdown);
     draft.flush();

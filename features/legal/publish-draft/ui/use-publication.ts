@@ -111,7 +111,8 @@ export function usePublication(
       setPublication({ step: "review", review: reviewed, notice });
     switch (outcome.status) {
       case "published":
-        toast.success(`Published v${outcome.document.publishedNumber}`);
+        // This attempt's number: a later publish may have followed a lost answer.
+        toast.success(`Published v${attempt.publishedNumber + 1}`);
         return onDone();
       case "overtaken":
         return setPublication({

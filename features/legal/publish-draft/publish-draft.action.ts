@@ -57,10 +57,12 @@ export async function publishLegalDraftAction(
     });
   }
 
+  // Mapped first: mapping is what logs the failure, also one that is then read back.
+  const refused = refusal(published);
   return Result.success(
     UNANSWERED.has(published.error.type)
       ? await reconcilePublication(admin.value, kind, attempt)
-      : refusal(published),
+      : refused,
   );
 }
 

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DraftAutosave } from "@/features/legal/edit-draft/draft-autosave";
 import type {
@@ -338,6 +339,23 @@ describe("publishing from the editor", () => {
     );
     expect(publish).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("names its own version when a later one followed the lost publish", async () => {
+    // Arrange
+    await ready();
+    publish.mockResolvedValueOnce(
+      Result.success({
+        status: "published",
+        document: draft({ version: "7", publishedNumber: 3 }),
+      }),
+    );
+
+    // Act
+    await click(confirm());
+
+    // Assert
+    expect(toast.success).toHaveBeenLastCalledWith("Published v2");
   });
 
   it("cannot be opened with nothing to publish or with a reason against it", () => {

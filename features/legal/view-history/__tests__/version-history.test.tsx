@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DraftAutosave } from "@/features/legal/edit-draft/draft-autosave";
 import type {
@@ -80,6 +81,7 @@ const restore = () => click(button("Start a draft from v1"));
 
 describe("the version history", () => {
   beforeEach(() => {
+    vi.mocked(toast.success).mockClear();
     list.mockResolvedValue(page([entry(2, "Ada"), entry(1, null)]));
     read.mockResolvedValue(Result.success({ markdown: "First" } as never));
     save.mockImplementation(async (markdown: string) => ({
@@ -169,6 +171,32 @@ describe("the version history", () => {
 
     // Assert
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("keeps the text and says so when the draft conflicts while the version loads", async () => {
+    // Arrange
+    let answer!: (result: Awaited<ReturnType<typeof read>>) => void;
+    read.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    save.mockResolvedValue({
+      status: "conflict",
+      document: terms({ version: "5", draftMarkdown: "Theirs" }),
+    });
+    const draft = await open();
+    await restore();
+
+    // Act
+    await act(async () => {
+      draft.edit("Mine");
+      draft.flush();
+    });
+    await act(async () => {
+      answer(Result.success({ markdown: "First" } as never));
+    });
+
+    // Assert
+    expect(draft.snapshot().text).toBe("Mine");
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("Someone else");
   });
 
   it("offers no restore while the draft is in conflict", async () => {

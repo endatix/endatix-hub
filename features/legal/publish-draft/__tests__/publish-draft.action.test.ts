@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { auth } from "@/auth";
 import { getAuthDataForCurrentUser } from "@/features/auth/authorization/application/authorization-data.provider";
 import { AuthorizationResult } from "@/features/auth/authorization/domain/authorization-result";
+import { TelemetryLogger } from "@/features/telemetry";
 import { saasManagementFlag } from "@/lib/feature-flags/flags";
 import { Result } from "@/lib/result";
 import type { PublicationAttempt } from "../publication";
@@ -165,6 +166,26 @@ describe("publishing a draft", () => {
 
     // Assert
     expect(published).toMatchObject({ status: "published" });
+  });
+
+  it.each([
+    ["never reached the API", () => Promise.reject(new TypeError("fetch"))],
+    ["failed in the API", () => Promise.resolve(json({ status: 500 }, 500))],
+  ])("logs a publish that %s", async (_case, answer) => {
+    // Arrange
+    const log = vi.spyOn(TelemetryLogger, "error");
+    fetchMock.mockImplementationOnce(answer).mockResolvedValue(json(before));
+
+    // Act
+    await publishLegalDraftAction("terms", attempt);
+
+    // Assert
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      "Publishing a legal document failed.",
+      undefined,
+      expect.anything(),
+      "legal.publish",
+    );
   });
 
   it("says nothing was published when a lost publish did not land", async () => {

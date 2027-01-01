@@ -15,9 +15,11 @@ const HistoryDialog = dynamic(
 );
 
 /** What history needs from the draft: whether it holds work, and a way to put other text in it. */
+
 export interface RestorableDraft extends Pick<DraftWriter, "hasUnsavedText"> {
   edit(text: string): void;
   flush(): void;
+  snapshot(): { status: string };
 }
 
 export function VersionHistory({
