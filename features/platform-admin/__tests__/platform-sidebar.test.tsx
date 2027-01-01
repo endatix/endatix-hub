@@ -36,7 +36,11 @@ function linkTargets() {
 describe("PlatformSidebar", () => {
   it("lists every Admin page and the way back", () => {
     // Act
-    renderSidebar({ showSaasPages: true, backLabel: "Back to Acme" });
+    renderSidebar({
+      showSaasPages: true,
+      showLegalPages: true,
+      backLabel: "Back to Acme",
+    });
 
     // Assert
     expect(linkTargets()).toMatchObject({
@@ -60,7 +64,11 @@ describe("PlatformSidebar", () => {
 
   it("marks the current page and no other", () => {
     // Act
-    renderSidebar({ showSaasPages: true, backLabel: "Back to Acme" });
+    renderSidebar({
+      showSaasPages: true,
+      showLegalPages: true,
+      backLabel: "Back to Acme",
+    });
 
     // Assert
     const marked = screen
@@ -71,16 +79,31 @@ describe("PlatformSidebar", () => {
 
   it("drops sign-up requests and Legal without the SaaS add-on", () => {
     // Act
-    renderSidebar({ showSaasPages: false, backLabel: "Back to forms" });
+    renderSidebar({
+      showSaasPages: false,
+      showLegalPages: false,
+      backLabel: "Back to forms",
+    });
 
     // Assert
     expect(screen.queryByRole("link", { name: "Sign-up requests" })).toBeNull();
     expect(screen.queryByText("Legal")).toBeNull();
   });
 
+  it("drops only Legal with terms acceptance off", () => {
+    // Act
+    renderSidebar({ showSaasPages: true, showLegalPages: false });
+
+    // Assert
+    expect(screen.queryByText("Legal")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Sign-up requests" }),
+    ).toBeDefined();
+  });
+
   it("offers no way back while a support session is open", () => {
     // Act
-    renderSidebar({ showSaasPages: true });
+    renderSidebar({ showSaasPages: true, showLegalPages: true });
 
     // Assert
     expect(screen.queryByText(/^Back to/)).toBeNull();

@@ -1,6 +1,8 @@
 import type { LegalDocumentDetail } from "@/lib/endatix-api/legal/types";
 
 export const AUTOSAVE_DELAY_MS = 1_000;
+/** Refused saves sent again in a row before the draft says it failed. */
+const MAX_RESENDS = 2;
 
 /** What a save answered. A rejected call means nobody knows whether it landed. */
 export type SaveDraftOutcome =
@@ -33,6 +35,7 @@ export interface DraftState {
 }
 
 const UNREACHABLE = "The server could not be reached.";
+const REFUSED = "The server kept refusing this save.";
 
 /**
  * Owns one document's draft text and version: every write that names the version goes through here, so the
@@ -44,6 +47,9 @@ export class DraftAutosave {
   private saving = false;
   /** Texts sent without an answer: any of them may be what the server holds. */
   private readonly unanswered = new Set<string>();
+  /** What was sent for a saved version: the server may store it differently. */
+  private acknowledged?: { version: string; text: string };
+  private resends = 0;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -71,8 +77,15 @@ export class DraftAutosave {
     return (
       this.saving ||
       this.unanswered.size > 0 ||
-      this.state.text !== (this.state.document.draftMarkdown ?? "")
+      this.state.text !== this.savedText
     );
+  }
+
+  private get savedText(): string {
+    const { version, draftMarkdown } = this.state.document;
+    return this.acknowledged?.version === version
+      ? this.acknowledged.text
+      : (draftMarkdown ?? "");
   }
 
   edit(text: string) {
@@ -146,8 +159,13 @@ export class DraftAutosave {
       return;
     }
 
+    this.resends = outcome.status === "saved" ? 0 : this.resends + 1;
+    if (outcome.status === "saved") {
+      this.acknowledged = { version: outcome.document.version, text: sent };
+    }
     this.unanswered.clear();
     this.update({ document: outcome.document });
+    if (this.resends > MAX_RESENDS) return this.refuse();
     this.update({ status: this.pendingStatus() });
     // A pending timer means the admin is still typing.
     if (!this.timer) void this.send();
@@ -166,8 +184,14 @@ export class DraftAutosave {
   }
 
   private fail(sent: string, message: string) {
+    this.resends = 0;
     this.unanswered.add(sent);
     this.update({ status: "failed", message });
+  }
+
+  private refuse() {
+    this.resends = 0;
+    this.update({ status: "failed", message: REFUSED });
   }
 
   private pendingStatus(): DraftStatus {
