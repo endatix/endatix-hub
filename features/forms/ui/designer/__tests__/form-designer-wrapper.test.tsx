@@ -103,6 +103,21 @@ const searchParams = vi.hoisted(() => new URLSearchParams());
 const loadQuestionClasses = vi.hoisted(() => vi.fn());
 const customQuestions = vi.hoisted((): string[] => []);
 
+// The chunk of the status details, which a phone on a bad connection may never get.
+const details = vi.hoisted(() => ({ isLost: false }));
+vi.mock("../../../view-status/status-popover", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../../../view-status/status-popover")
+    >();
+  return {
+    ...actual,
+    loadDetails: () =>
+      details.isLost
+        ? Promise.reject(new Error("chunk"))
+        : actual.loadDetails(),
+  };
+});
 vi.mock("@/components/ui/toast", () => ({
   toast: {
     success: vi.fn(),
@@ -7345,6 +7360,9 @@ describe("on a phone", () => {
       removeEventListener: () => {},
     }));
   });
+  afterEach(() => {
+    details.isLost = false;
+  });
   const openMore = () => openDraftMenu();
   const item = (name: string | RegExp) =>
     screen.getByRole("menuitem", { name });
@@ -7411,6 +7429,35 @@ describe("on a phone", () => {
     // Assert
     await screen.findByRole("menuitem", { name: "Retry" });
     item("Download my copy");
+  });
+
+  it("keeps Retry, the copy and Copy link when the details cannot be loaded", async () => {
+    // Arrange
+    details.isLost = true;
+    save.mockRejectedValue(new Error("offline"));
+    await open();
+    await retitle("Mine");
+    await sendNow();
+
+    // Act
+    await openMore();
+
+    // Assert
+    await screen.findByRole("menuitem", { name: "Retry" });
+    item("Download my copy");
+    item("Copy link");
+  });
+
+  it("gives a viewer Copy link when the details cannot be loaded", async () => {
+    // Arrange
+    details.isLost = true;
+    await open({ canEdit: false });
+
+    // Act
+    await openMore();
+
+    // Assert
+    await screen.findByRole("menuitem", { name: "Copy link" });
   });
 
   it("says why a blocked Publish does nothing, when it is tapped", async () => {

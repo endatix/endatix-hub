@@ -1,5 +1,6 @@
 "use client";
 
+import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import {
   useEffect,
   useEffectEvent,
@@ -7,10 +8,6 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
 import { PopoverContent } from "@/components/ui/popover";
 import { withBasePath } from "@/lib/hosting";
 import type { Form } from "@/types";
@@ -19,7 +16,6 @@ import { isNeverPublished } from "@/lib/forms/is-never-published";
 import { publishedDetail } from "../published-detail";
 import { useDraftChanges } from "../publish-form/use-draft-changes";
 import { useDraftCheck } from "../publish-form/use-draft-check";
-import type { SaveAction } from "../edit-draft/draft-save-status";
 import type { StatusFacts } from "./status-popover";
 
 type Props = StatusFacts & {
@@ -181,65 +177,21 @@ export default function StatusRows(props: Readonly<Props>) {
   );
 }
 
-function MenuAction({ label, run, href }: Readonly<SaveAction>) {
-  return (
-    <DropdownMenuItem
-      className="min-h-11"
-      asChild={href !== undefined}
-      onSelect={run}
-    >
-      {href === undefined ? (
-        label
-      ) : (
-        <a href={withBasePath(href)} target="_blank">
-          {label}
-        </a>
-      )}
-    </DropdownMenuItem>
-  );
-}
-
 /** The draft and live times, which the header has no room for. */
-function PhoneState({
+export function PhoneState({
   owner,
   head,
   draftLine,
 }: Readonly<Pick<Props, "owner" | "head" | "draftLine">>) {
   return (
-    <dl className="flex max-w-64 flex-col gap-1 p-2 text-xs">
-      {draftLine !== undefined && <Row label="Draft">{draftLine}</Row>}
-      <Row label="Live">
-        <LiveLine owner={owner} activeNumber={head.activeNumber} />
-      </Row>
-    </dl>
-  );
-}
-
-/** What a phone's header has no room for, at the top of its menu. */
-export function PhoneMenuItems({
-  owner,
-  head,
-  draftLine,
-  actions,
-  onCopyLink,
-  onSaveTheme,
-}: Readonly<
-  Pick<Props, "owner" | "head" | "draftLine"> & {
-    actions: SaveAction[];
-    onCopyLink: () => void;
-    /** Present only while the theme has a change that is not saved. */
-    onSaveTheme: (() => void) | undefined;
-  }
->) {
-  return (
     <>
-      <PhoneState owner={owner} head={head} draftLine={draftLine} />
+      <dl className="flex max-w-64 flex-col gap-1 p-2 text-xs">
+        {draftLine !== undefined && <Row label="Draft">{draftLine}</Row>}
+        <Row label="Live">
+          <LiveLine owner={owner} activeNumber={head.activeNumber} />
+        </Row>
+      </dl>
       <DropdownMenuSeparator />
-      {actions.map((action) => (
-        <MenuAction key={action.label} {...action} />
-      ))}
-      <MenuAction label="Copy link" run={onCopyLink} />
-      {onSaveTheme && <MenuAction label="Save theme" run={onSaveTheme} />}
     </>
   );
 }

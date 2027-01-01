@@ -1,9 +1,13 @@
+import type { Route } from "next";
+import Link from "next/link";
 import { useState, type ComponentProps } from "react";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useIsPhone } from "@/lib/utils/hooks/use-media-query.hook";
 import {
   DraftSaveStatus,
   saveActions,
   useUnsavedText,
+  type SaveAction,
 } from "../../edit-draft/draft-save-status";
 import type { OpenFormDraft } from "../../edit-draft/use-form-draft";
 import {
@@ -64,6 +68,24 @@ function useThemeSave(saveTheme: () => Promise<unknown>) {
   return { isSaving, save };
 }
 
+export function MenuAction({ label, run, href }: Readonly<SaveAction>) {
+  return (
+    <DropdownMenuItem
+      className="min-h-11"
+      asChild={href !== undefined}
+      onSelect={run}
+    >
+      {href === undefined ? (
+        label
+      ) : (
+        <Link href={href as Route} target="_blank">
+          {label}
+        </Link>
+      )}
+    </DropdownMenuItem>
+  );
+}
+
 /** What a phone's header moves into its menu; `undefined` on a wider screen. */
 export function usePhoneMenu({
   canEdit,
@@ -76,26 +98,42 @@ export function usePhoneMenu({
   const unsavedText = useUnsavedText(draft);
   const [menuTurns, setMenuTurns] = useState(0);
   const theme = useThemeSave(draft.saveTheme);
-  // The chunk the status details use, so it is here when the connection is lost. Should that fetch
-  // fail, each opening of the menu tries again.
+  // The draft and live times come with the status details' chunk; the actions must not wait for it,
+  // since saving may fail because the connection is gone. Each opening of the menu tries again.
   const attempt = isPhone && menuTurns + 1;
-  const Items = useLazyModule(loadDetails, attempt)?.PhoneMenuItems;
+  const State = useLazyModule(loadDetails, attempt)?.PhoneState;
   if (!isPhone) return undefined;
 
   // A viewer's draft has no controller, so nothing to act on.
   const actions = saveActions({ draft, commitText: draft.commitText });
+  const items: SaveAction[] = [
+    ...actions,
+    {
+      label: "Copy link",
+      run: () => void copyFormLink(draft.owner.formId, access),
+    },
+  ];
+  if (isThemeUnsaved && !theme.isSaving)
+    items.push({ label: "Save theme", run: theme.save });
   return {
     // A copy is offered while a last save finishes, which is nothing to be told of.
     hasAlert: (!draft.finishing && actions.length > 0) || isThemeUnsaved,
     onOpenChange: () => setMenuTurns((turns) => turns + 1),
-    items: Items && (
-      <Items
-        {...draft}
-        draftLine={canEdit ? (unsavedText ?? savedText(savedAt)) : undefined}
-        actions={actions}
-        onCopyLink={() => void copyFormLink(draft.owner.formId, access)}
-        onSaveTheme={isThemeUnsaved && !theme.isSaving ? theme.save : undefined}
-      />
+    items: (
+      <>
+        {State && (
+          <State
+            owner={draft.owner}
+            head={draft.head}
+            draftLine={
+              canEdit ? (unsavedText ?? savedText(savedAt)) : undefined
+            }
+          />
+        )}
+        {items.map((action) => (
+          <MenuAction key={action.label} {...action} />
+        ))}
+      </>
     ),
   };
 }
