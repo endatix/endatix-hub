@@ -5,7 +5,7 @@ import { AuthorizationResult } from "@/features/auth/authorization/domain/author
 import { requirePlatformAdmin } from "@/features/platform-admin/server";
 import { EndatixApi } from "@/lib/endatix-api";
 import type { LegalDocumentKind } from "@/lib/endatix-api/legal/types";
-import { saasManagementFlag } from "@/lib/feature-flags/flags";
+import { termsAcceptanceEnabled } from "@/lib/feature-flags/flags";
 import { Result, type ResultType } from "@/lib/result";
 import { isLegalDocumentKind } from "./legal-document-kind";
 
@@ -23,7 +23,7 @@ export async function requireLegalAdmin(
   failureMessage: string,
 ): Promise<ResultType<LegalAdmin>> {
   const session = await requirePlatformAdmin();
-  if (!isLegalDocumentKind(kind) || !(await saasManagementFlag()))
+  if (!isLegalDocumentKind(kind) || !(await termsAcceptanceEnabled()))
     return Result.error(failureMessage);
 
   // The API names a publisher by its Endatix id. With Google or Keycloak the session holds theirs.
