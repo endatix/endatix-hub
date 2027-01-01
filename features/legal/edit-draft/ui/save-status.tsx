@@ -24,10 +24,10 @@ export function SaveStatus({
   const failed = status === "failed";
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      <p role="status">
+      <output>
         {LABELS[status]}
         {failed && message ? `: ${message}` : ""}
-      </p>
+      </output>
       {failed && (
         <Button type="button" variant="outline" size="sm" onClick={onRetry}>
           Retry
