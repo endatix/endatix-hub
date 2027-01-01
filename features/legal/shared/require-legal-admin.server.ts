@@ -1,7 +1,9 @@
 import "server-only";
 
-import { authorization } from "@/features/auth/authorization";
-import { AuthorizationResult } from "@/features/auth/authorization/domain/authorization-result";
+import {
+  authorization,
+  AuthorizationResult,
+} from "@/features/auth/authorization";
 import { requirePlatformAdmin } from "@/features/platform-admin/server";
 import { EndatixApi } from "@/lib/endatix-api";
 import type { LegalDocumentKind } from "@/lib/endatix-api/legal/types";

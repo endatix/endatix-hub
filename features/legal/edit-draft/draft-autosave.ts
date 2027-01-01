@@ -229,7 +229,10 @@ export class DraftAutosave {
     }
     this.unanswered.clear();
     this.update({ document: outcome.document });
-    if (this.resends > MAX_RESENDS) return this.refuse();
+    if (this.resends > MAX_RESENDS) {
+      this.resends = 0;
+      return this.update({ status: "failed", message: REFUSED });
+    }
     this.update({ status: this.pendingStatus() });
     // A pending timer means the admin is still typing.
     if (!this.timer) this.send();
@@ -251,11 +254,6 @@ export class DraftAutosave {
     this.resends = 0;
     this.unanswered.add(sent);
     this.update({ status: "failed", message });
-  }
-
-  private refuse() {
-    this.resends = 0;
-    this.update({ status: "failed", message: REFUSED });
   }
 
   private pendingStatus(): DraftStatus {
