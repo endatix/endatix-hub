@@ -63,18 +63,8 @@ export default async function AuthLayout({ children }: AuthLayoutProps) {
           endatixConfig={endatixConfig}
           brand={brand}
         >
-          <div className="min-h-dvh w-full overflow-x-hidden bg-muted/40">
-            {brand.links.website?.startsWith("http") ? (
-              <a
-                href={brand.links.website}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="fixed right-8 bottom-8 z-50 text-sm text-primary/70 transition-colors duration-200 hover:text-primary"
-              >
-                {new URL(brand.links.website).host}
-              </a>
-            ) : null}
-            <main className="grid min-h-dvh gap-8 p-6 lg:grid-cols-2">
+          <div className="flex min-h-dvh w-full flex-col overflow-x-hidden bg-muted/40">
+            <main className="grid flex-1 gap-8 p-6 lg:grid-cols-2">
               {/* Left — sign-in form */}
               <div className="flex items-center justify-center">
                 <div className="w-full max-w-[400px] space-y-6">
@@ -129,6 +119,18 @@ export default async function AuthLayout({ children }: AuthLayoutProps) {
                 </div>
               </div>
             </main>
+            {brand.links.website?.startsWith("http") ? (
+              <footer className="flex justify-center px-8 pb-6 lg:justify-end">
+                <a
+                  href={brand.links.website}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm text-primary/70 transition-colors duration-200 hover:text-primary"
+                >
+                  {new URL(brand.links.website).host}
+                </a>
+              </footer>
+            ) : null}
           </div>
         </AppProvider>
       </body>

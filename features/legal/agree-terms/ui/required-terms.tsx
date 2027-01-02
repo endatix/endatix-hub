@@ -1,5 +1,6 @@
 import { getBrand } from "@/lib/branding/server";
 import { readLegalLinks } from "../../public-documents/read-legal-links.server";
+import { LegalMarkdown } from "../../ui/legal-markdown";
 import { readRequiredTerms } from "../read-required-terms.server";
 import { AgreeToTerms } from "./agree-to-terms";
 
@@ -12,9 +13,11 @@ export async function RequiredTerms() {
   ]);
   return terms ? (
     <AgreeToTerms
-      terms={terms}
+      number={terms.number}
       productName={brand.name}
       privacyHref={links.privacy}
-    />
+    >
+      <LegalMarkdown text={terms.markdown} />
+    </AgreeToTerms>
   ) : null;
 }

@@ -20,10 +20,11 @@ describe("RequiredTerms", () => {
 
     const box = await RequiredTerms();
 
-    expect(box?.props).toEqual({
-      terms,
+    expect(box?.props).toMatchObject({
+      number: 2,
       productName: "Acme Forms",
       privacyHref: "/privacy",
+      children: { props: { text: "Words." } },
     });
   });
 
