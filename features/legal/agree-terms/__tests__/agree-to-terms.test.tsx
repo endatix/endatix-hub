@@ -104,6 +104,8 @@ describe("AgreeToTerms", () => {
     });
 
     expect(new FormData(form).get("email")).toBe("jane@example.com");
-    expect(isTicked()).toBe(new FormData(form).has("acceptedTermsNumber"));
+    // React resets the form after its action: the visitor ticks again.
+    expect(isTicked()).toBe(false);
+    expect(new FormData(form).has("acceptedTermsNumber")).toBe(false);
   });
 });

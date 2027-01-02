@@ -46,8 +46,17 @@ describe("readLegalLinks", () => {
     });
   });
 
+  it("keeps the published pages when the read fails", async () => {
+    getPublished.mockResolvedValue(ApiResult.serverError("Boom."));
+
+    await expect(readLegalLinks()).resolves.toEqual({
+      terms: "/terms",
+      privacy: "/privacy",
+    });
+  });
+
   it("has no link when nothing is published and the brand has none", async () => {
-    getPublished.mockResolvedValue(ApiResult.networkError());
+    getPublished.mockResolvedValue(ApiResult.notFoundError());
     brandLinks.mockReturnValue({});
 
     await expect(readLegalLinks()).resolves.toEqual({});
