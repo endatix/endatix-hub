@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { HubPageLoadError } from "@/components/error-handling/error-page";
-import { requirePlatformAdmin } from "@/features/platform-admin/server";
-import { PlatformAdminShell } from "@/features/platform-admin/ui/platform-admin-shell";
+import {
+  PlatformAdminShell,
+  requirePlatformAdmin,
+} from "@/features/platform-admin/server";
 import type { LegalDocumentKind } from "@/lib/endatix-api/legal/types";
 import { termsAcceptanceEnabled } from "@/lib/feature-flags/flags";
 import { Result } from "@/lib/result";

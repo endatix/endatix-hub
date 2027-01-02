@@ -11,8 +11,6 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/features/platform-admin/server", () => ({
   requirePlatformAdmin: vi.fn().mockResolvedValue({}),
-}));
-vi.mock("@/features/platform-admin/ui/platform-admin-shell", () => ({
   PlatformAdminShell: () => null,
 }));
 vi.mock("@/features/legal/edit-draft/load-draft.server", () => ({

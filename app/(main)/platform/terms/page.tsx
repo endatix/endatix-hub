@@ -1,4 +1,4 @@
-import { renderLegalDraftPage } from "../_components/render-legal-draft-page";
+import { renderLegalDraftPage } from "@/features/legal/ui/render-legal-draft-page";
 
 export const metadata = { title: "Admin · Terms of Service" };
 

@@ -4,10 +4,7 @@ import type {
   LegalDocumentKind,
 } from "@/lib/endatix-api/legal/types";
 import { Result } from "@/lib/result";
-import {
-  draftFor,
-  type SaveDraft,
-} from "../draft-autosave";
+import { draftFor, type SaveDraft } from "../draft-autosave";
 import { saveLegalDraftAction } from "../save-draft.action";
 
 const saveThroughAction =
