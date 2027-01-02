@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiResult } from "@/lib/endatix-api/shared/api-result";
 import { readLegalLinks } from "../read-legal-links.server";
 
-const { getPublished, brandLinks } = vi.hoisted(() => ({
+const { getPublished, brandLinks, addOn } = vi.hoisted(() => ({
+  addOn: vi.fn(),
   getPublished: vi.fn(),
   brandLinks: vi.fn(),
 }));
@@ -12,16 +13,29 @@ vi.mock("@/lib/endatix-api", () => ({
     legal = { getPublished };
   },
 }));
+vi.mock("@/lib/feature-flags/flags", () => ({ saasManagementFlag: addOn }));
 vi.mock("@/lib/branding/server", () => ({
   getBrand: async () => ({ links: brandLinks() }),
 }));
 
 describe("readLegalLinks", () => {
   beforeEach(() => {
+    getPublished.mockReset();
+    addOn.mockResolvedValue(true);
     brandLinks.mockReturnValue({
       terms: "https://acme.example/terms",
       privacy: "https://acme.example/privacy",
     });
+  });
+
+  it("asks for no published page without the SaaS add-on", async () => {
+    addOn.mockResolvedValue(false);
+
+    await expect(readLegalLinks()).resolves.toEqual({
+      terms: "https://acme.example/terms",
+      privacy: "https://acme.example/privacy",
+    });
+    expect(getPublished).not.toHaveBeenCalled();
   });
 
   it("links the published pages", async () => {

@@ -1,4 +1,4 @@
-import { EndatixApi } from "@/lib/endatix-api";
+import { readPublished } from "../shared/read-published.server";
 import type { PublishedLegalDocument } from "@/lib/endatix-api/legal/types";
 import { ApiErrorType } from "@/lib/endatix-api/shared/api-result";
 import { Result } from "@/lib/result";
@@ -12,7 +12,7 @@ import { toResult } from "@/lib/result/map-api-result-to-result";
 export async function readRequiredTerms(): Promise<
   PublishedLegalDocument | "unreadable" | null
 > {
-  const read = await new EndatixApi().legal.getPublished("terms");
+  const read = await readPublished("terms");
   const terms = toResult(read, {
     logMessage: "Reading the current Terms failed.",
     loggerName: "legal.agree-terms",
