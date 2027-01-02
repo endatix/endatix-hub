@@ -4,10 +4,7 @@ import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 import { saasManagementFlag } from "@/lib/feature-flags/flags";
 import { ServerActionState } from "@/lib/utils/zod-error-utils";
 import { submitSignupRequestAction } from "../submit-signup-request.action";
-import {
-  TERMS_CHANGED,
-  TERMS_REQUIRED_MESSAGE,
-} from "@/features/legal/agree-terms/terms-refusal";
+import { TERMS_CHANGED, TERMS_REQUIRED_MESSAGE } from "@/features/legal/server";
 
 vi.mock("next/cache", () => ({ refresh: vi.fn() }));
 vi.mock("next/headers", () => ({

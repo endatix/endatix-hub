@@ -17,7 +17,10 @@ export async function forgotPasswordAction(
   const validatedFields = ForgotPasswordRequestSchema.safeParse(rawData);
 
   if (!validatedFields.success) {
-    return ServerActionState.fromZodError(validatedFields.error, rawData) as ForgotPasswordActionState;
+    return ServerActionState.fromZodError(
+      validatedFields.error,
+      rawData,
+    ) as ForgotPasswordActionState;
   }
 
   const endatix = new EndatixApi();

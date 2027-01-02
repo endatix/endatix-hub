@@ -2,8 +2,10 @@
 
 import { headers } from "next/headers";
 import { z } from "zod";
-import { refreshOnTermsRefusal } from "@/features/legal/agree-terms/refresh-on-terms-refusal.server";
-import { isTermsVersionNumber } from "@/features/legal/shared/terms-result";
+import {
+  acceptedTermsOf,
+  refreshOnTermsRefusal,
+} from "@/features/legal/server";
 import { readPublicEndatixEnv } from "@/features/config/client-endatix-config";
 import { EndatixApi } from "@/lib/endatix-api";
 import { saasManagementFlag } from "@/lib/feature-flags/flags";
@@ -20,10 +22,15 @@ function boundedPostHogId(formData: FormData, key: string): string {
   return value.length <= POSTHOG_ID_MAX_LENGTH ? value : "";
 }
 
-/** The ticked Terms box's version, absent when the form showed no box. */
-function acceptedTerms(formData: FormData): { acceptedTermsNumber?: number } {
-  const number = Number(getStringFormValue(formData, "acceptedTermsNumber"));
-  return isTermsVersionNumber(number) ? { acceptedTermsNumber: number } : {};
+/** The browser's PostHog ids, only while the Hub runs PostHog. */
+function postHogIds(formData: FormData) {
+  if (readPublicEndatixEnv().posthogProjectToken.length === 0) return {};
+  const postHogDistinctId = boundedPostHogId(formData, "postHogDistinctId");
+  const postHogSessionId = boundedPostHogId(formData, "postHogSessionId");
+  return {
+    ...(postHogDistinctId ? { postHogDistinctId } : {}),
+    ...(postHogSessionId ? { postHogSessionId } : {}),
+  };
 }
 
 const GENERIC_SUCCESS_MESSAGE =
@@ -71,19 +78,14 @@ export async function submitSignupRequestAction(
     return ServerActionState.fromZodError(validated.error, rawData);
   }
 
-  const posthogEnabled = readPublicEndatixEnv().posthogProjectToken.length > 0;
-  const postHogDistinctId = boundedPostHogId(formData, "postHogDistinctId");
-  const postHogSessionId = boundedPostHogId(formData, "postHogSessionId");
-
   const api = new EndatixApi();
   const userAgent = (await headers()).get("user-agent") ?? undefined;
   const result = toResult(
     await api.signupRequests.create(
       {
         ...validated.data,
-        ...acceptedTerms(formData),
-        ...(posthogEnabled && postHogDistinctId ? { postHogDistinctId } : {}),
-        ...(posthogEnabled && postHogSessionId ? { postHogSessionId } : {}),
+        ...acceptedTermsOf(formData),
+        ...postHogIds(formData),
       },
       userAgent,
     ),

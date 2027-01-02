@@ -1,6 +1,4 @@
-import { readRequiredTerms } from "@/features/legal/agree-terms/read-required-terms.server";
-import { AgreeToTerms } from "@/features/legal/agree-terms/ui/agree-to-terms";
-import { readLegalLinks } from "@/features/legal/public-documents/read-legal-links.server";
+import { RequiredTerms } from "@/features/legal/agree-terms/ui/required-terms";
 import { signupIntro } from "@/features/tenants/signup-request/signup-intro";
 import { SignupRequestForm } from "@/features/tenants/signup-request/ui/signup-request-form";
 import { saasManagementFlag } from "@/lib/feature-flags/flags";
@@ -26,20 +24,9 @@ export default async function SignupPage() {
     notFound();
   }
 
-  const [brand, terms, links] = await Promise.all([
-    getBrand(),
-    readRequiredTerms(),
-    readLegalLinks(),
-  ]);
   return (
     <SignupRequestForm intro={await intro()}>
-      {terms ? (
-        <AgreeToTerms
-          terms={terms}
-          productName={brand.name}
-          privacyHref={links.privacy}
-        />
-      ) : null}
+      <RequiredTerms />
     </SignupRequestForm>
   );
 }

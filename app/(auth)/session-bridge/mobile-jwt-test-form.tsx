@@ -94,8 +94,8 @@ export default function MobileJwtTestForm() {
       <CardHeader>
         <CardTitle>Session Bridge Test</CardTitle>
         <CardDescription>
-          Test the session bridge by providing valid Keycloak JWT token. This will
-          exchange it for Keycloak tokens and create a session.
+          Test the session bridge by providing valid Keycloak JWT token. This
+          will exchange it for Keycloak tokens and create a session.
         </CardDescription>
       </CardHeader>
       <CardContent>

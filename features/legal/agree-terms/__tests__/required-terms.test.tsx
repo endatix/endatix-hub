@@ -1,0 +1,35 @@
+import { describe, expect, it, vi } from "vitest";
+import { RequiredTerms } from "../ui/required-terms";
+
+const { readRequiredTerms } = vi.hoisted(() => ({
+  readRequiredTerms: vi.fn(),
+}));
+
+vi.mock("../read-required-terms.server", () => ({ readRequiredTerms }));
+vi.mock("../../public-documents/read-legal-links.server", () => ({
+  readLegalLinks: async () => ({ privacy: "/privacy" }),
+}));
+vi.mock("@/lib/branding/server", () => ({
+  getBrand: async () => ({ name: "Acme Forms" }),
+}));
+
+describe("RequiredTerms", () => {
+  it("renders the box for the Required version", async () => {
+    const terms = { number: 2, markdown: "Words." };
+    readRequiredTerms.mockResolvedValue(terms);
+
+    const box = await RequiredTerms();
+
+    expect(box?.props).toEqual({
+      terms,
+      productName: "Acme Forms",
+      privacyHref: "/privacy",
+    });
+  });
+
+  it("renders nothing while no agreement is asked", async () => {
+    readRequiredTerms.mockResolvedValue(null);
+
+    await expect(RequiredTerms()).resolves.toBeNull();
+  });
+});
