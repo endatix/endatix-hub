@@ -781,6 +781,27 @@ moving between:
 - **One row:** title left, the page's own actions right (Participants: Add participant). Record-wide
   actions are not repeated here.
 
+### Phone header
+
+Below `md`, a page's header is **one row, 56px**. The page adds no other sticky bar. Reference:
+the form designer (`features/forms/ui/editor/form-editor-header.tsx`).
+
+- **In this order:** one leading control (Back inside an editor or drill-in, the sidebar trigger
+  on a top-level page), the name with a state line under it, at most one icon action, the primary
+  action, then `⋮`.
+- **The name truncates first.** Actions never wrap to a second row and never shrink.
+- **A state that changes what the reader can do is words, not only a dot or an icon:**
+  unpublished changes, not published, saving, offline, save failed, view only. The line replaces
+  status icons and badges on phones.
+- **The primary keeps one width** through busy and unpublished states. When it is blocked, a tap
+  says why.
+- **Everything else goes in `⋮`**, destructive last. A sheet opened from it renders outside the
+  menu.
+- **Touch targets are at least 44×44px.**
+- **Primary actions stay in the header.** A bottom action bar is only ever an app-wide change,
+  never one screen's.
+- **On a record's screens**, Preview stays in the header as an icon and Share stays first in `…`.
+
 ### Reference information on demand
 
 Facts a reader needs now and then (the Hub and API versions while reporting an issue) are
@@ -1429,6 +1450,7 @@ Before finishing UI work, check:
       a browser `prefers-color-scheme` emulation leaves the Hub light.
 - [ ] A new shared component has a row in the §5 index; a new decision is written back here as a
       general rule.
+- [ ] Below `md`, is the header one row with 44px targets, with its state in words? (§6 Phone header)
 
 ---
 

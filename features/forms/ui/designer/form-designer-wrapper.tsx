@@ -35,7 +35,7 @@ import {
   type DiscardDraft,
 } from "../../discard-draft/use-discard-draft";
 import { DraftConflictDialog } from "../../edit-draft/draft-conflict-dialog";
-import { DesignerSaveStatus } from "./designer-save-status";
+import { DesignerSaveStatus, usePhoneMenu } from "./designer-save-status";
 import { DesignerPublishMenu } from "./designer-publish-menu";
 import { RecoveryNotices } from "../../edit-draft/set-aside-notice";
 import {
@@ -385,6 +385,12 @@ function FormDesignerContent({
     isNeverPublished: publishing.isFirstPublish,
     canPublish,
   };
+  const phone = usePhoneMenu({
+    canEdit,
+    draft,
+    access: latestAccess(publishing.access),
+    isThemeUnsaved: canEdit && isThemeUnsaved,
+  });
 
   return (
     // Isolated, so the Creator's own layers stay below the dialogs.
@@ -405,15 +411,18 @@ function FormDesignerContent({
           />
         }
         themeAction={
+          !phone &&
           canEdit &&
           isThemeUnsaved && <SaveThemeButton onSave={draft.saveTheme} />
         }
         publishAction={
           <>
-            <CopyFormLinkButton
-              formId={formId}
-              access={latestAccess(publishing.access)}
-            />
+            {!phone && (
+              <CopyFormLinkButton
+                formId={formId}
+                access={latestAccess(publishing.access)}
+              />
+            )}
             <PreviewButton onToggle={draft.openOrClosePreview} />
             <DesignerPublishMenu
               draft={draft}
@@ -424,6 +433,7 @@ function FormDesignerContent({
               onViewingChange={setIsViewing}
               trigger={draftMenu}
               onDiscard={() => void discarding.open()}
+              phone={phone}
             />
           </>
         }

@@ -103,6 +103,21 @@ const searchParams = vi.hoisted(() => new URLSearchParams());
 const loadQuestionClasses = vi.hoisted(() => vi.fn());
 const customQuestions = vi.hoisted((): string[] => []);
 
+// The chunk of the status details, which a phone on a bad connection may never get.
+const details = vi.hoisted(() => ({ isLost: false }));
+vi.mock("../../../view-status/status-popover", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("../../../view-status/status-popover")
+    >();
+  return {
+    ...actual,
+    loadDetails: () =>
+      details.isLost
+        ? Promise.reject(new Error("chunk"))
+        : actual.loadDetails(),
+  };
+});
 vi.mock("@/components/ui/toast", () => ({
   toast: {
     success: vi.fn(),
@@ -7334,5 +7349,199 @@ describe("when custom questions cannot be loaded", () => {
 
     // Assert
     expect(creator().readOnly).toBe(true);
+  });
+});
+
+describe("on a phone", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(width < 48rem)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+  });
+  afterEach(() => {
+    details.isLost = false;
+  });
+  const openMore = () => openDraftMenu();
+  const item = (name: string | RegExp) =>
+    screen.getByRole("menuitem", { name });
+
+  it.each([
+    ["saved changes", {}, "Draft changes"],
+    [
+      "a form never published",
+      { awaitsFirstPublish: true },
+      "Not published yet",
+    ],
+    [
+      "a live form with nothing new",
+      { draft: draftOf("3", "Draft", { hasUnpublishedChanges: false }) },
+      "Up to date",
+    ],
+    ["a viewer", { canEdit: false }, "View only · Unpublished changes"],
+  ])("says the state of %s in words", async (_, props, words) => {
+    // Arrange & Act
+    await open(props);
+
+    // Assert
+    screen.getByText(words);
+  });
+
+  it("keeps the draft and live times and the other actions in the menu", async () => {
+    // Arrange
+    theme("1", "saved");
+    await open();
+
+    // Act
+    await openMore();
+
+    // Assert
+    await screen.findByText("Live");
+    screen.getByText("Draft");
+    item("Copy link");
+    item(/View changes/);
+    item(/Discard changes/);
+  });
+
+  it("offers a viewer the menu with Copy link and no draft actions", async () => {
+    // Arrange
+    await open({ canEdit: false });
+
+    // Act
+    await openMore();
+
+    // Assert
+    await screen.findByRole("menuitem", { name: "Copy link" });
+    expect(screen.queryByRole("menuitem", { name: /Discard/ })).toBeNull();
+  });
+
+  it("keeps Retry and the copy within reach when a save fails", async () => {
+    // Arrange
+    save.mockRejectedValue(new Error("offline"));
+    await open();
+    await retitle("Mine");
+    await sendNow();
+
+    // Act
+    await openMore();
+
+    // Assert
+    await screen.findByRole("menuitem", { name: "Retry" });
+    item("Download my copy");
+  });
+
+  it("keeps Retry, the copy and Copy link when the details cannot be loaded", async () => {
+    // Arrange
+    details.isLost = true;
+    save.mockRejectedValue(new Error("offline"));
+    await open();
+    await retitle("Mine");
+    await sendNow();
+
+    // Act
+    await openMore();
+
+    // Assert
+    await screen.findByRole("menuitem", { name: "Retry" });
+    item("Download my copy");
+    item("Copy link");
+  });
+
+  it("gives a viewer Copy link when the details cannot be loaded", async () => {
+    // Arrange
+    details.isLost = true;
+    await open({ canEdit: false });
+
+    // Act
+    await openMore();
+
+    // Assert
+    await screen.findByRole("menuitem", { name: "Copy link" });
+  });
+
+  it("says why a blocked Publish does nothing, when it is tapped", async () => {
+    // Arrange
+    await open({ canPublish: false });
+
+    // Act
+    await press("Publish");
+
+    // Assert
+    expect(toast.info).toHaveBeenCalledWith(
+      "You don't have permission to publish this form.",
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("does not call the draft saved in the menu when it is not", async () => {
+    // Arrange
+    save.mockRejectedValue(new Error("offline"));
+    await open();
+    await retitle("Mine");
+    await sendNow();
+
+    // Act
+    await openMore();
+
+    // Assert
+    await screen.findByRole("menuitem", { name: "Retry" });
+    expect(screen.queryByText(/^Saved /)).toBeNull();
+  });
+
+  it("keeps Preview, Publish and the menu while the form is renamed", async () => {
+    // Arrange
+    await open();
+
+    // Act
+    fireEvent.click(screen.getByTitle("Survey"));
+
+    // Assert
+    const actions = screen.getByRole("button", { name: "Draft actions" });
+    expect(actions.closest(".max-md\\:hidden")).toBeNull();
+  });
+
+  it("saves a changed theme from the menu, once while it is saving", async () => {
+    // Arrange
+    theme("1", "saved");
+    const saveTheme = vi.fn(() => new Promise<ThemeSaveOutcome>(() => {}));
+    vi.mocked(useThemeManagement).mockReturnValue({
+      ...vi.mocked(useThemeManagement)({} as never),
+      saveThemeHandler: saveTheme,
+      isThemeDirty: true,
+    });
+    await open();
+
+    // Act
+    await openMore();
+    await act(async () => {
+      fireEvent.click(
+        await screen.findByRole("menuitem", { name: "Save theme" }),
+      );
+    });
+    await openMore();
+
+    // Assert
+    await screen.findByRole("menuitem", { name: "Copy link" });
+    expect(screen.queryByRole("menuitem", { name: "Save theme" })).toBeNull();
+    expect(saveTheme).toHaveBeenCalledOnce();
+  });
+
+  it("copies the form's link from the menu", async () => {
+    // Arrange
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    await open();
+
+    // Act
+    await openMore();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy link" }));
+
+    // Assert
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/share/42`,
+      ),
+    );
   });
 });

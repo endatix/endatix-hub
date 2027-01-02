@@ -39,3 +39,11 @@ export function useMediaQuery(query: string): boolean {
 export function useIsMobile(): boolean {
   return useMediaQuery(MOBILE_MEDIA_QUERY);
 }
+
+/**
+ * Tailwind's `max-md` itself, for what CSS hides or moves on a phone: in rem, so it grows with the
+ * browser's font size, where `useIsMobile` stays in pixels.
+ */
+export function useIsPhone() {
+  return useMediaQuery("(width < 48rem)");
+}
