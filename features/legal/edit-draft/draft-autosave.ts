@@ -45,6 +45,8 @@ export class DraftAutosave {
   state: DraftState;
   private timer?: ReturnType<typeof setTimeout>;
   private saving = false;
+  /** The save or other write now running; a document takes one at a time. */
+  private inFlight?: Promise<void>;
   /** Texts sent without an answer: any of them may be what the server holds. */
   private readonly unanswered = new Set<string>();
   /** What was sent for a saved version: the server may store it differently. */
@@ -99,7 +101,38 @@ export class DraftAutosave {
   /** Saves what waits, without waiting for the admin to pause. */
   flush() {
     this.cancelTimer();
-    void this.send();
+    this.send();
+  }
+
+  /** Saves what waits and answers once nothing runs; a status other than saved says why it could not. */
+  async settle(): Promise<DraftState> {
+    await this.idle();
+    this.flush();
+    await this.idle();
+    return this.state;
+  }
+
+  /**
+   * Runs a write that moves the version, such as publishing, with no save beside it, and takes the document it
+   * answers with.
+   */
+  async write<T extends { document?: LegalDocumentDetail }>(
+    run: (latest: LegalDocumentDetail) => Promise<T>,
+  ): Promise<T> {
+    await this.idle();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.inFlight = promise;
+    let document: LegalDocumentDetail | undefined;
+    try {
+      const outcome = await run(this.state.document);
+      document = outcome.document;
+      return outcome;
+    } finally {
+      this.inFlight = undefined;
+      resolve();
+      if (document) this.adopt(document);
+      if (!this.timer) this.send();
+    }
   }
 
   retry() {
@@ -124,12 +157,31 @@ export class DraftAutosave {
 
   /** A document the page was read with again. It never replaces unsaved text or a newer copy. */
   observe(document: LegalDocumentDetail) {
-    const isNewer =
-      BigInt(document.version) > BigInt(this.state.document.version);
-    if (!isNewer) return;
+    if (!this.isNewer(document)) return;
     // In a conflict the copy shown is theirs, so a later one of theirs replaces it.
     if (this.state.status === "conflict") return this.update({ document });
     if (this.hasUnsavedText) return;
+    this.take(document);
+  }
+
+  /**
+   * A write's answer. Unlike a read it may carry another admin's draft under a version the next save would
+   * name, so unsaved text is never carried over one the admin has not seen.
+   */
+  private adopt(document: LegalDocumentDetail) {
+    if (!this.isNewer(document) || this.state.status === "conflict") {
+      return this.observe(document);
+    }
+    if (!this.hasUnsavedText) return this.take(document);
+    if (this.isOtherText(document)) {
+      this.cancelTimer();
+      return this.update({ status: "conflict", document });
+    }
+    this.update({ document });
+    this.update({ status: this.pendingStatus() });
+  }
+
+  private take(document: LegalDocumentDetail) {
     this.update({
       status: "saved",
       document,
@@ -137,17 +189,29 @@ export class DraftAutosave {
     });
   }
 
-  private async send() {
-    const { status, text, document } = this.state;
-    if (this.saving || status === "conflict" || !this.hasUnsavedText) return;
-    if (!text.trim()) return;
+  private isNewer({ version }: LegalDocumentDetail): boolean {
+    return BigInt(version) > BigInt(this.state.document.version);
+  }
 
+  private async idle() {
+    while (this.inFlight) await this.inFlight;
+  }
+
+  private send() {
+    const { status, text, document } = this.state;
+    if (this.inFlight || status === "conflict" || !this.hasUnsavedText) return;
+    if (!text.trim()) return;
+    this.inFlight = this.transmit(text, document.version);
+  }
+
+  private async transmit(text: string, version: string) {
     this.saving = true;
     this.update({ status: "saving", message: undefined });
-    const outcome = await this.save(text, document.version).catch(
+    const outcome = await this.save(text, version).catch(
       (): SaveDraftOutcome => ({ status: "failed", message: UNREACHABLE }),
     );
     this.saving = false;
+    this.inFlight = undefined;
     this.receive(outcome, text);
   }
 
@@ -165,10 +229,13 @@ export class DraftAutosave {
     }
     this.unanswered.clear();
     this.update({ document: outcome.document });
-    if (this.resends > MAX_RESENDS) return this.refuse();
+    if (this.resends > MAX_RESENDS) {
+      this.resends = 0;
+      return this.update({ status: "failed", message: REFUSED });
+    }
     this.update({ status: this.pendingStatus() });
     // A pending timer means the admin is still typing.
-    if (!this.timer) void this.send();
+    if (!this.timer) this.send();
   }
 
   /**
@@ -187,11 +254,6 @@ export class DraftAutosave {
     this.resends = 0;
     this.unanswered.add(sent);
     this.update({ status: "failed", message });
-  }
-
-  private refuse() {
-    this.resends = 0;
-    this.update({ status: "failed", message: REFUSED });
   }
 
   private pendingStatus(): DraftStatus {

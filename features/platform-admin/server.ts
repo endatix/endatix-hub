@@ -8,4 +8,5 @@ export { getEmailSettings } from "./view-email-settings/view-email-settings.serv
 export { getAuthSettings } from "./view-auth-settings/view-auth-settings.server";
 export { getEnvironmentSettings } from "./view-environment-settings/view-environment-settings.server";
 export type { EnvironmentAdminSummary } from "./view-environment-settings/types";
+export { readAssumeSession } from "./assume-tenant/read-assume-session";
 export { PlatformAdminShell } from "./ui/platform-admin-shell";

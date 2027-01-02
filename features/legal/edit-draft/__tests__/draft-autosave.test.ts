@@ -352,3 +352,158 @@ describe("DraftAutosave", () => {
     expect(autosave.state.text).toBe("Theirs, later");
   });
 });
+
+describe("DraftAutosave beside publish and Required", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function setup() {
+    const server = fakeServer(document("1", "Old"));
+    const autosave = new DraftAutosave(document("1", "Old"), server.save);
+    return { server, autosave };
+  }
+
+  /** A write the test answers when it likes. */
+  function pending<T>() {
+    let answer!: (value: T) => void;
+    const promise = new Promise<T>((resolve) => {
+      answer = resolve;
+    });
+    return { run: vi.fn(() => promise), answer };
+  }
+
+  it("settles after the save in flight and the text typed behind it", async () => {
+    // Arrange
+    const { server, autosave } = setup();
+    autosave.edit("First");
+    autosave.flush();
+    autosave.edit("Second");
+
+    // Act
+    const state = await autosave.settle();
+
+    // Assert
+    expect(state).toMatchObject({ status: "saved", text: "Second" });
+    expect(state.document.version).toBe("3");
+    expect(server.stored().draftMarkdown).toBe("Second");
+  });
+
+  it("settles as failed when the text cannot be saved", async () => {
+    // Arrange
+    const { server, autosave } = setup();
+    server.failNext("unsent");
+    autosave.edit("First");
+
+    // Act
+    const state = await autosave.settle();
+
+    // Assert
+    expect(state.status).toBe("failed");
+  });
+
+  it("settles as blank when there is no text to save", async () => {
+    // Arrange
+    const { autosave } = setup();
+    autosave.edit(" ");
+
+    // Act & Assert
+    expect((await autosave.settle()).status).toBe("blank");
+  });
+
+  it("writes only once the save in flight has answered", async () => {
+    // Arrange
+    const { autosave } = setup();
+    autosave.edit("First");
+    autosave.flush();
+    const seen: string[] = [];
+
+    // Act
+    await autosave.write(async () => {
+      seen.push(autosave.snapshot().document.version);
+      return {};
+    });
+
+    // Assert
+    expect(seen).toEqual(["2"]);
+  });
+
+  it("holds text typed during a write and saves it over the new version", async () => {
+    // Arrange
+    const { server, autosave } = setup();
+    const write = pending<{ document: LegalDocumentDetail }>();
+    const written = autosave.write(write.run);
+    autosave.edit("Typed meanwhile");
+    await settle();
+    expect(server.save).not.toHaveBeenCalled();
+
+    // Act
+    server.versionMoves();
+    write.answer({ document: server.stored() });
+    await written;
+    await settle();
+
+    // Assert
+    expect(server.writes).toEqual([
+      { markdown: "Typed meanwhile", version: "2" },
+    ]);
+    expect(autosave.snapshot().status).toBe("saved");
+  });
+
+  it("takes the document a write answered with when nothing is unsaved", async () => {
+    // Arrange
+    const { server, autosave } = setup();
+    server.otherAdminSaves("Theirs");
+
+    // Act
+    await autosave.write(async () => ({ document: server.stored() }));
+
+    // Assert
+    expect(autosave.snapshot()).toMatchObject({
+      status: "saved",
+      text: "Theirs",
+      document: { version: "2" },
+    });
+  });
+
+  it("shows a conflict when a write answers with another admin's draft", async () => {
+    // Arrange
+    const { server, autosave } = setup();
+    server.otherAdminSaves("Theirs");
+    const write = pending<{ document: LegalDocumentDetail }>();
+    const written = autosave.write(write.run);
+    autosave.edit("Mine");
+
+    // Act
+    write.answer({ document: server.stored() });
+    await written;
+    await settle();
+
+    // Assert
+    expect(autosave.snapshot()).toMatchObject({
+      status: "conflict",
+      text: "Mine",
+      document: { draftMarkdown: "Theirs" },
+    });
+    expect(server.save).not.toHaveBeenCalled();
+  });
+
+  it("saves again after a write that threw", async () => {
+    // Arrange
+    const { server, autosave } = setup();
+    const write = autosave.write(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await expect(write).rejects.toThrow("Failed to fetch");
+
+    // Act
+    autosave.edit("After");
+    await settle();
+
+    // Assert
+    expect(server.stored().draftMarkdown).toBe("After");
+  });
+});

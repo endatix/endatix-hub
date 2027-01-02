@@ -21,6 +21,27 @@ export interface TermsVersionSummary {
   effectiveAt: string;
 }
 
+/** A published version as platform admins read it (`admin/legal`). */
+export interface AdminVersionSummary extends TermsVersionSummary {
+  publishedAt: string;
+  publishedByUserId: string;
+}
+
+/** One row of `GET admin/legal/documents/{kind}/versions`. */
+export interface LegalVersionEntry extends AdminVersionSummary {
+  /** null when that user no longer exists. */
+  publishedByName: string | null;
+}
+
+/** What `POST admin/legal/documents/{kind}/versions` is asked. */
+export interface LegalPublication {
+  change: LegalChange;
+  /** UTC; left out, the earliest time the API allows. */
+  effectiveAt?: string;
+  /** The version of the draft that was reviewed; sent as `If-Match`. */
+  version: string;
+}
+
 /** Where the caller's organization stands on the current Terms (`GET legal/standing`). */
 export interface TermsStanding {
   pending: TermsPending;
@@ -41,10 +62,10 @@ export interface LegalDocumentDetail {
   publishedNumber: number;
   draftMarkdown: string | null;
   hasUnpublishedChanges: boolean;
-  current: TermsVersionSummary | null;
+  current: AdminVersionSummary | null;
 }
 
 /** One published version with its text (`GET admin/legal/documents/{kind}/versions/{number}`). */
-export interface LegalVersionText extends TermsVersionSummary {
+export interface LegalVersionText extends AdminVersionSummary {
   markdown: string;
 }

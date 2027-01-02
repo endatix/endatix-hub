@@ -11,7 +11,7 @@ import { termsAcceptanceEnabled } from "@/lib/feature-flags/flags";
 import { Result, type ResultType } from "@/lib/result";
 import { toResult } from "@/lib/result/map-api-result-to-result";
 import { isLegalDocumentKind } from "../shared/legal-document-kind";
-import { readLegalDraft } from "./load-draft.server";
+import { readLegalDraft } from "../shared/read-legal-draft.server";
 
 const FAILED = "Could not save the draft.";
 const LOG = {
