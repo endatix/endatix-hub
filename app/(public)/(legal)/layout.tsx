@@ -31,7 +31,7 @@ export default async function LegalPagesLayout({
       <head />
       <body className={`${geistSans.variable} ${geistMono.variable}`}>
         <AppProvider
-          options={AppOptions.PublicPages}
+          options={AppOptions.LegalPages}
           session={session}
           endatixConfig={endatixConfig}
           brand={brand}
