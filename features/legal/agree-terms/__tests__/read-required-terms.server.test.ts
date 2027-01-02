@@ -21,10 +21,15 @@ describe("readRequiredTerms", () => {
   it.each([
     ["published but not required", ApiResult.success({ required: false })],
     ["nothing published", ApiResult.notFoundError()],
-    ["the read fails", ApiResult.serverError("Boom.")],
   ])("asks for no agreement when %s", async (_, read) => {
     getPublished.mockResolvedValue(read);
 
     await expect(readRequiredTerms()).resolves.toBeNull();
+  });
+
+  it("says when it cannot tell whether to ask", async () => {
+    getPublished.mockResolvedValue(ApiResult.serverError("Boom."));
+
+    await expect(readRequiredTerms()).resolves.toBe("unreadable");
   });
 });

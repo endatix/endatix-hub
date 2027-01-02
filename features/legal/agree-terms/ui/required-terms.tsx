@@ -11,6 +11,13 @@ export async function RequiredTerms() {
     readRequiredTerms(),
     readLegalLinks(),
   ]);
+  if (terms === "unreadable")
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        We couldn&apos;t load the Terms of Use. Reload the page before sending
+        the form.
+      </p>
+    );
   return terms ? (
     <AgreeToTerms
       number={terms.number}

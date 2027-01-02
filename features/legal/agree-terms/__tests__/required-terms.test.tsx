@@ -1,3 +1,4 @@
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { RequiredTerms } from "../ui/required-terms";
 
@@ -26,6 +27,16 @@ describe("RequiredTerms", () => {
       privacyHref: "/privacy",
       children: { props: { text: "Words." } },
     });
+  });
+
+  it("says so when the question could not be answered", async () => {
+    readRequiredTerms.mockResolvedValue("unreadable");
+
+    render((await RequiredTerms()) as React.ReactElement);
+
+    expect(screen.getByRole("status").textContent).toContain(
+      "couldn't load the Terms of Use",
+    );
   });
 
   it("renders nothing while no agreement is asked", async () => {
