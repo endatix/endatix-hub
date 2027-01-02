@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { LegalDraftWorkspace } from "@/app/(main)/platform/_components/legal-draft-workspace";
+import { LegalDraftWorkspace } from "../legal-draft-workspace";
 import { clearDraftsForTests } from "@/features/legal/edit-draft/draft-autosave";
 import type {
   LegalDocumentDetail,
