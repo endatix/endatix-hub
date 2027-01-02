@@ -27,8 +27,10 @@ describe("AppOptions", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("keeps the theme provider off every public preset", () => {
+  it("keeps the theme provider off the respondent and status presets", () => {
     expect(AppOptions.PublicPages.enableTheme).toBe(false);
     expect(AppOptions.StatusPages.enableTheme).toBe(false);
+    // The legal pages are read from the Hub's own sign-up and sign-in pages.
+    expect(AppOptions.LegalPages.enableTheme).toBe(true);
   });
 });

@@ -1,3 +1,4 @@
+import { RequiredTerms } from "@/features/legal/agree-terms/ui/required-terms";
 import { signupIntro } from "@/features/tenants/signup-request/signup-intro";
 import { SignupRequestForm } from "@/features/tenants/signup-request/ui/signup-request-form";
 import { saasManagementFlag } from "@/lib/feature-flags/flags";
@@ -23,5 +24,9 @@ export default async function SignupPage() {
     notFound();
   }
 
-  return <SignupRequestForm intro={await intro()} />;
+  return (
+    <SignupRequestForm intro={await intro()}>
+      <RequiredTerms />
+    </SignupRequestForm>
+  );
 }

@@ -8,3 +8,7 @@ export function isTermsPage(pathname: string) {
     pathname.startsWith(`${TERMS_REVIEW_PATH}/`)
   );
 }
+
+/** The signed-out pages of the published documents. */
+export const TERMS_PATH = "/terms";
+export const PRIVACY_PATH = "/privacy";

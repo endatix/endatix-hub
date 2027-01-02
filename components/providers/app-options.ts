@@ -25,6 +25,14 @@ export const AppOptions = {
     enableToaster: false,
     enableSidebar: false,
   },
+  /** The published Terms and Privacy notice: follow the theme of the sign-up and sign-in pages that link them. */
+  LegalPages: {
+    enableTheme: true,
+    enableAnalytics: true,
+    enableSession: false,
+    enableToaster: false,
+    enableSidebar: false,
+  },
   /** Standalone status routes (maintenance, export error): nothing but the config. */
   StatusPages: {
     enableTheme: false,

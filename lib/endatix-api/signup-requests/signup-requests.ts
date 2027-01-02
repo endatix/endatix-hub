@@ -16,11 +16,15 @@ export default class SignupRequests {
 
   async create(
     request: CreateSignupRequestBody,
+    userAgent?: string,
   ): Promise<ApiResult<SignupRequestAcceptedResponse>> {
     return this.endatix.post<SignupRequestAcceptedResponse>(
       "/public/signups",
       request,
-      { requireAuth: false },
+      {
+        requireAuth: false,
+        ...(userAgent ? { headers: { "User-Agent": userAgent } } : {}),
+      },
     );
   }
 

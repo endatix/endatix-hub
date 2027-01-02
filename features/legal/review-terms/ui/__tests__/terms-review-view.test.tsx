@@ -13,6 +13,7 @@ const terms = {
   publishedAt: "2026-12-20T10:00:00Z",
   effectiveAt: "2027-02-01T12:00:00Z",
   markdown: "# Terms of Service\n\nYou may act for your organization.",
+  required: true,
 } as const;
 
 function renderReview(action: "accept" | "accepted" | "admin-only") {

@@ -1,8 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { refresh } from "next/cache";
 import { ApiResult, EndatixApi } from "@/lib/endatix-api";
 import { saasManagementFlag } from "@/lib/feature-flags/flags";
 import { ServerActionState } from "@/lib/utils/zod-error-utils";
 import { submitSignupRequestAction } from "../submit-signup-request.action";
+import { TERMS_CHANGED, TERMS_REQUIRED_MESSAGE } from "@/features/legal/server";
+
+vi.mock("next/cache", () => ({ refresh: vi.fn() }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "user-agent": "Browser/1.0" }),
+}));
 
 vi.mock("@/lib/feature-flags/flags", () => ({
   saasManagementFlag: vi.fn(),
@@ -73,10 +80,13 @@ describe("submitSignupRequestAction", () => {
     const state = await submitSignupRequestAction(emptyState, formData);
 
     // Assert
-    expect(createSignup).toHaveBeenCalledWith({
-      email: "jane@example.com",
-      companyName: "Acme",
-    });
+    expect(createSignup).toHaveBeenCalledWith(
+      {
+        email: "jane@example.com",
+        companyName: "Acme",
+      },
+      "Browser/1.0",
+    );
     expect(state).toEqual({ isSuccess: true, message: "Request received." });
   });
 
@@ -91,10 +101,13 @@ describe("submitSignupRequestAction", () => {
     await submitSignupRequestAction(emptyState, formData);
 
     // Assert
-    expect(createSignup).toHaveBeenCalledWith({
-      email: "jane@example.com",
-      companyName: null,
-    });
+    expect(createSignup).toHaveBeenCalledWith(
+      {
+        email: "jane@example.com",
+        companyName: null,
+      },
+      "Browser/1.0",
+    );
   });
 
   it("returns an email field error and keeps the typed values", async () => {
@@ -150,10 +163,13 @@ describe("submitSignupRequestAction", () => {
     await submitSignupRequestAction(emptyState, formData);
 
     // Assert
-    expect(createSignup).toHaveBeenCalledWith({
-      email: "jane@example.com",
-      companyName: "Acme",
-    });
+    expect(createSignup).toHaveBeenCalledWith(
+      {
+        email: "jane@example.com",
+        companyName: "Acme",
+      },
+      "Browser/1.0",
+    );
   });
 
   it("forwards PostHog ids when the project token is set", async () => {
@@ -170,12 +186,15 @@ describe("submitSignupRequestAction", () => {
     await submitSignupRequestAction(emptyState, formData);
 
     // Assert
-    expect(createSignup).toHaveBeenCalledWith({
-      email: "jane@example.com",
-      companyName: null,
-      postHogDistinctId: "anon-1",
-      postHogSessionId: "sess-1",
-    });
+    expect(createSignup).toHaveBeenCalledWith(
+      {
+        email: "jane@example.com",
+        companyName: null,
+        postHogDistinctId: "anon-1",
+        postHogSessionId: "sess-1",
+      },
+      "Browser/1.0",
+    );
   });
 
   it("drops a PostHog id longer than 200 characters", async () => {
@@ -191,11 +210,14 @@ describe("submitSignupRequestAction", () => {
     await submitSignupRequestAction(emptyState, formData);
 
     // Assert
-    expect(createSignup).toHaveBeenCalledWith({
-      email: "jane@example.com",
-      companyName: null,
-      postHogSessionId: "sess-1",
-    });
+    expect(createSignup).toHaveBeenCalledWith(
+      {
+        email: "jane@example.com",
+        companyName: null,
+        postHogSessionId: "sess-1",
+      },
+      "Browser/1.0",
+    );
   });
 
   it("skips the API when the honeypot is filled", async () => {
@@ -211,5 +233,78 @@ describe("submitSignupRequestAction", () => {
     // Assert
     expect(createSignup).not.toHaveBeenCalled();
     expect(state.isSuccess).toBe(true);
+  });
+
+  it("sends the ticked Terms number with the visitor's browser", async () => {
+    // Act
+    await submitSignupRequestAction(
+      emptyState,
+      signupFormData({ email: "jane@example.com", acceptedTermsNumber: "3" }),
+    );
+
+    // Assert
+    expect(createSignup).toHaveBeenCalledWith(
+      expect.objectContaining({ acceptedTermsNumber: 3 }),
+      "Browser/1.0",
+    );
+  });
+
+  it("sends no Terms number when the form has no box", async () => {
+    // Act
+    await submitSignupRequestAction(
+      emptyState,
+      signupFormData({ email: "jane@example.com" }),
+    );
+
+    // Assert
+    expect(createSignup.mock.calls[0][0]).not.toHaveProperty(
+      "acceptedTermsNumber",
+    );
+  });
+
+  it.each([
+    [ApiResult.httpStatusError(409, "Not the current Terms."), TERMS_CHANGED],
+    [
+      ApiResult.validationError("Agree.", "terms_required"),
+      TERMS_REQUIRED_MESSAGE,
+    ],
+  ])(
+    "shows the current Terms and keeps what was typed when the API refuses over them",
+    async (refusal, message) => {
+      // Arrange
+      createSignup.mockResolvedValue(refusal);
+
+      // Act
+      const state = await submitSignupRequestAction(
+        emptyState,
+        signupFormData({
+          email: "jane@example.com",
+          companyName: "Acme",
+          acceptedTermsNumber: "2",
+        }),
+      );
+
+      // Assert
+      expect(refresh).toHaveBeenCalled();
+      expect(state.message).toBe(message);
+      expect(state.data).toEqual({
+        email: "jane@example.com",
+        companyName: "Acme",
+      });
+    },
+  );
+
+  it("does not refresh the page for any other failure", async () => {
+    // Arrange
+    createSignup.mockResolvedValue(ApiResult.serverError("Boom."));
+
+    // Act
+    await submitSignupRequestAction(
+      emptyState,
+      signupFormData({ email: "jane@example.com" }),
+    );
+
+    // Assert
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
