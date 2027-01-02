@@ -26,6 +26,7 @@ describe("resolveEndatixSettings", () => {
     delete process.env.ENDATIX_BASE_URL;
     delete process.env.ENDATIX_API_URL;
     delete process.env.ENDATIX_API_PREFIX;
+    delete process.env.ENDATIX_BROWSER_API_URL;
     delete process.env.ENDATIX_ENABLE_EXTENSIONS;
   });
 
@@ -231,6 +232,50 @@ describe("resolveEndatixSettings", () => {
 
       expect(config.apiBaseUrl).toBe("");
       expect(config.extensionsEnabled).toBe(false);
+    });
+
+    describe("with ENDATIX_BROWSER_API_URL", () => {
+      it.each([
+        ["ENDATIX_BASE_URL", "http://api.internal:8080"],
+        ["ENDATIX_API_URL", "http://api.internal:8080/api"],
+      ])("gives the browser its own address over %s", (name, value) => {
+        // Arrange
+        process.env[name] = value;
+        process.env.ENDATIX_BROWSER_API_URL = "https://api.public.example/api";
+
+        // Act
+        const { client, mergedApiConfig } = resolveEndatixSettings({
+          source: "runtime",
+        });
+
+        // Assert
+        expect(client.apiBaseUrl).toBe("https://api.public.example/api");
+        expect(mergedApiConfig?.apiUrl).toBe("http://api.internal:8080/api");
+      });
+
+      it("keeps the server address when the value is blank", () => {
+        // Arrange
+        process.env.ENDATIX_BASE_URL = "https://api.live.example.com";
+        process.env.ENDATIX_BROWSER_API_URL = "   ";
+
+        // Act
+        const config = resolveEndatixSettings({ source: "runtime" }).client;
+
+        // Assert
+        expect(config.apiBaseUrl).toBe("https://api.live.example.com/api");
+      });
+
+      it("never hands the server address to the browser when invalid", () => {
+        // Arrange
+        process.env.ENDATIX_BASE_URL = "http://api.internal:8080";
+        process.env.ENDATIX_BROWSER_API_URL = "api.public.example";
+
+        // Act
+        const config = resolveEndatixSettings({ source: "runtime" }).client;
+
+        // Assert
+        expect(config.apiBaseUrl).toBe("");
+      });
     });
 
     it("never includes the SurveyJS licence key even when ENDATIX_SURVEY_LICENSE_KEY is set", () => {

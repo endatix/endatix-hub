@@ -9,6 +9,8 @@ export interface EnvironmentCheck {
   readonly configured: boolean;
   /** Required settings drive the page-level attention state. */
   readonly required?: boolean;
+  /** Set, but to a value the Hub refused. */
+  readonly invalid?: boolean;
 }
 
 interface EnvironmentOverviewProps {
@@ -25,13 +27,15 @@ export function EnvironmentOverview({
   checks,
 }: Readonly<EnvironmentOverviewProps>) {
   const configuredCount = checks.filter((check) => check.configured).length;
-  const missing = checks.filter((check) => !check.configured);
-  const hasRequiredGap = missing.some((check) => check.required);
+  const gaps = checks.filter((check) => !check.configured);
+  const missing = gaps.filter((check) => !check.invalid);
+  const invalid = gaps.filter((check) => check.invalid);
+  const hasRequiredGap = gaps.some((check) => check.required);
 
   let tone: "on" | "off" | "attention" = "on";
   if (hasRequiredGap) {
     tone = "attention";
-  } else if (missing.length > 0) {
+  } else if (gaps.length > 0) {
     tone = "off";
   }
 
@@ -45,6 +49,11 @@ export function EnvironmentOverview({
           <span className="font-mono text-sm text-foreground">{nodeEnv}</span>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+          {invalid.length > 0 && (
+            <span className="text-xs text-muted-foreground">
+              Invalid: {invalid.map((check) => check.label).join(", ")}
+            </span>
+          )}
           {missing.length > 0 && (
             <span className="text-xs text-muted-foreground">
               Not set: {missing.map((check) => check.label).join(", ")}

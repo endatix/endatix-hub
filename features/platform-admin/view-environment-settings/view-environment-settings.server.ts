@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getApiConfig } from "@/features/config/api-config";
+import { getApiConfig, getBrowserApiUrl } from "@/features/config/api-config";
 import {
   getClientEndatixConfig,
   getSurveyLicenseKey,
@@ -21,8 +21,9 @@ function secretPresence(value: string | undefined): SecretPresence {
 
 /**
  * Resolves Hub environment settings for the admin Environment page.
- * Uses the same runtime projection as layouts (`getClientEndatixConfig`) plus
- * optional base/prefix when the origin was built from `ENDATIX_BASE_URL`.
+ * Uses the same runtime projection as layouts (`getClientEndatixConfig`), except the
+ * API address, which is the server's (`getApiConfig`): the client projection holds
+ * the browser's. Base/prefix come with it when built from `ENDATIX_BASE_URL`.
  *
  * What is included is decided by where the value already goes, not by how secret it
  * sounds. The PostHog project token and the reCAPTCHA site key are members of
@@ -36,15 +37,15 @@ export async function getEnvironmentSettings(
 ): Promise<EnvironmentAdminSummary> {
   const client = await getClientEndatixConfig();
   const apiConfig = getApiConfig();
-  const apiUrl = client.apiBaseUrl.trim();
-  const apiConfigured = apiUrl.length > 0 && apiConfig !== null;
+  const apiConfigured = apiConfig !== null;
 
   return Object.freeze({
     api: Object.freeze({
-      apiUrl: apiConfigured ? apiUrl : "",
+      apiUrl: apiConfig?.apiUrl ?? "",
       apiConfigured,
-      baseUrl: apiConfigured ? (apiConfig.baseUrl ?? null) : null,
-      prefix: apiConfigured ? (apiConfig.prefix ?? null) : null,
+      baseUrl: apiConfig?.baseUrl ?? null,
+      prefix: apiConfig?.prefix ?? null,
+      browserApiUrl: getBrowserApiUrl(),
     }),
     experimental: Object.freeze({
       extensionsEnabled: client.extensionsEnabled,

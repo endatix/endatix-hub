@@ -119,6 +119,19 @@ export function requireApiUrl(): string {
 }
 
 /**
+ * The API address the browser uses instead of the server's one, from
+ * `ENDATIX_BROWSER_API_URL`. `null` when unset, `""` when set and invalid:
+ * an invalid value must not fall back to what may be an internal address.
+ */
+export function getBrowserApiUrl(): string | null {
+  const url = process.env.ENDATIX_BROWSER_API_URL?.trim();
+
+  if (!url) return null;
+
+  return parseDirectApiUrl(url)?.apiUrl ?? "";
+}
+
+/**
  * Resolves the API origin from env. Either `ENDATIX_BASE_URL` (+ optional
  * `ENDATIX_API_PREFIX`) or a complete `ENDATIX_API_URL` is enough.
  * When only base URL is set, writes `ENDATIX_API_URL` so server modules that

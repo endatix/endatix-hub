@@ -17,6 +17,8 @@ declare namespace NodeJS {
     ENDATIX_BASE_URL?: string;
     ENDATIX_API_URL?: string;
     ENDATIX_API_PREFIX?: string;
+    /** The API URL browsers use, when the Hub server reaches the API at another address. */
+    ENDATIX_BROWSER_API_URL?: string;
     /** Comma-separated proxy IPs/CIDRs whose X-Forwarded-For Hub trusts. */
     ENDATIX_TRUSTED_PROXIES?: string;
     AI_API_BASE_URL?: string;

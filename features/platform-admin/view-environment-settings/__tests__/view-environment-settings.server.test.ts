@@ -88,6 +88,41 @@ describe("getEnvironmentSettings", () => {
     expect(summary.featureFlags).toEqual(flagSettings.value);
   });
 
+  it("reports the server and browser API addresses separately", async () => {
+    // Arrange
+    process.env.ENDATIX_BASE_URL = "http://api.internal:8080";
+    process.env.ENDATIX_BROWSER_API_URL = "https://api.example.com/api";
+
+    // Act
+    const { getEnvironmentSettings } =
+      await import("../view-environment-settings.server");
+
+    const { api } = await getEnvironmentSettings(mockSession);
+
+    // Assert
+    expect(api.apiUrl).toBe("http://api.internal:8080/api");
+    expect(api.browserApiUrl).toBe("https://api.example.com/api");
+  });
+
+  it.each([
+    [undefined, null],
+    ["not-a-url", ""],
+  ])("reports browser address %s as %s", async (value, expected) => {
+    // Arrange
+    process.env.ENDATIX_BASE_URL = "https://api.example.com";
+    if (value) process.env.ENDATIX_BROWSER_API_URL = value;
+    else delete process.env.ENDATIX_BROWSER_API_URL;
+
+    // Act
+    const { getEnvironmentSettings } =
+      await import("../view-environment-settings.server");
+
+    const { api } = await getEnvironmentSettings(mockSession);
+
+    // Assert
+    expect(api.browserApiUrl).toBe(expected);
+  });
+
   it("reports empty public keys and an unconfigured licence when unset", async () => {
     delete process.env.POSTHOG_PROJECT_TOKEN;
     delete process.env.ENDATIX_RECAPTCHA_SITE_KEY;

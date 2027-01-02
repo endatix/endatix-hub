@@ -10,19 +10,23 @@ const PUBLIC_RECAPTCHA_KEY = "6Le_public_site_key";
 /** The one genuine secret: server-only, must never reach the DOM. */
 const SECRET_SURVEY_LICENSE = "slk_must_not_leak";
 
+type SummaryOptions = {
+  apiConfigured: boolean;
+  posthogConfigured: boolean;
+  recaptchaConfigured: boolean;
+  licenseConfigured: boolean;
+  browserApiUrl: string | null;
+};
+
 function buildSummary(
-  overrides: Partial<{
-    apiConfigured: boolean;
-    posthogConfigured: boolean;
-    recaptchaConfigured: boolean;
-    licenseConfigured: boolean;
-  }> = {},
+  overrides: Partial<SummaryOptions> = {},
 ): EnvironmentAdminSummary {
   const {
     apiConfigured = true,
     posthogConfigured = true,
     recaptchaConfigured = true,
     licenseConfigured = true,
+    browserApiUrl = null,
   } = overrides;
 
   return Object.freeze({
@@ -31,6 +35,7 @@ function buildSummary(
       apiConfigured,
       baseUrl: apiConfigured ? "https://api.example.com" : null,
       prefix: apiConfigured ? "/api" : null,
+      browserApiUrl,
     }),
     experimental: Object.freeze({ extensionsEnabled: false }),
     debug: Object.freeze({ isDebugMode: false, nodeEnv: "test" }),
@@ -65,6 +70,58 @@ describe("EnvironmentSettingsPanel", () => {
     // Secret: the licence is server-only, so only its presence may be rendered.
     expect(screen.queryByText(SECRET_SURVEY_LICENSE)).toBeNull();
     expect(screen.getAllByText("Set")).toHaveLength(1);
+  });
+
+  it("shows the browser API address only when it is set", () => {
+    const { rerender } = render(
+      <EnvironmentSettingsPanel summary={buildSummary()} />,
+    );
+    expect(screen.queryByText("ENDATIX_BROWSER_API_URL")).toBeNull();
+
+    rerender(
+      <EnvironmentSettingsPanel
+        summary={buildSummary({
+          browserApiUrl: "https://public.example.com/api",
+        })}
+      />,
+    );
+
+    expect(screen.getByText("ENDATIX_BROWSER_API_URL")).toBeDefined();
+    expect(screen.getByText("https://public.example.com/api")).toBeDefined();
+  });
+
+  it("flags an invalid browser API address", () => {
+    // Arrange
+    const summary = buildSummary({ browserApiUrl: "" });
+
+    // Act
+    const { container } = render(
+      <EnvironmentSettingsPanel summary={summary} />,
+    );
+
+    // Assert
+    expect(screen.getByText("4 of 5 configured")).toBeDefined();
+    expect(screen.getByText("Invalid: Browser API URL")).toBeDefined();
+    expect(screen.queryByText(/Not set:/)).toBeNull();
+
+    expect(screen.getByText("ENDATIX_BROWSER_API_URL")).toBeDefined();
+    expect(screen.getByText("Invalid")).toBeDefined();
+    expect(container.querySelectorAll('[data-tone="attention"]')).toHaveLength(
+      2,
+    );
+  });
+
+  it("counts a set browser API address as configured", () => {
+    // Arrange
+    const summary = buildSummary({
+      browserApiUrl: "https://public.example.com/api",
+    });
+
+    // Act
+    render(<EnvironmentSettingsPanel summary={summary} />);
+
+    // Assert
+    expect(screen.getByText("5 of 5 configured")).toBeDefined();
   });
 
   it("summarises configured settings and lists what is missing", () => {
