@@ -1,6 +1,9 @@
 "use server";
 
+import { headers } from "next/headers";
 import { z } from "zod";
+import { refreshOnTermsRefusal } from "@/features/legal/agree-terms/refresh-on-terms-refusal.server";
+import { isTermsVersionNumber } from "@/features/legal/shared/terms-result";
 import { readPublicEndatixEnv } from "@/features/config/client-endatix-config";
 import { EndatixApi } from "@/lib/endatix-api";
 import { saasManagementFlag } from "@/lib/feature-flags/flags";
@@ -17,8 +20,14 @@ function boundedPostHogId(formData: FormData, key: string): string {
   return value.length <= POSTHOG_ID_MAX_LENGTH ? value : "";
 }
 
+/** The ticked Terms box's version, absent when the form showed no box. */
+function acceptedTerms(formData: FormData): { acceptedTermsNumber?: number } {
+  const number = Number(getStringFormValue(formData, "acceptedTermsNumber"));
+  return isTermsVersionNumber(number) ? { acceptedTermsNumber: number } : {};
+}
+
 const GENERIC_SUCCESS_MESSAGE =
-  "If your request is accepted, we will contact you at the email address provided.";
+  "A person reviews every request. If yours is accepted, we will email you an invitation to set up your account.";
 
 const signupRequestSchema = z.object({
   email: z
@@ -67,12 +76,17 @@ export async function submitSignupRequestAction(
   const postHogSessionId = boundedPostHogId(formData, "postHogSessionId");
 
   const api = new EndatixApi();
+  const userAgent = (await headers()).get("user-agent") ?? undefined;
   const result = toResult(
-    await api.signupRequests.create({
-      ...validated.data,
-      ...(posthogEnabled && postHogDistinctId ? { postHogDistinctId } : {}),
-      ...(posthogEnabled && postHogSessionId ? { postHogSessionId } : {}),
-    }),
+    await api.signupRequests.create(
+      {
+        ...validated.data,
+        ...acceptedTerms(formData),
+        ...(posthogEnabled && postHogDistinctId ? { postHogDistinctId } : {}),
+        ...(posthogEnabled && postHogSessionId ? { postHogSessionId } : {}),
+      },
+      userAgent,
+    ),
     {
       fallbackMessage: "We could not submit your request. Please try again.",
       preferredFields: ["email"],
@@ -88,5 +102,7 @@ export async function submitSignupRequestAction(
     };
   }
 
-  return ServerActionState.fromFailure(result, rawData);
+  const failure = ServerActionState.fromFailure(result, rawData);
+  const termsMessage = refreshOnTermsRefusal(result);
+  return termsMessage ? { ...failure, message: termsMessage } : failure;
 }

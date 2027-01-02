@@ -1,6 +1,7 @@
 import "@/app/globals.css";
 import { auth } from "@/auth";
 import { AppProvider } from "@/components/providers";
+import { LegalLinks } from "@/features/legal/public-documents/ui/legal-links";
 import { getClientEndatixConfig } from "@/features/config/server";
 import { brandLayoutMetadata, getBrand } from "@/lib/branding/server";
 import { geistMono, geistSans } from "@/lib/fonts/geist-local";
@@ -15,6 +16,7 @@ import {
 import { Instrument_Sans } from "next/font/google";
 import { Metadata } from "next";
 import { getMetadataBase } from "@/lib/seo";
+import { Suspense } from "react";
 
 const instrumentSans = Instrument_Sans({
   subsets: ["latin"],
@@ -61,7 +63,7 @@ export default async function AuthLayout({ children }: AuthLayoutProps) {
           endatixConfig={endatixConfig}
           brand={brand}
         >
-          <div className="h-screen w-full overflow-hidden bg-muted/40">
+          <div className="min-h-dvh w-full overflow-x-hidden bg-muted/40">
             {brand.links.website?.startsWith("http") ? (
               <a
                 href={brand.links.website}
@@ -72,10 +74,15 @@ export default async function AuthLayout({ children }: AuthLayoutProps) {
                 {new URL(brand.links.website).host}
               </a>
             ) : null}
-            <main className="grid h-full gap-8 p-6 lg:grid-cols-2">
+            <main className="grid min-h-dvh gap-8 p-6 lg:grid-cols-2">
               {/* Left — sign-in form */}
               <div className="flex items-center justify-center">
-                <div className="w-[400px] space-y-6">{children}</div>
+                <div className="w-full max-w-[400px] space-y-6">
+                  {children}
+                  <Suspense fallback={null}>
+                    <LegalLinks />
+                  </Suspense>
+                </div>
               </div>
 
               {/* Right — hero panel */}

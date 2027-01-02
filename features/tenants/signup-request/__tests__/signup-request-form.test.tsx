@@ -39,4 +39,21 @@ describe("SignupRequestForm", () => {
       screen.getByRole("button", { name: "Request workspace" }),
     ).toBeTruthy();
   });
+
+  it("puts the Terms box inside the form, before the button", () => {
+    // Act
+    renderWithBrand(
+      <SignupRequestForm intro="Request access.">
+        <input type="checkbox" name="acceptedTermsNumber" />
+      </SignupRequestForm>,
+    );
+
+    // Assert
+    const box = screen.getByRole("checkbox");
+    const button = screen.getByRole("button", { name: "Request workspace" });
+    expect(box.closest("form")).toBe(button.closest("form"));
+    expect(
+      box.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

@@ -4,6 +4,8 @@ export interface CreateSignupRequestBody {
   email: string;
   companyName?: string | null;
   jobTitle?: string | null;
+  /** The Terms version agreed to; the API requires it while Terms are Required. */
+  acceptedTermsNumber?: number;
   postHogDistinctId?: string;
   postHogSessionId?: string;
 }

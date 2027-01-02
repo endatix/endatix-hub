@@ -12,6 +12,8 @@ export interface PublishedLegalDocument {
   publishedAt: string;
   effectiveAt: string;
   markdown: string;
+  /** The document's Required switch: signup and invitations need agreement. */
+  required: boolean;
 }
 
 export interface TermsVersionSummary {
