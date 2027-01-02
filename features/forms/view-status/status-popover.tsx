@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/popover";
 import type { FormDraft } from "@/lib/endatix-api/forms/draft-types";
 import type { DesignerOwner } from "../edit-draft/designer-access.server";
+import { useIsPhone } from "@/lib/utils/hooks/use-media-query.hook";
 import { useLazyModule } from "../ui/use-lazy-module";
 
 export type StatusFacts = {
@@ -36,14 +37,14 @@ const LEAVE_AFTER_MS = 150;
 export const loadDetails = () => import("./details-on-demand");
 
 /** When the draft was last saved. A save's reply does not say when, so this is when it arrived. */
-function useSavedAt({ version, lastModifiedAt }: FormDraft) {
+export function useSavedAt({ version, lastModifiedAt }: FormDraft) {
   const [saved, setSaved] = useState({ version, at: lastModifiedAt });
   if (saved.version !== version)
     setSaved({ version, at: lastModifiedAt ?? new Date().toISOString() });
   return saved.at;
 }
 
-function savedText(at: string | null | undefined) {
+export function savedText(at: string | null | undefined) {
   if (!at) return "Saved";
   const when = new Date(at);
   const time = when.toLocaleTimeString(undefined, {
@@ -108,24 +109,34 @@ export type SaveTone = {
   isProblem?: boolean;
 };
 
+type StatusTextProps = Pick<StatusFacts, "head" | "isNeverPublished"> &
+  SaveTone & { text?: string };
+
+/** The state in words, for the line under the name on a phone, which has no icon or badge. */
+function phoneText(
+  { text, isSaved, isProblem, ...facts }: Readonly<StatusTextProps>,
+  published: string,
+) {
+  if (text === undefined) return `View only · ${published}`;
+  if (isProblem || !isSaved) return text;
+  if (facts.isNeverPublished) return published;
+  return facts.head.hasUnpublishedChanges ? "Draft changes" : "Up to date";
+}
+
 /** What the header reads. A viewer has no save to hear of, only what is published. */
-function StatusText({
-  text,
-  isSaved,
-  head,
-  isNeverPublished,
-}: Readonly<
-  Pick<StatusFacts, "head" | "isNeverPublished"> & SaveTone & { text?: string }
->) {
+function StatusText(props: Readonly<StatusTextProps>) {
+  const { text, isSaved, head, isNeverPublished } = props;
   const unpublished = head.hasUnpublishedChanges && !isNeverPublished;
-  const published = unpublished ? "Unpublished changes" : "Live version";
-  if (text === undefined)
-    return <span>{isNeverPublished ? "Not published yet" : published}</span>;
+  const changes = unpublished ? "Unpublished changes" : "Live version";
+  const published = isNeverPublished ? "Not published yet" : changes;
+  const isMobile = useIsPhone();
   return (
     <>
-      <span>{text}</span>
+      <span>
+        {isMobile ? phoneText(props, published) : (text ?? published)}
+      </span>
       {/* Seen as the mark on Publish; said here. */}
-      {isSaved && unpublished && (
+      {!isMobile && text !== undefined && isSaved && unpublished && (
         <span className="sr-only">
           {" · "}
           <span>Unpublished changes</span>
@@ -146,7 +157,11 @@ function StatusIcon({
   const icon = isPending ? "spinner" : cloud;
   const Icon = isProblem ? CloudOffIcon : CloudIcon;
   return (
-    <span data-status-icon={icon} aria-hidden="true" className="shrink-0">
+    <span
+      data-status-icon={icon}
+      aria-hidden="true"
+      className="shrink-0 max-md:hidden"
+    >
       {isPending ? <Spinner size={16} /> : <Icon className="size-4" />}
     </span>
   );
@@ -173,12 +188,20 @@ export function StatusPopover({
       <PopoverAnchor asChild>
         <div
           ref={anchor}
-          className={`relative flex min-w-0 items-center gap-1.5 max-lg:size-9 max-lg:justify-center ${isProblem ? "text-warning" : ""}`}
+          className={`relative flex min-w-0 items-center gap-1.5 max-lg:size-9 max-lg:justify-center max-md:h-auto max-md:w-full max-md:justify-start max-md:px-1 max-md:text-xs ${isProblem ? "text-warning" : ""}`}
           {...hover}
         >
           <StatusIcon text={text} isSaved={isSaved} isProblem={isProblem} />
-          <output id={id} className="min-w-0 max-lg:sr-only">
-            <StatusText text={text} isSaved={isSaved} {...facts} />
+          <output
+            id={id}
+            className="min-w-0 max-lg:sr-only max-md:not-sr-only max-md:line-clamp-2 max-md:leading-tight"
+          >
+            <StatusText
+              text={text}
+              isSaved={isSaved}
+              isProblem={isProblem}
+              {...facts}
+            />
           </output>
           {/* Over the text rather than around it, so the status is still announced. */}
           <button
@@ -187,7 +210,7 @@ export function StatusPopover({
             aria-describedby={id}
             aria-expanded={isOpen}
             aria-haspopup="dialog"
-            className="absolute inset-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+            className="absolute inset-0 rounded-sm focus-visible:outline-2 focus-visible:outline-ring max-md:hidden"
             onClick={pin}
             onFocus={pin}
           />

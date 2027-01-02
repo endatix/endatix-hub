@@ -32,6 +32,8 @@ type FormNameProps = Pick<
   | "setName"
 > & { canEdit: boolean };
 
+const NAME_CLASS = "px-1 text-lg font-bold max-md:text-[15px] max-md:leading-5";
+
 function FormName({
   isEditingName,
   name,
@@ -43,7 +45,7 @@ function FormName({
 }: Readonly<FormNameProps>) {
   if (!canEdit)
     return (
-      <span title={name} className="block truncate px-1 text-lg font-bold">
+      <span title={name} className={`block truncate ${NAME_CLASS}`}>
         {name}
       </span>
     );
@@ -54,7 +56,7 @@ function FormName({
         value={name}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={handleKeyDown}
-        className="w-full rounded border border-border text-lg font-bold"
+        className="w-full rounded border border-border text-lg font-bold max-md:h-11"
         autoFocus
       />
     );
@@ -62,10 +64,11 @@ function FormName({
     <button
       type="button"
       title={name}
-      className="block max-w-full cursor-text truncate px-1 text-lg font-bold hover:rounded hover:border hover:border-border"
+      // On a phone the whole title block renames: the target reaches over the state line.
+      className={`block max-w-full cursor-text hover:rounded hover:border hover:border-border max-md:after:absolute max-md:after:inset-0 max-md:after:z-10 ${NAME_CLASS}`}
       onClick={() => setIsEditingName(true)}
     >
-      {name}
+      <span className="block truncate">{name}</span>
     </button>
   );
 }
@@ -82,11 +85,12 @@ export default function FormEditorHeader({
   ...nameProps
 }: Readonly<FormEditorHeaderProps>) {
   return (
-    <div className="sticky top-0 z-50 mt-0 flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 border-border/40 bg-background/95 px-6 pt-4 pb-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 md:flex-nowrap">
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 max-md:basis-full">
+    <div className="sticky top-0 z-50 mt-0 flex w-full items-center justify-between gap-x-4 gap-y-2 border-border/40 bg-background/95 px-6 pt-4 pb-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 max-md:min-h-14 max-md:gap-1 max-md:px-1.5 max-md:py-0.5">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 max-md:flex-nowrap max-md:gap-1">
         <Button
           variant="ghost"
           size="icon-lg"
+          className="max-md:size-11"
           aria-label={backLabel}
           title={backLabel}
           onClick={onBack}
@@ -96,14 +100,21 @@ export default function FormEditorHeader({
         </Button>
 
         {/* No width of its own when lines break, so it truncates and the status stays beside it. */}
-        <div className="max-w-max min-w-16 flex-[1_1_0]">
-          <FormName {...nameProps} canEdit={canEdit} />
+        {/* A column on a phone: the name over its state. Wider, its parts sit in the row. */}
+        <div className="relative flex min-w-0 flex-1 flex-col items-start justify-center max-md:min-h-11 md:contents">
+          <div className="max-w-max min-w-16 flex-[1_1_0] max-md:w-full max-md:flex-none">
+            <FormName {...nameProps} canEdit={canEdit} />
+          </div>
+          <FormPublicStatus isPublic={isPublic} />
+          {saveStatus}
         </div>
-        <FormPublicStatus isPublic={isPublic} />
-        {saveStatus}
       </div>
-      <div className="ml-auto flex flex-wrap items-center justify-end gap-2 md:shrink-0 md:flex-nowrap">
-        {!canEdit && <Badge variant="outline">View only</Badge>}
+      <div className="ml-auto flex shrink-0 items-center justify-end gap-2 max-md:gap-1">
+        {!canEdit && (
+          <Badge variant="outline" className="max-md:hidden">
+            View only
+          </Badge>
+        )}
         {themeAction}
         {publishAction}
       </div>

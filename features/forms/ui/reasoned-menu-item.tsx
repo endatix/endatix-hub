@@ -24,7 +24,7 @@ export function ReasonedMenuItem({
       variant={variant}
       // Not `disabled`: the keyboard has to reach the reason.
       aria-disabled={!!why}
-      className="max-w-64 aria-disabled:opacity-60"
+      className="max-w-64 aria-disabled:opacity-60 max-md:min-h-11"
       onSelect={(event) => {
         if (why) event.preventDefault();
         else onSelect();

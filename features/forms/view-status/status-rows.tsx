@@ -1,5 +1,6 @@
 "use client";
 
+import { DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import {
   useEffect,
   useEffectEvent,
@@ -173,5 +174,24 @@ export default function StatusRows(props: Readonly<Props>) {
         {isEditor && <Row label="Checks">{checks}</Row>}
       </dl>
     </PopoverContent>
+  );
+}
+
+/** The draft and live times, which the header has no room for. */
+export function PhoneState({
+  owner,
+  head,
+  draftLine,
+}: Readonly<Pick<Props, "owner" | "head" | "draftLine">>) {
+  return (
+    <>
+      <dl className="flex max-w-64 flex-col gap-1 p-2 text-xs">
+        {draftLine !== undefined && <Row label="Draft">{draftLine}</Row>}
+        <Row label="Live">
+          <LiveLine owner={owner} activeNumber={head.activeNumber} />
+        </Row>
+      </dl>
+      <DropdownMenuSeparator />
+    </>
   );
 }
