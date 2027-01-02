@@ -4,12 +4,14 @@ import Link from "next/link";
 import {
   ArrowLeft,
   Building2,
+  FileText,
   HardDrive,
   Inbox,
   KeyRound,
   Mail,
   Server,
   Shield,
+  ShieldCheck,
   UserCog,
 } from "lucide-react";
 import { SidebarAccount } from "@/components/layout-ui/sidebar/sidebar-account";
@@ -52,6 +54,21 @@ const ACCESS: INavItem[] = [
   },
 ];
 
+const LEGAL: INavItem[] = [
+  {
+    key: "terms",
+    title: "Terms of Service",
+    url: "/platform/terms",
+    icon: FileText,
+  },
+  {
+    key: "privacy",
+    title: "Privacy notice",
+    url: "/platform/privacy",
+    icon: ShieldCheck,
+  },
+];
+
 const CONFIGURATION: INavItem[] = [
   {
     key: "auth",
@@ -80,7 +97,10 @@ const CONFIGURATION: INavItem[] = [
 ];
 
 interface PlatformSidebarProps {
-  showSignupRequests: boolean;
+  /** Sign-up requests come with the SaaS add-on. */
+  showSaasPages: boolean;
+  /** Legal also needs terms acceptance. */
+  showLegalPages: boolean;
   /** Absent during a support session: the way back would lead to the customer. */
   backLabel?: string;
 }
@@ -117,15 +137,17 @@ function PlatformSidebarHeader({
 
 /** The Admin area's own menu, which takes the place of the organization's. */
 export function PlatformSidebar({
-  showSignupRequests,
+  showSaasPages,
+  showLegalPages,
   backLabel,
 }: Readonly<PlatformSidebarProps>) {
   const isCollapsed = useSidebar().state === "collapsed";
-  const access = showSignupRequests
+  const access = showSaasPages
     ? ACCESS
     : ACCESS.filter((item) => item.key !== "signupRequests");
   const groups = [
     { label: "Tenants and access", items: access },
+    ...(showLegalPages ? [{ label: "Legal", items: LEGAL }] : []),
     { label: "Configuration", items: CONFIGURATION },
   ];
 

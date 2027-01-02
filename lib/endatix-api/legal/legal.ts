@@ -1,7 +1,10 @@
 import type { ApiResult } from "../shared/api-result";
+import { ifMatch } from "../shared/precondition";
 import type { EndatixApi } from "../endatix-api";
 import type {
+  LegalDocumentDetail,
   LegalDocumentKind,
+  LegalVersionText,
   PublishedLegalDocument,
   TermsStanding,
 } from "./types";
@@ -16,6 +19,39 @@ export default class Legal {
     return this.endatix.get<PublishedLegalDocument>(`/public/legal/${kind}`, {
       requireAuth: false,
     });
+  }
+
+  /** Platform admins only, as is every `admin/legal` route. */
+  async getDocument(
+    kind: LegalDocumentKind,
+  ): Promise<ApiResult<LegalDocumentDetail>> {
+    return this.endatix.get<LegalDocumentDetail>(
+      `/admin/legal/documents/${kind}`,
+    );
+  }
+
+  async getVersion(
+    kind: LegalDocumentKind,
+    number: number,
+  ): Promise<ApiResult<LegalVersionText>> {
+    return this.endatix.get<LegalVersionText>(
+      `/admin/legal/documents/${kind}/versions/${number}`,
+    );
+  }
+
+  /** 412 when `version` is no longer the document's. */
+  async saveDraft(
+    kind: LegalDocumentKind,
+    markdown: string,
+    version: string,
+  ): Promise<ApiResult<LegalDocumentDetail>> {
+    const header = ifMatch(version);
+    if (!header.success) return header;
+    return this.endatix.put<LegalDocumentDetail>(
+      `/admin/legal/documents/${kind}/draft`,
+      { markdown },
+      header.data,
+    );
   }
 
   async getStanding(): Promise<ApiResult<TermsStanding>> {

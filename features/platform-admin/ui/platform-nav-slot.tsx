@@ -1,6 +1,9 @@
 import { auth } from "@/auth";
 import SidebarNav from "@/components/layout-ui/sidebar/sidebar-nav";
-import { saasManagementFlag } from "@/lib/feature-flags/flags";
+import {
+  saasManagementFlag,
+  termsAcceptanceEnabled,
+} from "@/lib/feature-flags/flags";
 import { getWayBackLabel } from "../get-way-back-label.server";
 import { PlatformSidebar } from "./platform-sidebar";
 
@@ -14,14 +17,16 @@ export async function PlatformNavSlot({
     return <SidebarNav initialNavItemKeys={navItemKeys} />;
   }
 
-  const [showSignupRequests, backLabel] = await Promise.all([
+  const [showSaasPages, showLegalPages, backLabel] = await Promise.all([
     saasManagementFlag(),
+    termsAcceptanceEnabled(),
     getWayBackLabel(session.accessToken),
   ]);
 
   return (
     <PlatformSidebar
-      showSignupRequests={showSignupRequests}
+      showSaasPages={showSaasPages}
+      showLegalPages={showLegalPages}
       backLabel={backLabel}
     />
   );

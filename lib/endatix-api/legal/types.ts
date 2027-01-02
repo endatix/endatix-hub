@@ -30,3 +30,21 @@ export interface TermsStanding {
   /** A tenant Admin in their own session. */
   canAccept: boolean;
 }
+
+/** A platform admin's view of one document (`GET admin/legal/documents/{kind}`). */
+export interface LegalDocumentDetail {
+  kind: LegalDocumentKind;
+  /** Counts every write; sent back as `If-Match`. */
+  version: string;
+  required: boolean;
+  /** 0 while nothing was published. */
+  publishedNumber: number;
+  draftMarkdown: string | null;
+  hasUnpublishedChanges: boolean;
+  current: TermsVersionSummary | null;
+}
+
+/** One published version with its text (`GET admin/legal/documents/{kind}/versions/{number}`). */
+export interface LegalVersionText extends TermsVersionSummary {
+  markdown: string;
+}

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   keys: vi.fn(),
   multiTenancy: vi.fn(),
   saas: vi.fn(),
+  terms: vi.fn(),
   settings: vi.fn(),
   assumed: vi.fn(),
 }));
@@ -20,6 +21,7 @@ vi.mock("@/features/navigation/filter-nav-by-auth/server", () => ({
 vi.mock("@/lib/feature-flags/flags", () => ({
   tenantManagementFlag: mocks.multiTenancy,
   saasManagementFlag: mocks.saas,
+  termsAcceptanceEnabled: mocks.terms,
 }));
 
 vi.mock("@/lib/endatix-api", async (importOriginal) => ({
@@ -60,6 +62,7 @@ describe("Admin area menu slot", () => {
     mocks.keys.mockResolvedValue(["forms", "platformAdmin"]);
     mocks.multiTenancy.mockResolvedValue(true);
     mocks.saas.mockResolvedValue(true);
+    mocks.terms.mockResolvedValue(true);
     mocks.settings.mockResolvedValue({ success: true, data: { name: "Acme" } });
     mocks.assumed.mockReturnValue(null);
   });
@@ -70,8 +73,23 @@ describe("Admin area menu slot", () => {
 
     // Assert
     expect(props).toEqual({
-      showSignupRequests: true,
+      showSaasPages: true,
+      showLegalPages: true,
       backLabel: "Back to Acme",
+    });
+  });
+
+  it("drops Legal, not the SaaS pages, with terms acceptance off", async () => {
+    // Arrange
+    mocks.terms.mockResolvedValue(false);
+
+    // Act
+    const props = await sidebarProps();
+
+    // Assert
+    expect(props).toMatchObject({
+      showSaasPages: true,
+      showLegalPages: false,
     });
   });
 
